@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-10
-- Decided by: the owner
+- Decided by: Alexander
 
 ## Question
 
@@ -29,14 +29,14 @@ their own host?
   callback `https://claude.ai/api/mcp/auth_callback` for the hosted apps and a
   loopback callback for Claude Code; a client identity through client metadata
   documents or dynamic registration; refresh-token rotation for public clients.
-- The owner's free Auth0 tenant can front one server at one address. It cannot issue
+- Alexander's free Auth0 tenant can front one server at one address. It cannot issue
   tokens for addresses it does not know, allows ten applications in total, and a copy
-  in someone else's account must not depend on the owner's tenant at all.
+  in someone else's account must not depend on Alexander's tenant at all.
 - nami today accepts only a key in the `x-otlp-api-key` header on `/mcp`.
 
 ## Options
 
-- **The owner's Auth0 tenant for everything.** Works for the owner's single hosted
+- **Alexander's Auth0 tenant for everything.** Works for Alexander's single hosted
   copy. Does not work for copies other people run.
 - **Each user brings an identity provider.** Works in principle. A one-click
   deployment that first needs an account and a configured application elsewhere is
@@ -44,18 +44,18 @@ their own host?
 - **A proxy in front that signs in** (for example Cloudflare Access). Free for small
   use, but adds an account, a domain and a product to every copy, and its pairing
   with Claude is documented only for one setup.
-- **One sign-in service run by the owner for all copies.** One thing to build, but
-  every copy then depends on a service the owner must keep running and pay for, and
-  the owner controls access to other people's data.
+- **One sign-in service run by Alexander for all copies.** One thing to build, but
+  every copy then depends on a service Alexander must keep running and pay for, and
+  Alexander controls access to other people's data.
 - **Sign-in inside nami.** Each copy is its own authorization server, as in Horizon.
   The person who deployed it proves ownership with a secret set at deployment, typed
-  into nami's consent page when Claude connects. No third party, no dependency on the
-  owner, and the same mechanism serves the owner's hosted copy, a template copy and a
+  into nami's consent page when Claude connects. No third party, no dependency on
+  Alexander, and the same mechanism serves Alexander's hosted copy, a template copy and a
   local copy behind a tunnel.
 
 ## Decision
 
-Sign-in is inside nami. nami uses no identity vendor: not for the owner's copy, not
+Sign-in is inside nami. nami uses no identity vendor: not for Alexander's copy, not
 for copies other people run, not for the hosted service. The Auth0 tenant of the
 predecessor is not part of nami.
 
@@ -72,4 +72,4 @@ predecessor is not part of nami.
 - First task: read what the MCP server SDK in use (2.4.0) provides for the
   authorization-server side, then size the work.
 - Done means: the built-in server passes against Claude on the web, in the desktop
-  app, on the phone and in Claude Code.
+  app and in Claude Code.

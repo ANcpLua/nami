@@ -11,7 +11,7 @@ holds the page.
 ## Rules for whoever edits the page
 
 1. **Free first.** The local way comes first, is documented in full, and is never
-   made worse to push a paid way. Caps exist only on the service the owner pays for.
+   made worse to push a paid way. Caps exist only on the service Alexander pays for.
 2. **Say who pays whom.** The sentence about Railway's share stays directly under the
    deploy button, in normal text size.
 3. **Stay host-neutral.** The page gives generic instructions that work at any
@@ -28,11 +28,11 @@ nami is free to run yourself. Where it has to run depends on where you use Claud
 | You use Claude in | Run nami | Cost to you |
 | --- | --- | --- |
 | Claude Code or Cowork, on your own computer | On that computer. Claude starts it for you. | Free |
-| Claude chat on the web, in the desktop app or on your phone, and your computer is usually on | On your computer, reachable through a tunnel | Free. It works while the computer is on. |
+| Claude chat on the web or in the desktop app, and your computer is usually on | On your computer, reachable through a tunnel | Free. It works while the computer is on. |
 | Claude chat anywhere, at any time | Your own copy at a host | What the host charges: about `<measured amount>` a month for a small always-on service |
 | Anywhere, with no setup | The hosted service | Free up to `<cap>` records a month; `<price>` a month above it |
 
-Claude chat on the web, in the desktop app and on the phone can only reach a server
+Claude chat on the web and in the desktop app can only reach a server
 on the internet, never a program on your computer. That is how Claude works, and it
 is the only reason the last three ways exist.
 
@@ -80,7 +80,7 @@ Send telemetry to nami over OTLP/HTTP on port 4318 on the same computer. The tun
 carries only the connection to Claude.
 
 *Before publishing:* sign-in exists on `/mcp`; the steps were run end to end with
-one named tunnel product from Claude on the web and on a phone; the page says which
+one named tunnel product from Claude on the web; the page says which
 tunnel product was tested.
 
 ### Your own copy at a host
@@ -107,7 +107,7 @@ there or anywhere else, works exactly the same.
 Your telemetry stays in your own account at the host. We cannot see it.
 
 *Before publishing:* a public container image exists; the template deploys with no
-account, project or id of the owner in it; sign-in works on the deployed copy; the
+account, project or id of Alexander in it; sign-in works on the deployed copy; the
 monthly amount in the table comes from a week of measured use on the smallest
 setting that works; the template is registered in Railway's kickback program, and
 the sentence above is checked against the program's current terms.

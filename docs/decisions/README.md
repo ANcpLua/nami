@@ -4,10 +4,10 @@ The permanent, long-term decisions that shape nami: one file per decision, sayin
 what was decided and why. An accepted record binds all work in this repository, by
 people and by agents. The layout follows the decision records of
 microsoft/agent-framework (`docs/decisions`), without their sign-off roles and review
-process: nami has one owner.
+process: nami has one developer, Alexander.
 
 - **Name:** `NNNN-short-title.md`, with the next free number.
-- **Status:** `accepted` or `superseded by NNNN`. A record is written when the owner
+- **Status:** `accepted` or `superseded by NNNN`. A record is written when Alexander
   has decided, not before. An accepted record is not rewritten. A decision changes
   only through a new record; the old one then gets the superseded status and one
   line on what went wrong.
@@ -21,7 +21,7 @@ process: nami has one owner.
 
 - Status: accepted
 - Date: YYYY-MM-DD
-- Decided by: the owner
+- Decided by: Alexander
 
 ## Question
 

@@ -2,13 +2,13 @@
 
 - Status: accepted
 - Date: 2026-11-10
-- Decided by: the owner
+- Decided by: Alexander
 
 ## Question
 
-Decision 0001 makes "each user runs their own copy" the default, so the owner pays for
+Decision 0001 makes "each user runs their own copy" the default, so Alexander pays for
 nobody. Being found inside Claude needs a listing in Anthropic's directory. How does
-nami get listed without the owner paying for every user?
+nami get listed without Alexander paying for every user?
 
 ## What mattered
 
@@ -28,9 +28,9 @@ nami get listed without the owner paying for every user?
 
 ## Options
 
-- **Per-user addresses only.** The owner pays for nobody. The listing depends on a
-  label the owner cannot request, so nami may stay unlisted.
-- **One hosted service only.** Listed by default. The owner pays for every user and
+- **Per-user addresses only.** Alexander pays for nobody. The listing depends on a
+  label Alexander cannot request, so nami may stay unlisted.
+- **One hosted service only.** Listed by default. Alexander pays for every user and
   stores their telemetry.
 - **Both.** One hosted service under one address, free up to a cap that rejects, is
   the listing; running your own copy stays the way for anyone who outgrows the cap
@@ -40,7 +40,7 @@ nami get listed without the owner paying for every user?
 
 Both. nami is listed in Anthropic's directory as one hosted service under one
 address. It is free up to a cap that rejects new records and has one paid plan above
-the cap. It is built after sign-in, the owner's private connector and the template
+the cap. It is built after sign-in, Alexander's private connector and the template
 (the order in decision 0001), and it is submitted as an MCP connector together with
 the skills-only plugin.
 
@@ -52,7 +52,7 @@ the skills-only plugin.
   before launch. The reference points are 30,000 to 50,000 records a month, 14 to 30
   days of retention and one project on the free tier, and 25 to 29 USD a month for
   the paid plan.
-- The owner pays for hosted users, but only inside limits the owner sets: the cap per
+- Alexander pays for hosted users, but only inside limits they set: the cap per
   project and the spending limit at the host.
 - The self-run way and the template come first and do not wait for the hosted
   service.
