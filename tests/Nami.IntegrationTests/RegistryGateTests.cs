@@ -25,7 +25,7 @@ public sealed partial class RegistryGateTests(TestContext context)
             var configured = Environment.GetEnvironmentVariable("WEAVER");
             if (!string.IsNullOrWhiteSpace(configured)) return configured;
             var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                ".local/share/mise/installs/github-open-telemetry-weaver/0.28.0/weaver");
+                ".local/share/mise/installs/github-open-telemetry-weaver/0.29.0/weaver");
             return File.Exists(path) ? path : "weaver";
         }
     }

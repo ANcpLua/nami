@@ -1,5 +1,23 @@
 # Registry changes
 
+## 0.5.0 — 2026-12-04 (Weaver 0.29.0)
+
+- Core: `open-telemetry/semantic-conventions` tag `v1.45.0`, commit
+  `fb30ca17193b551473b1f43c315482918ab6987c` (unchanged, imported through GenAI).
+- GenAI: `open-telemetry/semantic-conventions-genai` commit
+  `e6658f14c9d9ea0760825f029cb82e7673f48fab` (unchanged).
+- Weaver: `0.29.0` (upgraded from `0.28.0`, CVE-2026-115905).
+- Adapted `registry/materialize.py` and `templates/registry/nami.jq` to Weaver 0.29.0's object
+  `dependency_graph` edges (`{schema_url, upgraded_from?}`), merged non-excluded `refinements`
+  across dependencies (retaining all 127 span refinements, 14 stable, and adding 34 non-excluded
+  upstream metric refinements: 586 -> 620, stable 53 -> 57), and allowed `V1DependencyUsesV1Path`
+  for the pinned mixed-format core `v1.45.0` commit only.
+- Per Weaver 0.29.0 (entities require an identity attribute), 6 identity-less entities (`aws.eks`,
+  `browser`, `cloud`, `device`, `faas`, `heroku`) moved to public `attribute_groups` (`entities`
+  66 -> 60, `attribute_groups` 11 -> 17; stable entities remain 5). `aws.bedrock.guardrail.id` and
+  `aws.bedrock.knowledge_base.id` now carry `nami.source_schema` `gen-ai-dev/1.42.0-dev`. Schema
+  version remains `0.5.0`.
+
 ## 0.5.0 — 2026-11-16
 
 - Core: `open-telemetry/semantic-conventions` tag `v1.45.0`, commit

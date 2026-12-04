@@ -12,7 +12,7 @@
 
 def nami_height($graph; $url):
   if (($graph[$url] // []) | length) == 0 then 0
-  else ([$graph[$url][] as $dep | nami_height($graph; $dep)] | max) + 1
+  else ([$graph[$url][] as $dep | nami_height($graph; $dep.schema_url)] | max) + 1
   end;
 
 # Schema urls in precedence order: this registry, then its dependencies.

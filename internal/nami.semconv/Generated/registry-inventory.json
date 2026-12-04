@@ -319,13 +319,13 @@
     {
       "deprecated": null,
       "key": "aws.bedrock.guardrail.id",
-      "source_schema": "https://opentelemetry.io/schemas/1.45.0",
+      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "aws.bedrock.knowledge_base.id",
-      "source_schema": "https://opentelemetry.io/schemas/1.45.0",
+      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
       "stability": "development"
     },
     {
@@ -6871,7 +6871,7 @@
     "entities": {
       "stable": 5,
       "stable_refinements": 5,
-      "total": 66
+      "total": 60
     },
     "events": {
       "stable": 1,
@@ -6880,7 +6880,7 @@
     },
     "metrics": {
       "stable": 53,
-      "stable_refinements": 53,
+      "stable_refinements": 57,
       "total": 586
     },
     "spans": {
@@ -6891,5 +6891,5 @@
   },
   "genai_commit": "e6658f14c9d9ea0760825f029cb82e7673f48fab",
   "schema_url": "https://ancplua.github.io/nami/schemas/0.5.0",
-  "weaver": "0.28.0"
+  "weaver": "0.29.0"
 }

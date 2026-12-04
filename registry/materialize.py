@@ -9,12 +9,12 @@ from pathlib import Path
 
 def materialize(raw):
  root=raw['schema_url'];deps=raw.get('dependencies',{});graph=raw.get('dependency_graph',{})
- def height(s):return 1+max((height(t) for t in graph.get(s,[])),default=-1)
+ def height(s):return 1+max((height(t['schema_url']) for t in graph.get(s,[])),default=-1)
  sources=[(root,raw['registry'])]+[(s,v['registry']) for s,v in sorted(deps.items(),key=lambda x:(-height(x[0]),x[0]))]
- def merge(field,idfield):
+ def merge_from(bags,field,idfield):
   all=[]
-  for fallback,registry in sources:
-   for v in registry.get(field,[]):
+  for fallback,bag in bags:
+   for v in bag.get(field,[]):
     if v.get('annotations',{}).get('dependency_resolution',{}).get('exclude'):continue
     src=v.get('provenance',{}).get('source',fallback)
     rank=(0 if src==root else 1,-height(src),src)
@@ -23,6 +23,7 @@ def materialize(raw):
   for rank,k,v,src in sorted(all,key=lambda x:(x[0],x[1])):
    if k not in seen:seen[k]=(copy.deepcopy(v),src)
   return [seen[k] for k in sorted(seen)]
+ def merge(field,idfield):return merge_from(sources,field,idfield)
  cat=[]; cat_idx={}
  attr_keys={'key','type','examples','brief','note','stability','deprecated','annotations'}
  def origin(v,src):
@@ -60,9 +61,9 @@ def materialize(raw):
  registry={'attributes':[intern(v,src) for v,src in merge('attributes','key')]}
  for field,idfield in [('attribute_groups','id'),('metrics','name'),('spans','type'),('events','name'),('entities','type')]:
   registry[field]=[signal(v,src,field) for v,src in merge(field,idfield)]
- refs={}
- for kind,entries in raw.get('refinements',{}).items():
-  refs[kind]=[signal(v,root,kind) for v in sorted(entries,key=lambda x:x['id'])]
+ ref_sources=[(root,raw.get('refinements',{}))]+[(s,v.get('refinements',{})) for s,v in sorted(deps.items(),key=lambda x:(-height(x[0]),x[0]))]
+ ref_kinds=sorted({kind for _,bag in ref_sources for kind in bag})
+ refs={kind:[signal(v,src,kind) for v,src in merge_from(ref_sources,kind,'id')] for kind in ref_kinds}
  return {'file_format':'resolved/2.0','schema_url':root,'attribute_catalog':cat,'registry':registry,'refinements':refs}
 
 if __name__=='__main__':

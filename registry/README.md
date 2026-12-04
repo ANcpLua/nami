@@ -14,7 +14,7 @@ names what nami itself emits and the conventions its tools read; it does not dec
 and describes no sender. What Claude Code and the Claude API send is recorded in
 [`docs/telemetry/claude-code-anthropic-reference.md`](../docs/telemetry/claude-code-anthropic-reference.md).
 GenAI imports OpenTelemetry core v1.45.0. Core is deliberately not a second
-direct dependency: Weaver 0.28.0 reports ambiguous GenAI attribute references when both
+direct dependency: Weaver reported ambiguous GenAI attribute references when both (checked on 0.28.0)
 registries are imported directly.
 
 Run from the repository root:
@@ -24,14 +24,14 @@ registry/generate.sh          # validate source and regenerate the publication, 
 registry/generate.sh --check  # validate source and compare all outputs without editing them
 ```
 
-The script requires Python 3, git, and Weaver 0.28.0. It reads exact git objects from existing
+The script requires Python 3, git, and Weaver 0.29.0. It reads exact git objects from existing
 sibling checkouts when available; otherwise it fetches the pinned public repositories into
 `artifacts/registry-source-cache`. Uncommitted changes in sibling checkouts are never used.
 Edit files under `source/`, a template, or a pin; do not edit the publication by hand.
 
 ## Materialization of the pinned mixed-format sources
 
-The raw authored upstream trees are not accepted by Weaver 0.28.0's `--future` check: Weaver
+The raw authored upstream trees are not accepted by Weaver 0.29.0's `--future` check: Weaver
 promotes its v1/v2 migration notices to errors. Core and GenAI include `definition/2` files,
 omitted manifest format tags, and six signals whose requirement level is implicit. GenAI
 also includes excluded legacy attributes beside their replacements, which Weaver's

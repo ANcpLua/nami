@@ -19,7 +19,7 @@ public static class RegistryInfo
     public const string CoreSchemaUrl = "https://opentelemetry.io/schemas/1.45.0";
     public const string GenAiSchemaUrl = "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev";
     public const string NamiSchemaUrl = "https://ancplua.github.io/nami/schemas/0.5.0";
-    public const string WeaverVersion = "0.28.0";
+    public const string WeaverVersion = "0.29.0";
     public const string CoreCommit = "fb30ca17193b551473b1f43c315482918ab6987c";
     public const string GenAiCommit = "e6658f14c9d9ea0760825f029cb82e7673f48fab";
 }
@@ -80,8 +80,8 @@ public static class AttributeCatalog
         new("aspnetcore.routing.match_status", "enum", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
         new("aspnetcore.sign_in.is_persistent", "boolean", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
         new("aspnetcore.user.is_authenticated", "boolean", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aws.bedrock.guardrail.id", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aws.bedrock.knowledge_base.id", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
+        new("aws.bedrock.guardrail.id", "string", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
+        new("aws.bedrock.knowledge_base.id", "string", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
         new("aws.dynamodb.attribute_definitions", "string[]", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
         new("aws.dynamodb.attributes_to_get", "string[]", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
         new("aws.dynamodb.consistent_read", "boolean", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),

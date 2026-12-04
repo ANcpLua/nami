@@ -20,11 +20,11 @@ ROOT = Path(__file__).resolve().parent.parent
 CORE_TAG = 'v1.45.0'
 CORE_COMMIT = 'fb30ca17193b551473b1f43c315482918ab6987c'
 GENAI_COMMIT = 'e6658f14c9d9ea0760825f029cb82e7673f48fab'
-WEAVER_VERSION = '0.28.0'
+WEAVER_VERSION = '0.29.0'
 CORE_URL = 'https://github.com/open-telemetry/semantic-conventions.git'
 GENAI_URL = 'https://github.com/open-telemetry/semantic-conventions-genai.git'
 
-# Signal groups of core v1.45.0 that Weaver 0.28 reports without a requirement level, with the
+# Signal groups of core v1.45.0 that Weaver 0.29 reports without a requirement level, with the
 # authored file of each. Only these groups, in these files, at that commit are accepted.
 CORE_GROUPS_WITHOUT_REQUIREMENT_LEVEL = {
     'event.azure.resource.log': 'azure/events.yaml',
@@ -84,8 +84,11 @@ def leaf_errors(error):
 
 
 def migration_diagnostic(kind, value, workspace):
-    # These are immutable, known v1/v2 migration issues in Weaver 0.28 and the
+    # These are immutable, known v1/v2 migration issues in Weaver 0.29 and the
     # pinned dependencies. Validation of the normalized result remains strict.
+    if kind == 'V1DependencyUsesV1Path':
+        # Core v1.45.0 is still a mixed v1/v2 upstream tree; Weaver 0.29 notes this explicitly.
+        return CORE_COMMIT == 'fb30ca17193b551473b1f43c315482918ab6987c' and value.get('format') == 'Mixed' and value.get('schema_url') == 'https://opentelemetry.io/schemas/' + CORE_TAG.removeprefix('v')
     if kind == 'UnstableFileFormat':
         return value.get('file_format') == 'definition/2' and str(workspace) in value.get('provenance','')
     if kind == 'DeprecatedIncludeUnreferencedWarning':
