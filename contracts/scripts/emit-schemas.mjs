@@ -248,7 +248,7 @@ function normalizeKeywords(node, context) {
   if (result.contentEncoding === "base64") {
     // RFC 4648 canonical padding and pad bits. Both runtimes validate this before
     // the C# bytes converter can silently normalize a non-canonical spelling.
-    result.pattern = "^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/][AQgw]==|[A-Za-z0-9+/]{2}[AEIMQUYcgkosw048]=)?(?![\\s\\S])";
+    result.pattern = "^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/][AQgw]==|[A-Za-z0-9+/]{2}[AEIMQUYcgkosw048]=)?$";
   }
   return normalizeFormat(result, context);
 }

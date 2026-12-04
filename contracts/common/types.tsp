@@ -15,14 +15,14 @@ namespace Nami.Api.Contracts.Common;
 // =============================================================================
 
 @doc("Unique trace identifier (32 lowercase hex characters)")
-@pattern("^[a-f0-9]{32}(?![\\s\\S])")
+@pattern("^[a-f0-9]{32}$")
 @minLength(32)
 @maxLength(32)
 @example("0af7651916cd43dd8448eb211c80319c")
 scalar TraceId extends string;
 
 @doc("Unique span identifier (16 lowercase hex characters)")
-@pattern("^[a-f0-9]{16}(?![\\s\\S])")
+@pattern("^[a-f0-9]{16}$")
 @minLength(16)
 @maxLength(16)
 @example("b7ad6b7169203331")
@@ -40,7 +40,7 @@ scalar OtlpFlags extends uint32;
 @doc("Unique session identifier: URL-safe characters, at least one, at most 128, not only dots. The same rule the SDK enforces on the baggage header.")
 @minLength(1)
 @maxLength(128)
-@pattern("^(?!\\.+$)[A-Za-z0-9._~-]{1,128}(?![\\s\\S])")
+@pattern("^[A-Za-z0-9._~-]*[A-Za-z0-9_~-][A-Za-z0-9._~-]*$")
 scalar SessionId extends string;
 
 @doc("User identifier (pseudonymized for privacy)")
@@ -53,7 +53,7 @@ scalar UserId extends string;
 // =============================================================================
 
 @doc("RFC 3339 timestamp preserved exactly as text, including fractional precision and offset. Leap seconds are not supported. Execution windows additionally require an instant representable by the telemetry store.")
-@pattern("^(?:[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|02-(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)[Tt](?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]+)?(?:[Zz]|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])(?![\\s\\S])")
+@pattern("^(?:[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|02-(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)[Tt](?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]+)?(?:[Zz]|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$")
 scalar Timestamp extends string;
 
 // Encoded as a decimal string, not a JSON number. A 2026 nanosecond timestamp is ~1.79e18,
@@ -75,10 +75,11 @@ scalar DurationNs extends uint64;
 @minValue(0)
 scalar DurationMs extends float64;
 
-// Adapted from the `duration` expression of ajv-formats (MIT, THIRD-PARTY-NOTICES.txt), with
-// explicit ASCII digit classes. The notice goes only when this pattern does.
+// Lookaround-free ISO 8601 duration grammar so linear-time NFA validators (including MCP
+// Inspector >= 2.14.0) accept it without backtracking or lookahead. Length/newline anchoring is
+// enforced by ECMA-262 `$` in JS and translated to `(?![\s\S])` in ContractPattern.cs for .NET.
 @doc("ISO 8601 duration format (e.g., PT1H30M)")
-@pattern("^P(?!$)(([0-9]+Y)?([0-9]+M)?([0-9]+D)?(T(?=[0-9])([0-9]+H)?([0-9]+M)?([0-9]+S)?)?|([0-9]+W)?)(?![\\s\\S])")
+@pattern("^P(?:(?:[0-9]+Y(?:[0-9]+M)?(?:[0-9]+D)?|[0-9]+M(?:[0-9]+D)?|[0-9]+D)(?:T(?:[0-9]+H(?:[0-9]+M)?(?:[0-9]+S)?|[0-9]+M(?:[0-9]+S)?|[0-9]+S))?|T(?:[0-9]+H(?:[0-9]+M)?(?:[0-9]+S)?|[0-9]+M(?:[0-9]+S)?|[0-9]+S)|[0-9]+W)$")
 scalar IsoDuration extends string;
 
 // =============================================================================
@@ -115,7 +116,7 @@ scalar Cursor extends string;
 // fields and the release version stamped into `info.version` do not change it.
 // The complete SHA-256 digest is retained so every semantic revision has its full fingerprint.
 @doc("Deterministic revision of the generated API contract: 'sha256:' followed by all 64 hex characters of its canonical semantic digest.")
-@pattern("^sha256:[a-f0-9]{64}(?![\\s\\S])")
+@pattern("^sha256:[a-f0-9]{64}$")
 @minLength(71)
 @maxLength(71)
 @example("sha256:0f1e2d3c4b5a69780f1e2d3c4b5a69780f1e2d3c4b5a69780f1e2d3c4b5a6978")

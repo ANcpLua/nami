@@ -37,6 +37,7 @@ export function encodedIntegerPattern(schema, context) {
   }
   const positive = maximum < 0n ? [] : decimalInterval(minimum > 0n ? minimum : 0n, maximum);
   const negative = minimum >= 0n ? [] : decimalInterval(maximum < 0n ? -maximum : 1n, -minimum).map((part) => `-${part}`);
-  return `^(?:${[...positive, ...negative].join("|") || "(?!)"})(?![\\s\\S])`;
+  const branches = [...positive, ...negative];
+  return branches.length === 0 ? "^a^$" : `^(?:${branches.join("|")})$`;
 }
 

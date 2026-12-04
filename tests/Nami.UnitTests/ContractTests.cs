@@ -169,6 +169,39 @@ public sealed class ContractTests
         var serialized = ContractJson.Serialize(value);
         Assert.AreEqual(json, serialized.GetRawText());
     }
+
+    [TestMethod]
+    public void ContractPattern_StrictEndAnchor_RejectsTrailingNewlineAndLookaroundFreeScalarsHold()
+    {
+        Assert.IsTrue(ContractPattern.IsMatch("^[a-f0-9]{16}$", "0123456789abcdef"));
+        Assert.IsFalse(ContractPattern.IsMatch("^[a-f0-9]{16}$", "0123456789abcdef\n"));
+        Assert.IsTrue(ContractPattern.IsMatch(@"^foo\$$", "foo$"));
+        Assert.IsFalse(ContractPattern.IsMatch(@"^foo\$$", "foo$\n"));
+        Assert.IsTrue(ContractPattern.IsMatch(@"^foo\\$", @"foo\"));
+        Assert.IsFalse(ContractPattern.IsMatch(@"^foo\\$", "foo\\\n"));
+        Assert.IsTrue(ContractPattern.IsMatch(@"^foo\$", "foo$\n"));
+
+        foreach (var valid in new[] { "PT1S", "P1D", "P2W", "P1Y2M3DT4H5M6S" })
+        {
+            using var doc = JsonDocument.Parse(JsonSerializer.Serialize(valid, OptionalFixtureJson.Default.String));
+            Assert.IsNull(ContractJson.Validate("Common.IsoDuration", doc.RootElement), valid);
+        }
+        foreach (var invalid in new[] { "", "P", "PT", "P1YT", "P1W1D", "PT1S\n" })
+        {
+            using var doc = JsonDocument.Parse(JsonSerializer.Serialize(invalid, OptionalFixtureJson.Default.String));
+            Assert.IsNotNull(ContractJson.Validate("Common.IsoDuration", doc.RootElement), invalid);
+        }
+        foreach (var valid in new[] { "a", ".a", "a.", "a-b_c~1.2" })
+        {
+            using var doc = JsonDocument.Parse(JsonSerializer.Serialize(valid, OptionalFixtureJson.Default.String));
+            Assert.IsNull(ContractJson.Validate("Common.SessionId", doc.RootElement), valid);
+        }
+        foreach (var invalid in new[] { "", ".", "..", "...", "a\n", new string('a', 129) })
+        {
+            using var doc = JsonDocument.Parse(JsonSerializer.Serialize(invalid, OptionalFixtureJson.Default.String));
+            Assert.IsNotNull(ContractJson.Validate("Common.SessionId", doc.RootElement), invalid);
+        }
+    }
 }
 
 internal sealed class OptionalFixture

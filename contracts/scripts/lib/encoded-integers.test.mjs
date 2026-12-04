@@ -32,3 +32,12 @@ test("encoded intervals accept exact compiler Numeric strings beyond Number prec
   assert(!pattern.test("18446744073709551613"));
   assert(!pattern.test("18446744073709551616"));
 });
+
+test("encoded integer patterns stay lookaround-free including empty intervals", () => {
+  const full = encodedIntegerPattern({ format: "int64" }, "full");
+  const empty = encodedIntegerPattern({ format: "uint64", minimum: 20, maximum: 10 }, "empty");
+  assert(!/\(\?(?!:)/.test(full), "unexpected lookaround in int64 pattern");
+  assert(!/\(\?(?!:)/.test(empty), "unexpected lookaround in empty pattern");
+  const emptyRegex = new RegExp(empty, "u");
+  for (const value of ["", "0", "10", "a", "a\n"]) assert(!emptyRegex.test(value), value);
+});

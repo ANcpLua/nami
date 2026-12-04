@@ -15,7 +15,7 @@
     }
   },
   "suites": {
-    "Unit": 261,
+    "Unit": 262,
     "Integration": 1085,
     "EndToEnd": 105
   },
@@ -26,7 +26,7 @@
   "nodeTests": {
     "contracts/scripts/lib/canonical-schema.test.mjs": 2,
     "contracts/scripts/lib/encoded-enum.test.mjs": 2,
-    "contracts/scripts/lib/encoded-integers.test.mjs": 4,
+    "contracts/scripts/lib/encoded-integers.test.mjs": 5,
     "contracts/scripts/lib/paths.test.mjs": 2,
     "contracts/scripts/lib/property-semantics.test.mjs": 4,
     "contracts/scripts/lib/row-projection.test.mjs": 5

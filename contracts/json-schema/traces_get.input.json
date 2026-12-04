@@ -44,7 +44,7 @@
       "type": "string",
       "minLength": 32,
       "maxLength": 32,
-      "pattern": "^[a-f0-9]{32}(?![\\s\\S])",
+      "pattern": "^[a-f0-9]{32}$",
       "description": "Unique trace identifier (32 lowercase hex characters)",
       "examples": [
         "0af7651916cd43dd8448eb211c80319c"

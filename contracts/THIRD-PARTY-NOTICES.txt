@@ -1,6 +1,6 @@
-The ISO 8601 duration pattern of the scalar IsoDuration in common/types.tsp is adapted from
-ajv-formats: its `duration` expression, with \d written as [0-9] and the final $ written as
-(?![\s\S]). The $ inside (?!$) is unchanged.
+The ISO 8601 duration language of the scalar IsoDuration in common/types.tsp was originally
+adapted from ajv-formats's `duration` expression with \d written as [0-9], then rewritten into a
+lookaround-free regular expression ending in `$` for linear-time NFA schema validators.
 
 MIT License
 
