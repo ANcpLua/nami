@@ -36,7 +36,7 @@
     "eng/scripts/tests/test_branch_housekeeping.py": 11,
     "eng/scripts/tests/test_gate.py": 4,
     "eng/scripts/tests/test_inspection_packages.py": 3,
-    "eng/scripts/tests/test_run_tests.py": 14,
+    "eng/scripts/tests/test_run_tests.py": 15,
     "eng/scripts/tests/test_toolchain_pins.py": 1,
     "eng/scripts/tests/test_update_typespec.py": 20
   }

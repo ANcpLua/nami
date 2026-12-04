@@ -7,8 +7,8 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from run_tests import (LINUX_ONLY, HarnessError, lanes_of, missing_package_file, platform_minimum, read_results,
-                       result_lines, selection, verdict)
+from run_tests import (LINUX_ONLY, HarnessError, apply_floor_on_exit, lanes_of, missing_package_file,
+                       platform_minimum, read_results, result_lines, selection, verdict)
 
 SUITES = ("Unit", "Integration", "EndToEnd")
 # Two test lanes in one suite and none in the others, as plan rule 14 describes them.
@@ -121,6 +121,15 @@ class LinuxOnlySkipTests(unittest.TestCase):
         self.assertEqual((2, None), verdict(self.counts(skipped=10), 69, on_linux=False))
         self.assertEqual((2, None), verdict(self.counts(passed=59, failed=1), 69, on_linux=False))
         self.assertEqual((9, "executed fewer than 70 tests"), verdict(self.counts(), 70, on_linux=False))
+
+    def test_off_linux_zero_tests_exit_code_falls_through_to_verdict(self):
+        self.assertTrue(apply_floor_on_exit(0, on_linux=True))
+        self.assertTrue(apply_floor_on_exit(0, on_linux=False))
+        self.assertTrue(apply_floor_on_exit(8, on_linux=False))
+        self.assertFalse(apply_floor_on_exit(8, on_linux=True))
+        self.assertFalse(apply_floor_on_exit(2, on_linux=False))
+        self.assertEqual((9, "executed fewer than 1 tests"),
+                         verdict(self.counts(passed=0, failed=0, skipped=0, linux_only=0), 1, on_linux=False))
 
     def test_report_counts_a_skip_as_linux_only_by_the_end_of_its_reason(self):
         with tempfile.TemporaryDirectory() as temporary:

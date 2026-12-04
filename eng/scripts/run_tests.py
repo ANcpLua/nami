@@ -181,6 +181,15 @@ def platform_minimum(minimum, on_linux):
     return ["--minimum-expected-tests", str(minimum)] if on_linux else []
 
 
+def apply_floor_on_exit(code, on_linux):
+    """Whether verdict() should still run after MTP finishes with code.
+
+    Off Linux, platform_minimum() omits --minimum-expected-tests, so an empty selection returns MTP's
+    zero-tests exit code (8) instead of 9; verdict() then enforces the floor from the TRX report.
+    """
+    return code == 0 or (code == 8 and not on_linux)
+
+
 def verdict(counts, minimum, on_linux):
     """The exit code of one suite whose test process ended with 0, and what to print with it.
 
@@ -405,7 +414,7 @@ def main():
             summary["suites"].append({"suite": name, "minimum": minimum, "filter": test_filter, "exitCode": code,
                                       **counts, "tests": names})
             print("\n".join(result_lines(name, counts, failed, code)), flush=True)
-            if code:
+            if not apply_floor_on_exit(code, on_linux):
                 return finish(summary, code)
             if not on_linux and counts["linuxOnly"]:
                 print(f"TEST SKIPS {name}: {counts['linuxOnly']} of the skipped tests need Linux; this machine is not Linux, so they count as run.", flush=True)
