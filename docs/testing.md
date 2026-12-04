@@ -82,10 +82,10 @@ enforces, in [`eng/test-suites.json`](../eng/test-suites.json); the two must agr
 ## Toolchain versions
 
 The compilers the product is built with, and where each version is set. `mise.toml` installs
-Bun 1.4.4 and Weaver 0.28.0 for the repository commands; no command needs Node.js. Both are
+Bun 1.4.5 and Weaver 0.28.0 for the repository commands; no command needs Node.js. Both are
 pinned in more places, which move together with `mise.toml`:
 
-- Bun: the image of the container's MCP build stage (`oven/bun:1.4.4`, `src/nami/Dockerfile:3`),
+- Bun: the image of the container's MCP build stage (`oven/bun:1.4.5`, `src/nami/Dockerfile:3`),
   and its type definitions (`@types/bun` in `src/nami.mcp/package.json`).
 - Weaver: `WEAVER_VERSION` in `registry/generate.py`, which refuses any other `weaver --version`;
   the `weaver` entry of `registry/source-pins.json`; and the installed-tool path in

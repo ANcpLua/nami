@@ -1,6 +1,6 @@
 # Base images are pinned by the digest of their multi-architecture index: the same Dockerfile builds linux/amd64 and
 # linux/arm64 natively (NativeAOT does not cross-compile here). Move a tag and its digest together.
-FROM oven/bun:1.4.4@sha256:1d22548f177f4ff38e0c15baa3c2c46c6c2060ba2d1bc573bb4720b407548f1d AS mcp
+FROM oven/bun:1.4.5@sha256:3aa040e5445efa09d75bb428a64ba50db13e2b3ac9b6b0c7f145615f62b2ee18 AS mcp
 WORKDIR /source
 COPY src/nami.mcp/package.json src/nami.mcp/bun.lock ./
 RUN bun install --frozen-lockfile
