@@ -356,7 +356,7 @@ implementations; the [model inventory](contracts/model-migration.csv) records mi
 
 ## Build
 
-`mise install` installs the pinned toolchain: the .NET SDK `11.0.100` (.NET 11,
+`mise install` installs the pinned toolchain: the .NET SDK `11.0.101` (.NET 11,
 pinned in `global.json` too), Weaver `0.29.0` and Bun. The build is Fallout, and
 `./eng/build.sh --help` lists every target.
 

@@ -7,7 +7,7 @@ Requirements I1 to I7 rest on one compiler fact, which the interceptor probe che
 | Fact | Value | Where it comes from |
 | --- | --- | --- |
 | Roslyn the generator is built against | `Microsoft.CodeAnalysis.CSharp` 5.9.0, `netstandard2.0` | `RoslynVersion` in `Version.props` |
-| Compiler that loads the generator and binds its interceptors | 5.12.0-1.26529.118, in .NET SDK 11.0.100 | `global.json`; `sdk/11.0.100/Roslyn/bincore` |
+| Compiler that loads the generator and binds its interceptors | 5.12.0-1.26569.104, in .NET SDK 11.0.101 | `global.json`; `sdk/11.0.101/Roslyn/bincore` |
 | Interceptable location | version 1: an opaque `data` string from `GetInterceptableLocation` | `InterceptableLocation.Version` |
 | Consumer setting | `InterceptorsNamespaces` names the namespace of the generated interceptors | MSBuild passes it to the compiler as a feature |
 

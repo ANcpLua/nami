@@ -1,5 +1,5 @@
 [tools]
-dotnet = "11.0.100"
+dotnet = "11.0.101"
 bun = "1.4.5"
 "github:open-telemetry/weaver" = "0.29.0"
 # pino 9.14.0 is a reviewed manual release: registry signature verified and all

@@ -7,7 +7,7 @@ RUN bun install --frozen-lockfile
 COPY src/nami.mcp/ ./
 RUN bun run build
 
-FROM mcr.microsoft.com/dotnet/sdk:11.0.100@sha256:65f3c7c6a25a239ab3e6719f2896147e7b68242ff2d8818dd70498bde6ef8bea AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0.101@sha256:6a14ece77c00a311b43289dd63ba7ae5aec70242374648fb9c32e629a1434f7d AS build
 WORKDIR /source
 RUN apt-get update && apt-get install -y --no-install-recommends clang zlib1g-dev && rm -rf /var/lib/apt/lists/*
 COPY . .
@@ -27,7 +27,7 @@ COPY --from=build /symbols /
 
 # Ubuntu 26.04 chiseled: glibc, libgcc and libstdc++ (all that the engine, Bun and libduckdb.so load), no shell, no
 # package manager, user app (1654). Not -extra: the engine runs with InvariantGlobalization and reads no time zone.
-FROM mcr.microsoft.com/dotnet/runtime-deps:11.0.0-resolute-chiseled@sha256:24534e1f18024d3f8026061537fa21ba424f46cc0cdab4297c5528937b1ae960
+FROM mcr.microsoft.com/dotnet/runtime-deps:11.0.1-resolute-chiseled@sha256:84a3c075e0dac9556c0f49a46ecc196dba0289e5b29b4b2eb9a655d94495819b
 # /app and everything in it belong to root, so the process (user app) can read and run its engine and its bundle but
 # not replace them. COPY makes the directory: WORKDIR would make it for the user this base image runs as, and the
 # owner of a directory renames and removes what is in it.

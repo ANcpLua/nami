@@ -12,7 +12,7 @@
   <PropertyGroup Label="Platform">
     <!-- The build host and product use the pinned .NET 11 runtime line. -->
     <!-- renovate: datasource=nuget depName=System.Security.Cryptography.Pkcs -->
-    <DotNetRuntimeVersion>11.0.0</DotNetRuntimeVersion>
+    <DotNetRuntimeVersion>11.0.1</DotNetRuntimeVersion>
     <!-- renovate: datasource=nuget depName=Microsoft.Extensions.TimeProvider.Testing -->
     <MicrosoftExtensionsVersion>10.11.0</MicrosoftExtensionsVersion>
     <!-- renovate: datasource=nuget depName=Microsoft.CodeAnalysis.CSharp -->
