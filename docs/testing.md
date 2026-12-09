@@ -96,13 +96,15 @@ pinned in more places, which move together with `mise.toml`:
 | .NET SDK | 11.0.101 | `global.json` (`rollForward: disable`) and `mise.toml`, which must agree; the container builds with `mcr.microsoft.com/dotnet/sdk:11.0.101` and runs on `runtime-deps:11.0.1-resolute-chiseled`, the chiseled Ubuntu 26.04 image of the runtime of `DotNetRuntimeVersion` in `Version.props` (the build and runtime stages of `src/nami/Dockerfile`); every base image is pinned by the digest of its multi-architecture index, which `test_toolchain_pins_agree` requires |
 | C# language version | 15.0, the SDK's default for `net11.0`; the `netstandard2.0` DuckDB generator sets `latest`, because its target framework would otherwise default to 7.3 | no `LangVersion` in `Directory.Build.props`; `internal/nami.collector.storage.generators/nami.collector.storage.generators.csproj:5` |
 | Roslyn inside the SDK | 5.12.0-1.26569.104 | ships with SDK 11.0.101 (`csc -version`); it compiles every project and runs the DuckDB generator |
-| Roslyn the DuckDB generator compiles against | 5.9.0 | `RoslynVersion` in `Version.props`, the `Microsoft.CodeAnalysis.CSharp` reference of `internal/nami.collector.storage.generators` |
+| Roslyn the DuckDB generator compiles against | 5.12.0 | `RoslynVersion` in `Version.props`, the `Microsoft.CodeAnalysis.CSharp` reference of `internal/nami.collector.storage.generators` |
 | Target framework, product, tests and build | `net11.0` | `Directory.Build.props`; `eng/build/build.csproj` |
 | Target framework, DuckDB generator | `netstandard2.0` | `internal/nami.collector.storage.generators` |
 | TypeScript | 7.1.0-beta | `src/nami.mcp/package.json` and `contracts/package.json`, with their `bun.lock` files |
 
-The generator is built against an older Roslyn API than the compiler that loads it, so it can use
-only what Roslyn 5.9.0 offers.
+The generator is built against the Roslyn release of the compiler that loads it: the package
+`Microsoft.CodeAnalysis.CSharp` 5.12.0 and the compiler assemblies of SDK 11.0.101 both have assembly
+version 5.12.0.0. `RoslynVersion` follows the SDK and does not go ahead of it: the compiler does not
+load a generator that references a newer Roslyn than its own (CS9057).
 
 ## Project roles and generated fixtures
 

@@ -1,7 +1,7 @@
 <Project>
   <PropertyGroup Label="nami Product Version">
     <NamiVersion>0.1.0</NamiVersion>
-    <McpVersion>2.3.0</McpVersion>
+    <McpVersion>2.4.1</McpVersion>
     <Version>$(NamiVersion)</Version>
   </PropertyGroup>
 
@@ -14,12 +14,15 @@
   <PropertyGroup Label="Platform">
     <!-- The build host and product use the pinned .NET 11 runtime line. -->
     <DotNetRuntimeVersion>11.0.1</DotNetRuntimeVersion>
-    <MicrosoftExtensionsVersion>10.11.0</MicrosoftExtensionsVersion>
-    <RoslynVersion>5.9.0</RoslynVersion>
+    <MicrosoftExtensionsVersion>11.1.0</MicrosoftExtensionsVersion>
+    <!-- The Roslyn of the pinned SDK's compiler (5.12.0 in SDK 11.0.101), which loads the storage
+         generator. Raise it with the SDK and not ahead of it: the compiler does not load a
+         generator built against a newer Roslyn than its own (CS9057). -->
+    <RoslynVersion>5.12.0</RoslynVersion>
   </PropertyGroup>
 
   <PropertyGroup Label="Generator tooling">
-    <VisualStudioThreadingAnalyzersVersion>18.12.1</VisualStudioThreadingAnalyzersVersion>
+    <VisualStudioThreadingAnalyzersVersion>18.13.4</VisualStudioThreadingAnalyzersVersion>
   </PropertyGroup>
 
   <PropertyGroup Label="Telemetry and wire">
@@ -35,10 +38,9 @@
          run it after any DuckDB bump because the option is experimental and its trigger
          timing has shifted between patch releases before. -->
     <DuckDBVersion>1.5.6.1</DuckDBVersion>
-    <!-- Pre-release kept: nuget.org has no stable 3.37.0 (newest stable 3.36.2, newest candidate 3.37.0-rc3). Checked 15 Nov 2026. -->
-    <GoogleProtobufVersion>3.37.0-rc1</GoogleProtobufVersion>
+    <GoogleProtobufVersion>3.37.0</GoogleProtobufVersion>
     <GrpcAspNetCoreVersion>2.85.0</GrpcAspNetCoreVersion>
-    <GrpcToolsVersion>2.85.0</GrpcToolsVersion>
+    <GrpcToolsVersion>2.86.0</GrpcToolsVersion>
   </PropertyGroup>
 
   <PropertyGroup Label="Build and test tooling">
@@ -46,8 +48,9 @@
     <FalloutVersion>10.5.0</FalloutVersion>
     <!-- Fallout's build host targets net11.0 and uses the installed SDK's MSBuild at runtime. -->
     <MicrosoftBuildVersion>18.11.0</MicrosoftBuildVersion>
-    <!-- Fixture helpers consume Versioning; the build host compiles against Frameworks. -->
-    <NuGetVersion>7.9.0</NuGetVersion>
+    <!-- Fixture helpers consume Versioning; the build host compiles against Frameworks. SDK 11.0.101
+         ships both assemblies at this version. -->
+    <NuGetVersion>8.0.1</NuGetVersion>
   </PropertyGroup>
   <PropertyGroup Label="Verified transitive compatibility">
     <!-- Package bytes/API compatibility reviewed in the 2026-10-30 modernization. -->
@@ -62,7 +65,7 @@
     <NewtonsoftJsonVersion>14.0.1-beta2</NewtonsoftJsonVersion>
   </PropertyGroup>
   <!-- Fallout's consumers were verified against these dependency versions under 10.5.0-rc.3. 10.5.0
-       declares the same dependencies plus NuGet.Frameworks 7.9.0, which NuGetVersion already pins. -->
+       declares the same dependencies plus NuGet.Frameworks 7.9.0, which NuGetVersion pins higher. -->
   <PropertyGroup Label="Fallout transitive dependencies">
     <!-- The newer Azure family requires MSAL versions whose cache-file creation fails on
          macOS arm64. Keep the coherent Azure family while independently updating its clients. -->
