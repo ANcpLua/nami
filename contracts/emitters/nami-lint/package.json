@@ -11,6 +11,6 @@
   },
   "version": "0.1.0",
   "peerDependencies": {
-    "@typespec/compiler": "1.18.0"
+    "@typespec/compiler": "1.19.0"
   }
 }

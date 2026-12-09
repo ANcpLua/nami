@@ -4,10 +4,10 @@
   "packages": [
     {
       "package": "@typespec/compiler",
-      "version": "1.18.0",
+      "version": "1.19.0",
       "role": "compiler",
       "tag": "latest",
-      "integrity": "sha512-1KdfK2rVLtBKB+VaoDPUDFr9k/tNH7HqytJHJIMT8GouoDCCCA6Una8M4wBbc2T/J9/79EM+tqVHIXrO/c8V8Q==",
+      "integrity": "sha512-kO8maPI28uG0pCU5mNK0aC5YOCn3VE7rUl00neR2zW7FpJjLzY+kBfy88Z6Lop/CQs57DOrGXKla1TIoyfoq3w==",
       "peerDependencies": {},
       "entrypoints": {
         "./experimental/typekit:types": {
@@ -64,13 +64,13 @@
     },
     {
       "package": "@typespec/http",
-      "version": "1.18.0",
+      "version": "1.19.0",
       "role": "core library",
       "tag": "latest",
-      "integrity": "sha512-5RmsHcfJYIEKanRQDNYs4kRQQBtVDW46sCNdpbG1fgORzqjEP/Nkx+jFRHW99RlLwcAzX5VbrzM2TgzNCmcPfg==",
+      "integrity": "sha512-6g8iEFGpUkWmB0ySaHpnJTSM6fdstfXl0hzpyxckA6JaQq55pe3ZRzUH4D8KBtgDyFO5aCN9TrwDKn0JOmvBSg==",
       "peerDependencies": {
-        "@typespec/streams": "^0.88.0",
-        "@typespec/compiler": "^1.18.0"
+        "@typespec/streams": "^0.89.0",
+        "@typespec/compiler": "^1.19.0"
       },
       "entrypoints": {
         "./experimental/typekit:types": {
@@ -117,12 +117,12 @@
     },
     {
       "package": "@typespec/json-schema",
-      "version": "1.18.0",
+      "version": "1.19.0",
       "role": "schema emitter",
       "tag": "latest",
-      "integrity": "sha512-prY6RniKylTQfdxkF5cv+iQ2rB3Q6regX0QTQjdS/4sfVrJiCpnFEqQFFVLsOQmqwhRBkHTEnbkZ+kL9tU7K4g==",
+      "integrity": "sha512-yLDev9VdbDoWyOynEc+JfzP3lcSVErlSSRm47cY3DRslypGmzdcLCI7I0l1BC/gRB41KEmJJkpcNwCrJC/YuIw==",
       "peerDependencies": {
-        "@typespec/compiler": "^1.18.0"
+        "@typespec/compiler": "^1.19.0"
       },
       "entrypoints": {
         "./testing:types": {
@@ -149,13 +149,13 @@
     },
     {
       "package": "@typespec/openapi",
-      "version": "1.18.0",
+      "version": "1.19.0",
       "role": "core library",
       "tag": "latest",
-      "integrity": "sha512-b8zEqdZLqM2G6J0J0iACRfibVgVavBYib9qEqXkcJQSxT4QRKELMoa0LYia+qzmVwETq3is6xc6CcEU7RD/1JQ==",
+      "integrity": "sha512-tv201UnB3IaYKA86o3PR+njsTvUs8x51ZzHsSMHvjqbNYcskOVuIUHlZ7pSEGZg0pRRpbJfgjrL5fDpZ3/KlVg==",
       "peerDependencies": {
-        "@typespec/http": "^1.18.0",
-        "@typespec/compiler": "^1.18.0"
+        "@typespec/http": "^1.19.0",
+        "@typespec/compiler": "^1.19.0"
       },
       "entrypoints": {
         "./testing:types": {
@@ -182,19 +182,19 @@
     },
     {
       "package": "@typespec/openapi3",
-      "version": "1.18.0",
+      "version": "1.19.0",
       "role": "schema emitter",
       "tag": "latest",
-      "integrity": "sha512-eUgFB9bViCYu/NVW+m0JPUssWC0EloA+JEELyvbegNfIBmpH16oe+jYw0H6/UFy/KvaxAfAdmY3IrZMv0EujQA==",
+      "integrity": "sha512-rPzi0TK8n6zjeKNXFQc12NcARnAEnsoDLzFkS+3L3fNw6yql90rkMWIp4j05AWZomAnia8ZF0Cdt/S4rXr8keA==",
       "peerDependencies": {
-        "@typespec/sse": "^0.88.0",
-        "@typespec/http": "^1.18.0",
-        "@typespec/events": "^0.88.0",
-        "@typespec/openapi": "^1.18.0",
-        "@typespec/streams": "^0.88.0",
-        "@typespec/compiler": "^1.18.0",
-        "@typespec/versioning": "^0.88.0",
-        "@typespec/json-schema": "^1.18.0"
+        "@typespec/sse": "^0.89.0",
+        "@typespec/http": "^1.19.0",
+        "@typespec/events": "^0.89.0",
+        "@typespec/openapi": "^1.19.0",
+        "@typespec/streams": "^0.89.0",
+        "@typespec/compiler": "^1.19.0",
+        "@typespec/versioning": "^0.89.0",
+        "@typespec/json-schema": "^1.19.0"
       },
       "entrypoints": {
         "./testing:types": {
@@ -221,12 +221,12 @@
     },
     {
       "package": "@typespec/versioning",
-      "version": "0.88.0",
+      "version": "0.89.0",
       "role": "preview library",
       "tag": "latest",
-      "integrity": "sha512-XhPJ4ItiqPwmpgo3esDKEbRU5UA5YRrNpWpyCdhFC/XYCJLUxXYHak392Yb1LzNjvseqjGNf/FXM2W03FhghKA==",
+      "integrity": "sha512-qjaYAOfiND6tUXWstyuLPFWAo/+kPsWNilizG0ht0w43y7zLGDA1jKzaEGbEXjzHN11goDQqDh/TwDAiuCbWpA==",
       "peerDependencies": {
-        "@typespec/compiler": "^1.18.0"
+        "@typespec/compiler": "^1.19.0"
       },
       "entrypoints": {
         "./testing:types": {
