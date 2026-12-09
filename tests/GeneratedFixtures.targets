@@ -37,8 +37,11 @@
           BeforeTargets="ResolveAssemblyReferences;_GetCopyToOutputDirectoryItemsFromThisProject;GetCopyToPublishDirectoryItems"
           DependsOnTargets="GenerateFixtureProjects"
           Condition="'@(GeneratedFixture)' != '' and '$(DesignTimeBuild)' != 'true'">
+    <!-- MSBuildIsRestoring=true evaluates the fixture as the restore phase of `dotnet build` does:
+         without the obj/*.nuget.g.props and .targets that this restore is about to rewrite
+         (Microsoft.Common.props, SDK 11.0.101). -->
     <MSBuild Projects="%(_GeneratedFixture.ProjectPath)" Targets="Restore"
-             Properties="Configuration=$(Configuration);ShouldUnsetParentConfigurationAndPlatform=false;_NamiFixtureRestore=true"
+             Properties="Configuration=$(Configuration);ShouldUnsetParentConfigurationAndPlatform=false;MSBuildIsRestoring=true"
              RemoveProperties="BuildingSolutionFile;CurrentSolutionConfigurationContents;TargetFramework;RuntimeIdentifier;SelfContained;PublishAot;OutputPath;BaseOutputPath;IntermediateOutputPath;BaseIntermediateOutputPath;ArtifactsPath;UseArtifactsOutput;$(_GlobalPropertiesToRemoveFromProjectReferences);$(_JetBrainsProjectReferenceGlobalPropertiesToRemove)"
              BuildInParallel="false" />
     <!-- ResolveProjectReferences has already built the support graph. The child uses ordinary
