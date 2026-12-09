@@ -1,11 +1,12 @@
 import json
+import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from inspect_agent import Failure, validate_package
+from inspect_agent import Failure, stop_host, validate_package
 
 
 class PackageIdentityTests(unittest.TestCase):
@@ -38,6 +39,33 @@ class PackageIdentityTests(unittest.TestCase):
             self.assertEqual("1.2.3", validate_package(root, {}, "external", "1.2.3"))
             with self.assertRaises(Failure):
                 validate_package(root, {}, "external", "1.2.4")
+
+
+class HostStopTests(unittest.TestCase):
+    # A stand-in for the HTTP host: it says when its SIGTERM handling is in place, then waits without reading input.
+    def host(self, on_sigterm):
+        script = ("import signal, sys, time\n"
+                  f"signal.signal(signal.SIGTERM, {on_sigterm})\n"
+                  "print('ready', flush=True)\n"
+                  "time.sleep(60)\n")
+        process = subprocess.Popen([sys.executable, "-c", script], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True)
+        self.addCleanup(process.stdout.close)
+        self.addCleanup(process.kill)
+        self.assertEqual("ready\n", process.stdout.readline())
+        return process
+
+    def test_host_that_ends_on_sigterm_stopped_cleanly(self):
+        self.assertEqual((0, None), stop_host(self.host("lambda *_: sys.exit(0)"), 10))
+
+    def test_host_that_ignores_sigterm_is_killed_and_reported(self):
+        code, problem = stop_host(self.host("signal.SIG_IGN"), 0.5)
+        self.assertEqual(-9, code)
+        self.assertEqual("HTTP host required forced shutdown.", problem)
+
+    def test_host_that_fails_while_stopping_is_reported(self):
+        code, problem = stop_host(self.host("lambda *_: sys.exit(3)"), 10)
+        self.assertEqual(3, code)
+        self.assertEqual("HTTP host exited unsuccessfully; see http-server.log.", problem)
 
 
 if __name__ == "__main__":

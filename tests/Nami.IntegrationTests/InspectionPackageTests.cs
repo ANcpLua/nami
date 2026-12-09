@@ -7,7 +7,7 @@ namespace Nami.IntegrationTests;
 public sealed class InspectionPackageTests(TestContext context)
 {
     [TestMethod]
-    public async Task PackageIdentity_WorkspaceLinksAndExternalPins_AreValidated()
+    public async Task InspectAgent_PackageIdentityAndHostStop_AreValidated()
     {
         var result = await ProcessRunner.RunAsync("python3",
             [Path.Combine(ProcessRunner.RepositoryRoot, "eng/scripts/tests/test_inspection_packages.py")],

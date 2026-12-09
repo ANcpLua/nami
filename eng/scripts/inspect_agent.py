@@ -25,6 +25,9 @@ BASE = state_root(ROOT) / "inspection"
 RANK = {"error": 0, "warning": 1, "note": 2}
 GENERATED = ["src/nami.collector.ingestion/Generated", "src/nami.collector.storage/Generated", "contracts/generated", "internal/nami.contracts/Nami", "contracts/json-schema", "contracts/openapi",
              "src/nami.mcp/src/contracts/generated"]
+# The stop budget the lane gives its HTTP host (NAMI_STOP_BUDGET_SECONDS; the product's default). Within it the
+# host ends its engine, by SIGKILL at the latest, so the lane waits a little longer before it calls a stop forced.
+STOP_BUDGET_SECONDS = 8
 
 
 class Failure(Exception):
@@ -89,6 +92,22 @@ def output_hash(target, root=ROOT):
 
 def tool(command, arguments):
     return subprocess.check_output([str(command), *arguments], cwd=ROOT, text=True, timeout=15).strip()
+
+
+def stop_host(server, wait):
+    """Stop the HTTP host as a container runtime does and return its exit code and what was wrong with the stop.
+
+    SIGTERM is the host's stop request in HTTP mode: it closes its listener, ends its engine and exits 0
+    (src/nami.mcp/src/main.ts). Its input ends it only with --stdio, so closing that input stops nothing here.
+    A host that is still running after the wait is killed, and only that is a forced shutdown.
+    """
+    server.terminate()
+    try:
+        code = server.wait(timeout=wait)
+    except subprocess.TimeoutExpired:
+        server.kill()
+        return server.wait(), "HTTP host required forced shutdown."
+    return code, "HTTP host exited unsuccessfully; see http-server.log." if code else None
 
 
 def runtimes(pin):
@@ -291,7 +310,8 @@ class Run:
                 environment[key] = value
         keys = metadata["config"]
         server_env = {keys["AuthMode"]: "Unsecured", keys["ProjectKeys"]: "{}", keys["OtlpPort"]: "0",
-                      keys["GrpcPort"]: "0", keys["BindAddress"]: "127.0.0.1", "ASPNETCORE_URLS": "http://127.0.0.1:0"}
+                      keys["GrpcPort"]: "0", keys["BindAddress"]: "127.0.0.1", "ASPNETCORE_URLS": "http://127.0.0.1:0",
+                      keys["StopBudgetSeconds"]: str(STOP_BUDGET_SECONDS)}
         eras = ["modern", "legacy"] if self.args.era == "both" else [self.args.era]
         transports = ["stdio", "http"] if self.args.transport == "both" else [self.args.transport]
         binary = ROOT / "artifacts/publish/nami"
@@ -306,7 +326,8 @@ class Run:
                         listener.bind(("127.0.0.1", 0)); port = listener.getsockname()[1]
                     http_env = dict(environment, **server_env, **{keys["Port"]: str(port), keys["DataPath"]: str(Path(state) / "http.duckdb")})
                     with (self.directory / "http-server.log").open("w") as log:
-                        server = subprocess.Popen(command, cwd=ROOT, env=http_env, stdin=subprocess.PIPE, stdout=log, stderr=log)
+                        # No input, as in a container: the HTTP host must neither need nor watch it.
+                        server = subprocess.Popen(command, cwd=ROOT, env=http_env, stdin=subprocess.DEVNULL, stdout=log, stderr=log)
                     deadline = time.monotonic() + 30
                     while True:
                         if server.poll() is not None: raise Failure("ANALYSIS_FAILED", "HTTP MCP host exited; see http-server.log.")
@@ -348,18 +369,9 @@ class Run:
                         time.sleep(0.1)
                 finally:
                     if server:
-                        server.stdin.close()
-                        try:
-                            code = server.wait(timeout=10)
-                            self.summary["cleanup"]["httpExitCode"] = code
-                            if code:
-                                self.summary["problems"].append("HTTP host exited unsuccessfully; see http-server.log.")
-                        except subprocess.TimeoutExpired:
-                            server.terminate()
-                            try: server.wait(timeout=3)
-                            except subprocess.TimeoutExpired: server.kill(); server.wait()
-                            self.summary["cleanup"]["httpExitCode"] = server.returncode
-                            self.summary["problems"].append("HTTP host required forced shutdown.")
+                        code, problem = stop_host(server, STOP_BUDGET_SECONDS + 5)
+                        self.summary["cleanup"]["httpExitCode"] = code
+                        if problem: self.summary["problems"].append(problem)
         self.summary["coverage"] = dict(transports=transports, eras=eras, catalog=metadata["tools"], toolCalls=[metadata["probe"]],
                                         excludes=["Hosted OAuth/connectors", "business-logic correctness (covered by existing E2E suites)"])
         if self.summary["problems"]:
