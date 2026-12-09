@@ -15,7 +15,7 @@ root as shown below. The scripts resolve `nami.slnx`, the SDK in `global.json`, 
 | `./eng/inspect.sh --project nami.collector.storage` | Inspect one project with the full solution reference graph. |
 | `./eng/inspect.sh --file src/nami.collector.ingestion/OtlpConverter.MetricIdentity.cs` | Report findings for one file; build and reference context remain solution-wide. |
 
-The .NET test applications use MSTest 4.5.2 and native Microsoft.Testing.Platform. `tests/Nami.Tests` is a support
+The .NET test applications use MSTest 4.5.3 and native Microsoft.Testing.Platform. `tests/Nami.Tests` is a support
 library, not a fourth test application. `Nami.UnitTests`, `Nami.IntegrationTests` and
 `Nami.EndToEndTests` each own their `testconfig.json`: cooperative test deadlines are 30, 120 and
 300 seconds respectively, with existing test-specific overrides retained, including 600 seconds
@@ -441,7 +441,7 @@ The three inspection lanes share the same entry point:
 ```
 
 The C# lane loads `nami.slnx` even for a project/file scope. SDK and executable versions resolve
-from `mise.toml`; the SDK must also match `global.json`. JetBrains is pinned in the local
+from `mise.toml`; the SDK must also match `global.json`. JetBrains and RefTrace are pinned in the local
 `.config/dotnet-tools.json`. Missing tools require explicit installation; validation does not
 silently install another toolchain. Personal IDE settings do not select the inspection policy.
 

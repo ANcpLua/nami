@@ -5,6 +5,6 @@
     <PackageVersion Include="NuGet.Versioning" Version="$(NuGetVersion)" />
     <!-- Optional MSTest usage reporting; pruning it also removes Application Insights.
          Review this bound when the owning adapter advances its telemetry dependency. -->
-    <PrunePackageReference Include="Microsoft.Testing.Extensions.Telemetry" Version="2.5.2" />
+    <PrunePackageReference Include="Microsoft.Testing.Extensions.Telemetry" Version="2.5.3" />
   </ItemGroup>
 </Project>

@@ -210,7 +210,7 @@ freshness:
 
 ## E2E-Harness
 
-Der Harness verwendet ausschließlich MSTest.Sdk 4.5.2 auf der nativen Microsoft.Testing.Platform
+Der Harness verwendet ausschließlich MSTest.Sdk 4.5.3 auf der nativen Microsoft.Testing.Platform
 2.5.2, gesteuert durch `./eng/test.sh` und das Fallout-Gate. Gemeinsame Hilfen werden einmal in
 `Nami.Tests` kompiliert. Es gibt drei ausführbare Suiten nach Beweisart:
 
