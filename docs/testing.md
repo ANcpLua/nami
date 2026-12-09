@@ -417,6 +417,19 @@ test and inspection statuses without installing tools or reading raw reports int
 context. Agents must use this entry and bounded queries; they must not search old logs/SARIF/TRX
 or copy raw diagnostic files into prompts.
 
+The last line of `./eng/build.sh` is its verdict: `PASS build-Check in 7m02s`, or `FAIL` with the
+exit code. Warning and error lines that the run's own tools printed are listed once directly above
+it, and the verdict names their number: `PASS build-Check in 7m02s; 7 warning or error lines, listed
+above`. That is a pass: a Release build fails on every warning except the three codes it keeps as
+warnings (IL2104, IL3053 and NU1900, see the build policy above), so what is listed are those and
+what linkers print. On 2026-12-09 these were IL2104 and IL3053 on every machine and, on macOS, five
+lines of Apple's linker tools. The verdict counts nothing else. A lane the gate does not run, such
+as the three inspection lanes, has no part in it, and the gate's pass says nothing about that lane.
+`mise diagnostics` shows each lane's last record with its age
+(`inspection/dotnet: STALE; exit=2; ran 3h24m ago`) and the build record with its command and the
+same lines, so a record that an earlier command left is not read as a result of the run that just
+ended.
+
 Diagnostic state is outside the repository, under the user state directory, keyed by the
 checkout's canonical path. Each lane has exactly one `current` summary. A new run replaces that
 lane's preceding summary with `RUNNING`; it cannot show an older success as the new run.

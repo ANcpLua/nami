@@ -122,15 +122,33 @@ public sealed class BuildDiagnosticsTests(TestContext context)
         return result;
     }
 
-    [TestMethod]
-    public async Task QuietOutput_SuccessfulBuildWarning_RemainsVisible()
+    // The verdict is the last line. What it counts is listed directly above it, a repeated line once, so a reader
+    // of the end of the output sees both and nothing has to be looked up elsewhere.
+    private static void AssertPassListing(ProcessResult result, string warningOrError)
     {
-        var result =
-            await QuietAsync(
-                "printf 'tests/HostTransportTests.cs(97,6): warning MSTEST0052: Remove DynamicDataSourceType\\n'");
         Assert.AreEqual(0, result.ExitCode);
-        Assert.Contains("warning MSTEST0052", result.Output);
-        Assert.Contains("PASS WITH DIAGNOSTICS", result.Output);
+        var lines = result.Output.TrimEnd().Split('\n');
+        Assert.MatchesRegex(@"^1 warning or error line in the output of diagnostics-regression-[0-9a-f]{32} \(", lines[^3]);
+        Assert.AreEqual("  " + warningOrError, lines[^2]);
+        Assert.MatchesRegex(@"^PASS diagnostics-regression-[0-9a-f]{32} in \d+s; 1 warning or error line, listed above$",
+            lines[^1]);
+        Assert.HasCount(1, lines.Where(line => line.Contains(warningOrError, StringComparison.Ordinal)));
+    }
+
+    [TestMethod]
+    public async Task QuietOutput_SuccessfulBuildWarning_IsListedOnceAboveThePassThatCountsIt()
+    {
+        const string Warning = "tests/HostTransportTests.cs(97,6): warning MSTEST0052: Remove DynamicDataSourceType";
+        AssertPassListing(await QuietAsync($"printf '{Warning}\\n{Warning}\\n'"), Warning);
+    }
+
+    [TestMethod]
+    public async Task QuietOutput_RunWithoutWarnings_PassesPlainly()
+    {
+        var result = await QuietAsync("echo built");
+        Assert.AreEqual(0, result.ExitCode);
+        Assert.MatchesRegex(@"^PASS diagnostics-regression-[0-9a-f]{32} in \d+s$", result.Output.TrimEnd().Split('\n')[^1]);
+        Assert.DoesNotContain("warning or error line", result.Output);
     }
 
     [TestMethod]
@@ -143,12 +161,11 @@ public sealed class BuildDiagnosticsTests(TestContext context)
     }
 
     [TestMethod]
-    public async Task QuietOutput_UncodedToolError_RemainsVisible()
+    public async Task QuietOutput_UncodedToolError_IsListedOnceAboveThePassThatCountsIt()
     {
-        var result = await QuietAsync("printf '12:34:56 [DBG]   xcode-select: error: tool requires Xcode\\n'");
-        Assert.AreEqual(0, result.ExitCode);
-        Assert.Contains("xcode-select: error: tool requires Xcode", result.Output);
-        Assert.Contains("PASS WITH DIAGNOSTICS", result.Output);
+        // The step's header in the log repeats this command, with the words "error:" in it; it is not counted.
+        AssertPassListing(await QuietAsync("printf '12:34:56 [DBG]   xcode-select: error: tool requires Xcode\\n'"),
+            "xcode-select: error: tool requires Xcode");
     }
 
     [TestMethod]

@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
 # Runs build steps quietly. The terminal gets one line per step (for a Fallout run, its target
-# table), then PASS or FAIL with the total time and the log path. Compiler/build diagnostics
-# remain visible on success as well; a failing step adds its last 60
-# lines (for a Fallout run, the failing target's). The whole output goes to
-# external current diagnostic state. The exit code is the failing step's, else 0. NAMI_VERBOSE=1 streams
-# everything to the terminal instead.
+# table), then PASS or FAIL with the total time as the last line. A failing step adds its last 60
+# lines (for a Fallout run, the failing target's). The warning and error lines of the run's own
+# output are printed once, directly above the verdict, which names their number: the verdict
+# counts nothing it does not print, and nothing another command recorded. A pass with such lines
+# is a pass (exit 0); Release builds already fail on every warning the build policy does not keep
+# as one (Directory.Build.props). The whole output goes to external current diagnostic state.
+# The exit code is the failing step's, else 0. NAMI_VERBOSE=1 streams everything to the terminal
+# instead.
 #
 #   eng/scripts/quiet.sh <name> '<command>' ['<command>' ...]  each command through bash, in order,
 #                                                         stopping at the first failure
@@ -25,21 +28,23 @@ plain() {
   perl -pe 'BEGIN { $| = 1 } s/\e\[[0-?]*[ -\/]*[@-~]//g; s/\e\][^\a\e]*(?:\a|\e\\)//g; s/^.*\r(?=.)//; s/\r$//; s/\xc2\xa0/ /g; s/\xe2\x80\x8b//g'
 }
 
+# The warning and error lines of a log, each once. A step's header (run_step writes it, with the
+# step's command) is not output of the run, whatever words the command contains.
 diagnostic_lines() {
-  perl -ne 's/^\d{2}:\d{2}:\d{2} \[[A-Z]+\] //;
+  perl -ne 'next if /^===== /;
+    s/^\d{2}:\d{2}:\d{2} \[[A-Z]+\] //;
     s/^[ \t]+//;
     print if /\b(?:warning|error)\s+[A-Z]+\d+\s*:|(?:^|:\s+)(?:warning|error)\s*:/i && !$seen{$_}++' "$1"
 }
 
-# Keep long-running verification useful without streaming every successful compilation line.
+# Keep long-running verification useful without streaming every successful compilation line: the
+# test runner's progress. Warning and error lines wait for the end (diagnostic_lines), where each
+# is printed once next to the verdict that counts it.
 live_progress() {
   perl -ne 'BEGIN { $| = 1 }
     s/^\d{2}:\d{2}:\d{2} \[[A-Z]+\] //;
     s/^[ \t]+//;
-    if (/^(?:TEST (?:RUN:|SUITE:|RESULT|FAILED |WAIT|SETUP FAILED:|REPORT FAILED:|MINIMUM FAILED:|RUN PASSED:)|Results:|Summary:)/) {
-      print; next;
-    }
-    print if /\b(?:warning|error)\s+[A-Z]+\d+\s*:|(?:^|:\s+)(?:warning|error)\s*:/i && !$seen{$_}++'
+    print if /^(?:TEST (?:RUN:|SUITE:|RESULT|FAILED |WAIT|SETUP FAILED:|REPORT FAILED:|MINIMUM FAILED:|RUN PASSED:)|Results:|Summary:)/'
 }
 
 # The rows of the last Fallout target table in a step's output. Targets that succeeded in under a
@@ -146,22 +151,31 @@ main() {
     done
   fi
 
-  if ((status == 0)); then
-    local diagnostics
-    diagnostics=$(diagnostic_lines "$work/log" | wc -l | tr -d ' ')
-    if ((diagnostics)); then
-      printf 'PASS WITH DIAGNOSTICS %s in %s (%d diagnostic lines); status: mise diagnostics\n' "$name" "$(duration $((SECONDS - started)))" "$diagnostics"
-    else
-      printf 'PASS %s in %s; status: mise diagnostics\n' "$name" "$(duration $((SECONDS - started)))"
-    fi
-  else
+  # What the verdict counts is what is printed here, from the same list: the warning and error
+  # lines of this run's own output, a repeated line once. Records of other lanes (mise diagnostics shows
+  # them, each with its age) are no part of it.
+  local diagnostics lines
+  diagnostic_lines "$work/log" >"$work/diagnostics"
+  diagnostics=$(wc -l <"$work/diagnostics" | tr -d ' ')
+  lines="$diagnostics warning or error line"
+  ((diagnostics == 1)) || lines+=s
+  if ((diagnostics)); then
+    printf '%s in the output of %s (a repeated line counts once):\n' "$lines" "$name"
+    sed 's/^/  /' "$work/diagnostics"
+  fi
+  if ((status != 0)); then
     printf 'FAIL %s in %s (exit %d%s); status: mise diagnostics\n' "$name" "$(duration $((SECONDS - started)))" "$status" "$failed"
+  elif ((diagnostics)); then
+    printf 'PASS %s in %s; %s, listed above\n' "$name" "$(duration $((SECONDS - started)))" "$lines"
+  else
+    printf 'PASS %s in %s\n' "$name" "$(duration $((SECONDS - started)))"
   fi
   mkdir -p "$diagnostic_root/build/current"
-  python3 - "$diagnostic_root/build/current/summary.json" "$name" "$status" <<'PY'
+  python3 - "$diagnostic_root/build/current/summary.json" "$name" "$status" "$work/diagnostics" <<'PY'
 import json, os, sys
 from pathlib import Path
-summary = {"status": "passed" if sys.argv[3] == "0" else "failed", "command": sys.argv[2], "exitCode": int(sys.argv[3])}
+summary = {"status": "passed" if sys.argv[3] == "0" else "failed", "command": sys.argv[2], "exitCode": int(sys.argv[3]),
+           "diagnostics": Path(sys.argv[4]).read_text(errors="replace").splitlines()}
 if os.environ.get("NAMI_DIAGNOSTIC_SOURCE"):
     summary["context"] = {"source": os.environ["NAMI_DIAGNOSTIC_SOURCE"]}
 Path(sys.argv[1]).write_text(json.dumps(summary, indent=2) + "\n")

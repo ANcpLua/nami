@@ -7,6 +7,7 @@ import os
 import re
 import shutil
 import sys
+import time
 from pathlib import Path
 
 LEGACY_ROOTS = ("artifacts/inspection", "artifacts/test-results", "artifacts/binlogs", "artifacts/logs",
@@ -126,9 +127,18 @@ def clean_workspace(root):
         remove(path)
 
 
+def age(seconds):
+    minutes = int(max(0, seconds) // 60)
+    if minutes < 60:
+        return f"{minutes}m" if minutes else "<1m"
+    return f"{minutes // 60}h{minutes % 60:02d}m" if minutes < 48 * 60 else f"{minutes // (24 * 60)}d"
+
+
 def show(root):
     base = state_root(root)
-    print("CURRENT DIAGNOSTICS (one record per lane; no historical runs)")
+    # Each record is the last run of its lane, whichever command that was and however long ago: a lane that no
+    # recent command ran still shows its old result, so every line says how old its record is.
+    print("CURRENT DIAGNOSTICS (one record per lane, each from that lane's last run; no historical runs)")
     found = False
     for lane in ("build", "tests", "contracts", "inspection/dotnet", "inspection/typescript", "inspection/mcp", "agent", "union"):
         path = base / lane / "current/summary.json"
@@ -159,7 +169,15 @@ def show(root):
                     exit_code = 2
             else:
                 status = "recorded " + status
-            print(f"{lane}: {status}; exit={exit_code}")
+            written = age(time.time() - path.stat().st_mtime)
+            print(f"{lane}: {status}; exit={exit_code}; " + (f"started {written} ago" if value.get("status") == "RUNNING" else
+                  f"{value['command']} ran {written} ago" if value.get("command") else f"ran {written} ago"))
+            # The build lane's own warning and error lines, as its command printed them above its verdict.
+            lines = value.get("diagnostics", []) if lane == "build" else []
+            if lines:
+                print(f"  {len(lines)} warning or error line{'' if len(lines) == 1 else 's'} in its output:")
+            for line in lines:
+                print("    " + line[:300])
             if lane == "contracts":
                 print(f"  generated files changed={len(value.get('fileChanges', []))}; wire={value.get('wire', {}).get('status', 'UNAVAILABLE')}; compatibility/quality=NOT_ASSESSED")
             for problem in value.get("problems", [])[:3]:
