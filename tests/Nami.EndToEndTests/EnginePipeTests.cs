@@ -116,26 +116,46 @@ public sealed class EnginePipeTests(TestContext context)
         // cancellation once it runs (ToolDispatcher.Run) and so goes on; a call at a full table is refused for
         // its id and the read loop goes on. At 843383e the slot stayed taken until the cancelled task had ended
         // and a call at a full table ended the engine (Mutants.lean, mutant_correctHost). The test sends what
-        // engine.ts sends: call 1, its cancel, then 32 new calls.
+        // engine.ts sends: a slow call, its cancel, then 32 new calls, and none of them may be refused
+        // (Design.fixed_noRefusal): today a full table refuses a call instead of ending the engine.
+        //
+        // Only a cancel that meets the slow call still running tests the freed slot. Then that call never answers:
+        // EngineProtocol.Reply writes only for an entry still pending. A slow call that finished first answers
+        // before any reply of the burst, since the engine writes replies in turn. On 2026-12-09 the slow call
+        // finished first in 3 of 19 runs on macOS, which the old precondition failed; such an attempt tests
+        // nothing and is repeated with new ids. A wrong outcome fails at once.
         await using var engine = await EngineProcess.StartAsync(Directory, context.CancellationToken);
         const string Trace = "00000000000000000000000000000001";
         await engine.SeedTraceAsync(Trace, 20_000, context.CancellationToken);
-        var slow = $"{{\"trace_id\":\"{Trace}\",\"max_bytes\":4096}}";
-        // DuckDB work runs on one writer: call 2's snapshot starts only after call 1's snapshot is done.
-        // When call 2 answers, call 1 has left its snapshot and is in ToolDispatcher.Run.
-        await engine.WriteAsync(Call("1", "traces_get", slow) + Call("2"), context.CancellationToken);
-        var setup = await engine.ReadRepliesAsync(["2"], TimeSpan.FromSeconds(120), context.CancellationToken);
-        Assert.IsTrue(setup.ContainsKey("2"), await engine.DescribeAsync());
-        Assert.IsFalse(setup.ContainsKey("1"), "Precondition: call 1 must still run; seed a larger trace.");
-        var burst = new StringBuilder(Cancel("1"));
-        for (var id = 100; id < 132; id++) burst.Append(Call(id.ToString(CultureInfo.InvariantCulture)));
-        await engine.WriteAsync(burst.ToString(), context.CancellationToken);
-        var expected = Enumerable.Range(100, 32).Select(static id => id.ToString(CultureInfo.InvariantCulture)).ToArray();
-        var replies = await engine.ReadRepliesAsync(expected, TimeSpan.FromSeconds(120), context.CancellationToken);
-        var answered = expected.Count(replies.ContainsKey);
-        Assert.AreEqual(32, answered,
-            $"All 32 new calls are within the host's limit and must be answered; answered {answered}; {await engine.DescribeAsync()}");
-        await engine.AssertServesAsync("200", context.CancellationToken);
+        var slowInput = $"{{\"trace_id\":\"{Trace}\",\"max_bytes\":4096}}";
+        const int Attempts = 5;
+        for (var attempt = 1; attempt <= Attempts; attempt++)
+        {
+            var (slow, fast) = ($"slow{attempt}", $"fast{attempt}");
+            // DuckDB work runs on one writer: the fast call's snapshot starts only after the slow call's is done.
+            // When the fast call answers, the slow call has left its snapshot and is in ToolDispatcher.Run.
+            await engine.WriteAsync(Call(slow, "traces_get", slowInput) + Call(fast), context.CancellationToken);
+            var setup = await engine.ReadRepliesAsync([fast], TimeSpan.FromSeconds(120), context.CancellationToken);
+            Assert.IsTrue(setup.ContainsKey(fast), await engine.DescribeAsync());
+            if (setup.ContainsKey(slow)) continue;
+
+            var expected = Enumerable.Range(attempt * 100, 32).Select(static id => id.ToString(CultureInfo.InvariantCulture)).ToArray();
+            var burst = new StringBuilder(Cancel(slow));
+            foreach (var id in expected) burst.Append(Call(id));
+            await engine.WriteAsync(burst.ToString(), context.CancellationToken);
+            var replies = await engine.ReadRepliesAsync(expected, TimeSpan.FromSeconds(120), context.CancellationToken);
+            var answered = expected.Count(replies.ContainsKey);
+            Assert.AreEqual(32, answered,
+                $"All 32 new calls are within the host's limit and must be answered; answered {answered}; {await engine.DescribeAsync()}");
+            var refused = expected.Where(id => replies[id].GetProperty("is_error").GetBoolean() &&
+                                               replies[id].GetProperty("result").GetProperty("code").GetString() == "collector_unavailable");
+            Assert.IsEmpty(refused, "The cancel must free its slot when it is read, so no call within the host's limit is refused.");
+            await engine.AssertServesAsync($"health{attempt}", context.CancellationToken);
+            if (!replies.ContainsKey(slow)) return;
+        }
+
+        Assert.Fail($"In {Attempts} attempts the slow call always finished before its cancel was read, so no attempt " +
+                    "tested a freed slot; seed a larger trace.");
     }
 
     /// <summary>The published engine started with <c>--engine</c>, as engine.ts starts it.</summary>
