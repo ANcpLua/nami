@@ -2,7 +2,7 @@
 
 Private TypeScript library for one CLI-driven diagnose → plan → apply → validate workflow.
 TypeSpec owns diagnostic identities and offered text fixes. `eng/agent-policy/Policy.lean`
-owns transition decisions; the CLI executes that exact definition with the pinned Lean 4.34.1.
+owns transition decisions; the CLI executes that exact definition with the pinned Lean 4.36.0.
 No product MCP tools, telemetry schemas or internal HTTP service are added.
 
 Use from the repository root:
