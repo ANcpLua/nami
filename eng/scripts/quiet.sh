@@ -3,11 +3,12 @@
 # table), then PASS or FAIL with the total time as the last line. A failing step adds its last 60
 # lines (for a Fallout run, the failing target's). The warning and error lines of the run's own
 # output are printed once, directly above the verdict, which names their number: the verdict
-# counts nothing it does not print, and nothing another command recorded. A pass with such lines
-# is a pass (exit 0); Release builds already fail on every warning the build policy does not keep
-# as one (Directory.Build.props). The whole output goes to external current diagnostic state.
-# The exit code is the failing step's, else 0. NAMI_VERBOSE=1 streams everything to the terminal
-# instead.
+# counts nothing it does not print, and nothing another command recorded. Such a line fails the
+# run, also when every step passed, unless eng/accepted-warnings.json accepts it: an accepted line
+# is printed with its reason, and a run with no other line passes. The whole output goes to
+# external current diagnostic state. The exit code is the failing step's, else 1 for a line that
+# is not accepted, else 0. NAMI_VERBOSE=1 streams everything to the terminal instead and judges
+# nothing but the steps' exit codes.
 #
 #   eng/scripts/quiet.sh <name> '<command>' ['<command>' ...]  each command through bash, in order,
 #                                                         stopping at the first failure
@@ -153,29 +154,70 @@ main() {
 
   # What the verdict counts is what is printed here, from the same list: the warning and error
   # lines of this run's own output, a repeated line once. Records of other lanes (mise diagnostics shows
-  # them, each with its age) are no part of it.
-  local diagnostics lines
-  diagnostic_lines "$work/log" >"$work/diagnostics"
+  # them, each with its age) are no part of it. eng/accepted-warnings.json names the lines that nami's
+  # code cannot remove; every other line fails the run. When that file cannot be read, no line is accepted.
+  local diagnostics accepted lines acceptedLines
+  diagnostic_lines "$work/log" >"$work/listed"
+  : >"$work/accepted"
+  : >"$work/accepted-reasons"
+  if ! python3 - "$root/eng/accepted-warnings.json" "$work/listed" "$work/diagnostics" "$work/accepted" "$work/accepted-reasons" <<'PY'
+import json, sys
+from pathlib import Path
+entries = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))["accepted"]
+counted, accepted, reasons = [], [], []
+for line in Path(sys.argv[2]).read_text(errors="replace").splitlines():
+    path = line.replace("\\", "/").lower()
+    # An accepted line has the entry's code for its assembly and names the assembly's file in the folder NuGet
+    # gives this version of the package (<id in lower case>/<version>/): another version is another line.
+    entry = next((entry for entry in entries
+                  if f"warning {entry['code']}: Assembly '{entry['assembly']}'" in line
+                  and f"/{entry['package']}/{entry['version']}/".lower() in path), None)
+    if entry is None:
+        counted.append(line)
+    else:
+        accepted.append(line)
+        reasons += [line, f"  accepted for {entry['package']} {entry['version']}: {entry['reason']}"]
+for index, lines in ((3, counted), (4, accepted), (5, reasons)):
+    Path(sys.argv[index]).write_text("".join(line + "\n" for line in lines))
+PY
+  then
+    printf 'eng/accepted-warnings.json could not be read: no line is accepted\n'
+    cp "$work/listed" "$work/diagnostics"
+    : >"$work/accepted"
+    : >"$work/accepted-reasons"
+  fi
   diagnostics=$(wc -l <"$work/diagnostics" | tr -d ' ')
+  accepted=$(wc -l <"$work/accepted" | tr -d ' ')
   lines="$diagnostics warning or error line"
   ((diagnostics == 1)) || lines+=s
+  acceptedLines="$accepted accepted warning or error line"
+  ((accepted == 1)) || acceptedLines+=s
+  if ((accepted)); then
+    printf '%s in the output of %s (eng/accepted-warnings.json):\n' "$acceptedLines" "$name"
+    sed 's/^/  /' "$work/accepted-reasons"
+  fi
   if ((diagnostics)); then
     printf '%s in the output of %s (a repeated line counts once):\n' "$lines" "$name"
     sed 's/^/  /' "$work/diagnostics"
+    if ((status == 0)); then
+      status=1
+      failed=": $lines, listed above"
+    fi
   fi
   if ((status != 0)); then
     printf 'FAIL %s in %s (exit %d%s); status: mise diagnostics\n' "$name" "$(duration $((SECONDS - started)))" "$status" "$failed"
-  elif ((diagnostics)); then
-    printf 'PASS %s in %s; %s, listed above\n' "$name" "$(duration $((SECONDS - started)))" "$lines"
+  elif ((accepted)); then
+    printf 'PASS %s in %s; %s, listed above\n' "$name" "$(duration $((SECONDS - started)))" "$acceptedLines"
   else
     printf 'PASS %s in %s\n' "$name" "$(duration $((SECONDS - started)))"
   fi
   mkdir -p "$diagnostic_root/build/current"
-  python3 - "$diagnostic_root/build/current/summary.json" "$name" "$status" "$work/diagnostics" <<'PY'
+  python3 - "$diagnostic_root/build/current/summary.json" "$name" "$status" "$work/diagnostics" "$work/accepted" <<'PY'
 import json, os, sys
 from pathlib import Path
 summary = {"status": "passed" if sys.argv[3] == "0" else "failed", "command": sys.argv[2], "exitCode": int(sys.argv[3]),
-           "diagnostics": Path(sys.argv[4]).read_text(errors="replace").splitlines()}
+           "diagnostics": Path(sys.argv[4]).read_text(errors="replace").splitlines(),
+           "accepted": Path(sys.argv[5]).read_text(errors="replace").splitlines()}
 if os.environ.get("NAMI_DIAGNOSTIC_SOURCE"):
     summary["context"] = {"source": os.environ["NAMI_DIAGNOSTIC_SOURCE"]}
 Path(sys.argv[1]).write_text(json.dumps(summary, indent=2) + "\n")

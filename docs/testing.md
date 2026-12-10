@@ -37,8 +37,9 @@ Release builds and every build on CI (`CI=true`) treat warnings as errors and fa
 findings (NU1901 to NU1904). `Directory.Build.props` sets this for every project, and
 `BuildPolicyTests` checks each C# project of `nami.slnx`. Three codes stay warnings: IL2104 and
 IL3053, ILC's NativeAOT summaries of DuckDB.NET.Data's trim and AOT warnings, and NU1900,
-vulnerability data that could not be read. Local Debug builds keep warnings as warnings and still
-audit.
+vulnerability data that could not be read. The gate's verdict still counts the two summaries and
+accepts them for one package version (below, "Current diagnostics"). Local Debug builds keep
+warnings as warnings and still audit.
 
 The shared `Nami.Tests` project uses ingestion's upstream OTLP types but does not reference storage.
 Database seeding belongs to `Nami.IntegrationTests/StorageTestData.cs`. Generated BuildEvidence and
@@ -419,11 +420,22 @@ or copy raw diagnostic files into prompts.
 
 The last line of `./eng/build.sh` is its verdict: `PASS build-Check in 7m02s`, or `FAIL` with the
 exit code. Warning and error lines that the run's own tools printed are listed once directly above
-it, and the verdict names their number: `PASS build-Check in 7m02s; 7 warning or error lines, listed
-above`. That is a pass: a Release build fails on every warning except the three codes it keeps as
-warnings (IL2104, IL3053 and NU1900, see the build policy above), so what is listed are those and
-what linkers print. On 2026-12-09 these were IL2104 and IL3053 on every machine and, on macOS, five
-lines of Apple's linker tools. The verdict counts nothing else. A lane the gate does not run, such
+it, and the verdict names their number. Such a line fails the run, also when every step passed:
+`FAIL build-Check in 7m02s (exit 1: 1 warning or error line, listed above)`. A Release build already
+fails on every warning except the three codes it keeps as warnings (IL2104, IL3053 and NU1900, see
+the build policy above); the verdict adds what the build does not judge, such as a linker's lines.
+
+The one exception is a line that [`eng/accepted-warnings.json`](../eng/accepted-warnings.json)
+accepts: a code for an assembly of one version of a package, with the reason. It is listed as
+accepted with that reason, and the run passes: `PASS build-Check in 7m02s; 2 accepted warning or
+error lines, listed above`. Since 2026-12-10 the file accepts IL2104 and IL3053 for
+DuckDB.NET.Data 1.5.6.1, whose trim and AOT warnings no change to nami removes. Under another
+version of the package the line counts again, and `test_gate.py` fails while an entry names a
+version that `Version.props` no longer pins. On a Mac the link printed five more lines until that
+day (`xcodebuild` missing, four of `dsymutil`); `Directory.Build.props` now sets
+`UseLdClassicXCodeLinker` and `StripSymbols` to `false` there and says why.
+
+The verdict counts nothing else. A lane the gate does not run, such
 as the three inspection lanes, has no part in it, and the gate's pass says nothing about that lane.
 `mise diagnostics` shows each lane's last record with its age
 (`inspection/dotnet: STALE; exit=2; ran 3h24m ago`) and the build record with its command and the

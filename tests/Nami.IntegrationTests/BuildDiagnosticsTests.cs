@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Nami.Tests.Infrastructure;
 
@@ -123,23 +124,74 @@ public sealed class BuildDiagnosticsTests(TestContext context)
     }
 
     // The verdict is the last line. What it counts is listed directly above it, a repeated line once, so a reader
-    // of the end of the output sees both and nothing has to be looked up elsewhere.
-    private static void AssertPassListing(ProcessResult result, string warningOrError)
+    // of the end of the output sees both and nothing has to be looked up elsewhere. A line that
+    // eng/accepted-warnings.json does not accept fails the run, also when its command exited with 0.
+    private static void AssertFailListing(ProcessResult result, string warningOrError)
     {
-        Assert.AreEqual(0, result.ExitCode);
+        Assert.AreEqual(1, result.ExitCode);
         var lines = result.Output.TrimEnd().Split('\n');
         Assert.MatchesRegex(@"^1 warning or error line in the output of diagnostics-regression-[0-9a-f]{32} \(", lines[^3]);
         Assert.AreEqual("  " + warningOrError, lines[^2]);
-        Assert.MatchesRegex(@"^PASS diagnostics-regression-[0-9a-f]{32} in \d+s; 1 warning or error line, listed above$",
+        Assert.MatchesRegex(
+            @"^FAIL diagnostics-regression-[0-9a-f]{32} in \d+s \(exit 1: 1 warning or error line, listed above\); status: mise diagnostics$",
             lines[^1]);
         Assert.HasCount(1, lines.Where(line => line.Contains(warningOrError, StringComparison.Ordinal)));
     }
 
     [TestMethod]
-    public async Task QuietOutput_SuccessfulBuildWarning_IsListedOnceAboveThePassThatCountsIt()
+    public async Task QuietOutput_SuccessfulBuildWarning_IsListedOnceAboveTheFailThatCountsIt()
     {
         const string Warning = "tests/HostTransportTests.cs(97,6): warning MSTEST0052: Remove DynamicDataSourceType";
-        AssertPassListing(await QuietAsync($"printf '{Warning}\\n{Warning}\\n'"), Warning);
+        AssertFailListing(await QuietAsync($"printf '{Warning}\\n{Warning}\\n'"), Warning);
+    }
+
+    // The entries of the one file that accepts a line, and for each the line ILC prints for it: the assembly's
+    // file in the folder NuGet gives that version of the package, the code and the assembly's name.
+    private static (string Line, string Package, string Version, string Reason)[] AcceptedLines(string? version = null)
+    {
+        using var document = JsonDocument.Parse(File.ReadAllText(
+            Path.Combine(ProcessRunner.RepositoryRoot, "eng/accepted-warnings.json")));
+        return [.. document.RootElement.GetProperty("accepted").EnumerateArray().Select(entry =>
+        {
+            var (code, assembly, package) = (entry.GetProperty("code").GetString(),
+                entry.GetProperty("assembly").GetString(), entry.GetProperty("package").GetString()!);
+            var folder = version ?? entry.GetProperty("version").GetString();
+            return ($"/home/runner/.nuget/packages/{package.ToLowerInvariant()}/{folder}/lib/net10.0/{assembly}.dll : " +
+                    $"warning {code}: Assembly '{assembly}' produced warnings. [/home/runner/work/nami/src/nami/nami.csproj]",
+                package, entry.GetProperty("version").GetString()!, entry.GetProperty("reason").GetString()!);
+        })];
+    }
+
+    [TestMethod]
+    public async Task QuietOutput_AcceptedPackageWarning_IsListedWithItsReasonAboveThePass()
+    {
+        var accepted = AcceptedLines();
+        Assert.IsNotEmpty(accepted);
+        foreach (var (line, package, version, reason) in accepted)
+        {
+            var result = await QuietAsync($"printf '%s\\n' \"{line}\" \"{line}\"");
+            Assert.AreEqual(0, result.ExitCode, result.Output);
+            var lines = result.Output.TrimEnd().Split('\n');
+            Assert.MatchesRegex(
+                @"^1 accepted warning or error line in the output of diagnostics-regression-[0-9a-f]{32} \(eng/accepted-warnings\.json\):$",
+                lines[^4]);
+            Assert.AreEqual("  " + line, lines[^3]);
+            Assert.AreEqual($"    accepted for {package} {version}: {reason}", lines[^2]);
+            Assert.MatchesRegex(
+                @"^PASS diagnostics-regression-[0-9a-f]{32} in \d+s; 1 accepted warning or error line, listed above$",
+                lines[^1]);
+        }
+    }
+
+    [TestMethod]
+    public async Task QuietOutput_AcceptedWarningUnderAnotherPackageVersion_CountsAgain()
+    {
+        foreach (var (line, _, _, _) in AcceptedLines("999.0.0"))
+        {
+            var result = await QuietAsync($"printf '%s\\n' \"{line}\"");
+            AssertFailListing(result, line);
+            Assert.DoesNotContain("accepted", result.Output);
+        }
     }
 
     [TestMethod]
@@ -161,10 +213,10 @@ public sealed class BuildDiagnosticsTests(TestContext context)
     }
 
     [TestMethod]
-    public async Task QuietOutput_UncodedToolError_IsListedOnceAboveThePassThatCountsIt()
+    public async Task QuietOutput_UncodedToolError_IsListedOnceAboveTheFailThatCountsIt()
     {
         // The step's header in the log repeats this command, with the words "error:" in it; it is not counted.
-        AssertPassListing(await QuietAsync("printf '12:34:56 [DBG]   xcode-select: error: tool requires Xcode\\n'"),
+        AssertFailListing(await QuietAsync("printf '12:34:56 [DBG]   xcode-select: error: tool requires Xcode\\n'"),
             "xcode-select: error: tool requires Xcode");
     }
 

@@ -1,0 +1,19 @@
+{
+  "description": "Warning lines of a run that nami's code cannot remove. eng/scripts/quiet.sh fails a run on every warning or error line of its output except these: a line with this code for this assembly that names the assembly's file in the folder NuGet gives this version of the package. It prints such a line as accepted, with the reason. Under another version of the package the line counts again, and test_gate.py fails as long as an entry names a version that Version.props no longer pins: decide the entry again then, or delete it.",
+  "accepted": [
+    {
+      "code": "IL2104",
+      "assembly": "DuckDB.NET.Data",
+      "package": "DuckDB.NET.Data.Full",
+      "version": "1.5.6.1",
+      "reason": "ILC's summary of the trim warnings inside the package's assembly. 1.5.6.1 is the newest stable version (nuget.org, 2026-12-10), and its assembly carries no RequiresUnreferencedCode, RequiresDynamicCode or DynamicallyAccessedMembers annotation. No change to nami's code removes the line."
+    },
+    {
+      "code": "IL3053",
+      "assembly": "DuckDB.NET.Data",
+      "package": "DuckDB.NET.Data.Full",
+      "version": "1.5.6.1",
+      "reason": "ILC's summary of the AOT analysis warnings inside the package's assembly. 1.5.6.1 is the newest stable version (nuget.org, 2026-12-10), and its assembly carries no RequiresUnreferencedCode, RequiresDynamicCode or DynamicallyAccessedMembers annotation. No change to nami's code removes the line."
+    }
+  ]
+}

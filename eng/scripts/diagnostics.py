@@ -178,6 +178,12 @@ def show(root):
                 print(f"  {len(lines)} warning or error line{'' if len(lines) == 1 else 's'} in its output:")
             for line in lines:
                 print("    " + line[:300])
+            accepted = value.get("accepted", []) if lane == "build" else []
+            if accepted:
+                print(f"  {len(accepted)} accepted warning or error line{'' if len(accepted) == 1 else 's'} "
+                      "(eng/accepted-warnings.json):")
+            for line in accepted:
+                print("    " + line[:300])
             if lane == "contracts":
                 print(f"  generated files changed={len(value.get('fileChanges', []))}; wire={value.get('wire', {}).get('status', 'UNAVAILABLE')}; compatibility/quality=NOT_ASSESSED")
             for problem in value.get("problems", [])[:3]:

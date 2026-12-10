@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import xml.etree.ElementTree as ElementTree
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -124,6 +125,24 @@ class GateTests(unittest.TestCase):
         # Offline: the lock files record the upstream hashes. A difference outside TEST_COPY_EXCEPTIONS is reported,
         # never fixed by editing a proto or a lock file.
         self.assertEqual([], proto_differences(ROOT))
+
+    def test_accepted_warnings_name_the_pinned_package_versions(self):
+        # eng/scripts/quiet.sh accepts a warning line for one version of a package. The entry has to name the version
+        # that is pinned: after a raise the line counts again, and this test fails until the entry is decided again.
+        versions = ElementTree.parse(ROOT / "Version.props").getroot()
+        pinned = {}
+        for package in ElementTree.parse(ROOT / "Directory.Packages.props").getroot().iter("PackageVersion"):
+            reference = re.fullmatch(r"\$\((\w+)\)", package.attrib["Version"])
+            if reference:
+                pinned[package.attrib["Include"]] = versions.findtext(f".//{reference.group(1)}")
+        accepted = json.loads((ROOT / "eng/accepted-warnings.json").read_text(encoding="utf-8"))["accepted"]
+        self.assertEqual([], [entry for entry in accepted
+                              if set(entry) != {"code", "assembly", "package", "version", "reason"}
+                              or not all(isinstance(value, str) and value.strip() for value in entry.values())],
+                         "An entry has a code, an assembly, a package, a version and a reason, each a text.")
+        self.assertEqual({entry["package"]: entry["version"] for entry in accepted},
+                         {entry["package"]: pinned.get(entry["package"]) for entry in accepted},
+                         "An accepted warning names the package version that Version.props pins.")
 
     def test_registry_check_uses_cached_pin_without_network(self):
         sys.dont_write_bytecode = True

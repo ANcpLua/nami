@@ -37,8 +37,10 @@
        also covers CI builds without -c, such as eng/build.sh building eng/build. NativeAOT publish
        hands both properties to ILC. Kept as warnings: IL2104 and IL3053, ILC's summaries of a
        package's trim and AOT warnings (today only DuckDB.NET.Data has them), and NU1900, vulnerability
-       data that could not be read, which is not a finding. Local Debug builds keep warnings as
-       warnings and still audit. -->
+       data that could not be read, which is not a finding. The gate still counts the two summaries:
+       eng/accepted-warnings.json accepts them for one package version, and any other one fails the run
+       (eng/scripts/quiet.sh). A NoWarn here would also hide the next package's summary. Local Debug builds
+       keep warnings as warnings and still audit. -->
   <PropertyGroup Condition="'$(Configuration)' == 'Release' or '$(CI)' == 'true'">
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <WarningsAsErrors>$(WarningsAsErrors);NU1901;NU1902;NU1903;NU1904</WarningsAsErrors>
@@ -47,6 +49,21 @@
 
   <PropertyGroup>
     <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <!-- The NativeAOT link on a Mac, read by ILCompiler 11.0.1 (Microsoft.NETCore.Native.Unix.targets and
+       Microsoft.NETCore.Native.targets) for Apple targets only.
+       UseLdClassicXCodeLinker: without a value the link runs `xcodebuild -version`, only to add -ld_classic
+       under Xcode 15 and 16. With the Command Line Tools alone that probe prints "xcode-select: error: tool
+       'xcodebuild' requires Xcode" and adds nothing, so false gives the same link without the line.
+       StripSymbols: true by default, it runs dsymutil and strip, and dsymutil warns about objects of the
+       runtime package (duplicate debug-map names, clang module files that are not there). Nothing in this
+       repository reads a .dSYM: a Mac build is the local engine and the tests' engine, and the symbols that
+       are archived are the Linux container's nami.dbg (src/nami/Dockerfile, container.yml), where the
+       default stays. Without the step the Mac binary keeps its symbol table. -->
+  <PropertyGroup Condition="$([MSBuild]::IsOSPlatform('OSX'))">
+    <UseLdClassicXCodeLinker>false</UseLdClassicXCodeLinker>
+    <StripSymbols>false</StripSymbols>
   </PropertyGroup>
 
   <!-- Compiler-discovered configs otherwise expose their parent directory as an IDE link.
