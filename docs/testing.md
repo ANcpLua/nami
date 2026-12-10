@@ -64,6 +64,15 @@ dotnet tool run ref -- warnings -c Release
 dotnet tool run ref -- warnings -c Release --files src/nami/Program.cs
 ```
 
+Where a step runs in the gate is not decided by the order of `Check`'s `DependsOn` calls. Fallout takes the
+targets in the order `eng/build/Build.cs` declares them, and of two targets that no `DependsOn`, `Before` or
+`After` puts in order, the one declared later runs first. Measured with Fallout 10.5.0 on 2026-12-10, the
+gate runs `Compile`, `Warnings`, `PublishNative`, `Test`, `VerifyContracts`, `Registry`: the two targets
+declared first run last. `Warnings` has `.Before(PublishNative)` for that reason: without it the plan was
+`Compile`, `PublishNative`, `Test`, `Warnings`, `VerifyContracts`, `Registry`, so a finding failed the run
+only after the suites. A new gate step that should fail early names its place the same way.
+`./eng/build.sh Check --skip --verbose` prints the plan as its target table and runs none of the steps.
+
 A Release build treats warnings as errors and stops at the first project with a finding. Since RefTrace
 0.17.1 one run still lists every finding: it builds with warnings left as warnings, so its build reaches
 every project. Seen on 2026-12-10 with an IDE0051 planted in `Nami.Tests` and one in `Nami.UnitTests`, which

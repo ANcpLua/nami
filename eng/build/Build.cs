@@ -36,6 +36,7 @@ sealed class Build : FalloutBuild, IHasConfiguration
     // ref warnings rebuilds the solution into a folder of its own and runs jb on the outputs Compile left. RefTrace
     // starts that build, so the two switches the other targets pass on the command line reach it through env.
     // In the gate it runs before the publish and the suites: a finding fails the run within the first minutes.
+    // Before(PublishNative) puts it there; without it the step ran after the suites (the comment at Check says why).
     public Target Warnings => d => d.Description("Fail on every warning or error of the build and of Rider's inspections (ref warnings --gate)")
         .DependsOn(Compile).Before(PublishNative)
         .Executes(() =>
@@ -62,6 +63,13 @@ sealed class Build : FalloutBuild, IHasConfiguration
     public Target Conformance => d => d.Description("Run the end-to-end proof against the published native binary")
         .DependsOn(Compile).DependsOn(PublishNative)
         .Executes(() => Run("bash", $"eng/test.sh --suite EndToEnd --configuration {Configuration} --no-build --no-restore"));
+    // The order of the gate's steps is not the order of the DependsOn calls here. Fallout takes the targets in the
+    // order this class declares them and runs those that no DependsOn, Before or After puts in order in reverse: a
+    // target declared later runs earlier. So Registry and VerifyContracts, declared first, run last, and a new step
+    // that should fail early says so with Before or After, as Warnings does. Measured with Fallout 10.5.0 on
+    // 2026-12-10: Compile, Warnings, PublishNative, Test, VerifyContracts, Registry; without Warnings' Before it was
+    // Compile, PublishNative, Test, Warnings, VerifyContracts, Registry, also with the calls below in another order.
+    // `./eng/build.sh Check --skip --verbose` prints the plan as its target table and runs none of the steps.
     public Target Check => d => d.Description("Registry, contract parity, warnings, tests and NativeAOT conformance")
         .DependsOn(Registry).DependsOn(VerifyContracts).DependsOn(Warnings).DependsOn(Test);
     // Test lanes (plan rule 14, eng/test-suites.json): named tests the gate leaves out; Check depends on none of them.
