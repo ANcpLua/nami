@@ -53,27 +53,25 @@ the reason; its specification is `docs/specs/shared-rule-set.md` in ANcpLua.NET.
 not get the package: with it its restore fails (NU1012).
 
 The gate's `Warnings` target runs `dotnet tool run ref -- warnings nami.slnx --gate -c Release` after
-`Compile` (RefTrace and jb are pinned in `.config/dotnet-tools.json`). RefTrace rebuilds the solution into
-a folder of its own and runs `jb inspectcode` with solution-wide analysis on the outputs `Compile` left;
-one warning or error of either engine fails the step, and the gate lists it. Rider's suggestions do not
-count. To see the same list while working:
+`Compile` (RefTrace and jb are pinned in `.config/dotnet-tools.json`). RefTrace restores and builds the
+solution in place, which finds nothing to do after `Compile`, rebuilds it into a folder of its own for the
+build's warnings, and runs `jb inspectcode` on the solution's own outputs; one warning or error of either
+engine fails the step, and the gate lists it. Rider's suggestions do not count. To see the same list while
+working:
 
 ```bash
 dotnet tool run ref -- warnings -c Release
 dotnet tool run ref -- warnings -c Release --files src/nami/Program.cs
 ```
 
-Three things that cost time on 2026-12-10 (RefTrace 0.16.0, jb 2026.3.1):
+A Release build stops at the first project with a finding, so with several findings the list is complete
+only after the last fix (seen on 2026-12-10: 24 of 32 on the first run).
+`dotnet build nami.slnx -c Release -p:TreatWarningsAsErrors=false` lists every build finding at once.
 
-- A Release build stops at the first project with a finding, so the list is complete only after the last
-  fix. `dotnet build nami.slnx -c Release -p:TreatWarningsAsErrors=false` lists every build finding at once.
-- jb reads the solution's own `artifacts/obj`. After a change of the rule set's version, build the solution
-  before the next run, or jb still applies the rules of the last restore.
-- RefTrace keeps jb's cached results across a rule change. After a change to `.editorconfig`,
-  `.globalconfig` or the rule set's version, delete this checkout's folder below
-  `~/Library/Caches/RefTrace/inspectcode/<jb version>/` (`~/.cache/RefTrace/inspectcode/` on Linux); the
-  next run then takes minutes instead of under one. `check.yml` keeps that folder between CI runs, keyed
-  on the tool pins and the rule files.
+Since RefTrace 0.17.0 jb runs without solution-wide analysis, so a run on an empty cache takes about as
+long as one on a filled cache, and RefTrace empties jb's cache itself when a rule file changes. `check.yml`
+therefore keeps no cache for it. With 0.16.0 the step took 3m29s on an empty cache on this Mac and 10m26s
+on a CI runner.
 
 The shared `Nami.Tests` project uses ingestion's upstream OTLP types but does not reference storage.
 Database seeding belongs to `Nami.IntegrationTests/StorageTestData.cs`. Generated BuildEvidence and
