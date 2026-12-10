@@ -20,11 +20,18 @@ sealed class Build : FalloutBuild, IHasConfiguration
         return $"-bl:\"{Path.Combine(directory, name + "-{}.binlog")}\"";
     }
 
+    // Registry and VerifyContracts read sources and tools, no output of Compile: Registry the registry's definitions,
+    // policies and templates and the pinned upstream commits, through Weaver; VerifyContracts contracts/, after its
+    // own bun install, through tsc, bun test and the TypeSpec compiler. They take seconds, so Before(Compile) puts
+    // them first in the gate and stale contracts fail the run at once, not after the suites. Registry, the cheaper
+    // of the two, also names VerifyContracts. The comment at Check says how Fallout orders the steps.
     public Target Registry => d => d.Description("Validate the pinned registry and verify deterministic generated conventions")
+        .Before(VerifyContracts).Before(Compile)
         .Executes(() => Run("bash", "registry/generate.sh --check"));
     public Target Contracts => d => d.Description("Generate C# contracts and the six tools' JSON Schemas")
         .Executes(() => Run("bash", "eng/contracts.sh generate"));
     public Target VerifyContracts => d => d.Description("Verify committed contract generation is current")
+        .Before(Compile)
         .Executes(() => Run("bash", "eng/contracts.sh verify"));
     public Target Mcp => d => d.Description("Build the TypeScript MCP adapter and validate generated wire types")
         .Executes(() => Run("dotnet", $"build src/nami.mcp/nami.mcp.esproj -c {Configuration} {CpuLimit} -nodeReuse:false {BinaryLog("mcp")}"));
@@ -65,10 +72,12 @@ sealed class Build : FalloutBuild, IHasConfiguration
         .Executes(() => Run("bash", $"eng/test.sh --suite EndToEnd --configuration {Configuration} --no-build --no-restore"));
     // The order of the gate's steps is not the order of the DependsOn calls here. Fallout takes the targets in the
     // order this class declares them and runs those that no DependsOn, Before or After puts in order in reverse: a
-    // target declared later runs earlier. So Registry and VerifyContracts, declared first, run last, and a new step
-    // that should fail early says so with Before or After, as Warnings does. Measured with Fallout 10.5.0 on
-    // 2026-12-10: Compile, Warnings, PublishNative, Test, VerifyContracts, Registry; without Warnings' Before it was
-    // Compile, PublishNative, Test, Warnings, VerifyContracts, Registry, also with the calls below in another order.
+    // target declared later runs earlier. So a step that should fail early says so with Before or After, as
+    // Registry, VerifyContracts and Warnings do. Measured with Fallout 10.5.0 on 2026-12-10: Registry,
+    // VerifyContracts, Compile, Warnings, PublishNative, Test. Without Registry's Before(VerifyContracts) the first
+    // two swap. Without the Before(Compile) of the two, which are declared first, they ran last: Compile, Warnings,
+    // PublishNative, Test, VerifyContracts, Registry. Without Warnings' Before as well it was Compile, PublishNative,
+    // Test, Warnings, VerifyContracts, Registry, also with the calls below in another order.
     // `./eng/build.sh Check --skip --verbose` prints the plan as its target table and runs none of the steps.
     public Target Check => d => d.Description("Registry, contract parity, warnings, tests and NativeAOT conformance")
         .DependsOn(Registry).DependsOn(VerifyContracts).DependsOn(Warnings).DependsOn(Test);

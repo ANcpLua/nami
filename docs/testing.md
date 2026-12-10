@@ -10,7 +10,7 @@ root as shown below. The scripts resolve `nami.slnx`, the SDK in `global.json`, 
 | `./eng/test.sh --suite EndToEnd` | Publish the NativeAOT host and exercise its OTLP, HTTP and stdio boundaries; all test results and captured output. |
 | `./eng/test.sh` | Build once, prepare the native host, then run Unit → Integration → EndToEnd. |
 | `./eng/test.sh --status current` | Show which test is still running, using the MTP diagnostic events. |
-| `./eng/build.sh Check --Configuration Release` | Required push gate: contracts, registry, warnings, all suites and the native host proof. |
+| `./eng/build.sh Check --Configuration Release` | Required push gate: registry, contracts, warnings, all suites and the native host proof. |
 | `./eng/build.sh Warnings --Configuration Release` | The gate's warnings step alone: every warning or error of the build and of Rider's inspections. |
 | `./eng/inspect.sh` | Build and inspect the full solution; bounded findings and a recorded workspace fingerprint. |
 | `./eng/inspect.sh --project nami.collector.storage` | Inspect one project with the full solution reference graph. |
@@ -66,12 +66,21 @@ dotnet tool run ref -- warnings -c Release --files src/nami/Program.cs
 
 Where a step runs in the gate is not decided by the order of `Check`'s `DependsOn` calls. Fallout takes the
 targets in the order `eng/build/Build.cs` declares them, and of two targets that no `DependsOn`, `Before` or
-`After` puts in order, the one declared later runs first. Measured with Fallout 10.5.0 on 2026-12-10, the
-gate runs `Compile`, `Warnings`, `PublishNative`, `Test`, `VerifyContracts`, `Registry`: the two targets
-declared first run last. `Warnings` has `.Before(PublishNative)` for that reason: without it the plan was
-`Compile`, `PublishNative`, `Test`, `Warnings`, `VerifyContracts`, `Registry`, so a finding failed the run
-only after the suites. A new gate step that should fail early names its place the same way.
-`./eng/build.sh Check --skip --verbose` prints the plan as its target table and runs none of the steps.
+`After` puts in order, the one declared later runs first. A step that should fail early therefore names its
+place. Measured with Fallout 10.5.0 on 2026-12-10, the gate runs `Registry`, `VerifyContracts`, `Compile`,
+`Warnings`, `PublishNative`, `Test`.
+
+The two checks at the front took 2 and 4 seconds on this Mac that day, and they read no output of `Compile`.
+`Registry` reads the registry's definitions, policies and templates and the pinned upstream commits and
+runs Weaver on them. `VerifyContracts` reads `contracts/`: it runs its own `bun install`, builds the
+emitters, runs their tests and compiles the TypeSpec. Both passed in a fresh clone that had no `artifacts/`
+and no `node_modules`. Both have `.Before(Compile)`, and `Registry`, the cheaper one, also
+`.Before(VerifyContracts)`. Without these calls the two, declared first, ran last (`Compile`, `Warnings`,
+`PublishNative`, `Test`, `VerifyContracts`, `Registry`), so stale contracts failed the run only after about
+six minutes. `Warnings` has `.Before(PublishNative)` for the same reason: without it the step ran after
+`Test`, and a finding failed the run only after the suites. A new gate step that should fail early names its
+place the same way. `./eng/build.sh Check --skip --verbose` prints the plan as its target table and runs
+none of the steps.
 
 A Release build treats warnings as errors and stops at the first project with a finding. Since RefTrace
 0.17.1 one run still lists every finding: it builds with warnings left as warnings, so its build reaches
