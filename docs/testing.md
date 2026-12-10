@@ -458,7 +458,10 @@ or copy raw diagnostic files into prompts.
 
 The last line of `./eng/build.sh` is its verdict: `PASS build-Check in 7m02s`, or `FAIL` with the
 exit code. Warning and error lines that the run's own tools printed are listed once directly above
-it, and the verdict names their number. Such a line fails the run, also when every step passed:
+it, and the verdict names their number. A line is one of these when it has `warning` or `error` with
+a code (`warning CS0168:`), the word alone (`ld: warning:`), or the word with the id of a Rider
+inspection as `ref warnings --gate` prints it (`File.cs:12: warning UnusedMember.Local:`); a sentence
+such as `Error messages:` is none. Such a line fails the run, also when every step passed:
 `FAIL build-Check in 7m02s (exit 1: 1 warning or error line, listed above)`. A Release build already
 fails on every warning except the three codes it keeps as warnings (IL2104, IL3053 and NU1900, see
 the build policy above); the verdict adds what the build does not judge, such as a linker's lines.

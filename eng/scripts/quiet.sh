@@ -30,12 +30,19 @@ plain() {
 }
 
 # The warning and error lines of a log, each once. A step's header (run_step writes it, with the
-# step's command) is not output of the run, whatever words the command contains.
+# step's command) is not output of the run, whatever words the command contains. A line counts in
+# one of three shapes: the word with a code that has digits (warning CS0168:, error MSB4019:), the
+# bare word (ld: warning:, error:), and the word with the id of a Rider inspection, as
+# `ref warnings --gate` prints it (File.cs:12: warning UnusedMember.Local:). An id has no digit to
+# tell it from a word of a sentence, so the third shape is read in the case tools write it: the
+# word in lower case, at the line's start or after a colon, then an id that starts with a capital
+# letter. "Error messages:" and "error messages:" are no such line.
 diagnostic_lines() {
   perl -ne 'next if /^===== /;
     s/^\d{2}:\d{2}:\d{2} \[[A-Z]+\] //;
     s/^[ \t]+//;
-    print if /\b(?:warning|error)\s+[A-Z]+\d+\s*:|(?:^|:\s+)(?:warning|error)\s*:/i && !$seen{$_}++' "$1"
+    print if (/\b(?:warning|error)\s+[A-Z]+\d+\s*:|(?:^|:\s+)(?:warning|error)\s*:/i
+              || /(?:^|:\s+)(?:warning|error)\s+[A-Z]\w*(?:\.\w+)*\s*:/) && !$seen{$_}++' "$1"
 }
 
 # Keep long-running verification useful without streaming every successful compilation line: the

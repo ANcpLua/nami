@@ -221,6 +221,38 @@ public sealed class BuildDiagnosticsTests(TestContext context)
     }
 
     [TestMethod]
+    public async Task QuietOutput_RiderInspection_IsListedOnceAboveTheFailThatCountsIt()
+    {
+        // ref warnings --gate prints a Rider inspection with its id, which has no digits and in some a dot. These are
+        // RefTrace 0.17.1's lines for a finding planted in the gate's Warnings step on 2026-12-10, where Fallout
+        // printed each twice: with its time and level, and indented in the failed step's output.
+        const string Source = "  [Rider only; ReSharper inspection (Rider's own engine; dotnet build never runs it)]";
+        string[] findings =
+        [
+            "tests/Nami.Tests/PlantedFinding.cs:8: warning CollectionNeverQueried.Local: Content of collection 'seen' " +
+            "is only updated but never used" + Source,
+            "tests/Nami.Tests/PlantedFinding.cs:9: warning UsingStatementResourceInitialization: Initialize object " +
+            "properties inside the 'using' statement to ensure that the object is disposed if an exception is thrown " +
+            "during initialization" + Source
+        ];
+        foreach (var finding in findings)
+            AssertFailListing(
+                await QuietAsync($"printf '%s\\n' \"05:02:45 [DBG] {finding}\" 'FAIL  0 errors, 1 warning' \"   {finding}\""),
+                finding);
+    }
+
+    [TestMethod]
+    public async Task QuietOutput_SentenceWithErrorOrWarning_PassesPlainly()
+    {
+        // An inspection id has no digit to tell it from a word, so a sentence must not read as a finding.
+        var result = await QuietAsync(
+            "printf '%s\\n' 'Error messages:' 'error messages: none' 'Warning Summary: 0 of 3' 'FAIL  0 errors, 2 warnings'");
+        Assert.AreEqual(0, result.ExitCode, result.Output);
+        Assert.MatchesRegex(@"^PASS diagnostics-regression-[0-9a-f]{32} in \d+s$", result.Output.TrimEnd().Split('\n')[^1]);
+        Assert.DoesNotContain("warning or error line", result.Output);
+    }
+
+    [TestMethod]
     public async Task InspectWrapper_ForeignDirectory_DoesNotReusePreviousReport()
     {
         var fixture = await InspectionFixture.CreateAsync(context);

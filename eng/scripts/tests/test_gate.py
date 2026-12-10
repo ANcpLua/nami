@@ -1,6 +1,7 @@
 """Checks that keep the gate able to fail. GateTests.cs runs this file inside the gate."""
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
@@ -143,6 +144,48 @@ class GateTests(unittest.TestCase):
         self.assertEqual({entry["package"]: entry["version"] for entry in accepted},
                          {entry["package"]: pinned.get(entry["package"]) for entry in accepted},
                          "An accepted warning names the package version that Version.props pins.")
+
+    def test_verdict_lists_a_rider_inspection_and_no_sentence(self):
+        # `ref warnings --gate` prints a Rider inspection with its id, which has no digits and in some a dot.
+        # eng/scripts/quiet.sh lists and counts such a line like one with a compiler's code, once, also with the
+        # time and level Fallout puts before it. The first two lines are RefTrace 0.17.1's for a finding planted
+        # in the gate's Warnings step on 2026-12-10; until then the step failed and the list above the verdict
+        # had neither. The third is written for this test: an error, an id with two dots and no file. A sentence
+        # with one of the two words is no finding, also not RefTrace's own summary.
+        source = "  [Rider only; ReSharper inspection (Rider's own engine; dotnet build never runs it)]"
+        findings = [
+            "tests/Nami.Tests/PlantedFinding.cs:8: warning CollectionNeverQueried.Local: Content of collection "
+            "'seen' is only updated but never used" + source,
+            "tests/Nami.Tests/PlantedFinding.cs:9: warning UsingStatementResourceInitialization: Initialize object "
+            "properties inside the 'using' statement to ensure that the object is disposed if an exception is "
+            "thrown during initialization" + source,
+            "(no file): error EntityFramework.NPlusOne.IncompleteDataQuery: Query can return incomplete data"
+            + source,
+        ]
+        sentences = ["Error messages:", "error messages: none", "Warning Summary: 0 of 3",
+                     "  Rider inspections  0 errors, 2 warnings  (JetBrains Inspect Code 2026.3.1)",
+                     "FAIL  0 errors, 2 warnings"]
+
+        def quiet(*lines):
+            with tempfile.TemporaryDirectory() as temporary:
+                result = subprocess.run(
+                    ["bash", str(ROOT / "eng/scripts/quiet.sh"), "gate-lines", "--", "bash", "-c",
+                     r'printf "%s\n" "$@"', "lines", *lines],
+                    cwd=temporary, capture_output=True, text=True,
+                    env={**os.environ, "NAMI_VERBOSE": "0", "NAMI_DIAGNOSTICS_ROOT": temporary})
+            return result.returncode, result.stdout.splitlines()
+
+        code, shown = quiet(*sentences, *("05:02:45 [DBG] " + line for line in findings), *sentences,
+                            *("   " + line for line in findings))
+        self.assertEqual(1, code, shown)
+        self.assertEqual(["3 warning or error lines in the output of gate-lines (a repeated line counts once):",
+                          *("  " + line for line in findings)], shown[-5:-1])
+        self.assertRegex(shown[-1], r"^FAIL gate-lines in \d+s \(exit 1: 3 warning or error lines, listed above\); "
+                                    r"status: mise diagnostics$")
+        code, shown = quiet(*sentences)
+        self.assertEqual(0, code, shown)
+        self.assertRegex(shown[-1], r"^PASS gate-lines in \d+s$")
+        self.assertEqual([], [line for line in shown if "warning or error line" in line])
 
     def test_registry_check_uses_cached_pin_without_network(self):
         sys.dont_write_bytecode = True
