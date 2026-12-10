@@ -6,6 +6,13 @@
     <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
   </PropertyGroup>
 
+  <ItemGroup Label="Rule set">
+    <!-- What the compiler, the .NET analyzers and Rider report as a warning, for every C# project.
+         .editorconfig and .globalconfig hold only where nami decides otherwise. The JavaScript project has
+         no package to restore, and with one its restore fails (NU1012, no platform version for net6.0-none). -->
+    <GlobalPackageReference Include="ANcpLua.NET.Sdk" Version="$(ANcpLuaNetSdkVersion)" Condition="'$(MSBuildProjectExtension)' != '.esproj'" />
+  </ItemGroup>
+
   <ItemGroup Label="OpenTelemetry">
     <PackageVersion Include="OpenTelemetry" Version="$(OpenTelemetryVersion)" />
     <!-- Transitive-only pin: nothing references it directly, but it must not float. -->

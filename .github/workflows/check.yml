@@ -44,6 +44,17 @@ jobs:
           cd eng/proofs && bash audit/lean_audit.sh NamiProofs --spec NamiProofs.HostEngine.Verdict --min-specs 22
       - name: NativeAOT prerequisites
         run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev
+      # The gate's Warnings step runs jb with solution-wide analysis, which takes minutes on a runner that starts
+      # without jb's cache. The key holds the tool pins (jb, RefTrace) and every file that sets a rule, because
+      # RefTrace 0.16.0 keeps jb's cached results across a rule change; the commit makes each run save its own
+      # copy, and the newest one of the same tools and rules is restored.
+      - name: Keep jb's cache between runs
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ~/.cache/RefTrace/inspectcode
+          key: jb-cache-${{ hashFiles('.config/dotnet-tools.json') }}-${{ hashFiles('.editorconfig', '.globalconfig', 'Directory.Build.props', 'Directory.Build.targets', 'Directory.Packages.props', 'Version.props', 'global.json') }}-${{ github.sha }}
+          restore-keys: |
+            jb-cache-${{ hashFiles('.config/dotnet-tools.json') }}-${{ hashFiles('.editorconfig', '.globalconfig', 'Directory.Build.props', 'Directory.Build.targets', 'Directory.Packages.props', 'Version.props', 'global.json') }}-
       - name: Verify
         run: ./eng/build.sh Check --Configuration Release
       - name: Keep diagnostic logs

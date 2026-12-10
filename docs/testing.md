@@ -10,7 +10,8 @@ root as shown below. The scripts resolve `nami.slnx`, the SDK in `global.json`, 
 | `./eng/test.sh --suite EndToEnd` | Publish the NativeAOT host and exercise its OTLP, HTTP and stdio boundaries; all test results and captured output. |
 | `./eng/test.sh` | Build once, prepare the native host, then run Unit → Integration → EndToEnd. |
 | `./eng/test.sh --status current` | Show which test is still running, using the MTP diagnostic events. |
-| `./eng/build.sh Check --Configuration Release` | Required push gate: contracts, registry, all suites and the native host proof. |
+| `./eng/build.sh Check --Configuration Release` | Required push gate: contracts, registry, warnings, all suites and the native host proof. |
+| `./eng/build.sh Warnings --Configuration Release` | The gate's warnings step alone: every warning or error of the build and of Rider's inspections. |
 | `./eng/inspect.sh` | Build and inspect the full solution; bounded findings and a recorded workspace fingerprint. |
 | `./eng/inspect.sh --project nami.collector.storage` | Inspect one project with the full solution reference graph. |
 | `./eng/inspect.sh --file src/nami.collector.ingestion/OtlpConverter.MetricIdentity.cs` | Report findings for one file; build and reference context remain solution-wide. |
@@ -40,6 +41,39 @@ IL3053, ILC's NativeAOT summaries of DuckDB.NET.Data's trim and AOT warnings, an
 vulnerability data that could not be read. The gate's verdict still counts the two summaries and
 accepts them for one package version (below, "Current diagnostics"). Local Debug builds keep
 warnings as warnings and still audit.
+
+### Warnings: the shared rule set and the gate's step
+
+What counts as a warning is decided outside this repository, by the shared rule set: the package
+`ANcpLua.NET.Sdk` (`ANcpLuaNetSdkVersion` in `Version.props`, a `GlobalPackageReference` in
+`Directory.Packages.props`). Referenced as a package it adds its rule files and four analysis properties
+and nothing else of that SDK. Each rule there is a warning with the text edit that fixes it, or off with
+the reason; its specification is `docs/specs/shared-rule-set.md` in ANcpLua.NET.Sdk. `.globalconfig` and
+`.editorconfig` hold only what nami decides otherwise, each with its reason. The JavaScript project does
+not get the package: with it its restore fails (NU1012).
+
+The gate's `Warnings` target runs `dotnet tool run ref -- warnings nami.slnx --gate -c Release` after
+`Compile` (RefTrace and jb are pinned in `.config/dotnet-tools.json`). RefTrace rebuilds the solution into
+a folder of its own and runs `jb inspectcode` with solution-wide analysis on the outputs `Compile` left;
+one warning or error of either engine fails the step, and the gate lists it. Rider's suggestions do not
+count. To see the same list while working:
+
+```bash
+dotnet tool run ref -- warnings -c Release
+dotnet tool run ref -- warnings -c Release --files src/nami/Program.cs
+```
+
+Three things that cost time on 2026-12-10 (RefTrace 0.16.0, jb 2026.3.1):
+
+- A Release build stops at the first project with a finding, so the list is complete only after the last
+  fix. `dotnet build nami.slnx -c Release -p:TreatWarningsAsErrors=false` lists every build finding at once.
+- jb reads the solution's own `artifacts/obj`. After a change of the rule set's version, build the solution
+  before the next run, or jb still applies the rules of the last restore.
+- RefTrace keeps jb's cached results across a rule change. After a change to `.editorconfig`,
+  `.globalconfig` or the rule set's version, delete this checkout's folder below
+  `~/Library/Caches/RefTrace/inspectcode/<jb version>/` (`~/.cache/RefTrace/inspectcode/` on Linux); the
+  next run then takes minutes instead of under one. `check.yml` keeps that folder between CI runs, keyed
+  on the tool pins and the rule files.
 
 The shared `Nami.Tests` project uses ingestion's upstream OTLP types but does not reference storage.
 Database seeding belongs to `Nami.IntegrationTests/StorageTestData.cs`. Generated BuildEvidence and

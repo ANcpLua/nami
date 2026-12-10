@@ -367,7 +367,8 @@ the solution once; the separate `Mcp` target delegates to the same `.esproj`.
 
 | Command | Does |
 | --- | --- |
-| `./eng/build.sh Check --Configuration Release` | The gate before every push, and in CI on every push and pull request: Registry, contract parity, compilation, MSTest suites and the published NativeAOT conformance proof. |
+| `./eng/build.sh Check --Configuration Release` | The gate before every push, and in CI on every push and pull request: Registry, contract parity, compilation, the warnings of the build and of Rider, MSTest suites and the published NativeAOT conformance proof. |
+| `./eng/build.sh Warnings --Configuration Release` | Builds, then runs `ref warnings --gate`: fails on every warning or error that the build or Rider's inspections report under the shared rule set. |
 | `./eng/build.sh Registry` | Runs `weaver registry check --future -r registry`, regenerates the C# and Markdown outputs, and fails if they differ from the commit. |
 | `./eng/build.sh Contracts` | Regenerates C#/TypeScript contracts, shared metadata and `contracts/json-schema/` from TypeSpec; commit them with the TypeSpec change. |
 | `./eng/build.sh Compile` | Builds `nami.slnx`, including the .NET projects and TypeScript/Bun MCP `.esproj`. |

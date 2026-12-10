@@ -1,4 +1,6 @@
-# Level 100 gives this file precedence over lower-level SDK global analyzer configs.
+# The shared rule set (the ANcpLua.NET.Sdk package, Directory.Packages.props) decides what is a warning.
+# This file holds what nami decides otherwise, and the threading analyzer's rules, which the set leaves
+# to the repository. Level 100 gives it precedence over the set's global files (levels 11 to 50).
 
 is_global = true
 global_level = 100
@@ -30,26 +32,20 @@ dotnet_diagnostic.VSTHRD115.severity = none
 dotnet_diagnostic.VSTHRD200.severity = none
 dotnet_diagnostic.VSTHRD202.severity = none
 
-# The application does not require ConfigureAwait annotations.
-dotnet_diagnostic.CA2007.severity = none
 dotnet_diagnostic.CA2008.severity = error
 dotnet_diagnostic.CA2012.severity = error
 dotnet_diagnostic.CA2016.severity = error
 
 dotnet_diagnostic.CA1816.severity = error
-dotnet_diagnostic.CA1822.severity = warning
 dotnet_diagnostic.CA1848.severity = warning
 dotnet_diagnostic.CA1860.severity = error
 dotnet_diagnostic.CA1861.severity = error
-dotnet_diagnostic.CA2254.severity = warning
 
 # Allow 'nami' brand namespace (lowercase is intentional brand decision)
 # Per dotnet/roslyn#29944: Brand names are legitimate exceptions
 dotnet_diagnostic.IDE1006.severity = suggestion
 
 dotnet_diagnostic.IDE0200.severity = warning
-
-dotnet_diagnostic.CS1591.severity = none
 
 # Keep DTO, protobuf, and builder-shape diagnostics reviewable rather than build-blocking.
 

@@ -17,11 +17,10 @@
     <TestingExtensionsProfile>AllMicrosoft</TestingExtensionsProfile>
   </PropertyGroup>
 
+  <!-- The analyzers and their rules come from the shared rule set (the ANcpLua.NET.Sdk package in
+       Directory.Packages.props): its props set EnableNETAnalyzers, EnforceCodeStyleInBuild, AnalysisLevel and
+       AnalysisMode after this file, so a value here would not count. -->
   <PropertyGroup>
-    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
-    <EnableNETAnalyzers>true</EnableNETAnalyzers>
-    <AnalysisLevel>latest</AnalysisLevel>
-    <AnalysisMode>Recommended</AnalysisMode>
     <!-- CS0618: a deprecated semantic-convention constant carries [Obsolete]; using one fails the build.
          A reader that must accept an old key says so with a narrow #pragma and a reason. -->
     <WarningsAsErrors>$(WarningsAsErrors);CA1816;CA2000;CA2012;CA2016;CS0618;CS8509;CS8655;CS8846</WarningsAsErrors>
@@ -60,7 +59,8 @@
        runtime package (duplicate debug-map names, clang module files that are not there). Nothing in this
        repository reads a .dSYM: a Mac build is the local engine and the tests' engine, and the symbols that
        are archived are the Linux container's nami.dbg (src/nami/Dockerfile, container.yml), where the
-       default stays. Without the step the Mac binary keeps its symbol table. -->
+       default stays. Without the step the Mac binary keeps its symbol table: 98 MB instead of 26 MB on
+       2026-12-10, and no 95 MB nami.dSYM beside it. -->
   <PropertyGroup Condition="$([MSBuild]::IsOSPlatform('OSX'))">
     <UseLdClassicXCodeLinker>false</UseLdClassicXCodeLinker>
     <StripSymbols>false</StripSymbols>

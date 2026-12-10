@@ -33,6 +33,16 @@ sealed class Build : FalloutBuild, IHasConfiguration
     public Target BuildDiagnostics => d => d.Description("Verify build and inspection diagnostic reporting")
         .DependsOn(Compile)
         .Executes(() => Run("bash", $"eng/test.sh --suite Integration --configuration {Configuration} --no-build --filter FullyQualifiedName~BuildDiagnosticsTests"));
+    // ref warnings rebuilds the solution into a folder of its own and runs jb on the outputs Compile left. RefTrace
+    // starts that build, so the two switches the other targets pass on the command line reach it through env.
+    // In the gate it runs before the publish and the suites: a finding fails the run within the first minutes.
+    public Target Warnings => d => d.Description("Fail on every warning or error of the build and of Rider's inspections (ref warnings --gate)")
+        .DependsOn(Compile).Before(PublishNative)
+        .Executes(() =>
+        {
+            Run("dotnet", "tool restore");
+            Run("env", $"MSBUILDDISABLENODEREUSE=1 UseSharedCompilation=false dotnet tool run ref -- warnings nami.slnx --gate -c {Configuration}");
+        });
     public Target InspectCode => d => d.Description("Inspect the entire solution and reject findings or incomplete analysis")
         .Executes(() => Run("bash", $"eng/inspect.sh --configuration {Configuration}"));
     public Target Test => d => d.Description("Run the .NET verification suite")
@@ -52,8 +62,8 @@ sealed class Build : FalloutBuild, IHasConfiguration
     public Target Conformance => d => d.Description("Run the end-to-end proof against the published native binary")
         .DependsOn(Compile).DependsOn(PublishNative)
         .Executes(() => Run("bash", $"eng/test.sh --suite EndToEnd --configuration {Configuration} --no-build --no-restore"));
-    public Target Check => d => d.Description("Registry, contract parity, tests and NativeAOT conformance")
-        .DependsOn(Registry).DependsOn(VerifyContracts).DependsOn(Test);
+    public Target Check => d => d.Description("Registry, contract parity, warnings, tests and NativeAOT conformance")
+        .DependsOn(Registry).DependsOn(VerifyContracts).DependsOn(Warnings).DependsOn(Test);
     // Test lanes (plan rule 14, eng/test-suites.json): named tests the gate leaves out; Check depends on none of them.
     public Target M2Acceptance => d => d.Description("Test lane m2-acceptance: M2's acceptance tests, outside the gate until M2 lands")
         .DependsOn(Compile).DependsOn(PublishNative)
