@@ -244,7 +244,7 @@ public sealed class McpSupervisorTests(TestContext context)
             Assert.AreEqual(hint, refusal.GetProperty("hint").GetString(), name);
             if (allowed)
                 Assert.AreSequenceEqual(accepted,
-                    refusal.GetProperty("allowed").EnumerateArray().Select(static value => value.GetString()!).ToArray(), name);
+                    refusal.GetProperty("allowed").EnumerateArray().Select(static value => value.GetString()).ToArray(), name);
             else
                 Assert.AreEqual(JsonValueKind.Null, refusal.GetProperty("allowed").ValueKind, name);
             Assert.AreEqual(2, refusal.GetProperty("parts").GetInt32(), name + ": a headline and the JSON text.");

@@ -77,7 +77,7 @@ internal sealed class ToolInputMutator(Random random)
         for (var i = 0; i < steps; i++) notes.Add(Break(input, raw));
         var text = input.ToJsonString();
         foreach (var (placeholder, replacement) in raw)
-            text = text.Replace(JsonValue.Create(placeholder)!.ToJsonString(), replacement, StringComparison.Ordinal);
+            text = text.Replace(JsonValue.Create(placeholder).ToJsonString(), replacement, StringComparison.Ordinal);
         return new ToolCase(tool, text, string.Join("; ", notes));
     }
 
@@ -88,7 +88,7 @@ internal sealed class ToolInputMutator(Random random)
         2 => JsonValue.Create(minimum),
         3 => JsonValue.Create(maximum),
         4 => JsonValue.Create((double)maximum + 0.5),
-        5 => JsonValue.Create(minimum.ToString(CultureInfo.InvariantCulture))!,
+        5 => JsonValue.Create(minimum.ToString(CultureInfo.InvariantCulture)),
         6 => JsonValue.Create(-0.0),
         7 => JsonValue.Create(long.MaxValue),
         _ => JsonValue.Create(minimum + random.Next(maximum - minimum + 1))
@@ -186,7 +186,7 @@ internal sealed class ToolInputMutator(Random random)
             case 4 when input.Count > 0:
                 var key = input.ElementAt(random.Next(input.Count)).Key;
                 input[placeholder] = random.Next(2) == 0 ? input[key]?.DeepClone() : JsonValue.Create(5);
-                raw.Add((placeholder, JsonValue.Create(key)!.ToJsonString()));
+                raw.Add((placeholder, JsonValue.Create(key).ToJsonString()));
                 return "duplicate member " + key;
             case 5:
                 input[name] = random.Next(5) switch

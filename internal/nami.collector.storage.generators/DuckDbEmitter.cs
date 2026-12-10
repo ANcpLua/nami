@@ -397,7 +397,7 @@ internal static class DuckDbEmitter
         // to the column's type, as a bound parameter was cast: a JSON column still refuses text that is not JSON.
         var stageColumns = string.Join(", ", insertColumns.Select(static column =>
             SqlIdentifier.Quote(column.ColumnName) + " " + ResolveStageSqlType(column)));
-        string Constant(string name, string sql) =>
+        static string Constant(string name, string sql) =>
             $"public const string {name} = \"{SourceString.EscapeCSharpString(sql)}\"";
 
         sb.AppendLine("/// <summary>The temporary table a batch is appended to before one statement moves it into the table.</summary>");

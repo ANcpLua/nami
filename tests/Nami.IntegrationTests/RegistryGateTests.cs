@@ -62,7 +62,7 @@ public sealed partial class RegistryGateTests(TestContext context)
         Assert.AreEqual(RegistryInfo.NamiSchemaUrl, resolved.RootElement.GetProperty("schema_url").GetString());
         var catalog = resolved.RootElement.GetProperty("attribute_catalog");
         var keys = resolved.RootElement.GetProperty("registry").GetProperty("attributes").EnumerateArray()
-            .Select(i => catalog[i.GetInt32()].GetProperty("key").GetString()!).Order(StringComparer.Ordinal).ToArray();
+            .Select(i => catalog[i.GetInt32()].GetProperty("key").GetString()).Order(StringComparer.Ordinal).ToArray();
         var generatedKeys = AttributeCatalog.All.Select(static a => a.Key).Order(StringComparer.Ordinal).ToArray();
         Assert.HasCount(keys.Length, generatedKeys);
         Assert.IsEmpty(keys.Except(generatedKeys, StringComparer.Ordinal).ToArray());
@@ -318,22 +318,21 @@ public sealed partial class RegistryGateTests(TestContext context)
         static string Describe(MemberInfo member)
         {
             var owner = member.DeclaringType;
-            switch (member)
+            return member switch
             {
-                case FieldInfo { IsLiteral: true } field when IsAttributeClass(owner):
-                    return "attribute " + (string)field.GetRawConstantValue()!;
-                case Type values when IsAttributeClass(owner) && values.Name.EndsWith("Values", StringComparison.Ordinal) &&
-                                      owner!.GetField(values.Name[..^"Values".Length]) is { IsLiteral: true } key:
-                    return "values of " + (string)key.GetRawConstantValue()!;
-                case Type metric when owner == typeof(Metrics) && metric.GetField("Name") is { IsLiteral: true } name:
-                    return "metric " + (string)name.GetRawConstantValue()!;
-                case Type span when owner == typeof(Spans) && span.GetField("Id") is { IsLiteral: true } id:
-                    return "span " + (string)id.GetRawConstantValue()!;
-                case Type signal when owner == typeof(Events) && signal.GetField("Name") is { IsLiteral: true } name:
-                    return "event " + (string)name.GetRawConstantValue()!;
-                default:
-                    return "unexpected " + (owner is null ? "" : owner.FullName + ".") + member.Name;
-            }
+                FieldInfo { IsLiteral: true } field when IsAttributeClass(owner) =>
+                    "attribute " + (string)field.GetRawConstantValue()!,
+                Type values when IsAttributeClass(owner) && values.Name.EndsWith("Values", StringComparison.Ordinal) &&
+                                 owner!.GetField(values.Name[..^"Values".Length]) is { IsLiteral: true } key =>
+                    "values of " + (string)key.GetRawConstantValue()!,
+                Type metric when owner == typeof(Metrics) && metric.GetField("Name") is { IsLiteral: true } name =>
+                    "metric " + (string)name.GetRawConstantValue()!,
+                Type span when owner == typeof(Spans) && span.GetField("Id") is { IsLiteral: true } id =>
+                    "span " + (string)id.GetRawConstantValue()!,
+                Type signal when owner == typeof(Events) && signal.GetField("Name") is { IsLiteral: true } name =>
+                    "event " + (string)name.GetRawConstantValue()!,
+                _ => "unexpected " + (owner is null ? "" : owner.FullName + ".") + member.Name
+            };
         }
 
         static bool IsAttributeClass(Type? type)

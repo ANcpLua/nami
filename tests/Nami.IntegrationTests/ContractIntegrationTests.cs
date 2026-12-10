@@ -35,7 +35,7 @@ public sealed class ContractIntegrationTests(TestContext context)
 
         Assert.AreSequenceEqual(
             ContractTypes.Tools.Select(static name => $"{name} {ContractTypes.Analysis(name).Input} {ContractTypes.Analysis(name).Output}"),
-            host.RootElement.EnumerateArray().Select(static tool => tool.GetString()!));
+            host.RootElement.EnumerateArray().Select(static tool => tool.GetString()));
     }
 
     [TestMethod]

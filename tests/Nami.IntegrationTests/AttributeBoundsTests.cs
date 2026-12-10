@@ -141,7 +141,7 @@ public sealed class AttributeBoundsTests
     [TestMethod]
     public void Record_TheBytesChargedByTheConverter_AreTheBytesStorageWrites()
     {
-        AnyValue S(string text) => new() { StringValue = text };
+        static AnyValue S(string text) => new() { StringValue = text };
         var nested = new AnyValue
         {
             KvlistValue = new KeyValueList
@@ -327,7 +327,7 @@ public sealed class AttributeBoundsTests
     [TestMethod]
     public void Body_AStructureWithinTheCap_IsStoredAsSent_AndOneOverItIsDroppedAndCounted()
     {
-        LogIngestionBatch Convert(int items, AnyValue item)
+        static LogIngestionBatch Convert(int items, AnyValue item)
         {
             var body = new AnyValue { ArrayValue = new ArrayValue() };
             for (var i = 0; i < items; i++) body.ArrayValue.Values.Add(item);
@@ -748,7 +748,7 @@ public sealed class AttributeBoundsTests
     [TestMethod]
     public void Sentinel_OnEveryCarrier_IsDroppedAndCounted_AndReachesNoColumn()
     {
-        KeyValue[] Pair() => [Text("acme.over", OtlpConverter.OversizedValueSentinel), Text("acme.kept", "fits")];
+        static KeyValue[] Pair() => [Text("acme.over", OtlpConverter.OversizedValueSentinel), Text("acme.kept", "fits")];
         var nested = new KeyValue
         {
             Key = "acme.nested",

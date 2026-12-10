@@ -455,7 +455,7 @@ internal static class CredentialRedaction
         private bool _semicolonBefore;
         private bool _known;
 
-        internal int End => _end;
+        internal readonly int End => _end;
 
         internal void MoveTo(string text, int position)
         {
@@ -477,7 +477,7 @@ internal static class CredentialRedaction
             _scanned = position;
         }
 
-        internal bool SemicolonBefore => _semicolonBefore;
+        internal readonly bool SemicolonBefore => _semicolonBefore;
 
         // The next ';' on the line at or after the position, or -1.
         internal int SemicolonAfter(string text, int position)
@@ -487,7 +487,7 @@ internal static class CredentialRedaction
             return _nextSemicolon = index < 0 ? -1 : position + index;
         }
 
-        internal bool LineContains(string text, string word) =>
+        internal readonly bool LineContains(string text, string word) =>
             text.AsSpan(_start, _end - _start).Contains(word, StringComparison.OrdinalIgnoreCase);
     }
 

@@ -425,7 +425,7 @@ public sealed class ToolEdgeTests(TestContext context)
         var slowest = Run(snapshot, "traces_slowest", "{}");
         Assert.IsFalse(slowest.IsError, slowest.Content.GetRawText());
         var ranking = slowest.Content.GetProperty("traces").EnumerateArray().Select(static row =>
-            (Trace: row.GetProperty("trace_id").GetString()!, Ms: row.GetProperty("duration_ms").GetDouble())).ToArray();
+            (Trace: row.GetProperty("trace_id").GetString(), Ms: row.GetProperty("duration_ms").GetDouble())).ToArray();
         Assert.AreSequenceEqual([(valid.TraceId, 1d), (reversed, 0d)], ranking);
     }
 

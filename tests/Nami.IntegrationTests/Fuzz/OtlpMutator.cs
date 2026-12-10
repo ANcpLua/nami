@@ -631,7 +631,7 @@ internal sealed class OtlpMutator(Random random, ulong nowNanos)
                     12 => "\"0x10\"",
                     _ => "1E+2"
                 };
-                if (!Replace(node, JsonValue.Create(placeholder)!)) return "literal skipped";
+                if (!Replace(node, JsonValue.Create(placeholder))) return "literal skipped";
                 raw.Add((placeholder, literal));
                 return "literal " + literal;
             case 1:
@@ -652,11 +652,11 @@ internal sealed class OtlpMutator(Random random, ulong nowNanos)
                 return "duplicate key " + property.Key;
             case 3:
                 var depth = random.Next(2) == 0 ? 130 : 600;
-                if (!Replace(node, JsonValue.Create(placeholder)!)) return "nesting skipped";
+                if (!Replace(node, JsonValue.Create(placeholder))) return "nesting skipped";
                 raw.Add((placeholder, new string('[', depth) + new string(']', depth)));
                 return $"JSON nesting {depth}";
             case 4:
-                if (!Replace(node, JsonValue.Create(placeholder)!)) return "UTF-8 skipped";
+                if (!Replace(node, JsonValue.Create(placeholder))) return "UTF-8 skipped";
                 splices.Add((placeholder, random.Next(2) == 0 ? [0xFF, 0x41] : [0xED, 0xA0, 0x80]));
                 return "invalid UTF-8 in a JSON string";
             case 5 when node is JsonObject renamed && renamed.Count > 0:
@@ -682,10 +682,10 @@ internal sealed class OtlpMutator(Random random, ulong nowNanos)
                     2 => "0x" + text,
                     _ => new string('g', text.Length)
                 };
-                Replace(node, JsonValue.Create(hex)!);
+                Replace(node, JsonValue.Create(hex));
                 return "string variant " + Describe(hex);
             default:
-                if (!Replace(node, JsonValue.Create(Scalar64())!))
+                if (!Replace(node, JsonValue.Create(Scalar64())))
                     return "number skipped";
                 return "number replaced";
         }
@@ -806,7 +806,7 @@ internal sealed class OtlpMutator(Random random, ulong nowNanos)
                 var value = field.Accessor.GetValue(message);
                 if (field.IsRepeated)
                 {
-                    foreach (var item in (IList)value) stack.Push((IMessage)item!);
+                    foreach (var item in (IList)value) stack.Push((IMessage)item);
                 }
                 else if (value is IMessage child)
                 {
@@ -833,7 +833,7 @@ internal sealed class OtlpMutator(Random random, ulong nowNanos)
                 var value = field.Accessor.GetValue(message);
                 if (field.IsRepeated)
                 {
-                    foreach (var item in (IList)value) stack.Push(((IMessage)item!, depth + 1));
+                    foreach (var item in (IList)value) stack.Push(((IMessage)item, depth + 1));
                 }
                 else if (value is IMessage child)
                 {

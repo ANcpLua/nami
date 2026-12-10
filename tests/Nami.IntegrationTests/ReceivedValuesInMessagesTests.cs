@@ -270,10 +270,9 @@ public sealed class ReceivedValuesInMessagesTests(TestContext context)
         using var client = new HttpClient();
         using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(endpoint, shape == "grpc service"
             ? "zqs.received.ZQS900X000ZZZZZZ/Export"
-            : "opentelemetry.proto.collector.trace.v1.TraceService/Export"))
-        {
-            Version = HttpVersion.Version20, VersionPolicy = HttpVersionPolicy.RequestVersionExact
-        };
+            : "opentelemetry.proto.collector.trace.v1.TraceService/Export"));
+        request.Version = HttpVersion.Version20;
+        request.VersionPolicy = HttpVersionPolicy.RequestVersionExact;
         // One message: the flag (1 says compressed), its length, and an export of one empty ResourceSpans.
         request.Content = new ByteArrayContent([(byte)(shape == "grpc encoding" ? 1 : 0), 0, 0, 0, 2, 0x0A, 0x00]);
         request.Content.Headers.TryAddWithoutValidation("Content-Type",

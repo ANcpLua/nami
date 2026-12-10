@@ -23,7 +23,7 @@ internal static class TestData
         ConvertIds(node);
         return node.ToJsonString();
 
-        void ConvertIds(JsonNode? value)
+        static void ConvertIds(JsonNode? value)
         {
             switch (value)
             {

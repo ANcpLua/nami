@@ -10,7 +10,7 @@ namespace Nami.Grpc;
 [BindServiceMethod(typeof(OtlpExportService), nameof(BindService))]
 internal abstract class OtlpExportService
 {
-    public static void BindService(ServiceBinderBase binder, OtlpExportService? service)
+    public static void BindService(ServiceBinderBase _, OtlpExportService? _1)
     {
     }
 }

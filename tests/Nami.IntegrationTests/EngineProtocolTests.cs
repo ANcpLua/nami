@@ -48,14 +48,12 @@ public sealed class EngineProtocolTests(TestContext context)
     {
         const string received = "zqt-received-ZQT900X000ZZZZZZ";
         var spans = new System.Collections.Concurrent.ConcurrentQueue<(string Name, string Tags)>();
-        using var activities = new System.Diagnostics.ActivityListener
-        {
-            ShouldListenTo = static source => source.Name == "nami",
-            Sample = static (ref System.Diagnostics.ActivityCreationOptions<System.Diagnostics.ActivityContext> _) =>
-                System.Diagnostics.ActivitySamplingResult.AllDataAndRecorded,
-            ActivityStopped = activity => spans.Enqueue((activity.DisplayName + "|" + activity.OperationName,
-                string.Join(";", activity.TagObjects.Select(static tag => tag.Key + "=" + tag.Value))))
-        };
+        using var activities = new System.Diagnostics.ActivityListener();
+        activities.ShouldListenTo = static source => source.Name == "nami";
+        activities.Sample = static (ref System.Diagnostics.ActivityCreationOptions<System.Diagnostics.ActivityContext> _) =>
+            System.Diagnostics.ActivitySamplingResult.AllDataAndRecorded;
+        activities.ActivityStopped = activity => spans.Enqueue((activity.DisplayName + "|" + activity.OperationName,
+            string.Join(";", activity.TagObjects.Select(static tag => tag.Key + "=" + tag.Value))));
         System.Diagnostics.ActivitySource.AddActivityListener(activities);
         var measured = new System.Collections.Concurrent.ConcurrentQueue<string>();
         using var meters = new System.Diagnostics.Metrics.MeterListener();

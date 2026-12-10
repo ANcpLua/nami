@@ -220,7 +220,7 @@ public sealed class JsonNormalizedWhileReadTests(TestContext context)
     public async Task AnIdSpelledInEscapes_IsStillRead()
     {
         var escaped = string.Concat("000102030405060708090a0b0c0d0e0f".Select(static digit => $"\\u{(int)digit:x4}"));
-        string Json(string id) => "{\"resourceSpans\":[{\"scopeSpans\":[{\"spans\":[{\"traceId\":\"" + id + "\"}]}]}]}";
+        static string Json(string id) => "{\"resourceSpans\":[{\"scopeSpans\":[{\"spans\":[{\"traceId\":\"" + id + "\"}]}]}]}";
 
         var span = (await ParseAsync(Encoding.ASCII.GetBytes(Json(escaped)))).ResourceSpans[0].ScopeSpans[0].Spans[0];
         var refused = await Assert.ThrowsExactlyAsync<InvalidDataException>(() => ParseAsync(Encoding.ASCII.GetBytes(Json(escaped + "\\u0030"))));

@@ -59,7 +59,7 @@ public sealed class LiveNamiTests(TestContext context)
             Assert.IsNotEmpty(own, $"No session of {agent} since {since}; agents seen: " +
                                    string.Join(", ", sessions.Select(static s => SessionTools.Text(s, AgentName)).Distinct()));
             var session = own.MaxBy(static s => s.GetProperty(ToolCallCount).GetInt64());
-            var id = SessionTools.Text(session, SessionId)!;
+            var id = SessionTools.Text(session, SessionId);
             var where = $"{agent} session {id}";
             Assert.IsFalse(string.IsNullOrEmpty(SessionTools.Text(session, Model)), where);
             Assert.IsGreaterThan(0, session.GetProperty(InputTokens).GetInt64() + session.GetProperty(OutputTokens).GetInt64(), where);
