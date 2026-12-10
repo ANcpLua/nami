@@ -64,9 +64,15 @@ dotnet tool run ref -- warnings -c Release
 dotnet tool run ref -- warnings -c Release --files src/nami/Program.cs
 ```
 
-A Release build stops at the first project with a finding, so with several findings the list is complete
-only after the last fix (seen on 2026-12-10: 24 of 32 on the first run).
-`dotnet build nami.slnx -c Release -p:TreatWarningsAsErrors=false` lists every build finding at once.
+A Release build treats warnings as errors and stops at the first project with a finding. Since RefTrace
+0.17.1 one run still lists every finding: it builds with warnings left as warnings, so its build reaches
+every project. Seen on 2026-12-10 with an IDE0051 planted in `Nami.Tests` and one in `Nami.UnitTests`, which
+references it: one run listed both, as warnings, where 0.17.0 had listed 24 of 32 findings on its first
+run. When the solution's own build fails on such a finding, RefTrace builds it in place once more with
+warnings left as warnings and removes those outputs afterwards with `dotnet clean -c Release`, so the next
+build compiles again; its report says so. A rule that a rule file sets to `error` stays an error, and the
+projects that reference the failing one are not compiled (`ref help warnings`). In the gate a build finding
+fails `Compile` first, and the step does not run.
 
 Since RefTrace 0.17.0 jb runs without solution-wide analysis, so a run on an empty cache takes about as
 long as one on a filled cache, and RefTrace empties jb's cache itself when a rule file changes. `check.yml`
