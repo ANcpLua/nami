@@ -59,13 +59,15 @@ theorem splitAtNL_length : ∀ {buf : List Nat} {f r : List Nat},
 
 /-- The inner loop over one buffer: complete frames, then the rest; `none` is a fault. -/
 def drain (lim : Nat) (buf : List Nat) : Option (List (List Nat) × List Nat) :=
-  match h : splitAtNL buf with
+  match _ : splitAtNL buf with
   | none => if buf.length > lim then none else some ([], buf)
   | some (f, r) =>
     if f.length > lim then none
     else (drain lim r).map (fun p => (f :: p.1, p.2))
 termination_by buf.length
-decreasing_by exact splitAtNL_length h
+-- The match's equation has no name: the body does not use it, and termination takes it by its
+-- statement. (Lean 4.36 does not count a name used only in `decreasing_by` as referenced.)
+decreasing_by exact splitAtNL_length ‹splitAtNL buf = some (f, r)›
 
 /-- One read: append it to the kept bytes and drain (EngineProtocol.cs:57-89,
 engine.ts:45-57). -/
@@ -100,13 +102,13 @@ def SkipReader.empty : SkipReader := ⟨[], [], false⟩
 rest, and whether the reader is now inside a frame it skips. A frame that ends while
 `skipping` is the tail of a skipped frame. -/
 def drainSkip (lim : Nat) (skipping : Bool) (buf : List Nat) : List (List Nat) × List Nat × Bool :=
-  match h : splitAtNL buf with
+  match _ : splitAtNL buf with
   | none => if skipping || buf.length > lim then ([], [], true) else ([], buf, false)
   | some (f, r) =>
     let rest := drainSkip lim false r
     if skipping || f.length > lim then rest else (f :: rest.1, rest.2)
 termination_by buf.length
-decreasing_by exact splitAtNL_length h
+decreasing_by exact splitAtNL_length ‹splitAtNL buf = some (f, r)›
 
 /-- One read of the engine: append it to the kept bytes and drain. -/
 def onChunkSkip (lim : Nat) (rd : SkipReader) (data : List Nat) : SkipReader :=
