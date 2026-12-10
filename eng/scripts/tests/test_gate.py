@@ -43,6 +43,17 @@ def sha256(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def quiet_lines(*lines):
+    """Run eng/scripts/quiet.sh on a command that prints the lines; return its exit code and what it printed."""
+    with tempfile.TemporaryDirectory() as temporary:
+        result = subprocess.run(
+            ["bash", str(ROOT / "eng/scripts/quiet.sh"), "gate-lines", "--", "bash", "-c",
+             r'printf "%s\n" "$@"', "lines", *lines],
+            cwd=temporary, capture_output=True, text=True,
+            env={**os.environ, "NAMI_VERBOSE": "0", "NAMI_DIAGNOSTICS_ROOT": temporary})
+    return result.returncode, result.stdout.splitlines()
+
+
 def proto_differences(root):
     """Compare both vendored OTLP proto copies under root with their lock files; one line per difference."""
     differences = []
@@ -166,23 +177,55 @@ class GateTests(unittest.TestCase):
                      "  Rider inspections  0 errors, 2 warnings  (JetBrains Inspect Code 2026.3.1)",
                      "FAIL  0 errors, 2 warnings"]
 
-        def quiet(*lines):
-            with tempfile.TemporaryDirectory() as temporary:
-                result = subprocess.run(
-                    ["bash", str(ROOT / "eng/scripts/quiet.sh"), "gate-lines", "--", "bash", "-c",
-                     r'printf "%s\n" "$@"', "lines", *lines],
-                    cwd=temporary, capture_output=True, text=True,
-                    env={**os.environ, "NAMI_VERBOSE": "0", "NAMI_DIAGNOSTICS_ROOT": temporary})
-            return result.returncode, result.stdout.splitlines()
-
-        code, shown = quiet(*sentences, *("05:02:45 [DBG] " + line for line in findings), *sentences,
-                            *("   " + line for line in findings))
+        code, shown = quiet_lines(*sentences, *("05:02:45 [DBG] " + line for line in findings), *sentences,
+                                  *("   " + line for line in findings))
         self.assertEqual(1, code, shown)
         self.assertEqual(["3 warning or error lines in the output of gate-lines (a repeated line counts once):",
                           *("  " + line for line in findings)], shown[-5:-1])
         self.assertRegex(shown[-1], r"^FAIL gate-lines in \d+s \(exit 1: 3 warning or error lines, listed above\); "
                                     r"status: mise diagnostics$")
-        code, shown = quiet(*sentences)
+        code, shown = quiet_lines(*sentences)
+        self.assertEqual(0, code, shown)
+        self.assertRegex(shown[-1], r"^PASS gate-lines in \d+s$")
+        self.assertEqual([], [line for line in shown if "warning or error line" in line])
+
+    def test_verdict_lists_a_typespec_diagnostic_and_no_sentence(self):
+        # The TypeSpec compiler prints a finding as `<file>:<line>:<column> - error <code>: <message>`, and one
+        # that has no place as `error <code>: <message>`. A code is in lower case, with hyphens, for a linter's
+        # rule also with slashes, and `deprecated` is one word. eng/scripts/quiet.sh lists and counts such a line
+        # once, also with the time and level Fallout puts before it. The lines are the pinned compiler's, 1.19.0,
+        # seen on 2026-12-10: the first three for findings planted in contracts/main.tsp (the second is a warning
+        # that `tsp compile --warn-as-error` prints as an error, as the gate's VerifyContracts step showed it;
+        # the third is a linter's warning without that switch), the fourth for `--emit` with an unknown emitter.
+        # Until then the step failed and the list above the verdict had none of them. What the compiler and the
+        # step print around a finding is no finding, and neither is a sentence with one of the two words: one
+        # lower-case word at the line's start is no code, and a time is no file.
+        findings = [
+            "main.tsp:40:10 - error invalid-ref: Unknown identifier MissingType",
+            "main.tsp:42:10 - error deprecated: Deprecated: planted",
+            "main.tsp:39:1 - warning @typespec/compiler/unused-using: 'using TypeSpec.Http' is declared but never "
+            "used.",
+            'error emitter-not-found: Emitter "nosuch-emitter-planted" not found. Make sure to install it with '
+            "`npm install nosuch-emitter-planted`.",
+        ]
+        sentences = ["Diagnostics were reported during compilation:", "> 40 |   value: MissingType;",
+                     "     |          ^^^^^^^^^^^", "Found 1 error.", "Found 1 warning.",
+                     "CONTRACT GENERATION_FAILED exit=2; files +0 -0 ~0; wire=UNAVAILABLE",
+                     "Generator failed: run compile (exit 1).",
+                     "$ bun run build:emitters && bun scripts/check-suppressions.mjs && tsp compile main.tsp "
+                     "--warn-as-error && bun scripts/emit-schemas.mjs",
+                     "check-suppressions: the contract does not compile, so later stages did not run and no "
+                     "suppression can be judged.",
+                     "error messages: none", "error deprecated: one word", "12:30:45 - error handling: done"]
+
+        code, shown = quiet_lines(*sentences, *("05:31:46 [DBG]   " + line for line in findings), *sentences,
+                                  *("     " + line for line in findings))
+        self.assertEqual(1, code, shown)
+        self.assertEqual(["4 warning or error lines in the output of gate-lines (a repeated line counts once):",
+                          *("  " + line for line in findings)], shown[-6:-1])
+        self.assertRegex(shown[-1], r"^FAIL gate-lines in \d+s \(exit 1: 4 warning or error lines, listed above\); "
+                                    r"status: mise diagnostics$")
+        code, shown = quiet_lines(*sentences)
         self.assertEqual(0, code, shown)
         self.assertRegex(shown[-1], r"^PASS gate-lines in \d+s$")
         self.assertEqual([], [line for line in shown if "warning or error line" in line])

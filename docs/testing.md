@@ -477,12 +477,32 @@ or copy raw diagnostic files into prompts.
 The last line of `./eng/build.sh` is its verdict: `PASS build-Check in 7m02s`, or `FAIL` with the
 exit code. Warning and error lines that the run's own tools printed are listed once directly above
 it, and the verdict names their number. A line is one of these when it has `warning` or `error` with
-a code (`warning CS0168:`), the word alone (`ld: warning:`), or the word with the id of a Rider
-inspection as `ref warnings --gate` prints it (`File.cs:12: warning UnusedMember.Local:`); a sentence
-such as `Error messages:` is none. Such a line fails the run, also when every step passed:
+a code (`warning CS0168:`), the word alone (`ld: warning:`), the word with the id of a Rider
+inspection as `ref warnings --gate` prints it (`File.cs:12: warning UnusedMember.Local:`), or the word
+with a code of the TypeSpec compiler (`main.tsp:40:10 - error invalid-ref:`, and
+`error emitter-not-found:` for a finding that has no place); a sentence such as `Error messages:` is
+none. Such a line fails the run, also when every step passed:
 `FAIL build-Check in 7m02s (exit 1: 1 warning or error line, listed above)`. A Release build already
 fails on every warning except the three codes it keeps as warnings (IL2104, IL3053 and NU1900, see
 the build policy above); the verdict adds what the build does not judge, such as a linker's lines.
+
+A TypeSpec finding reaches the list through `VerifyContracts`, the gate's second step. Seen on
+2026-12-10 with the pinned compiler 1.19.0 and a use of a deprecated model planted in
+`contracts/main.tsp`, the gate ended after 6 seconds, before `Compile`:
+
+```text
+2 warning or error lines in the output of build-Check (a repeated line counts once):
+  main.tsp:42:10 - error deprecated: Deprecated: planted
+  error: script "compile" exited with code 1
+FAIL build-Check in 6s (exit 255); status: mise diagnostics
+```
+
+The finding is a warning, which `tsp compile --warn-as-error` prints as an error; the second line is
+Bun's, for the script that failed. A compile error is found one stage earlier, by
+`check-suppressions.mjs`, which prints it in the same shape and ends with exit code 2 and without Bun's
+line. Of a failed generation `eng/contracts.sh verify` prints the lines that have the word `error`, at
+most five: with seven findings planted, the list had five. The whole output is in `generation.log`
+of the contract state.
 
 The one exception is a line that [`eng/accepted-warnings.json`](../eng/accepted-warnings.json)
 accepts: a code for an assembly of one version of a package, with the reason. It is listed as

@@ -19,6 +19,7 @@ public sealed class GateTests(TestContext context)
         Assert.Contains("test_registry_check_uses_cached_pin_without_network", result.Error);
         Assert.Contains("test_accepted_warnings_name_the_pinned_package_versions", result.Error);
         Assert.Contains("test_verdict_lists_a_rider_inspection_and_no_sentence", result.Error);
+        Assert.Contains("test_verdict_lists_a_typespec_diagnostic_and_no_sentence", result.Error);
         Assert.MatchesRegex(@"Ran [1-9][0-9]* tests? in ", result.Error);
     }
 }

@@ -31,18 +31,24 @@ plain() {
 
 # The warning and error lines of a log, each once. A step's header (run_step writes it, with the
 # step's command) is not output of the run, whatever words the command contains. A line counts in
-# one of three shapes: the word with a code that has digits (warning CS0168:, error MSB4019:), the
-# bare word (ld: warning:, error:), and the word with the id of a Rider inspection, as
-# `ref warnings --gate` prints it (File.cs:12: warning UnusedMember.Local:). An id has no digit to
-# tell it from a word of a sentence, so the third shape is read in the case tools write it: the
-# word in lower case, at the line's start or after a colon, then an id that starts with a capital
-# letter. "Error messages:" and "error messages:" are no such line.
+# one of four shapes: the word with a code that has digits (warning CS0168:, error MSB4019:), the
+# bare word (ld: warning:, error:), the word with the id of a Rider inspection, as
+# `ref warnings --gate` prints it (File.cs:12: warning UnusedMember.Local:), and the word with a
+# code of the TypeSpec compiler (main.tsp:40:10 - error invalid-ref:). An id or such a code has no
+# digit to tell it from a word of a sentence, so these two shapes are read in the case and at the
+# place tools write them. The third: the word in lower case, at the line's start or after a colon,
+# then an id that starts with a capital letter. The fourth: the word in lower case after a file's
+# name with its extension, line and column and " - ", then the code; or, for a finding that has
+# no place (error emitter-not-found:), at the line's start, then a code with a hyphen or a slash.
+# "Error messages:", "error messages:" and "12:30:45 - error handling:" are no such line.
 diagnostic_lines() {
   perl -ne 'next if /^===== /;
     s/^\d{2}:\d{2}:\d{2} \[[A-Z]+\] //;
     s/^[ \t]+//;
     print if (/\b(?:warning|error)\s+[A-Z]+\d+\s*:|(?:^|:\s+)(?:warning|error)\s*:/i
-              || /(?:^|:\s+)(?:warning|error)\s+[A-Z]\w*(?:\.\w+)*\s*:/) && !$seen{$_}++' "$1"
+              || /(?:^|:\s+)(?:warning|error)\s+[A-Z]\w*(?:\.\w+)*\s*:/
+              || /\.\w+:\d+:\d+ - (?:warning|error) [\w@\/.-]+:(?:\s|$)/
+              || /^(?:warning|error) (?=[\w@\/.]*[-\/])[\w@\/.-]+:(?:\s|$)/) && !$seen{$_}++' "$1"
 }
 
 # Keep long-running verification useful without streaming every successful compilation line: the

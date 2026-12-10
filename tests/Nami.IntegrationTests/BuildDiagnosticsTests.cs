@@ -242,11 +242,38 @@ public sealed class BuildDiagnosticsTests(TestContext context)
     }
 
     [TestMethod]
+    public async Task QuietOutput_TypeSpecDiagnostic_IsListedOnceAboveTheFailThatCountsIt()
+    {
+        // The TypeSpec compiler prints a finding with a code in lower case: after the file's name with line and
+        // column, or at the line's start when the finding has no place. These are the lines of the pinned compiler
+        // 1.19.0, seen on 2026-12-10: the first three for findings planted in contracts/main.tsp (the second is a
+        // warning that `tsp compile --warn-as-error` prints as an error, the third a linter's warning without that
+        // switch), the fourth for an entry file that does not exist, with a CI checkout's path. The gate's
+        // VerifyContracts step printed such a line twice: with Fallout's time and level, and indented in the
+        // failed step's output.
+        string[] findings =
+        [
+            "main.tsp:40:10 - error invalid-ref: Unknown identifier MissingType",
+            "main.tsp:42:10 - error deprecated: Deprecated: planted",
+            "main.tsp:39:1 - warning @typespec/compiler/unused-using: 'using TypeSpec.Http' is declared but never " +
+            "used.",
+            "error file-not-found: File /home/runner/work/nami/nami/contracts/nosuch.tsp not found."
+        ];
+        foreach (var finding in findings)
+            AssertFailListing(
+                await QuietAsync($"printf '%s\\n' \"05:31:46 [DBG]   {finding}\" 'Found 1 error.' \"     {finding}\""),
+                finding);
+    }
+
+    [TestMethod]
     public async Task QuietOutput_SentenceWithErrorOrWarning_PassesPlainly()
     {
-        // An inspection id has no digit to tell it from a word, so a sentence must not read as a finding.
+        // An inspection id or a TypeSpec code has no digit to tell it from a word, so a sentence must not read as a
+        // finding: one lower-case word at the line's start is no code, and a time is no file.
         var result = await QuietAsync(
-            "printf '%s\\n' 'Error messages:' 'error messages: none' 'Warning Summary: 0 of 3' 'FAIL  0 errors, 2 warnings'");
+            "printf '%s\\n' 'Error messages:' 'error messages: none' 'Warning Summary: 0 of 3' 'FAIL  0 errors, 2 warnings' " +
+            "'Diagnostics were reported during compilation:' 'Found 1 error.' 'error deprecated: one word' " +
+            "'12:30:45 - error handling: done'");
         Assert.AreEqual(0, result.ExitCode, result.Output);
         Assert.MatchesRegex(@"^PASS diagnostics-regression-[0-9a-f]{32} in \d+s$", result.Output.TrimEnd().Split('\n')[^1]);
         Assert.DoesNotContain("warning or error line", result.Output);
