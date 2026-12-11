@@ -107,7 +107,11 @@ public sealed class BuildPolicyTests(TestContext context)
     {
         List<string> arguments = ["msbuild", project, .. s_properties.Select(static name => "-getProperty:" + name)];
         if (release) arguments.Add("-p:Configuration=Release");
-        // Only the switches under test decide: an inherited CI or Configuration variable must not.
+        // Only the switches under test decide: an inherited CI, GITHUB_ACTIONS or Configuration variable must not.
+        // ANcpLua.NET.Sdk 6 derives ContinuousIntegrationBuild from CI and a dozen build-service variables
+        // (GITHUB_ACTIONS on GitHub's runners), so the switch passes that property itself; a global property
+        // outranks the detection. Without it the local-Debug case failed on CI on 2026-12-11 (7d30ac9).
+        arguments.Add("-p:ContinuousIntegrationBuild=" + (ci ? "true" : "false"));
         var environment = new Dictionary<string, string?> { ["CI"] = ci ? "true" : "", ["Configuration"] = "" };
         var result = await ProcessRunner.RunAsync("dotnet", arguments, ProcessRunner.RepositoryRoot,
             context.CancellationToken, environment);
