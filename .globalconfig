@@ -1,4 +1,4 @@
-# The shared rule set (the ANcpLua.NET.Sdk package, Directory.Packages.props) decides what is a warning.
+# The shared rule set (ANcpLua.NET.Sdk, the Sdk element in Directory.Build.props) decides what is a warning.
 # This file holds what nami decides otherwise, and the threading analyzer's rules, which the set leaves
 # to the repository. Level 100 gives it precedence over the set's global files (levels 11 to 50).
 

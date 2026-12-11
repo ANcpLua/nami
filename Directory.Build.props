@@ -1,4 +1,9 @@
 <Project>
+  <!-- The shared rule set and the C# defaults (ANcpLua.NET.Sdk, pinned in global.json under msbuild-sdks).
+       MSBuild imports its Sdk.props here, before everything below, and its Sdk.targets at the end of this
+       file; each part applies to .csproj projects only, so the JavaScript project builds as without it. -->
+  <Sdk Name="ANcpLua.NET.Sdk" />
+
   <!-- Centralize build output to artifacts/ for most projects.
        Exception: eng/ projects need local bin/obj for NuGet pack paths. -->
   <PropertyGroup Condition="!$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)').StartsWith($([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', 'eng'))))">
@@ -9,17 +14,14 @@
 
   <PropertyGroup Condition="'$(MSBuildProjectExtension)' != '.esproj'">
     <TargetFramework>net11.0</TargetFramework>
-    <Nullable>enable</Nullable>
-    <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(UsingMSTestSdk)' == 'true'">
     <TestingExtensionsProfile>AllMicrosoft</TestingExtensionsProfile>
   </PropertyGroup>
 
-  <!-- The analyzers and their rules come from the shared rule set (the ANcpLua.NET.Sdk package in
-       Directory.Packages.props): its props set EnableNETAnalyzers, EnforceCodeStyleInBuild, AnalysisLevel and
-       AnalysisMode after this file, so a value here would not count. -->
+  <!-- The analyzers and their rules come from the shared rule set (the Sdk element above): it sets
+       EnableNETAnalyzers, EnforceCodeStyleInBuild, AnalysisLevel and AnalysisMode, and nami keeps its values. -->
   <PropertyGroup>
     <!-- CS0618: a deprecated semantic-convention constant carries [Obsolete]; using one fails the build.
          A reader that must accept an old key says so with a narrow #pragma and a reason. -->
@@ -32,8 +34,8 @@
   </PropertyGroup>
 
   <!-- Release builds and every CI build fail on any warning and on NuGet audit findings (NU1901 to
-       NU1904: low to critical severity). Configuration is empty here unless -c passes it, so CI=true
-       also covers CI builds without -c, such as eng/build.sh building eng/build. NativeAOT publish
+       NU1904: low to critical severity). The SDK sets TreatWarningsAsErrors for both, a Release build
+       and a CI build (CI=true, also without -c, such as eng/build.sh building eng/build). NativeAOT publish
        hands both properties to ILC. Kept as warnings: IL2104 and IL3053, ILC's summaries of a
        package's trim and AOT warnings (today only DuckDB.NET.Data has them), and NU1900, vulnerability
        data that could not be read, which is not a finding. The gate still counts the two summaries:
@@ -41,7 +43,6 @@
        (eng/scripts/quiet.sh). A NoWarn here would also hide the next package's summary. Local Debug builds
        keep warnings as warnings and still audit. -->
   <PropertyGroup Condition="'$(Configuration)' == 'Release' or '$(CI)' == 'true'">
-    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <WarningsAsErrors>$(WarningsAsErrors);NU1901;NU1902;NU1903;NU1904</WarningsAsErrors>
     <WarningsNotAsErrors>$(WarningsNotAsErrors);IL2104;IL3053;NU1900</WarningsNotAsErrors>
   </PropertyGroup>

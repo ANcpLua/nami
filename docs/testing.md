@@ -44,13 +44,16 @@ warnings as warnings and still audit.
 
 ### Warnings: the shared rule set and the gate's step
 
-What counts as a warning is decided outside this repository, by the shared rule set: the package
-`ANcpLua.NET.Sdk` (`ANcpLuaNetSdkVersion` in `Version.props`, a `GlobalPackageReference` in
-`Directory.Packages.props`). Referenced as a package it adds its rule files and four analysis properties
-and nothing else of that SDK. Each rule there is a warning with the text edit that fixes it, or off with
-the reason; its specification is `docs/specs/shared-rule-set.md` in ANcpLua.NET.Sdk. `.globalconfig` and
-`.editorconfig` hold only what nami decides otherwise, each with its reason. The JavaScript project does
-not get the package: with it its restore fails (NU1012).
+What counts as a warning is decided outside this repository, by the shared rule set of the MSBuild SDK
+`ANcpLua.NET.Sdk`: `<Sdk Name="ANcpLua.NET.Sdk" />` first in `Directory.Build.props`, its version in
+`global.json` under `msbuild-sdks` (6.0.0 since 2026-12-11; until then nami referenced 5.1.19 as a package).
+Besides its rule files and four analysis properties it sets, for C# projects and only where nami sets no
+value, the build and restore defaults, `LangVersion`, `Nullable`, `ImplicitUsings`,
+`GenerateDocumentationFile` and warnings as errors in Release and CI; its README lists them. Each rule is
+a warning with the text edit that fixes it, or off with the reason; its specification is
+`docs/specs/shared-rule-set.md` in ANcpLua.NET.Sdk. `.globalconfig` and `.editorconfig` hold only what nami
+decides otherwise, each with its reason. The JavaScript project evaluates as without the SDK: every part
+of it is for `.csproj` projects, because a C# setting fails that project's restore (NU1012).
 
 The gate's `Warnings` target runs `dotnet tool run ref -- warnings nami.slnx --gate -c Release` after
 `Compile` (RefTrace and jb are pinned in `.config/dotnet-tools.json`). RefTrace restores and builds the

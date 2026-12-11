@@ -6,7 +6,7 @@ namespace Nami.Collector.Ingestion;
 /// <summary>
 ///     The one credential stage (observer's rule, 16 Nov 2026): no token or password is stored or shown by nami.
 ///     Telemetry is stored as it was sent; this stage and the size bounds are the only two things ingest does to a
-///     record. Every string nami keeps of an OTLP export passes <see cref="Redact" /> before any bound, whatever
+///     record. Every string nami keeps of an OTLP export passes <see cref="Redact(string, string?)" /> before any bound, whatever
 ///     key or field carries it: attribute keys and values of every carrier, array items, map members, log bodies,
 ///     names, status messages, scope and schema text. No key and no field is exempt. Where a string holds a
 ///     credential, the credential is replaced by <c>[REDACTED]</c> and the rest of the string stays as sent.
@@ -213,7 +213,7 @@ internal static class CredentialRedaction
 
     /// <summary>
     ///     The value of an attribute: replaced whole when the attribute's own name is a credential name
-    ///     (<c>http.request.header.authorization</c>, <c>db.password</c>), and through <see cref="Redact" />
+    ///     (<c>http.request.header.authorization</c>, <c>db.password</c>), and through <see cref="Redact(string, string?)" />
     ///     otherwise.
     /// </summary>
     internal static string RedactValue(string? attributeKey, string text) =>

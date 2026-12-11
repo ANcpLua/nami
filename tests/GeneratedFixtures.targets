@@ -39,9 +39,11 @@
           Condition="'@(GeneratedFixture)' != '' and '$(DesignTimeBuild)' != 'true'">
     <!-- MSBuildIsRestoring=true evaluates the fixture as the restore phase of `dotnet build` does:
          without the obj/*.nuget.g.props and .targets that this restore is about to rewrite
-         (Microsoft.Common.props, SDK 11.0.101). -->
+         (Microsoft.Common.props, SDK 11.0.101). RestoreUseStaticGraphEvaluation=false: ANcpLua.NET.Sdk 6.0 turns
+         static-graph restore on, and inside a solution build that restore wrote no assets file for a fixture
+         (NETSDK1004 in `ref warnings`, 2026-12-11); the restore that evaluates the project in this node does. -->
     <MSBuild Projects="%(_GeneratedFixture.ProjectPath)" Targets="Restore"
-             Properties="Configuration=$(Configuration);ShouldUnsetParentConfigurationAndPlatform=false;MSBuildIsRestoring=true"
+             Properties="Configuration=$(Configuration);ShouldUnsetParentConfigurationAndPlatform=false;MSBuildIsRestoring=true;RestoreUseStaticGraphEvaluation=false"
              RemoveProperties="BuildingSolutionFile;CurrentSolutionConfigurationContents;TargetFramework;RuntimeIdentifier;SelfContained;PublishAot;OutputPath;BaseOutputPath;IntermediateOutputPath;BaseIntermediateOutputPath;ArtifactsPath;UseArtifactsOutput;$(_GlobalPropertiesToRemoveFromProjectReferences);$(_JetBrainsProjectReferenceGlobalPropertiesToRemove)"
              BuildInParallel="false" />
     <!-- ResolveProjectReferences has already built the support graph. The child uses ordinary

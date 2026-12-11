@@ -13,7 +13,7 @@ namespace Nami.Collector.Ingestion;
 
 internal static partial class OtlpConverter
 {
-    /// <inheritdoc cref="ConvertTraceRequest(ExportTraceServiceRequest, IngestLimits?)" />
+    /// <inheritdoc cref="ConvertTraceRequest(OpenTelemetry.Proto.Collector.Trace.V1.ExportTraceServiceRequest, IngestLimits?)" />
     public static MetricIngestionBatch ConvertMetrics(ExportMetricsServiceRequest request, IngestLimits? limits) =>
         WithLimits(limits, () => ConvertMetrics(request));
 

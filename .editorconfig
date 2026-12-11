@@ -1,4 +1,4 @@
-# The shared rule set (the ANcpLua.NET.Sdk package, Directory.Packages.props) decides what is a warning and holds
+# The shared rule set (ANcpLua.NET.Sdk, the Sdk element in Directory.Build.props) decides what is a warning and holds
 # the C# style values. .globalconfig and this file hold what nami decides otherwise; this file adds the
 # formatting of every file type and the overrides for file patterns.
 
