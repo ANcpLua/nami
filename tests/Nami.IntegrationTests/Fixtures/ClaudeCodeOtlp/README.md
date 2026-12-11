@@ -236,23 +236,27 @@ the `claude_code.token.usage` metric still carry Claude Code's keys only.
   `anthropic.custom_base_url` and, when signed in, `user.email`, `user.account_uuid`,
   `user.account_id`, `organization.id` and `anthropic.plan`.
 - A subagent's records carry the parent's `session.id`; its events and its `llm_request` and
-  `claude_code.tool` spans also carry `agent_id`. Its requests have
+  `claude_code.tool` spans also carry `agent_id`, its `tool.execution` and
+  `tool.blocked_on_user` spans do not. Its requests have
   `agent.name` `general-purpose` and `query_source` `agent:builtin:general-purpose` on
-  `api_request` (`subagent` on the cost and token metrics). Its spans hang under the parent's
-  Agent `tool.execution` span and carry `gen_ai.conversation.id` equal to `agent_id`.
+  `api_request` (`subagent` on the cost and token metrics). Its `llm_request` and
+  `claude_code.tool` spans hang under the parent's Agent `tool.execution` span, and all eight
+  of its spans carry `gen_ai.conversation.id` equal to `agent_id`.
 - Every answered `claude_code.llm_request` span has one span link with the attribute
   `link.type`, to a trace of its own: the link's trace id occurs nowhere else in the capture. A
   failed request has none.
 - A failing command has `success` `"false"`, `error_type` `ShellError` and `error`
   `Shell command failed` on `tool_result`, and a `tool.execution` span with status error. No
-  exit code is sent, and a pipeline reports its last command (s3).
+  exit code is sent. s3's pipeline (`python3 -m unittest -q 2>&1 | tail -n 5`) passed, so the
+  capture does not show which command of a failing pipeline `success` follows.
 - The commit SHA and branch are on the `tool_result` of the `git commit` command
   (`vcs.ref.head.revision`, `vcs.ref.head.name`, and `git_commit_id`, `git_branch` in
   `tool_parameters`). `claude_code.commit.count` carries no SHA.
 - With `OTEL_LOG_TOOL_DETAILS=1`, content arrives in `tool_input` (commands, file paths, the
   old and new text of edits, and the Agent tool's whole `prompt` for the subagent), in
-  `tool_parameters` and on the `claude_code.tool` span (`full_command` with commit messages,
-  the model's `description`, `file_path`), and in error text.
+  `tool_parameters` (a Bash command's `full_command` with commit messages and the model's
+  `description` of it), on the `claude_code.tool` span (`full_command`, `file_path`; none of
+  the 16 carries `description`), and in error text.
 - On `tool_result`, `success`, `duration_ms` and the two size attributes are strings; the
   numbers on `api_request` and on spans are integers and doubles.
 

@@ -17,6 +17,9 @@ publishes. Every `gen_ai.*` name below has Development stability.
 - Observed: the capture of Claude Code 2.1.331 of 23 Nov 2026 in
   `tests/Nami.IntegrationTests/Fixtures/ClaudeCodeOtlp`. When a release changes the telemetry, record the capture
   again as that folder's README says ("Re-recording"), then bring this document up to what was sent.
+- Observed outside that capture: one recording of the sessions s4 to s7 on 24 Nov 2026 (2.1.331, not kept), which
+  that README describes under "Sessions outside the fixture". The background Bash command and
+  `claude_code.skill_activated` in §3.2 come from it.
 
 Claude Code traces and Claude API tracing are both beta, and their names can change between versions.
 
@@ -159,8 +162,13 @@ OpenTelemetry-defined attribute names.
 - `claude_code.tool`, with the children `claude_code.tool.blocked_on_user` and `claude_code.tool.execution`.
 - `claude_code.hook`, only with detailed beta tracing.
 
-A subagent's `claude_code.llm_request` and `claude_code.tool` spans nest under the Agent tool's `claude_code.tool`
-span.
+A subagent's `claude_code.llm_request` and `claude_code.tool` spans nest under the `claude_code.tool.execution` span
+of the parent's Agent tool call, not under its `claude_code.tool` span. Every span of the subagent carries
+`gen_ai.conversation.id` equal to its `agent_id`. `agent_id` itself is on its events and its `claude_code.llm_request`
+and `claude_code.tool` spans, not on its `claude_code.tool.execution` and `claude_code.tool.blocked_on_user` spans, so
+`gen_ai.conversation.id` is the key that finds all of them. Observed in 2.1.331 on the subagent of s2: its two
+`claude_code.llm_request` and two `claude_code.tool` spans under the Agent call's `claude_code.tool.execution`, none
+under its `claude_code.tool`, and `agent_id` on 4 of its 8 spans.
 
 **GenAI attributes on the spans** (observed in 2.1.331). Every span carries `gen_ai.provider.name` and
 `gen_ai.conversation.id`, and a copy of each resource attribute set through `OTEL_RESOURCE_ATTRIBUTES`, such as
@@ -198,6 +206,10 @@ span.
 | Plugins, skills | `claude_code.plugin_installed`, `claude_code.plugin_loaded`, `claude_code.skill_activated`                                                                                                                                             |
 | Safety          | `claude_code.safety_event`                                                                                                                                                                                                            |
 
+- `claude_code.skill_activated` carries `skill.name`, `invocation_trigger` and `skill.source`. In 2.1.331 (s7 of
+  24 Nov 2026) they were `calc-summary`, `claude-proactive` and `projectSettings`, and the event came between the
+  `tool_decision` and the `tool_result` of the Skill tool call.
+
 **Metrics**
 
 | Metric                              | Unit   | `type` attribute                                                                  |
@@ -220,7 +232,7 @@ span.
 | `tool_use_id`                       | The model's tool-use block id. It joins `claude_code.tool` spans to `tool_result` and `tool_decision` events and to hook payloads |
 | `request_id`, `client_request_id`, `message.uuid` | Request and message identity                                                                           |
 | `event.sequence`, `interaction.sequence` | Ordering counters, per process rather than per session                                                           |
-| `agent_id`, `parent_agent_id`       | Subagents and teammates                                                                                              |
+| `agent_id`, `parent_agent_id`       | Subagents and teammates. A subagent's `claude_code.tool.execution` and `claude_code.tool.blocked_on_user` spans carry no `agent_id`; `gen_ai.conversation.id` equals it on all its spans (2.1.331, see Spans) |
 | `query_source`                      | The issuing subsystem; detailed beta tracing only                                                                    |
 | `workflow.run_id`, `workflow.name`  | Agents spawned by a workflow                                                                                         |
 
@@ -239,6 +251,12 @@ span.
 **What is not there.** In the documented tool span and `tool_result` attributes, no attribute carries a Bash exit
 code. There are `success`, `error_type` and `error_class`, and `error`, which holds the full message only with
 `OTEL_LOG_TOOL_DETAILS`.
+
+Nothing reported how a Bash command run in the background ended (2.1.331, s5 of 24 Nov 2026, one recording). Its
+`tool_result` came 344 ms after the call with `success` `"true"`, which says that the command started, not how it
+ended. Its `tool_parameters`, `full_command` and `claude_code.tool` span were the same as for a foreground run; only
+`tool_input`, sent with `OTEL_LOG_TOOL_DETAILS`, held `"run_in_background":true`. No later event or span carried
+the command's outcome.
 
 ### 3.3 Anthropic SDK and Claude API spans
 
