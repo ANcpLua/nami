@@ -36,7 +36,7 @@
           {
             "key": "service.version",
             "value": {
-              "stringValue": "2.1.331"
+              "stringValue": "2.1.346"
             }
           }
         ]
@@ -54,8 +54,8 @@
               "parentSpanId": "fade000000000004",
               "name": "claude_code.llm_request",
               "kind": 1,
-              "startTimeUnixNano": "1795471428213000000",
-              "endTimeUnixNano": "1795471428217663542",
+              "startTimeUnixNano": "1797024621286000000",
+              "endTimeUnixNano": "1797024621287607958",
               "attributes": [
                 {
                   "key": "gen_ai.agent.name",
@@ -154,9 +154,15 @@
                   }
                 },
                 {
+                  "key": "gen_ai.tool.definitions",
+                  "value": {
+                    "stringValue": "[{\"type\":\"function\",\"name\":\"Agent\"},{\"type\":\"function\",\"name\":\"Bash\"},{\"type\":\"function\",\"name\":\"Edit\"},{\"type\":\"function\",\"name\":\"ListAgents\"},{\"type\":\"function\",\"name\":\"Read\"},{\"type\":\"function\",\"name\":\"ReportFindings\"},{\"type\":\"function\",\"name\":\"ScheduleWakeup\"},{\"type\":\"function\",\"name\":\"Skill\"},{\"type\":\"function\",\"name\":\"ToolSearch\"},{\"type\":\"function\",\"name\":\"Workflow\"},{\"type\":\"function\",\"name\":\"Write\"}]"
+                  }
+                },
+                {
                   "key": "duration_ms",
                   "value": {
-                    "intValue": "5"
+                    "intValue": "2"
                   }
                 },
                 {
@@ -194,11 +200,53 @@
                   "value": {
                     "stringValue": "medium"
                   }
+                },
+                {
+                  "key": "error.type",
+                  "value": {
+                    "stringValue": "client_error"
+                  }
+                },
+                {
+                  "key": "gen_ai.request.max_tokens",
+                  "value": {
+                    "intValue": "128000"
+                  }
+                },
+                {
+                  "key": "gen_ai.request.reasoning.level",
+                  "value": {
+                    "stringValue": "medium"
+                  }
+                },
+                {
+                  "key": "gen_ai.request.stream",
+                  "value": {
+                    "boolValue": true
+                  }
+                },
+                {
+                  "key": "server.address",
+                  "value": {
+                    "stringValue": "api.anthropic.com"
+                  }
+                },
+                {
+                  "key": "server.port",
+                  "value": {
+                    "intValue": "443"
+                  }
+                },
+                {
+                  "key": "canonical_model",
+                  "value": {
+                    "stringValue": "claude-haiku-5-5"
+                  }
                 }
               ],
               "events": [
                 {
-                  "timeUnixNano": "1795471428214910209",
+                  "timeUnixNano": "1797024621286668792",
                   "name": "gen_ai.request.attempt",
                   "attributes": [
                     {
@@ -228,8 +276,8 @@
               "parentSpanId": "fade000000000005",
               "name": "claude_code.interaction",
               "kind": 1,
-              "startTimeUnixNano": "1795471428158000000",
-              "endTimeUnixNano": "1795471428222459709",
+              "startTimeUnixNano": "1797024621257000000",
+              "endTimeUnixNano": "1797024621290713125",
               "attributes": [
                 {
                   "key": "gen_ai.agent.name",
@@ -324,11 +372,19 @@
                 {
                   "key": "interaction.duration_ms",
                   "value": {
-                    "intValue": "64"
+                    "intValue": "34"
+                  }
+                },
+                {
+                  "key": "error.type",
+                  "value": {
+                    "stringValue": "client_error"
                   }
                 }
               ],
-              "status": {},
+              "status": {
+                "code": 2
+              },
               "flags": 769
             }
           ]

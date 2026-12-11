@@ -36,7 +36,7 @@
           {
             "key": "service.version",
             "value": {
-              "stringValue": "2.1.331"
+              "stringValue": "2.1.346"
             }
           }
         ]
@@ -45,7 +45,7 @@
         {
           "scope": {
             "name": "com.anthropic.claude_code",
-            "version": "2.1.331"
+            "version": "2.1.346"
           },
           "metrics": [
             {
@@ -54,8 +54,8 @@
               "sum": {
                 "dataPoints": [
                   {
-                    "startTimeUnixNano": "1795471423519000000",
-                    "timeUnixNano": "1795471423599000000",
+                    "startTimeUnixNano": "1797024616786000000",
+                    "timeUnixNano": "1797024616863000000",
                     "asDouble": 1.0,
                     "attributes": [
                       {
@@ -114,9 +114,9 @@
               "sum": {
                 "dataPoints": [
                   {
-                    "startTimeUnixNano": "1795471423596000000",
-                    "timeUnixNano": "1795471423599000000",
-                    "asDouble": 0.068,
+                    "startTimeUnixNano": "1797024616858000000",
+                    "timeUnixNano": "1797024616863000000",
+                    "asDouble": 0.051,
                     "attributes": [
                       {
                         "key": "gen_ai.agent.name",

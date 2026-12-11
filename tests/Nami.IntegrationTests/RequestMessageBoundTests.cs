@@ -230,8 +230,8 @@ public sealed class RequestMessageBoundTests(TestContext context)
     }
 
     /// <summary>
-    ///     The capture of 23 Nov 2026 as Claude Code sent it: no request is changed by the scan, each is counted as
-    ///     the parser builds it; the most messages in one request is 499 and the most records 11.
+    ///     The capture of 11 Dec 2026 as Claude Code sent it: no request is changed by the scan, each is counted as
+    ///     the parser builds it; the most messages in one request is 679 and the most records 11.
     /// </summary>
     [TestMethod]
     public void TheClaudeCodeCapture_IsUnchanged_AndFarBelowTheBounds()
@@ -262,8 +262,8 @@ public sealed class RequestMessageBoundTests(TestContext context)
             requests++;
         }
 
-        Assert.AreEqual(41, requests);
-        Assert.AreEqual(new OtlpRequestCounts(499, 11), largest);
+        Assert.AreEqual(46, requests);
+        Assert.AreEqual(new OtlpRequestCounts(679, 11), largest);
     }
 
     // An OTLP/JSON trace export of exactly records spans, each a row of its own.

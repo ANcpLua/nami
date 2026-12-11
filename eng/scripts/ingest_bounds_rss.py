@@ -50,8 +50,8 @@ def compositions(n):
     mixed = (n - 3) // per_mixed
     event = ld(11, text(2, "e") + ld(3, text(1, "ek") + ld(2, text(1, "v"))))        # Event{name, attributes[KeyValue{AnyValue}]}
     filler = (n - 3) - mixed * per_mixed                                            # messages left: spans without anything
-    like_attrs = 28                                                                 # Claude Code's spans of 23 Nov 2026 (2.1.331):
-    per_like = 1 + 2 * like_attrs                                                   # 4,127 messages in 73, about 57 per span
+    like_attrs = 32                                                                 # Claude Code's spans of 11 Dec 2026 (2.1.346):
+    per_like = 1 + 2 * like_attrs                                                   # 4,795 messages in 73, about 66 per span
     like = (n - 3) // per_like
     like_rest = (n - 3) - like * per_like
     def filling(records):

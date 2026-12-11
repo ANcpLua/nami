@@ -36,7 +36,7 @@
           {
             "key": "service.version",
             "value": {
-              "stringValue": "2.1.331"
+              "stringValue": "2.1.346"
             }
           }
         ]
@@ -45,11 +45,11 @@
         {
           "scope": {
             "name": "com.anthropic.claude_code.events",
-            "version": "2.1.331"
+            "version": "2.1.346"
           },
           "logRecords": [
             {
-              "timeUnixNano": "1795471428136000000",
+              "timeUnixNano": "1797024621249000000",
               "body": {
                 "stringValue": "claude_code.managed_settings_resolved"
               },
@@ -99,7 +99,7 @@
                 {
                   "key": "event.timestamp",
                   "value": {
-                    "stringValue": "2026-11-23T22:03:48.136Z"
+                    "stringValue": "2026-12-11T21:30:21.249Z"
                   }
                 },
                 {
@@ -142,10 +142,10 @@
               "flags": 1,
               "traceId": "fade0000000000000000000000000002",
               "spanId": "fade000000000005",
-              "observedTimeUnixNano": "1795471428136000000"
+              "observedTimeUnixNano": "1797024621249000000"
             },
             {
-              "timeUnixNano": "1795471428146000000",
+              "timeUnixNano": "1797024621251000000",
               "body": {
                 "stringValue": "claude_code.plugin_loaded"
               },
@@ -195,7 +195,7 @@
                 {
                   "key": "event.timestamp",
                   "value": {
-                    "stringValue": "2026-11-23T22:03:48.146Z"
+                    "stringValue": "2026-12-11T21:30:21.251Z"
                   }
                 },
                 {
@@ -280,10 +280,10 @@
               "flags": 1,
               "traceId": "fade0000000000000000000000000002",
               "spanId": "fade000000000005",
-              "observedTimeUnixNano": "1795471428146000000"
+              "observedTimeUnixNano": "1797024621251000000"
             },
             {
-              "timeUnixNano": "1795471428146000000",
+              "timeUnixNano": "1797024621251000000",
               "body": {
                 "stringValue": "claude_code.plugin_loaded"
               },
@@ -333,7 +333,7 @@
                 {
                   "key": "event.timestamp",
                   "value": {
-                    "stringValue": "2026-11-23T22:03:48.146Z"
+                    "stringValue": "2026-12-11T21:30:21.251Z"
                   }
                 },
                 {
@@ -418,10 +418,10 @@
               "flags": 1,
               "traceId": "fade0000000000000000000000000002",
               "spanId": "fade000000000005",
-              "observedTimeUnixNano": "1795471428146000000"
+              "observedTimeUnixNano": "1797024621251000000"
             },
             {
-              "timeUnixNano": "1795471428146000000",
+              "timeUnixNano": "1797024621251000000",
               "body": {
                 "stringValue": "claude_code.plugin_loaded"
               },
@@ -471,7 +471,7 @@
                 {
                   "key": "event.timestamp",
                   "value": {
-                    "stringValue": "2026-11-23T22:03:48.146Z"
+                    "stringValue": "2026-12-11T21:30:21.251Z"
                   }
                 },
                 {
@@ -556,10 +556,10 @@
               "flags": 1,
               "traceId": "fade0000000000000000000000000002",
               "spanId": "fade000000000005",
-              "observedTimeUnixNano": "1795471428146000000"
+              "observedTimeUnixNano": "1797024621251000000"
             },
             {
-              "timeUnixNano": "1795471428147000000",
+              "timeUnixNano": "1797024621251000000",
               "body": {
                 "stringValue": "claude_code.plugin_loaded"
               },
@@ -609,7 +609,7 @@
                 {
                   "key": "event.timestamp",
                   "value": {
-                    "stringValue": "2026-11-23T22:03:48.147Z"
+                    "stringValue": "2026-12-11T21:30:21.251Z"
                   }
                 },
                 {
@@ -694,10 +694,148 @@
               "flags": 1,
               "traceId": "fade0000000000000000000000000002",
               "spanId": "fade000000000005",
-              "observedTimeUnixNano": "1795471428147000000"
+              "observedTimeUnixNano": "1797024621251000000"
             },
             {
-              "timeUnixNano": "1795471428180000000",
+              "timeUnixNano": "1797024621251000000",
+              "body": {
+                "stringValue": "claude_code.plugin_loaded"
+              },
+              "attributes": [
+                {
+                  "key": "gen_ai.agent.name",
+                  "value": {
+                    "stringValue": "fixture-builder"
+                  }
+                },
+                {
+                  "key": "user.id",
+                  "value": {
+                    "stringValue": "0000000000000000000000000000000000000000000000000000000000000001"
+                  }
+                },
+                {
+                  "key": "session.id",
+                  "value": {
+                    "stringValue": "00000000-0000-4000-8000-000000000005"
+                  }
+                },
+                {
+                  "key": "anthropic.provider",
+                  "value": {
+                    "stringValue": "firstParty"
+                  }
+                },
+                {
+                  "key": "anthropic.custom_base_url",
+                  "value": {
+                    "boolValue": false
+                  }
+                },
+                {
+                  "key": "terminal.type",
+                  "value": {
+                    "stringValue": "xterm-256color"
+                  }
+                },
+                {
+                  "key": "event.name",
+                  "value": {
+                    "stringValue": "plugin_loaded"
+                  }
+                },
+                {
+                  "key": "event.timestamp",
+                  "value": {
+                    "stringValue": "2026-12-11T21:30:21.251Z"
+                  }
+                },
+                {
+                  "key": "event.sequence",
+                  "value": {
+                    "intValue": "5"
+                  }
+                },
+                {
+                  "key": "plugin.name",
+                  "value": {
+                    "stringValue": "cc-plugin-verbs"
+                  }
+                },
+                {
+                  "key": "marketplace.name",
+                  "value": {
+                    "stringValue": "builtin"
+                  }
+                },
+                {
+                  "key": "plugin.scope",
+                  "value": {
+                    "stringValue": "default-bundle"
+                  }
+                },
+                {
+                  "key": "enabled_via",
+                  "value": {
+                    "stringValue": "default-enable"
+                  }
+                },
+                {
+                  "key": "plugin_id_hash",
+                  "value": {
+                    "stringValue": "ada461765e64225c"
+                  }
+                },
+                {
+                  "key": "has_hooks",
+                  "value": {
+                    "boolValue": true
+                  }
+                },
+                {
+                  "key": "has_mcp",
+                  "value": {
+                    "boolValue": false
+                  }
+                },
+                {
+                  "key": "host_owned_mcp",
+                  "value": {
+                    "boolValue": false
+                  }
+                },
+                {
+                  "key": "skill_path_count",
+                  "value": {
+                    "intValue": "0"
+                  }
+                },
+                {
+                  "key": "command_path_count",
+                  "value": {
+                    "intValue": "0"
+                  }
+                },
+                {
+                  "key": "agent_path_count",
+                  "value": {
+                    "intValue": "0"
+                  }
+                },
+                {
+                  "key": "safe_mode",
+                  "value": {
+                    "stringValue": "false"
+                  }
+                }
+              ],
+              "flags": 1,
+              "traceId": "fade0000000000000000000000000002",
+              "spanId": "fade000000000005",
+              "observedTimeUnixNano": "1797024621251000000"
+            },
+            {
+              "timeUnixNano": "1797024621267000000",
               "body": {
                 "stringValue": "claude_code.user_prompt"
               },
@@ -747,13 +885,13 @@
                 {
                   "key": "event.timestamp",
                   "value": {
-                    "stringValue": "2026-11-23T22:03:48.180Z"
+                    "stringValue": "2026-12-11T21:30:21.267Z"
                   }
                 },
                 {
                   "key": "event.sequence",
                   "value": {
-                    "intValue": "5"
+                    "intValue": "6"
                   }
                 },
                 {
@@ -790,10 +928,10 @@
               "flags": 1,
               "traceId": "fade0000000000000000000000000002",
               "spanId": "fade000000000004",
-              "observedTimeUnixNano": "1795471428180000000"
+              "observedTimeUnixNano": "1797024621267000000"
             },
             {
-              "timeUnixNano": "1795471428218000000",
+              "timeUnixNano": "1797024621288000000",
               "body": {
                 "stringValue": "claude_code.api_error"
               },
@@ -843,13 +981,13 @@
                 {
                   "key": "event.timestamp",
                   "value": {
-                    "stringValue": "2026-11-23T22:03:48.218Z"
+                    "stringValue": "2026-12-11T21:30:21.288Z"
                   }
                 },
                 {
                   "key": "event.sequence",
                   "value": {
-                    "intValue": "6"
+                    "intValue": "7"
                   }
                 },
                 {
@@ -873,7 +1011,7 @@
                 {
                   "key": "duration_ms",
                   "value": {
-                    "intValue": "3"
+                    "intValue": "1"
                   }
                 },
                 {
@@ -905,12 +1043,18 @@
                   "value": {
                     "stringValue": "medium"
                   }
+                },
+                {
+                  "key": "canonical_model",
+                  "value": {
+                    "stringValue": "claude-haiku-5-5"
+                  }
                 }
               ],
               "flags": 1,
               "traceId": "fade0000000000000000000000000002",
               "spanId": "fade000000000004",
-              "observedTimeUnixNano": "1795471428218000000"
+              "observedTimeUnixNano": "1797024621288000000"
             }
           ]
         }

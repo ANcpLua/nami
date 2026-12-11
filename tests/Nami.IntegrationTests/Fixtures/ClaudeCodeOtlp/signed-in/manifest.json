@@ -10,10 +10,10 @@
       "contentType": "application/x-protobuf",
       "contentEncoding": null,
       "userAgent": "OTel-OTLP-Exporter-JavaScript/0.208.0",
-      "receivedAt": "2026-11-23T22:04:00.907723+00:00",
-      "receivedAtUnixNano": "1795471440907723000",
-      "bytes": 5843,
-      "sha256": "1c5a95d55d197d4339cc1d22729a24b052884fe0c5ec974cabb25a2b2e0fd430"
+      "receivedAt": "2026-12-11T21:30:33.745411+00:00",
+      "receivedAtUnixNano": "1797024633745411000",
+      "bytes": 7775,
+      "sha256": "ab1f26fb789035f76f2143327a86124d6837eefb543852a401d7abde6e97bcb8"
     },
     {
       "file": "00002-metrics.pb",
@@ -25,10 +25,10 @@
       "contentType": "application/x-protobuf",
       "contentEncoding": null,
       "userAgent": "OTel-OTLP-Exporter-JavaScript/0.208.0",
-      "receivedAt": "2026-11-23T22:04:01.902691+00:00",
-      "receivedAtUnixNano": "1795471441902691000",
-      "bytes": 4046,
-      "sha256": "706d41068215170931f5f308e55f08a4680846c0a326207acfdfd4728c3ec854"
+      "receivedAt": "2026-12-11T21:30:34.741218+00:00",
+      "receivedAtUnixNano": "1797024634741218000",
+      "bytes": 4241,
+      "sha256": "eec5f36da5b332483c2409ae6962313a02c99834ff5a1dae68ba3fa321050a7d"
     },
     {
       "file": "00003-traces.pb",
@@ -40,10 +40,10 @@
       "contentType": "application/x-protobuf",
       "contentEncoding": null,
       "userAgent": "OTel-OTLP-Exporter-JavaScript/0.208.0",
-      "receivedAt": "2026-11-23T22:04:02.024508+00:00",
-      "receivedAtUnixNano": "1795471442024508000",
-      "bytes": 9243,
-      "sha256": "f108eb390821a6549f20328ab2fa63c9a9ad57cdd76e97e3e76eb59330df1d9e"
+      "receivedAt": "2026-12-11T21:30:35.092012+00:00",
+      "receivedAtUnixNano": "1797024635092012000",
+      "bytes": 5824,
+      "sha256": "b09aa55cdadf9f103cc59717bd0d70f388e9caebb935ff40330545950c3effbc"
     },
     {
       "file": "00004-logs.pb",
@@ -55,10 +55,10 @@
       "contentType": "application/x-protobuf",
       "contentEncoding": null,
       "userAgent": "OTel-OTLP-Exporter-JavaScript/0.208.0",
-      "receivedAt": "2026-11-23T22:04:02.026282+00:00",
-      "receivedAtUnixNano": "1795471442026282000",
-      "bytes": 6798,
-      "sha256": "191f56a5db6bd5997952f16be75accfc615e4a0c25f0f2cf7350686d4560a014"
+      "receivedAt": "2026-12-11T21:30:35.094785+00:00",
+      "receivedAtUnixNano": "1797024635094785000",
+      "bytes": 3857,
+      "sha256": "8dbe79a7889eaf5de0003d8597c4ac54949b224a5062a84ca44de2d269ed1c4b"
     },
     {
       "file": "00005-traces.pb",
@@ -70,10 +70,10 @@
       "contentType": "application/x-protobuf",
       "contentEncoding": null,
       "userAgent": "OTel-OTLP-Exporter-JavaScript/0.208.0",
-      "receivedAt": "2026-11-23T22:04:03.743243+00:00",
-      "receivedAtUnixNano": "1795471443743243000",
-      "bytes": 9131,
-      "sha256": "4c9b07e3090827b958c31453f8e456035e59a70a3c4ff311abe50fc6b3dfa331"
+      "receivedAt": "2026-12-11T21:30:36.479658+00:00",
+      "receivedAtUnixNano": "1797024636479658000",
+      "bytes": 11071,
+      "sha256": "65372c12a061af78958e08166a91f5ddfd682f8c92cb0e0a37c527faf6d761a4"
     },
     {
       "file": "00006-logs.pb",
@@ -85,10 +85,10 @@
       "contentType": "application/x-protobuf",
       "contentEncoding": null,
       "userAgent": "OTel-OTLP-Exporter-JavaScript/0.208.0",
-      "receivedAt": "2026-11-23T22:04:03.746324+00:00",
-      "receivedAtUnixNano": "1795471443746324000",
-      "bytes": 6853,
-      "sha256": "f9f260b2898ee49a7c5dde216c04a9eed6b96eb436c2e3c20a365a8f9251bff9"
+      "receivedAt": "2026-12-11T21:30:36.481199+00:00",
+      "receivedAtUnixNano": "1797024636481199000",
+      "bytes": 6911,
+      "sha256": "1ea4e1368270115384f707e70efbdc8acfcb8f27b016e4b82d196204e06203a3"
     },
     {
       "file": "00007-metrics.pb",
@@ -100,10 +100,10 @@
       "contentType": "application/x-protobuf",
       "contentEncoding": null,
       "userAgent": "OTel-OTLP-Exporter-JavaScript/0.208.0",
-      "receivedAt": "2026-11-23T22:04:03.903169+00:00",
-      "receivedAtUnixNano": "1795471443903169000",
-      "bytes": 5554,
-      "sha256": "65be8546c5e2326589c4d659e99cd47b27bc4d88c7ee030091f67e432c5a7f32"
+      "receivedAt": "2026-12-11T21:30:36.743594+00:00",
+      "receivedAtUnixNano": "1797024636743594000",
+      "bytes": 5895,
+      "sha256": "25a5a9633d606420e16fa0eae68f01500d24bb2a1292df095b7d244b9342e73d"
     },
     {
       "file": "00008-traces.pb",
@@ -115,10 +115,10 @@
       "contentType": "application/x-protobuf",
       "contentEncoding": null,
       "userAgent": "OTel-OTLP-Exporter-JavaScript/0.208.0",
-      "receivedAt": "2026-11-23T22:04:04.959247+00:00",
-      "receivedAtUnixNano": "1795471444959247000",
-      "bytes": 7445,
-      "sha256": "465351408a38f1e4b1c927563d6cb7d2a6b0bf10127e0c110c22fb8cfb96bfe0"
+      "receivedAt": "2026-12-11T21:30:38.430575+00:00",
+      "receivedAtUnixNano": "1797024638430575000",
+      "bytes": 5709,
+      "sha256": "ea64304e829a891796ec2c00d2e0e7897732ec33ba0d62e79140ec6e95053838"
     },
     {
       "file": "00009-logs.pb",
@@ -130,10 +130,10 @@
       "contentType": "application/x-protobuf",
       "contentEncoding": null,
       "userAgent": "OTel-OTLP-Exporter-JavaScript/0.208.0",
-      "receivedAt": "2026-11-23T22:04:04.960750+00:00",
-      "receivedAtUnixNano": "1795471444960750000",
-      "bytes": 6174,
-      "sha256": "b5d3617776862eaac1d8bec56224eb809492e5e0e4a0179d716fa8b4bac835e1"
+      "receivedAt": "2026-12-11T21:30:38.433366+00:00",
+      "receivedAtUnixNano": "1797024638433366000",
+      "bytes": 3823,
+      "sha256": "56d784ad241b10769666a68ae7f3a5a8958bdb560c3a6daf32d0533666ea39fd"
     },
     {
       "file": "00010-metrics.pb",
@@ -145,85 +145,85 @@
       "contentType": "application/x-protobuf",
       "contentEncoding": null,
       "userAgent": "OTel-OTLP-Exporter-JavaScript/0.208.0",
-      "receivedAt": "2026-11-23T22:04:04.962352+00:00",
-      "receivedAtUnixNano": "1795471444962352000",
-      "bytes": 4637,
-      "sha256": "638437a985dd4cb5d2a54030991374440374736206d02ebda4eb0244e3506e02"
+      "receivedAt": "2026-12-11T21:30:38.743403+00:00",
+      "receivedAtUnixNano": "1797024638743403000",
+      "bytes": 4217,
+      "sha256": "bc2c31d2f15b772de35247dd7a0301fe929e4537d035b4c94dd41ed161fb0063"
     },
     {
-      "file": "00011-logs.pb",
-      "json": "00011-logs.json",
+      "file": "00011-traces.pb",
+      "json": "00011-traces.json",
+      "signal": "traces",
+      "session": "s1",
+      "sessionId": "00000000-0000-4000-8000-000000000009",
+      "path": "/v1/traces",
+      "contentType": "application/x-protobuf",
+      "contentEncoding": null,
+      "userAgent": "OTel-OTLP-Exporter-JavaScript/0.208.0",
+      "receivedAt": "2026-12-11T21:30:39.548882+00:00",
+      "receivedAtUnixNano": "1797024639548882000",
+      "bytes": 5765,
+      "sha256": "47ef0184f030e1db9d005533dfe7eab952b7b14c4a9c0d1c816977435c7a101d"
+    },
+    {
+      "file": "00012-logs.pb",
+      "json": "00012-logs.json",
       "signal": "logs",
-      "session": "s2",
-      "sessionId": "00000000-0000-4000-8000-000000000015",
+      "session": "s1",
+      "sessionId": "00000000-0000-4000-8000-000000000009",
       "path": "/v1/logs",
       "contentType": "application/x-protobuf",
       "contentEncoding": null,
       "userAgent": "OTel-OTLP-Exporter-JavaScript/0.208.0",
-      "receivedAt": "2026-11-23T22:04:10.909734+00:00",
-      "receivedAtUnixNano": "1795471450909734000",
-      "bytes": 5843,
-      "sha256": "1ee238d38a5880c02c1cd8ee93e5a9b8d4f92d68d143ebe48777c4444581706f"
-    },
-    {
-      "file": "00012-metrics.pb",
-      "json": "00012-metrics.json",
-      "signal": "metrics",
-      "session": "s2",
-      "sessionId": "00000000-0000-4000-8000-000000000015",
-      "path": "/v1/metrics",
-      "contentType": "application/x-protobuf",
-      "contentEncoding": null,
-      "userAgent": "OTel-OTLP-Exporter-JavaScript/0.208.0",
-      "receivedAt": "2026-11-23T22:04:11.904897+00:00",
-      "receivedAtUnixNano": "1795471451904897000",
-      "bytes": 4046,
-      "sha256": "49c53b3c2296faf660472a2a793e4e658909b17ff342b6049711c8f390e771b2"
+      "receivedAt": "2026-12-11T21:30:39.549358+00:00",
+      "receivedAtUnixNano": "1797024639549358000",
+      "bytes": 4224,
+      "sha256": "f56e23718844e4935b83e26fac12dfd820da5c688accdc055c0b5252144c762d"
     },
     {
       "file": "00013-traces.pb",
       "json": "00013-traces.json",
       "signal": "traces",
-      "session": "s2",
-      "sessionId": "00000000-0000-4000-8000-000000000015",
+      "session": "s1",
+      "sessionId": "00000000-0000-4000-8000-000000000009",
       "path": "/v1/traces",
       "contentType": "application/x-protobuf",
       "contentEncoding": null,
       "userAgent": "OTel-OTLP-Exporter-JavaScript/0.208.0",
-      "receivedAt": "2026-11-23T22:04:12.416102+00:00",
-      "receivedAtUnixNano": "1795471452416102000",
-      "bytes": 7273,
-      "sha256": "a2d288dd7e27577017990c154454e6473fca7d64142739019748bafecfb88b72"
+      "receivedAt": "2026-12-11T21:30:40.344636+00:00",
+      "receivedAtUnixNano": "1797024640344636000",
+      "bytes": 3718,
+      "sha256": "7a1be7cfc6a99237da550694d3f92e1d11a8fa8aee4d5e6dbd9f51b0305a5594"
     },
     {
       "file": "00014-logs.pb",
       "json": "00014-logs.json",
       "signal": "logs",
-      "session": "s2",
-      "sessionId": "00000000-0000-4000-8000-000000000015",
+      "session": "s1",
+      "sessionId": "00000000-0000-4000-8000-000000000009",
       "path": "/v1/logs",
       "contentType": "application/x-protobuf",
       "contentEncoding": null,
       "userAgent": "OTel-OTLP-Exporter-JavaScript/0.208.0",
-      "receivedAt": "2026-11-23T22:04:12.417789+00:00",
-      "receivedAtUnixNano": "1795471452417789000",
-      "bytes": 5682,
-      "sha256": "ea896597adf1873c1aff5ec721c9206ea881754387155bcec1c10e64708fb56f"
+      "receivedAt": "2026-12-11T21:30:40.345632+00:00",
+      "receivedAtUnixNano": "1797024640345632000",
+      "bytes": 2491,
+      "sha256": "86201c1ef61c1999e5bf0c575c636ec94961f5ae3cf9a5cc62ecf7972054901b"
     },
     {
-      "file": "00015-traces.pb",
-      "json": "00015-traces.json",
-      "signal": "traces",
-      "session": "s2",
-      "sessionId": "00000000-0000-4000-8000-000000000015",
-      "path": "/v1/traces",
+      "file": "00015-metrics.pb",
+      "json": "00015-metrics.json",
+      "signal": "metrics",
+      "session": "s1",
+      "sessionId": "00000000-0000-4000-8000-000000000009",
+      "path": "/v1/metrics",
       "contentType": "application/x-protobuf",
       "contentEncoding": null,
       "userAgent": "OTel-OTLP-Exporter-JavaScript/0.208.0",
-      "receivedAt": "2026-11-23T22:04:13.560748+00:00",
-      "receivedAtUnixNano": "1795471453560748000",
-      "bytes": 9135,
-      "sha256": "8bd7102481d9cfa010f1ac8ea365fe8183807ee0bd049926f46b19119da3d0c0"
+      "receivedAt": "2026-12-11T21:30:40.346191+00:00",
+      "receivedAtUnixNano": "1797024640346191000",
+      "bytes": 4239,
+      "sha256": "e774f7f6f2b2efbd0e77f898f7477bf65d4ea5582ee472af850481aa7633b1af"
     },
     {
       "file": "00016-logs.pb",
@@ -235,10 +235,10 @@
       "contentType": "application/x-protobuf",
       "contentEncoding": null,
       "userAgent": "OTel-OTLP-Exporter-JavaScript/0.208.0",
-      "receivedAt": "2026-11-23T22:04:13.561604+00:00",
-      "receivedAtUnixNano": "1795471453561604000",
-      "bytes": 9774,
-      "sha256": "79d36141fcfe06f97cf552f52a9139ad1e87a176a89357a7cb1fecea26f9ea71"
+      "receivedAt": "2026-12-11T21:30:46.006942+00:00",
+      "receivedAtUnixNano": "1797024646006942000",
+      "bytes": 6809,
+      "sha256": "aac1f9c45adb171f4cbdde916edb1b3d6f375f66061aac9851679e7d8a65769c"
     },
     {
       "file": "00017-metrics.pb",
@@ -250,10 +250,10 @@
       "contentType": "application/x-protobuf",
       "contentEncoding": null,
       "userAgent": "OTel-OTLP-Exporter-JavaScript/0.208.0",
-      "receivedAt": "2026-11-23T22:04:13.905044+00:00",
-      "receivedAtUnixNano": "1795471453905044000",
-      "bytes": 7305,
-      "sha256": "c8284c4c7da0fb25b1096b6309bf16cdc858efd3523eab3ce0dc0a12cffe8631"
+      "receivedAt": "2026-12-11T21:30:47.005751+00:00",
+      "receivedAtUnixNano": "1797024647005751000",
+      "bytes": 4241,
+      "sha256": "74f3f001733323b9fd1efe9817dc2d04f006501fbf60f97c0fee0420bf487cdc"
     },
     {
       "file": "00018-traces.pb",
@@ -265,10 +265,10 @@
       "contentType": "application/x-protobuf",
       "contentEncoding": null,
       "userAgent": "OTel-OTLP-Exporter-JavaScript/0.208.0",
-      "receivedAt": "2026-11-23T22:04:15.332370+00:00",
-      "receivedAtUnixNano": "1795471455332370000",
-      "bytes": 8105,
-      "sha256": "d6fbafd09ef739e88e8540b0cfdff6feea5ee03e6def5461c5e13e9df78d5f5d"
+      "receivedAt": "2026-12-11T21:30:47.361980+00:00",
+      "receivedAtUnixNano": "1797024647361980000",
+      "bytes": 5649,
+      "sha256": "a4d5e6cbfdf5b44392f49ece911c2e71c5447482298e736f9963603b1f5c9c7d"
     },
     {
       "file": "00019-logs.pb",
@@ -280,29 +280,14 @@
       "contentType": "application/x-protobuf",
       "contentEncoding": null,
       "userAgent": "OTel-OTLP-Exporter-JavaScript/0.208.0",
-      "receivedAt": "2026-11-23T22:04:15.333557+00:00",
-      "receivedAtUnixNano": "1795471455333557000",
-      "bytes": 6245,
-      "sha256": "2143a8071da82093ce61496bca09e421fe1343585ed6e47dd359339655cb3fa1"
+      "receivedAt": "2026-12-11T21:30:47.365404+00:00",
+      "receivedAtUnixNano": "1797024647365404000",
+      "bytes": 3842,
+      "sha256": "892d59a2a3f722f6de1a611e03985ca57da34e021a6ffc054e703d5aac3fced9"
     },
     {
-      "file": "00020-metrics.pb",
-      "json": "00020-metrics.json",
-      "signal": "metrics",
-      "session": "s2",
-      "sessionId": "00000000-0000-4000-8000-000000000015",
-      "path": "/v1/metrics",
-      "contentType": "application/x-protobuf",
-      "contentEncoding": null,
-      "userAgent": "OTel-OTLP-Exporter-JavaScript/0.208.0",
-      "receivedAt": "2026-11-23T22:04:15.906048+00:00",
-      "receivedAtUnixNano": "1795471455906048000",
-      "bytes": 5554,
-      "sha256": "6cef4f217297c885828233780c78a5c4fe53828eb7802ab3242fb68a5ceeea66"
-    },
-    {
-      "file": "00021-traces.pb",
-      "json": "00021-traces.json",
+      "file": "00020-traces.pb",
+      "json": "00020-traces.json",
       "signal": "traces",
       "session": "s2",
       "sessionId": "00000000-0000-4000-8000-000000000015",
@@ -310,14 +295,14 @@
       "contentType": "application/x-protobuf",
       "contentEncoding": null,
       "userAgent": "OTel-OTLP-Exporter-JavaScript/0.208.0",
-      "receivedAt": "2026-11-23T22:04:16.338353+00:00",
-      "receivedAtUnixNano": "1795471456338353000",
-      "bytes": 9165,
-      "sha256": "8cbfba5a16c842525d12660d4b6f811e9207d3ad4337ba378166e30c02f9c489"
+      "receivedAt": "2026-12-11T21:30:48.382371+00:00",
+      "receivedAtUnixNano": "1797024648382371000",
+      "bytes": 14165,
+      "sha256": "4766f23cb058188fb7410f6daae765250b97862617bd740a0403939f3f559405"
     },
     {
-      "file": "00022-logs.pb",
-      "json": "00022-logs.json",
+      "file": "00021-logs.pb",
+      "json": "00021-logs.json",
       "signal": "logs",
       "session": "s2",
       "sessionId": "00000000-0000-4000-8000-000000000015",
@@ -325,10 +310,25 @@
       "contentType": "application/x-protobuf",
       "contentEncoding": null,
       "userAgent": "OTel-OTLP-Exporter-JavaScript/0.208.0",
-      "receivedAt": "2026-11-23T22:04:16.340696+00:00",
-      "receivedAtUnixNano": "1795471456340696000",
-      "bytes": 6785,
-      "sha256": "cd0d176192c2b2cbb6627fdd31f9711de83c70dac77e61063426111c686c2657"
+      "receivedAt": "2026-12-11T21:30:48.383101+00:00",
+      "receivedAtUnixNano": "1797024648383101000",
+      "bytes": 12288,
+      "sha256": "bc5a148f7f700bb33827837c63186d4d610bef1e3fd6270cc9c47c70a7643bfd"
+    },
+    {
+      "file": "00022-metrics.pb",
+      "json": "00022-metrics.json",
+      "signal": "metrics",
+      "session": "s2",
+      "sessionId": "00000000-0000-4000-8000-000000000015",
+      "path": "/v1/metrics",
+      "contentType": "application/x-protobuf",
+      "contentEncoding": null,
+      "userAgent": "OTel-OTLP-Exporter-JavaScript/0.208.0",
+      "receivedAt": "2026-12-11T21:30:49.006368+00:00",
+      "receivedAtUnixNano": "1797024649006368000",
+      "bytes": 7695,
+      "sha256": "29ad6ab8d1d548fbac4cc320a48bad2b6b6f112575c83a2e2d85af4b1cc02de0"
     },
     {
       "file": "00023-traces.pb",
@@ -340,10 +340,10 @@
       "contentType": "application/x-protobuf",
       "contentEncoding": null,
       "userAgent": "OTel-OTLP-Exporter-JavaScript/0.208.0",
-      "receivedAt": "2026-11-23T22:04:17.868023+00:00",
-      "receivedAtUnixNano": "1795471457868023000",
-      "bytes": 4709,
-      "sha256": "3307e0e59b5f79cf74fad6b6ac71ae0216b8692c972b28434647bab70545ef1c"
+      "receivedAt": "2026-12-11T21:30:50.573679+00:00",
+      "receivedAtUnixNano": "1797024650573679000",
+      "bytes": 8583,
+      "sha256": "8c5d218120fb9664a60d82c691da906f5a2240cf7fe861f0eecff038f0f6c0d2"
     },
     {
       "file": "00024-logs.pb",
@@ -355,10 +355,10 @@
       "contentType": "application/x-protobuf",
       "contentEncoding": null,
       "userAgent": "OTel-OTLP-Exporter-JavaScript/0.208.0",
-      "receivedAt": "2026-11-23T22:04:17.869899+00:00",
-      "receivedAtUnixNano": "1795471457869899000",
-      "bytes": 3651,
-      "sha256": "8ac7c5413191ec03e333598d449b68785d0e2a20ad3e2ee54f1a4be139fceebd"
+      "receivedAt": "2026-12-11T21:30:50.575892+00:00",
+      "receivedAtUnixNano": "1797024650575892000",
+      "bytes": 5546,
+      "sha256": "09448a8288a32fd27f8e3e0eeb2014503e8fce9000a04011369e46aad7764407"
     },
     {
       "file": "00025-metrics.pb",
@@ -370,10 +370,10 @@
       "contentType": "application/x-protobuf",
       "contentEncoding": null,
       "userAgent": "OTel-OTLP-Exporter-JavaScript/0.208.0",
-      "receivedAt": "2026-11-23T22:04:17.906495+00:00",
-      "receivedAtUnixNano": "1795471457906495000",
-      "bytes": 5554,
-      "sha256": "df527d934920a7e4c637d63beaece382ea9fd90631c88d0352c52646061b28d1"
+      "receivedAt": "2026-12-11T21:30:51.007886+00:00",
+      "receivedAtUnixNano": "1797024651007886000",
+      "bytes": 3624,
+      "sha256": "8163d61278e39028c6d15ca96ae5e2f75901b71cb70abc4d66b9b0ecc41b7337"
     },
     {
       "file": "00026-traces.pb",
@@ -385,10 +385,10 @@
       "contentType": "application/x-protobuf",
       "contentEncoding": null,
       "userAgent": "OTel-OTLP-Exporter-JavaScript/0.208.0",
-      "receivedAt": "2026-11-23T22:04:18.962202+00:00",
-      "receivedAtUnixNano": "1795471458962202000",
-      "bytes": 4708,
-      "sha256": "0b715b92b5226d653e4bd9b8bc086396d6289fa5500e204520303f89e8e48d04"
+      "receivedAt": "2026-12-11T21:30:52.053235+00:00",
+      "receivedAtUnixNano": "1797024652053235000",
+      "bytes": 11431,
+      "sha256": "a29560cd6f1c75a8d6d64a0cd5998e4e730bcce588fe48b76a96855e4404cffe"
     },
     {
       "file": "00027-logs.pb",
@@ -400,10 +400,10 @@
       "contentType": "application/x-protobuf",
       "contentEncoding": null,
       "userAgent": "OTel-OTLP-Exporter-JavaScript/0.208.0",
-      "receivedAt": "2026-11-23T22:04:18.964247+00:00",
-      "receivedAtUnixNano": "1795471458964247000",
-      "bytes": 3930,
-      "sha256": "ffef09773afe2172a2fa018addad00cc8c5a14d4a7b9a226aaa0ec7ea334712e"
+      "receivedAt": "2026-12-11T21:30:52.055073+00:00",
+      "receivedAtUnixNano": "1797024652055073000",
+      "bytes": 9085,
+      "sha256": "3784a4ab490941d2980d0f131d00e22b6581c18c78ab42344e4f7fc8742ac87c"
     },
     {
       "file": "00028-metrics.pb",
@@ -415,10 +415,10 @@
       "contentType": "application/x-protobuf",
       "contentEncoding": null,
       "userAgent": "OTel-OTLP-Exporter-JavaScript/0.208.0",
-      "receivedAt": "2026-11-23T22:04:19.906691+00:00",
-      "receivedAtUnixNano": "1795471459906691000",
-      "bytes": 4022,
-      "sha256": "a0282750e655be76e57c4b10af584b2015f019d0945055fa955a1d672ebc5fe5"
+      "receivedAt": "2026-12-11T21:30:53.008341+00:00",
+      "receivedAtUnixNano": "1797024653008341000",
+      "bytes": 5895,
+      "sha256": "9d8b404ec4f61457596220e1d28d192e75832faa0a22b5ca17b1094b92f5a67f"
     },
     {
       "file": "00029-traces.pb",
@@ -430,10 +430,10 @@
       "contentType": "application/x-protobuf",
       "contentEncoding": null,
       "userAgent": "OTel-OTLP-Exporter-JavaScript/0.208.0",
-      "receivedAt": "2026-11-23T22:04:20.155517+00:00",
-      "receivedAtUnixNano": "1795471460155517000",
-      "bytes": 2903,
-      "sha256": "17ac938cc6557a216a13aaa2e61578d139d45749bfd8f2832431e4345b41c77a"
+      "receivedAt": "2026-12-11T21:30:54.059301+00:00",
+      "receivedAtUnixNano": "1797024654059301000",
+      "bytes": 5711,
+      "sha256": "31d94041333cea4646ae1133ec90822d87b1c115b10398ebc619a932013fea33"
     },
     {
       "file": "00030-logs.pb",
@@ -445,10 +445,10 @@
       "contentType": "application/x-protobuf",
       "contentEncoding": null,
       "userAgent": "OTel-OTLP-Exporter-JavaScript/0.208.0",
-      "receivedAt": "2026-11-23T22:04:20.156237+00:00",
-      "receivedAtUnixNano": "1795471460156237000",
-      "bytes": 2341,
-      "sha256": "dc6882823b488914c827a770fcd635e4576775ec095c0dc91d8c4322c19002f2"
+      "receivedAt": "2026-12-11T21:30:54.059978+00:00",
+      "receivedAtUnixNano": "1797024654059978000",
+      "bytes": 3830,
+      "sha256": "aee1f2b2e9fca85007200cf7495da2d6a1063caa794dfcc7b37b486cf4a9e315"
     },
     {
       "file": "00031-metrics.pb",
@@ -460,70 +460,145 @@
       "contentType": "application/x-protobuf",
       "contentEncoding": null,
       "userAgent": "OTel-OTLP-Exporter-JavaScript/0.208.0",
-      "receivedAt": "2026-11-23T22:04:20.156662+00:00",
-      "receivedAtUnixNano": "1795471460156662000",
-      "bytes": 4044,
-      "sha256": "712e3a9c752ed4de573b9bc6d955ba3d44a169f6d08fa53e461dc7547c1d69a2"
+      "receivedAt": "2026-12-11T21:30:55.008751+00:00",
+      "receivedAtUnixNano": "1797024655008751000",
+      "bytes": 4217,
+      "sha256": "70470b31ce02ede07fd8ea6538cf6cc0aee0a869a2e8cdadd987384be3ecfda4"
     },
     {
-      "file": "00032-logs.pb",
-      "json": "00032-logs.json",
-      "signal": "logs",
-      "session": "s3",
-      "sessionId": "00000000-0000-4000-8000-000000000026",
-      "path": "/v1/logs",
-      "contentType": "application/x-protobuf",
-      "contentEncoding": null,
-      "userAgent": "OTel-OTLP-Exporter-JavaScript/0.208.0",
-      "receivedAt": "2026-11-23T22:04:25.927569+00:00",
-      "receivedAtUnixNano": "1795471465927569000",
-      "bytes": 8111,
-      "sha256": "131cdf2e765a139ad0c698800b519c9901f65fec8eddad84624b2d56edd2f9be"
-    },
-    {
-      "file": "00033-traces.pb",
-      "json": "00033-traces.json",
+      "file": "00032-traces.pb",
+      "json": "00032-traces.json",
       "signal": "traces",
-      "session": "s3",
-      "sessionId": "00000000-0000-4000-8000-000000000026",
+      "session": "s2",
+      "sessionId": "00000000-0000-4000-8000-000000000015",
       "path": "/v1/traces",
       "contentType": "application/x-protobuf",
       "contentEncoding": null,
       "userAgent": "OTel-OTLP-Exporter-JavaScript/0.208.0",
-      "receivedAt": "2026-11-23T22:04:26.478272+00:00",
-      "receivedAtUnixNano": "1795471466478272000",
-      "bytes": 7403,
-      "sha256": "f5fca2810e8a1194c3fb064f3249efcd5ff4c94723ea7462936371e0780436ba"
+      "receivedAt": "2026-12-11T21:30:55.443509+00:00",
+      "receivedAtUnixNano": "1797024655443509000",
+      "bytes": 5765,
+      "sha256": "8eefdb5b1a857b2b797167a338abe733fdf4752f47c0483245b9dcd0b93472c8"
     },
     {
-      "file": "00034-logs.pb",
-      "json": "00034-logs.json",
+      "file": "00033-logs.pb",
+      "json": "00033-logs.json",
       "signal": "logs",
-      "session": "s3",
-      "sessionId": "00000000-0000-4000-8000-000000000026",
+      "session": "s2",
+      "sessionId": "00000000-0000-4000-8000-000000000015",
       "path": "/v1/logs",
       "contentType": "application/x-protobuf",
       "contentEncoding": null,
       "userAgent": "OTel-OTLP-Exporter-JavaScript/0.208.0",
-      "receivedAt": "2026-11-23T22:04:26.479309+00:00",
-      "receivedAtUnixNano": "1795471466479309000",
-      "bytes": 3552,
-      "sha256": "0d78a6e2ba357affe468ade3cb2b92a62423030213f3a7a53b844efcfa9d3d5b"
+      "receivedAt": "2026-12-11T21:30:55.447813+00:00",
+      "receivedAtUnixNano": "1797024655447813000",
+      "bytes": 4236,
+      "sha256": "729c3f93aea34bd196ca11260d8c30bad70ceb9bc9eb5405a8c0aecf7f329019"
     },
     {
-      "file": "00035-metrics.pb",
-      "json": "00035-metrics.json",
+      "file": "00034-traces.pb",
+      "json": "00034-traces.json",
+      "signal": "traces",
+      "session": "s2",
+      "sessionId": "00000000-0000-4000-8000-000000000015",
+      "path": "/v1/traces",
+      "contentType": "application/x-protobuf",
+      "contentEncoding": null,
+      "userAgent": "OTel-OTLP-Exporter-JavaScript/0.208.0",
+      "receivedAt": "2026-12-11T21:30:55.919129+00:00",
+      "receivedAtUnixNano": "1797024655919129000",
+      "bytes": 3717,
+      "sha256": "1d0961bbb39dc131bbb935a2bee019717ef351895ad69b31696e7c7c7ba42862"
+    },
+    {
+      "file": "00035-logs.pb",
+      "json": "00035-logs.json",
+      "signal": "logs",
+      "session": "s2",
+      "sessionId": "00000000-0000-4000-8000-000000000015",
+      "path": "/v1/logs",
+      "contentType": "application/x-protobuf",
+      "contentEncoding": null,
+      "userAgent": "OTel-OTLP-Exporter-JavaScript/0.208.0",
+      "receivedAt": "2026-12-11T21:30:55.921497+00:00",
+      "receivedAtUnixNano": "1797024655921497000",
+      "bytes": 2491,
+      "sha256": "6cc439e66898abd342c0cbde360b1b24c99dcabec3e127599c3eb2cdbedbdd23"
+    },
+    {
+      "file": "00036-metrics.pb",
+      "json": "00036-metrics.json",
       "signal": "metrics",
-      "session": "s3",
-      "sessionId": "00000000-0000-4000-8000-000000000026",
+      "session": "s2",
+      "sessionId": "00000000-0000-4000-8000-000000000015",
       "path": "/v1/metrics",
       "contentType": "application/x-protobuf",
       "contentEncoding": null,
       "userAgent": "OTel-OTLP-Exporter-JavaScript/0.208.0",
-      "receivedAt": "2026-11-23T22:04:26.479758+00:00",
-      "receivedAtUnixNano": "1795471466479758000",
-      "bytes": 4661,
-      "sha256": "c79f0e90c8b68b44fdae9871d6f6f2611c1e602820267612605f553fb6a3f88e"
+      "receivedAt": "2026-12-11T21:30:55.922416+00:00",
+      "receivedAtUnixNano": "1797024655922416000",
+      "bytes": 4239,
+      "sha256": "30f32ce0bfe3ff883eacd7c1cee79c6da416a6caa6751886c2fe6a2a352585e2"
+    },
+    {
+      "file": "00037-logs.pb",
+      "json": "00037-logs.json",
+      "signal": "logs",
+      "session": "s3",
+      "sessionId": "00000000-0000-4000-8000-000000000027",
+      "path": "/v1/logs",
+      "contentType": "application/x-protobuf",
+      "contentEncoding": null,
+      "userAgent": "OTel-OTLP-Exporter-JavaScript/0.208.0",
+      "receivedAt": "2026-12-11T21:31:01.588751+00:00",
+      "receivedAtUnixNano": "1797024661588751000",
+      "bytes": 6809,
+      "sha256": "620cdfad3604d37e3b3b81cfa9a03859f9ee8355e82abd2acf72df2d10b9c916"
+    },
+    {
+      "file": "00038-traces.pb",
+      "json": "00038-traces.json",
+      "signal": "traces",
+      "session": "s3",
+      "sessionId": "00000000-0000-4000-8000-000000000027",
+      "path": "/v1/traces",
+      "contentType": "application/x-protobuf",
+      "contentEncoding": null,
+      "userAgent": "OTel-OTLP-Exporter-JavaScript/0.208.0",
+      "receivedAt": "2026-12-11T21:31:02.504342+00:00",
+      "receivedAtUnixNano": "1797024662504342000",
+      "bytes": 9164,
+      "sha256": "e7903da2147d60efb4b1eff6482992b77c94adc1bdd59b687fef320291e26484"
+    },
+    {
+      "file": "00039-logs.pb",
+      "json": "00039-logs.json",
+      "signal": "logs",
+      "session": "s3",
+      "sessionId": "00000000-0000-4000-8000-000000000027",
+      "path": "/v1/logs",
+      "contentType": "application/x-protobuf",
+      "contentEncoding": null,
+      "userAgent": "OTel-OTLP-Exporter-JavaScript/0.208.0",
+      "receivedAt": "2026-12-11T21:31:02.505430+00:00",
+      "receivedAtUnixNano": "1797024662505430000",
+      "bytes": 6112,
+      "sha256": "ba4fadc8313b052e7187a9fe6c45b648a8ed775f13ac5d6459eb6faa1080bb3f"
+    },
+    {
+      "file": "00040-metrics.pb",
+      "json": "00040-metrics.json",
+      "signal": "metrics",
+      "session": "s3",
+      "sessionId": "00000000-0000-4000-8000-000000000027",
+      "path": "/v1/metrics",
+      "contentType": "application/x-protobuf",
+      "contentEncoding": null,
+      "userAgent": "OTel-OTLP-Exporter-JavaScript/0.208.0",
+      "receivedAt": "2026-12-11T21:31:02.506081+00:00",
+      "receivedAtUnixNano": "1797024662506081000",
+      "bytes": 4856,
+      "sha256": "0ef513d3d3ecfdc1128ced6ec21626c9b6da627a41007899df092754c536bfce"
     }
   ]
 }

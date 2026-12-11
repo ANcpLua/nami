@@ -1,14 +1,15 @@
 # Claude Code OTLP captures, scrubbed
 
-Two captures of the OTLP/HTTP export bodies that the Claude Code CLI 2.1.331 sent to a local
-sink on 23 Nov 2026, scrubbed. The tests post them to nami's OTLP/HTTP ingest and read the
-stored rows back (`tests/Nami.IntegrationTests/ClaudeCode/`), and M2's acceptance tests expect
-its session tools to answer from them (`tests/Nami.EndToEndTests/Sessions/`).
+Two captures of the OTLP/HTTP export bodies that the Claude Code CLI 2.1.346 sent to a local
+sink on 11 Dec 2026, scrubbed. They replaced the capture of 2.1.331 of 23 Nov 2026. The tests
+post them to nami's OTLP/HTTP ingest and read the stored rows back
+(`tests/Nami.IntegrationTests/ClaudeCode/`), and M2's acceptance tests expect its session tools
+to answer from them (`tests/Nami.EndToEndTests/Sessions/`).
 
 | Folder | Sessions | What it shows |
 | --- | --- | --- |
-| `signed-in/`, the main fixture | 3 sessions, 35 bodies: 14 logs, 10 metrics, 11 traces | a failing and a passing test run, edits, two commits, a background subagent, cost and tokens |
-| `not-signed-in/` | 2 sessions, 6 bodies: 2 logs, 2 metrics, 2 traces | a session that never reached the API: `session.count`, `user_prompt`, `api_error`, an interaction span and a failed `llm_request` span |
+| `signed-in/`, the main fixture | 3 sessions, 40 bodies: 16 logs, 11 metrics, 13 traces | a failing and a passing test run, edits, two commits, a background subagent, cost and tokens |
+| `not-signed-in/` | 2 sessions, 6 bodies: 2 logs, 2 metrics, 2 traces | a session that never reached the API: `session.count`, `user_prompt`, `api_error`, an interaction span and an `llm_request` span, both with status error and `error.type` `client_error` |
 
 Both were recorded on the observer's Mac (macOS, arm64) by `eng/capture/capture.sh` and scrubbed
 by `eng/capture/scrub.py`. A new Claude Code version can change what is sent; "Re-recording"
@@ -39,8 +40,8 @@ delta sums.
 
 All sessions ran `claude -p` in a throwaway git repository with `calc.py` (whose `add`
 returned `a - b`), `test_calc.py` and `eng/test.sh`, with `--model haiku` (resolved to
-`claude-haiku-5-5`), `--setting-sources project` (no user settings; the four `plugin_loaded`
-events of each session are Claude Code's built-in plugins),
+`claude-haiku-5-5`), `--setting-sources project` (no user settings; the five `plugin_loaded`
+events of each session, six in s1 with `cc-plugin-easel`, are Claude Code's built-in plugins),
 `--strict-mcp-config`, `--max-budget-usd 1.00`, `--max-turns 15`, `--output-format json` and
 `--allowedTools "Bash(python3 -m unittest:*)" "Bash(./eng/test.sh:*)" "Bash(git commit:*)" Read Edit Task Agent BashOutput`.
 Each session was a fresh process in a clean environment: `env -i` with `HOME`, `USER`, `LOGNAME`,
@@ -48,9 +49,9 @@ Each session was a fresh process in a clean environment: `env -i` with `HOME`, `
 
 | Set | Session | Task (`eng/capture/prompts/`) | Turns | `total_cost_usd` |
 | --- | --- | --- | --- | --- |
-| signed-in | s1 | run the tests (they fail), read and fix `add` with Edit, run the tests again (they pass), commit | 6 | 0.00319639 |
-| signed-in | s2 | start one `general-purpose` subagent that reads both files, add `sub` with a test, run the tests, commit | 8 | 0.00484208 |
-| signed-in | s3 | run the tests once more and report the count | 2 | 0.00143670 |
+| signed-in | s1 | run the tests (they fail), read and fix `add` with Edit, run the tests again (they pass), commit | 6 | 0.00342766 |
+| signed-in | s2 | start one `general-purpose` subagent that reads both files, add `sub` with a test, run the tests, commit | 8 | 0.00626806 |
+| signed-in | s3 | run the tests once more and report the count | 2 | 0.00148993 |
 | not-signed-in | A | the s1 task; printed `Not logged in · Please run /login` | 1 | 0 |
 | not-signed-in | B | the s1 task with a `TRACEPARENT`; printed the same | 1 | 0 |
 
@@ -58,12 +59,13 @@ Each session was a fresh process in a clean environment: `env -i` with `HOME`, `
   completion started a second interaction in the same session, so s2 has two `user_prompt`
   events and two traces. Two of s2's ten tool calls and two of its nine requests are the
   subagent's.
-- In s3 the model ran `python3 -m unittest -q 2>&1 | tail -n 5`.
+- In s3 the model ran `python3 -m unittest -q 2>&1` (in the capture of 2.1.331, `… 2>&1 | tail -n 5`).
 - Sessions A and B started with `CLAUDE_CONFIG_DIR` pointing at an empty folder, so Claude Code
   found no credential and no account: their records carry `user.id` but no `user.email`,
   `user.account_uuid`, `user.account_id`, `organization.id` or `anthropic.plan`. B inherited
   `TRACEPARENT`, so its interaction span has a remote parent (`parent.source` is `env`) and its
-  startup events carry that trace context.
+  startup events carry that trace context. Since 2.1.346 the interaction spans of A and B have status
+  error and `error.type` `client_error`; 2.1.331 left their status unset.
 
 ## Sessions outside the fixture: s4 to s7
 
@@ -129,9 +131,10 @@ DISABLE_AUTOUPDATER=1
 
 These match the team's launch script except for the shorter intervals, the agent name and
 `DISABLE_AUTOUPDATER`. No content variable was set: `OTEL_LOG_USER_PROMPTS`,
-`OTEL_LOG_ASSISTANT_RESPONSES`, `OTEL_LOG_TOOL_CONTENT`, `OTEL_LOG_RAW_API_BODIES` and
-`ENABLE_BETA_TRACING_DETAILED` were unset. `prompt` and `prompt_text` on `user_prompt`,
-`response` on `assistant_response` and `user_prompt` on the interaction span are `<REDACTED>`.
+`OTEL_LOG_ASSISTANT_RESPONSES`, `OTEL_LOG_TOOL_CONTENT`, `OTEL_LOG_RAW_API_BODIES`,
+`OTEL_LOG_SYSTEM_PROMPTS` and `ENABLE_BETA_TRACING_DETAILED` were unset. `prompt` and `prompt_text`
+on `user_prompt`, `response` on `assistant_response` and `user_prompt` on the interaction span
+are `<REDACTED>`.
 Other content still arrives through the tool details; see the notes below.
 
 ## What was scrubbed, and how
@@ -190,14 +193,16 @@ this folder; run it after changing either script.
 
 | Session | `api_request` events | sum of `cost_usd` | sum of `cost_usd_micros` | sum of `claude_code.cost.usage` | CLI `total_cost_usd` |
 | --- | --- | --- | --- | --- | --- |
-| s1 | 6 | 0.00319639 | 3196 | 0.00319639 | 0.00319639 |
-| s2 | 9, 2 of them from the subagent | 0.00484208 | 4842 | 0.00484208 (main 0.00390995, subagent 0.00093213) | 0.00484208 |
-| s3 | 2 | 0.00143670 | 1437 | 0.00143670 | 0.00143670 |
+| s1 | 6 | 0.00342766 | 3426 | 0.00342766 | 0.00342766 |
+| s2 | 9, 2 of them from the subagent | 0.006268065 | 6268 | 0.006268065 (main 0.00450388, subagent 0.001764185) | 0.00626806 |
+| s3 | 2 | 0.00148993 | 1490 | 0.00148993 | 0.00148993 |
 
 `cost_usd` is a double and `cost_usd_micros` an integer on the wire. Each `cost_usd_micros` is
 `cost_usd` times one million, rounded, so their sum differs from the total by less than one
-micro-dollar per request. Input, output, cache read and cache creation tokens agree exactly
-between the `api_request` events, `claude_code.token.usage` and the CLI's result.
+micro-dollar per request; `cli-results.json` keeps eight decimals. Since 2.1.346 each answered
+`claude_code.llm_request` span carries `cost_usd` too, with the same sum. Input, output, cache
+read and cache creation tokens agree exactly between the `api_request` events,
+`claude_code.token.usage` and the CLI's result.
 
 ## Token usage on `claude_code.llm_request` (since 2.1.331)
 
@@ -215,8 +220,9 @@ by design.
 | `gen_ai.operation.name` | `chat` | none |
 
 All six are integers or strings as the conventions define them. A failed request (A and B) has
-`gen_ai.operation.name` and `gen_ai.request.model` and no usage. No span carries
-`gen_ai.usage.reasoning.output_tokens`. nami copies the six into the span columns
+`gen_ai.operation.name` and `gen_ai.request.model` and no usage. Since 2.1.346, 4 of the 17 also
+carry `gen_ai.usage.reasoning.output_tokens`, a part of their `output_tokens`; 2.1.331 sent it on
+none. nami copies the six into the span columns
 `gen_ai_operation_name`, `gen_ai_response_model`, `gen_ai_input_tokens`, `gen_ai_output_tokens`,
 `gen_ai_cache_read_input_tokens` and `gen_ai_cache_write_input_tokens`
 (`Ingest_ClaudeCodeCapture_LlmRequestSpansFillTheGenAiColumns`). The `api_request` events and
@@ -250,9 +256,9 @@ the `claude_code.token.usage` metric still carry Claude Code's keys only.
   `link.type`, to a trace of its own: the link's trace id occurs nowhere else in the capture. A
   failed request has none.
 - A failing command has `success` `"false"`, `error_type` `ShellError` and `error`
-  `Shell command failed` on `tool_result`, and a `tool.execution` span with status error. No
-  exit code is sent. s3's pipeline (`python3 -m unittest -q 2>&1 | tail -n 5`) passed, so the
-  capture does not show which command of a failing pipeline `success` follows.
+  `Shell command failed` on `tool_result`, and a `tool.execution` span with status error and,
+  since 2.1.346, `error.type` `tool_error`. No exit code is sent. The capture has no failing
+  pipeline, so it does not show which command of one `success` follows.
 - The commit SHA and branch are on the `tool_result` of the `git commit` command
   (`vcs.ref.head.revision`, `vcs.ref.head.name`, and `git_commit_id`, `git_branch` in
   `tool_parameters`). `claude_code.commit.count` carries no SHA.
@@ -308,7 +314,7 @@ where `claude` is signed in. It costs about one cent (Haiku).
    between and after the sessions) and `tests/Nami.EndToEndTests/Sessions/ContentAtIngestTests.cs`
    (the 16 `tool_result` events and a sentence of the subagent's prompt). The runs that
    `ClaimCheckAcceptanceTests.cs` plants use the event sequences 101 and 103, which must stay
-   above s1's highest `event.sequence` (22 now). The version or date is also named in
+   above s1's highest `event.sequence` (24 now). The version or date is also named in
    `ClaudeCode/ClaudeCodeContent.cs`, `Sessions/SessionTools.cs` and a comment in
    `src/nami.collector.ingestion/OtlpConverter.cs`. `README.md` quotes the messages per record
    under its ingest bounds, `src/nami.collector.ingestion/IngestLimits.cs` the messages of 512

@@ -36,7 +36,7 @@
           {
             "key": "service.version",
             "value": {
-              "stringValue": "2.1.331"
+              "stringValue": "2.1.346"
             }
           }
         ]
@@ -45,11 +45,11 @@
         {
           "scope": {
             "name": "com.anthropic.claude_code.events",
-            "version": "2.1.331"
+            "version": "2.1.346"
           },
           "logRecords": [
             {
-              "timeUnixNano": "1795471441022000000",
+              "timeUnixNano": "1797024634089000000",
               "body": {
                 "stringValue": "claude_code.tool_decision"
               },
@@ -129,13 +129,13 @@
                 {
                   "key": "event.timestamp",
                   "value": {
-                    "stringValue": "2026-11-23T22:04:01.022Z"
+                    "stringValue": "2026-12-11T21:30:34.088Z"
                   }
                 },
                 {
                   "key": "event.sequence",
                   "value": {
-                    "intValue": "6"
+                    "intValue": "8"
                   }
                 },
                 {
@@ -191,15 +191,27 @@
                   "value": {
                     "stringValue": "req_011FIXTURE00000000000001"
                   }
+                },
+                {
+                  "key": "model",
+                  "value": {
+                    "stringValue": "claude-haiku-5-5"
+                  }
+                },
+                {
+                  "key": "canonical_model",
+                  "value": {
+                    "stringValue": "claude-haiku-5-5"
+                  }
                 }
               ],
               "flags": 1,
               "traceId": "fade0000000000000000000000000003",
               "spanId": "fade000000000007",
-              "observedTimeUnixNano": "1795471441022000000"
+              "observedTimeUnixNano": "1797024634089000000"
             },
             {
-              "timeUnixNano": "1795471441032000000",
+              "timeUnixNano": "1797024634100000000",
               "body": {
                 "stringValue": "claude_code.api_request"
               },
@@ -279,13 +291,13 @@
                 {
                   "key": "event.timestamp",
                   "value": {
-                    "stringValue": "2026-11-23T22:04:01.032Z"
+                    "stringValue": "2026-12-11T21:30:34.100Z"
                   }
                 },
                 {
                   "key": "event.sequence",
                   "value": {
-                    "intValue": "7"
+                    "intValue": "9"
                   }
                 },
                 {
@@ -309,19 +321,19 @@
                 {
                   "key": "output_tokens",
                   "value": {
-                    "intValue": "85"
+                    "intValue": "109"
                   }
                 },
                 {
                   "key": "cache_read_tokens",
                   "value": {
-                    "intValue": "11749"
+                    "intValue": "11989"
                   }
                 },
                 {
                   "key": "cache_creation_tokens",
                   "value": {
-                    "intValue": "7811"
+                    "intValue": "8129"
                   }
                 },
                 {
@@ -333,31 +345,31 @@
                 {
                   "key": "cache_creation_1h_tokens",
                   "value": {
-                    "intValue": "7811"
+                    "intValue": "8129"
                   }
                 },
                 {
                   "key": "cost_usd",
                   "value": {
-                    "doubleValue": 0.00172239
+                    "doubleValue": 0.0018003900000000002
                   }
                 },
                 {
                   "key": "cost_usd_micros",
                   "value": {
-                    "intValue": "1722"
+                    "intValue": "1800"
                   }
                 },
                 {
                   "key": "duration_ms",
                   "value": {
-                    "intValue": "745"
+                    "intValue": "1064"
                   }
                 },
                 {
                   "key": "ttft_ms",
                   "value": {
-                    "intValue": "495"
+                    "intValue": "779"
                   }
                 },
                 {
@@ -370,6 +382,12 @@
                   "key": "client_request_id",
                   "value": {
                     "stringValue": "00000000-0000-4000-8000-00000000000e"
+                  }
+                },
+                {
+                  "key": "context_window_size",
+                  "value": {
+                    "intValue": "1000000"
                   }
                 },
                 {
@@ -389,15 +407,33 @@
                   "value": {
                     "stringValue": "medium"
                   }
+                },
+                {
+                  "key": "cache_outcome",
+                  "value": {
+                    "stringValue": "cold"
+                  }
+                },
+                {
+                  "key": "cache_ttl",
+                  "value": {
+                    "stringValue": "1h"
+                  }
+                },
+                {
+                  "key": "canonical_model",
+                  "value": {
+                    "stringValue": "claude-haiku-5-5"
+                  }
                 }
               ],
               "flags": 1,
               "traceId": "fade0000000000000000000000000003",
               "spanId": "fade000000000006",
-              "observedTimeUnixNano": "1795471441032000000"
+              "observedTimeUnixNano": "1797024634100000000"
             },
             {
-              "timeUnixNano": "1795471441394000000",
+              "timeUnixNano": "1797024634668000000",
               "body": {
                 "stringValue": "claude_code.tool_result"
               },
@@ -477,13 +513,13 @@
                 {
                   "key": "event.timestamp",
                   "value": {
-                    "stringValue": "2026-11-23T22:04:01.394Z"
+                    "stringValue": "2026-12-11T21:30:34.668Z"
                   }
                 },
                 {
                   "key": "event.sequence",
                   "value": {
-                    "intValue": "8"
+                    "intValue": "10"
                   }
                 },
                 {
@@ -513,7 +549,7 @@
                 {
                   "key": "duration_ms",
                   "value": {
-                    "stringValue": "371"
+                    "stringValue": "578"
                   }
                 },
                 {
@@ -556,499 +592,7 @@
               "flags": 1,
               "traceId": "fade0000000000000000000000000003",
               "spanId": "fade000000000006",
-              "observedTimeUnixNano": "1795471441394000000"
-            },
-            {
-              "timeUnixNano": "1795471441968000000",
-              "body": {
-                "stringValue": "claude_code.tool_decision"
-              },
-              "attributes": [
-                {
-                  "key": "gen_ai.agent.name",
-                  "value": {
-                    "stringValue": "fixture-builder"
-                  }
-                },
-                {
-                  "key": "user.id",
-                  "value": {
-                    "stringValue": "0000000000000000000000000000000000000000000000000000000000000002"
-                  }
-                },
-                {
-                  "key": "session.id",
-                  "value": {
-                    "stringValue": "00000000-0000-4000-8000-000000000009"
-                  }
-                },
-                {
-                  "key": "organization.id",
-                  "value": {
-                    "stringValue": "00000000-0000-4000-8000-00000000000a"
-                  }
-                },
-                {
-                  "key": "user.email",
-                  "value": {
-                    "stringValue": "scrubbed-email-1"
-                  }
-                },
-                {
-                  "key": "user.account_uuid",
-                  "value": {
-                    "stringValue": "00000000-0000-4000-8000-00000000000b"
-                  }
-                },
-                {
-                  "key": "user.account_id",
-                  "value": {
-                    "stringValue": "user_scrubbed0001"
-                  }
-                },
-                {
-                  "key": "anthropic.provider",
-                  "value": {
-                    "stringValue": "firstParty"
-                  }
-                },
-                {
-                  "key": "anthropic.custom_base_url",
-                  "value": {
-                    "boolValue": false
-                  }
-                },
-                {
-                  "key": "anthropic.plan",
-                  "value": {
-                    "stringValue": "max"
-                  }
-                },
-                {
-                  "key": "terminal.type",
-                  "value": {
-                    "stringValue": "xterm-256color"
-                  }
-                },
-                {
-                  "key": "event.name",
-                  "value": {
-                    "stringValue": "tool_decision"
-                  }
-                },
-                {
-                  "key": "event.timestamp",
-                  "value": {
-                    "stringValue": "2026-11-23T22:04:01.968Z"
-                  }
-                },
-                {
-                  "key": "event.sequence",
-                  "value": {
-                    "intValue": "9"
-                  }
-                },
-                {
-                  "key": "prompt.id",
-                  "value": {
-                    "stringValue": "00000000-0000-4000-8000-00000000000c"
-                  }
-                },
-                {
-                  "key": "decision",
-                  "value": {
-                    "stringValue": "accept"
-                  }
-                },
-                {
-                  "key": "source",
-                  "value": {
-                    "stringValue": "config"
-                  }
-                },
-                {
-                  "key": "tool_name",
-                  "value": {
-                    "stringValue": "Read"
-                  }
-                },
-                {
-                  "key": "tool_use_id",
-                  "value": {
-                    "stringValue": "toolu_01FIXTURE000000000000002"
-                  }
-                },
-                {
-                  "key": "tool_source",
-                  "value": {
-                    "stringValue": "builtin"
-                  }
-                },
-                {
-                  "key": "permission_mode",
-                  "value": {
-                    "stringValue": "default"
-                  }
-                },
-                {
-                  "key": "request_id",
-                  "value": {
-                    "stringValue": "req_011FIXTURE00000000000002"
-                  }
-                }
-              ],
-              "flags": 1,
-              "traceId": "fade0000000000000000000000000003",
-              "spanId": "fade00000000000c",
-              "observedTimeUnixNano": "1795471441968000000"
-            },
-            {
-              "timeUnixNano": "1795471441973000000",
-              "body": {
-                "stringValue": "claude_code.api_request"
-              },
-              "attributes": [
-                {
-                  "key": "gen_ai.agent.name",
-                  "value": {
-                    "stringValue": "fixture-builder"
-                  }
-                },
-                {
-                  "key": "user.id",
-                  "value": {
-                    "stringValue": "0000000000000000000000000000000000000000000000000000000000000002"
-                  }
-                },
-                {
-                  "key": "session.id",
-                  "value": {
-                    "stringValue": "00000000-0000-4000-8000-000000000009"
-                  }
-                },
-                {
-                  "key": "organization.id",
-                  "value": {
-                    "stringValue": "00000000-0000-4000-8000-00000000000a"
-                  }
-                },
-                {
-                  "key": "user.email",
-                  "value": {
-                    "stringValue": "scrubbed-email-1"
-                  }
-                },
-                {
-                  "key": "user.account_uuid",
-                  "value": {
-                    "stringValue": "00000000-0000-4000-8000-00000000000b"
-                  }
-                },
-                {
-                  "key": "user.account_id",
-                  "value": {
-                    "stringValue": "user_scrubbed0001"
-                  }
-                },
-                {
-                  "key": "anthropic.provider",
-                  "value": {
-                    "stringValue": "firstParty"
-                  }
-                },
-                {
-                  "key": "anthropic.custom_base_url",
-                  "value": {
-                    "boolValue": false
-                  }
-                },
-                {
-                  "key": "anthropic.plan",
-                  "value": {
-                    "stringValue": "max"
-                  }
-                },
-                {
-                  "key": "terminal.type",
-                  "value": {
-                    "stringValue": "xterm-256color"
-                  }
-                },
-                {
-                  "key": "event.name",
-                  "value": {
-                    "stringValue": "api_request"
-                  }
-                },
-                {
-                  "key": "event.timestamp",
-                  "value": {
-                    "stringValue": "2026-11-23T22:04:01.973Z"
-                  }
-                },
-                {
-                  "key": "event.sequence",
-                  "value": {
-                    "intValue": "10"
-                  }
-                },
-                {
-                  "key": "prompt.id",
-                  "value": {
-                    "stringValue": "00000000-0000-4000-8000-00000000000c"
-                  }
-                },
-                {
-                  "key": "model",
-                  "value": {
-                    "stringValue": "claude-haiku-5-5"
-                  }
-                },
-                {
-                  "key": "input_tokens",
-                  "value": {
-                    "intValue": "2"
-                  }
-                },
-                {
-                  "key": "output_tokens",
-                  "value": {
-                    "intValue": "74"
-                  }
-                },
-                {
-                  "key": "cache_read_tokens",
-                  "value": {
-                    "intValue": "19560"
-                  }
-                },
-                {
-                  "key": "cache_creation_tokens",
-                  "value": {
-                    "intValue": "355"
-                  }
-                },
-                {
-                  "key": "cache_creation_5m_tokens",
-                  "value": {
-                    "intValue": "0"
-                  }
-                },
-                {
-                  "key": "cache_creation_1h_tokens",
-                  "value": {
-                    "intValue": "355"
-                  }
-                },
-                {
-                  "key": "cost_usd",
-                  "value": {
-                    "doubleValue": 0.0003038
-                  }
-                },
-                {
-                  "key": "cost_usd_micros",
-                  "value": {
-                    "intValue": "304"
-                  }
-                },
-                {
-                  "key": "duration_ms",
-                  "value": {
-                    "intValue": "571"
-                  }
-                },
-                {
-                  "key": "ttft_ms",
-                  "value": {
-                    "intValue": "390"
-                  }
-                },
-                {
-                  "key": "request_id",
-                  "value": {
-                    "stringValue": "req_011FIXTURE00000000000002"
-                  }
-                },
-                {
-                  "key": "client_request_id",
-                  "value": {
-                    "stringValue": "00000000-0000-4000-8000-00000000000f"
-                  }
-                },
-                {
-                  "key": "speed",
-                  "value": {
-                    "stringValue": "normal"
-                  }
-                },
-                {
-                  "key": "query_source",
-                  "value": {
-                    "stringValue": "sdk"
-                  }
-                },
-                {
-                  "key": "effort",
-                  "value": {
-                    "stringValue": "medium"
-                  }
-                }
-              ],
-              "flags": 1,
-              "traceId": "fade0000000000000000000000000003",
-              "spanId": "fade000000000006",
-              "observedTimeUnixNano": "1795471441973000000"
-            },
-            {
-              "timeUnixNano": "1795471441977000000",
-              "body": {
-                "stringValue": "claude_code.tool_result"
-              },
-              "attributes": [
-                {
-                  "key": "gen_ai.agent.name",
-                  "value": {
-                    "stringValue": "fixture-builder"
-                  }
-                },
-                {
-                  "key": "user.id",
-                  "value": {
-                    "stringValue": "0000000000000000000000000000000000000000000000000000000000000002"
-                  }
-                },
-                {
-                  "key": "session.id",
-                  "value": {
-                    "stringValue": "00000000-0000-4000-8000-000000000009"
-                  }
-                },
-                {
-                  "key": "organization.id",
-                  "value": {
-                    "stringValue": "00000000-0000-4000-8000-00000000000a"
-                  }
-                },
-                {
-                  "key": "user.email",
-                  "value": {
-                    "stringValue": "scrubbed-email-1"
-                  }
-                },
-                {
-                  "key": "user.account_uuid",
-                  "value": {
-                    "stringValue": "00000000-0000-4000-8000-00000000000b"
-                  }
-                },
-                {
-                  "key": "user.account_id",
-                  "value": {
-                    "stringValue": "user_scrubbed0001"
-                  }
-                },
-                {
-                  "key": "anthropic.provider",
-                  "value": {
-                    "stringValue": "firstParty"
-                  }
-                },
-                {
-                  "key": "anthropic.custom_base_url",
-                  "value": {
-                    "boolValue": false
-                  }
-                },
-                {
-                  "key": "anthropic.plan",
-                  "value": {
-                    "stringValue": "max"
-                  }
-                },
-                {
-                  "key": "terminal.type",
-                  "value": {
-                    "stringValue": "xterm-256color"
-                  }
-                },
-                {
-                  "key": "event.name",
-                  "value": {
-                    "stringValue": "tool_result"
-                  }
-                },
-                {
-                  "key": "event.timestamp",
-                  "value": {
-                    "stringValue": "2026-11-23T22:04:01.977Z"
-                  }
-                },
-                {
-                  "key": "event.sequence",
-                  "value": {
-                    "intValue": "11"
-                  }
-                },
-                {
-                  "key": "prompt.id",
-                  "value": {
-                    "stringValue": "00000000-0000-4000-8000-00000000000c"
-                  }
-                },
-                {
-                  "key": "tool_name",
-                  "value": {
-                    "stringValue": "Read"
-                  }
-                },
-                {
-                  "key": "tool_use_id",
-                  "value": {
-                    "stringValue": "toolu_01FIXTURE000000000000002"
-                  }
-                },
-                {
-                  "key": "success",
-                  "value": {
-                    "stringValue": "true"
-                  }
-                },
-                {
-                  "key": "duration_ms",
-                  "value": {
-                    "stringValue": "9"
-                  }
-                },
-                {
-                  "key": "tool_input",
-                  "value": {
-                    "stringValue": "{\"file_path\":\"/workspace/calc/calc.py\"}"
-                  }
-                },
-                {
-                  "key": "tool_input_size_bytes",
-                  "value": {
-                    "stringValue": "61"
-                  }
-                },
-                {
-                  "key": "tool_result_size_bytes",
-                  "value": {
-                    "stringValue": "80"
-                  }
-                },
-                {
-                  "key": "request_id",
-                  "value": {
-                    "stringValue": "req_011FIXTURE00000000000002"
-                  }
-                }
-              ],
-              "flags": 1,
-              "traceId": "fade0000000000000000000000000003",
-              "spanId": "fade000000000006",
-              "observedTimeUnixNano": "1795471441977000000"
+              "observedTimeUnixNano": "1797024634668000000"
             }
           ]
         }

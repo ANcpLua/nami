@@ -38,21 +38,27 @@ public sealed class ClaudeCodeIngestTests(TestContext context)
     /// <summary>
     ///     Claude Code copies the text of its <c>error</c> attribute into the status message of a failed span: "Shell
     ///     command failed" on the failing test run of s1, the API client's message on the two failed requests of the
-    ///     capture without a credential. nami keeps the status code and the message of these spans; the captured
-    ///     messages hold no credential and are shorter than 1024 bytes, so they are stored as sent.
+    ///     capture without a credential. Since 2.1.346 the interaction span of each of those two sessions fails too,
+    ///     with <c>error.type</c> <c>client_error</c> and no status message. nami keeps the status code and the message
+    ///     of these spans; the captured messages hold no credential and are shorter than 1024 bytes, so they are stored
+    ///     as sent.
     /// </summary>
     [TestMethod]
-    [DataRow(ClaudeCodeCapture.SignedIn, 1)]
-    [DataRow(ClaudeCodeCapture.NotSignedIn, 2)]
-    public async Task Ingest_ClaudeCodeCapture_KeepsTheStatusCodeAndMessageOfAFailedSpan(string capture, int failed)
+    [DataRow(ClaudeCodeCapture.SignedIn, 1, 1)]
+    [DataRow(ClaudeCodeCapture.NotSignedIn, 4, 2)]
+    public async Task Ingest_ClaudeCodeCapture_KeepsTheStatusCodeAndMessageOfAFailedSpan(string capture, int failed,
+        int withMessage)
     {
         var exports = ClaudeCodeCapture.Load(capture);
-        var sent = exports.Where(static export => export.Signal == Signals.Traces)
+        var spans = exports.Where(static export => export.Signal == Signals.Traces)
             .SelectMany(static export => ExportTraceServiceRequest.Parser.ParseFrom(export.Payload).ResourceSpans)
-            .SelectMany(static resource => resource.ScopeSpans).SelectMany(static scope => scope.Spans)
-            .Where(static span => span.Status is { Message.Length: > 0 }).Select(static span => span.Status.Message)
+            .SelectMany(static resource => resource.ScopeSpans).SelectMany(static scope => scope.Spans).ToArray();
+        Assert.HasCount(failed, spans.Where(static span =>
+                span.Status is { Code: Nami.Tests.Wire.OpenTelemetry.Proto.Trace.V1.Status.Types.StatusCode.Error }),
+            "the capture's spans with STATUS_CODE_ERROR");
+        var sent = spans.Where(static span => span.Status is { Message.Length: > 0 }).Select(static span => span.Status.Message)
             .Order(StringComparer.Ordinal).ToArray();
-        Assert.HasCount(failed, sent, "the capture's spans with a status message");
+        Assert.HasCount(withMessage, sent, "the capture's spans with a status message");
         Assert.IsTrue(sent.All(static message => Encoding.UTF8.GetByteCount(message) < 1024));
 
         var path = await IngestAsync(exports);
@@ -166,8 +172,8 @@ public sealed class ClaudeCodeIngestTests(TestContext context)
     ///     <c>service.name</c>, which ingest copies from the resource onto every span.)
     /// </summary>
     [TestMethod]
-    [DataRow(ClaudeCodeCapture.SignedIn, 74)]
-    [DataRow(ClaudeCodeCapture.NotSignedIn, 14)]
+    [DataRow(ClaudeCodeCapture.SignedIn, 79)]
+    [DataRow(ClaudeCodeCapture.NotSignedIn, 16)]
     public async Task Ingest_ClaudeCodeCapture_StoresEveryEventAndSpanAsItWasSent(string capture, int events)
     {
         var exports = ClaudeCodeCapture.Load(capture);
@@ -203,15 +209,16 @@ public sealed class ClaudeCodeIngestTests(TestContext context)
     ///     its vendor keys, so these spans fill the span columns that <c>SpanHotAttributeProjection</c> reads from
     ///     those names. A request that got an answer fills the operation, both models and the four token counts.
     ///     <c>gen_ai.usage.input_tokens</c> follows the conventions' rule for Anthropic: it holds the vendor key
-    ///     <c>input_tokens</c> plus the cache tokens read and written. Claude Code sends no
-    ///     <c>gen_ai.usage.reasoning.output_tokens</c>, so that column stays empty. A request that never reached the
-    ///     API (the capture without a credential) has the operation and the requested model, and neither a response
-    ///     model nor a token count.
+    ///     <c>input_tokens</c> plus the cache tokens read and written. Since 2.1.346 an answer with reasoning also
+    ///     carries <c>gen_ai.usage.reasoning.output_tokens</c> (4 of the 17 answered requests), which fills the
+    ///     reasoning column; the other spans leave it empty. A request that never reached the API (the capture without
+    ///     a credential) has the operation and the requested model, and neither a response model nor a token count.
     /// </summary>
     [TestMethod]
-    [DataRow(ClaudeCodeCapture.SignedIn, 17, 17)]
-    [DataRow(ClaudeCodeCapture.NotSignedIn, 2, 0)]
-    public async Task Ingest_ClaudeCodeCapture_LlmRequestSpansFillTheGenAiColumns(string capture, int requests, int answered)
+    [DataRow(ClaudeCodeCapture.SignedIn, 17, 17, 4)]
+    [DataRow(ClaudeCodeCapture.NotSignedIn, 2, 0, 0)]
+    public async Task Ingest_ClaudeCodeCapture_LlmRequestSpansFillTheGenAiColumns(string capture, int requests, int answered,
+        int reasoning)
     {
         const string model = "claude-haiku-5-5";
         var path = await IngestAsync(ClaudeCodeCapture.Load(capture));
@@ -224,12 +231,14 @@ public sealed class ClaudeCodeIngestTests(TestContext context)
             """, Project);
         Assert.HasCount(requests, spans);
         Assert.HasCount(answered, spans.Where(static span => span[3] is not null).ToArray());
+        Assert.HasCount(reasoning, spans.Where(static span => span[7] is not null).ToArray());
         foreach (var span in spans)
         {
             var sent = span[8] ?? throw new InvalidDataException("A span without attributes.");
             Assert.AreEqual("chat", span[0]);
             Assert.AreEqual(model, span[1]);
-            Assert.IsNull(span[7], "Claude Code sends no reasoning token count.");
+            Assert.AreEqual(Integer(sent, "gen_ai.usage.reasoning.output_tokens"), Column(span[7]),
+                "The reasoning column holds what Claude Code sent, or nothing.");
             if (span[3] is null)
             {
                 Assert.IsNull(Integer(sent, "input_tokens"), "A request without an answer has no usage.");

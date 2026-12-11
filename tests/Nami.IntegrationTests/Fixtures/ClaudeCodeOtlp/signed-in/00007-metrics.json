@@ -36,7 +36,7 @@
           {
             "key": "service.version",
             "value": {
-              "stringValue": "2.1.331"
+              "stringValue": "2.1.346"
             }
           }
         ]
@@ -45,7 +45,7 @@
         {
           "scope": {
             "name": "com.anthropic.claude_code",
-            "version": "2.1.331"
+            "version": "2.1.346"
           },
           "metrics": [
             {
@@ -54,8 +54,8 @@
               "sum": {
                 "dataPoints": [
                   {
-                    "startTimeUnixNano": "1795471442753000000",
-                    "timeUnixNano": "1795471443900000000",
+                    "startTimeUnixNano": "1797024636425000000",
+                    "timeUnixNano": "1797024636741000000",
                     "asDouble": 1.0,
                     "attributes": [
                       {
@@ -135,12 +135,18 @@
                         "value": {
                           "stringValue": "claude-haiku-5-5"
                         }
+                      },
+                      {
+                        "key": "canonical_model",
+                        "value": {
+                          "stringValue": "claude-haiku-5-5"
+                        }
                       }
                     ]
                   },
                   {
-                    "startTimeUnixNano": "1795471442753000000",
-                    "timeUnixNano": "1795471443900000000",
+                    "startTimeUnixNano": "1797024636425000000",
+                    "timeUnixNano": "1797024636741000000",
                     "asDouble": 1.0,
                     "attributes": [
                       {
@@ -220,6 +226,12 @@
                         "value": {
                           "stringValue": "claude-haiku-5-5"
                         }
+                      },
+                      {
+                        "key": "canonical_model",
+                        "value": {
+                          "stringValue": "claude-haiku-5-5"
+                        }
                       }
                     ]
                   }
@@ -235,9 +247,9 @@
               "sum": {
                 "dataPoints": [
                   {
-                    "startTimeUnixNano": "1795471441899000000",
-                    "timeUnixNano": "1795471443900000000",
-                    "asDouble": 0.00089444,
+                    "startTimeUnixNano": "1797024634740000000",
+                    "timeUnixNano": "1797024636741000000",
+                    "asDouble": 0.00061888,
                     "attributes": [
                       {
                         "key": "gen_ai.agent.name",
@@ -307,6 +319,12 @@
                       },
                       {
                         "key": "model",
+                        "value": {
+                          "stringValue": "claude-haiku-5-5"
+                        }
+                      },
+                      {
+                        "key": "canonical_model",
                         "value": {
                           "stringValue": "claude-haiku-5-5"
                         }
@@ -337,9 +355,9 @@
               "sum": {
                 "dataPoints": [
                   {
-                    "startTimeUnixNano": "1795471441899000000",
-                    "timeUnixNano": "1795471443900000000",
-                    "asDouble": 6.0,
+                    "startTimeUnixNano": "1797024634740000000",
+                    "timeUnixNano": "1797024636741000000",
+                    "asDouble": 4.0,
                     "attributes": [
                       {
                         "key": "gen_ai.agent.name",
@@ -409,6 +427,12 @@
                       },
                       {
                         "key": "model",
+                        "value": {
+                          "stringValue": "claude-haiku-5-5"
+                        }
+                      },
+                      {
+                        "key": "canonical_model",
                         "value": {
                           "stringValue": "claude-haiku-5-5"
                         }
@@ -434,9 +458,9 @@
                     ]
                   },
                   {
-                    "startTimeUnixNano": "1795471441899000000",
-                    "timeUnixNano": "1795471443900000000",
-                    "asDouble": 288.0,
+                    "startTimeUnixNano": "1797024634740000000",
+                    "timeUnixNano": "1797024636741000000",
+                    "asDouble": 201.0,
                     "attributes": [
                       {
                         "key": "gen_ai.agent.name",
@@ -506,6 +530,12 @@
                       },
                       {
                         "key": "model",
+                        "value": {
+                          "stringValue": "claude-haiku-5-5"
+                        }
+                      },
+                      {
+                        "key": "canonical_model",
                         "value": {
                           "stringValue": "claude-haiku-5-5"
                         }
@@ -531,9 +561,9 @@
                     ]
                   },
                   {
-                    "startTimeUnixNano": "1795471441899000000",
-                    "timeUnixNano": "1795471443900000000",
-                    "asDouble": 59564.0,
+                    "startTimeUnixNano": "1797024634740000000",
+                    "timeUnixNano": "1797024636741000000",
+                    "asDouble": 40618.0,
                     "attributes": [
                       {
                         "key": "gen_ai.agent.name",
@@ -608,6 +638,12 @@
                         }
                       },
                       {
+                        "key": "canonical_model",
+                        "value": {
+                          "stringValue": "claude-haiku-5-5"
+                        }
+                      },
+                      {
                         "key": "query_source",
                         "value": {
                           "stringValue": "main"
@@ -628,9 +664,9 @@
                     ]
                   },
                   {
-                    "startTimeUnixNano": "1795471441899000000",
-                    "timeUnixNano": "1795471443900000000",
-                    "asDouble": 771.0,
+                    "startTimeUnixNano": "1797024634740000000",
+                    "timeUnixNano": "1797024636741000000",
+                    "asDouble": 559.0,
                     "attributes": [
                       {
                         "key": "gen_ai.agent.name",
@@ -700,6 +736,12 @@
                       },
                       {
                         "key": "model",
+                        "value": {
+                          "stringValue": "claude-haiku-5-5"
+                        }
+                      },
+                      {
+                        "key": "canonical_model",
                         "value": {
                           "stringValue": "claude-haiku-5-5"
                         }
@@ -735,8 +777,8 @@
               "sum": {
                 "dataPoints": [
                   {
-                    "startTimeUnixNano": "1795471442749000000",
-                    "timeUnixNano": "1795471443900000000",
+                    "startTimeUnixNano": "1797024636417000000",
+                    "timeUnixNano": "1797024636741000000",
                     "asDouble": 1.0,
                     "attributes": [
                       {
@@ -821,6 +863,18 @@
                         "key": "tool_name",
                         "value": {
                           "stringValue": "Edit"
+                        }
+                      },
+                      {
+                        "key": "model",
+                        "value": {
+                          "stringValue": "claude-haiku-5-5"
+                        }
+                      },
+                      {
+                        "key": "canonical_model",
+                        "value": {
+                          "stringValue": "claude-haiku-5-5"
                         }
                       },
                       {

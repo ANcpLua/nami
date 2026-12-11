@@ -184,7 +184,7 @@ class ScrubTests(unittest.TestCase):
     def test_the_fixture_in_the_repository_passes_the_checks_that_need_no_table(self):
         files = [os.path.join(FIXTURE, folder, name) for folder in ("not-signed-in", "signed-in")
                  for name in sorted(os.listdir(os.path.join(FIXTURE, folder)))]
-        self.assertEqual(85, len(files))
+        self.assertEqual(95, len(files))
         for path in files:
             with self.subTest(os.path.relpath(path, FIXTURE)):
                 self.assertEqual([], scrub.file_failures(path))

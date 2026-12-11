@@ -36,7 +36,7 @@
           {
             "key": "service.version",
             "value": {
-              "stringValue": "2.1.331"
+              "stringValue": "2.1.346"
             }
           }
         ]
@@ -50,12 +50,151 @@
           "spans": [
             {
               "traceId": "fade000000000000000000000000000f",
-              "spanId": "fade000000000052",
+              "spanId": "fade000000000048",
+              "parentSpanId": "fade000000000049",
+              "name": "claude_code.tool.blocked_on_user",
+              "kind": 1,
+              "startTimeUnixNano": "1797024653054000000",
+              "endTimeUnixNano": "1797024653057357708",
+              "attributes": [
+                {
+                  "key": "gen_ai.agent.name",
+                  "value": {
+                    "stringValue": "fixture-builder"
+                  }
+                },
+                {
+                  "key": "user.id",
+                  "value": {
+                    "stringValue": "0000000000000000000000000000000000000000000000000000000000000002"
+                  }
+                },
+                {
+                  "key": "session.id",
+                  "value": {
+                    "stringValue": "00000000-0000-4000-8000-000000000015"
+                  }
+                },
+                {
+                  "key": "organization.id",
+                  "value": {
+                    "stringValue": "00000000-0000-4000-8000-00000000000a"
+                  }
+                },
+                {
+                  "key": "user.email",
+                  "value": {
+                    "stringValue": "scrubbed-email-1"
+                  }
+                },
+                {
+                  "key": "user.account_uuid",
+                  "value": {
+                    "stringValue": "00000000-0000-4000-8000-00000000000b"
+                  }
+                },
+                {
+                  "key": "user.account_id",
+                  "value": {
+                    "stringValue": "user_scrubbed0001"
+                  }
+                },
+                {
+                  "key": "anthropic.provider",
+                  "value": {
+                    "stringValue": "firstParty"
+                  }
+                },
+                {
+                  "key": "anthropic.custom_base_url",
+                  "value": {
+                    "boolValue": false
+                  }
+                },
+                {
+                  "key": "anthropic.plan",
+                  "value": {
+                    "stringValue": "max"
+                  }
+                },
+                {
+                  "key": "terminal.type",
+                  "value": {
+                    "stringValue": "xterm-256color"
+                  }
+                },
+                {
+                  "key": "gen_ai.provider.name",
+                  "value": {
+                    "stringValue": "anthropic"
+                  }
+                },
+                {
+                  "key": "span.type",
+                  "value": {
+                    "stringValue": "tool.blocked_on_user"
+                  }
+                },
+                {
+                  "key": "tool_name",
+                  "value": {
+                    "stringValue": "Bash"
+                  }
+                },
+                {
+                  "key": "tool_name_safe",
+                  "value": {
+                    "stringValue": "Bash"
+                  }
+                },
+                {
+                  "key": "gen_ai.conversation.id",
+                  "value": {
+                    "stringValue": "00000000-0000-4000-8000-000000000015"
+                  }
+                },
+                {
+                  "key": "tool_use_id",
+                  "value": {
+                    "stringValue": "toolu_01FIXTURE000000000000014"
+                  }
+                },
+                {
+                  "key": "gen_ai.tool.call.id",
+                  "value": {
+                    "stringValue": "toolu_01FIXTURE000000000000014"
+                  }
+                },
+                {
+                  "key": "duration_ms",
+                  "value": {
+                    "intValue": "3"
+                  }
+                },
+                {
+                  "key": "decision",
+                  "value": {
+                    "stringValue": "accept"
+                  }
+                },
+                {
+                  "key": "source",
+                  "value": {
+                    "stringValue": "config"
+                  }
+                }
+              ],
+              "status": {},
+              "flags": 257
+            },
+            {
+              "traceId": "fade000000000000000000000000000f",
+              "spanId": "fade00000000004a",
               "parentSpanId": "fade000000000034",
               "name": "claude_code.llm_request",
               "kind": 1,
-              "startTimeUnixNano": "1795471458017000000",
-              "endTimeUnixNano": "1795471460139671125",
+              "startTimeUnixNano": "1797024651973000000",
+              "endTimeUnixNano": "1797024653066584291",
               "attributes": [
                 {
                   "key": "gen_ai.agent.name",
@@ -184,9 +323,15 @@
                   }
                 },
                 {
+                  "key": "gen_ai.tool.definitions",
+                  "value": {
+                    "stringValue": "[{\"type\":\"function\",\"name\":\"Agent\"},{\"type\":\"function\",\"name\":\"Bash\"},{\"type\":\"function\",\"name\":\"Edit\"},{\"type\":\"function\",\"name\":\"ListAgents\"},{\"type\":\"function\",\"name\":\"Read\"},{\"type\":\"function\",\"name\":\"ReportFindings\"},{\"type\":\"function\",\"name\":\"ScheduleWakeup\"},{\"type\":\"function\",\"name\":\"Skill\"},{\"type\":\"function\",\"name\":\"ToolSearch\"},{\"type\":\"function\",\"name\":\"Workflow\"},{\"type\":\"function\",\"name\":\"Write\"}]"
+                  }
+                },
+                {
                   "key": "duration_ms",
                   "value": {
-                    "intValue": "2123"
+                    "intValue": "1093"
                   }
                 },
                 {
@@ -198,19 +343,19 @@
                 {
                   "key": "output_tokens",
                   "value": {
-                    "intValue": "377"
+                    "intValue": "110"
                   }
                 },
                 {
                   "key": "cache_read_tokens",
                   "value": {
-                    "intValue": "22535"
+                    "intValue": "22115"
                   }
                 },
                 {
                   "key": "cache_creation_tokens",
                   "value": {
-                    "intValue": "216"
+                    "intValue": "853"
                   }
                 },
                 {
@@ -228,31 +373,31 @@
                 {
                   "key": "request_id",
                   "value": {
-                    "stringValue": "req_011FIXTURE00000000000015"
+                    "stringValue": "req_011FIXTURE00000000000013"
                   }
                 },
                 {
                   "key": "gen_ai.response.id",
                   "value": {
-                    "stringValue": "req_011FIXTURE00000000000015"
+                    "stringValue": "req_011FIXTURE00000000000013"
                   }
                 },
                 {
                   "key": "client_request_id",
                   "value": {
-                    "stringValue": "00000000-0000-4000-8000-000000000024"
+                    "stringValue": "00000000-0000-4000-8000-000000000023"
                   }
                 },
                 {
                   "key": "ttft_ms",
                   "value": {
-                    "intValue": "360"
+                    "intValue": "828"
                   }
                 },
                 {
                   "key": "first_content_ms",
                   "value": {
-                    "intValue": "361"
+                    "intValue": "828"
                   }
                 },
                 {
@@ -264,7 +409,7 @@
                 {
                   "key": "stop_reason",
                   "value": {
-                    "stringValue": "end_turn"
+                    "stringValue": "tool_use"
                   }
                 },
                 {
@@ -273,34 +418,70 @@
                     "arrayValue": {
                       "values": [
                         {
-                          "stringValue": "end_turn"
+                          "stringValue": "tool_use"
                         }
                       ]
                     }
                   }
                 },
                 {
+                  "key": "gen_ai.request.max_tokens",
+                  "value": {
+                    "intValue": "128000"
+                  }
+                },
+                {
+                  "key": "gen_ai.request.reasoning.level",
+                  "value": {
+                    "stringValue": "medium"
+                  }
+                },
+                {
+                  "key": "gen_ai.request.stream",
+                  "value": {
+                    "boolValue": true
+                  }
+                },
+                {
+                  "key": "server.address",
+                  "value": {
+                    "stringValue": "api.anthropic.com"
+                  }
+                },
+                {
+                  "key": "server.port",
+                  "value": {
+                    "intValue": "443"
+                  }
+                },
+                {
+                  "key": "gen_ai.response.time_to_first_chunk",
+                  "value": {
+                    "doubleValue": 0.828
+                  }
+                },
+                {
                   "key": "gen_ai.usage.input_tokens",
                   "value": {
-                    "intValue": "22753"
+                    "intValue": "22970"
                   }
                 },
                 {
                   "key": "gen_ai.usage.output_tokens",
                   "value": {
-                    "intValue": "377"
+                    "intValue": "110"
                   }
                 },
                 {
                   "key": "gen_ai.usage.cache_read.input_tokens",
                   "value": {
-                    "intValue": "22535"
+                    "intValue": "22115"
                   }
                 },
                 {
                   "key": "gen_ai.usage.cache_write.input_tokens",
                   "value": {
-                    "intValue": "216"
+                    "intValue": "853"
                   }
                 },
                 {
@@ -308,11 +489,35 @@
                   "value": {
                     "stringValue": "claude-haiku-5-5"
                   }
+                },
+                {
+                  "key": "canonical_model",
+                  "value": {
+                    "stringValue": "claude-haiku-5-5"
+                  }
+                },
+                {
+                  "key": "cache_outcome",
+                  "value": {
+                    "stringValue": "hit"
+                  }
+                },
+                {
+                  "key": "cache_ttl",
+                  "value": {
+                    "stringValue": "1h"
+                  }
+                },
+                {
+                  "key": "cost_usd",
+                  "value": {
+                    "doubleValue": 0.00044695000000000005
+                  }
                 }
               ],
               "events": [
                 {
-                  "timeUnixNano": "1795471458017897541",
+                  "timeUnixNano": "1797024651974516291",
                   "name": "gen_ai.request.attempt",
                   "attributes": [
                     {
@@ -324,7 +529,7 @@
                     {
                       "key": "client_request_id",
                       "value": {
-                        "stringValue": "00000000-0000-4000-8000-000000000024"
+                        "stringValue": "00000000-0000-4000-8000-000000000023"
                       }
                     }
                   ]
@@ -332,8 +537,8 @@
               ],
               "links": [
                 {
-                  "traceId": "fade0000000000000000000000000014",
-                  "spanId": "fade000000000053",
+                  "traceId": "fade0000000000000000000000000012",
+                  "spanId": "fade00000000004b",
                   "attributes": [
                     {
                       "key": "link.type",
@@ -350,11 +555,12 @@
             },
             {
               "traceId": "fade000000000000000000000000000f",
-              "spanId": "fade000000000034",
-              "name": "claude_code.interaction",
+              "spanId": "fade00000000004c",
+              "parentSpanId": "fade000000000049",
+              "name": "claude_code.tool.execution",
               "kind": 1,
-              "startTimeUnixNano": "1795471453176000000",
-              "endTimeUnixNano": "1795471460145251750",
+              "startTimeUnixNano": "1797024653057000000",
+              "endTimeUnixNano": "1797024653417999417",
               "attributes": [
                 {
                   "key": "gen_ai.agent.name",
@@ -431,13 +637,19 @@
                 {
                   "key": "span.type",
                   "value": {
-                    "stringValue": "interaction"
+                    "stringValue": "tool.execution"
                   }
                 },
                 {
-                  "key": "gen_ai.operation.name",
+                  "key": "tool_name",
                   "value": {
-                    "stringValue": "invoke_agent"
+                    "stringValue": "Bash"
+                  }
+                },
+                {
+                  "key": "tool_name_safe",
+                  "value": {
+                    "stringValue": "Bash"
                   }
                 },
                 {
@@ -447,39 +659,190 @@
                   }
                 },
                 {
-                  "key": "user_prompt",
+                  "key": "tool_use_id",
                   "value": {
-                    "stringValue": "<REDACTED>"
+                    "stringValue": "toolu_01FIXTURE000000000000014"
                   }
                 },
                 {
-                  "key": "user_prompt_length",
+                  "key": "gen_ai.tool.call.id",
                   "value": {
-                    "intValue": "810"
+                    "stringValue": "toolu_01FIXTURE000000000000014"
                   }
                 },
                 {
-                  "key": "interaction.sequence",
+                  "key": "duration_ms",
                   "value": {
-                    "intValue": "2"
+                    "intValue": "361"
                   }
                 },
                 {
-                  "key": "parent.source",
+                  "key": "success",
                   "value": {
-                    "stringValue": "none"
+                    "boolValue": true
+                  }
+                }
+              ],
+              "status": {},
+              "flags": 257
+            },
+            {
+              "traceId": "fade000000000000000000000000000f",
+              "spanId": "fade000000000049",
+              "parentSpanId": "fade000000000034",
+              "name": "claude_code.tool",
+              "kind": 1,
+              "startTimeUnixNano": "1797024653054000000",
+              "endTimeUnixNano": "1797024653418538667",
+              "attributes": [
+                {
+                  "key": "gen_ai.agent.name",
+                  "value": {
+                    "stringValue": "fixture-builder"
                   }
                 },
                 {
-                  "key": "queued_sends",
+                  "key": "user.id",
                   "value": {
-                    "intValue": "0"
+                    "stringValue": "0000000000000000000000000000000000000000000000000000000000000002"
                   }
                 },
                 {
-                  "key": "interaction.duration_ms",
+                  "key": "session.id",
                   "value": {
-                    "intValue": "6969"
+                    "stringValue": "00000000-0000-4000-8000-000000000015"
+                  }
+                },
+                {
+                  "key": "organization.id",
+                  "value": {
+                    "stringValue": "00000000-0000-4000-8000-00000000000a"
+                  }
+                },
+                {
+                  "key": "user.email",
+                  "value": {
+                    "stringValue": "scrubbed-email-1"
+                  }
+                },
+                {
+                  "key": "user.account_uuid",
+                  "value": {
+                    "stringValue": "00000000-0000-4000-8000-00000000000b"
+                  }
+                },
+                {
+                  "key": "user.account_id",
+                  "value": {
+                    "stringValue": "user_scrubbed0001"
+                  }
+                },
+                {
+                  "key": "anthropic.provider",
+                  "value": {
+                    "stringValue": "firstParty"
+                  }
+                },
+                {
+                  "key": "anthropic.custom_base_url",
+                  "value": {
+                    "boolValue": false
+                  }
+                },
+                {
+                  "key": "anthropic.plan",
+                  "value": {
+                    "stringValue": "max"
+                  }
+                },
+                {
+                  "key": "terminal.type",
+                  "value": {
+                    "stringValue": "xterm-256color"
+                  }
+                },
+                {
+                  "key": "gen_ai.provider.name",
+                  "value": {
+                    "stringValue": "anthropic"
+                  }
+                },
+                {
+                  "key": "span.type",
+                  "value": {
+                    "stringValue": "tool"
+                  }
+                },
+                {
+                  "key": "tool_name",
+                  "value": {
+                    "stringValue": "Bash"
+                  }
+                },
+                {
+                  "key": "tool_name_safe",
+                  "value": {
+                    "stringValue": "Bash"
+                  }
+                },
+                {
+                  "key": "gen_ai.operation.name",
+                  "value": {
+                    "stringValue": "execute_tool"
+                  }
+                },
+                {
+                  "key": "gen_ai.tool.name",
+                  "value": {
+                    "stringValue": "Bash"
+                  }
+                },
+                {
+                  "key": "gen_ai.conversation.id",
+                  "value": {
+                    "stringValue": "00000000-0000-4000-8000-000000000015"
+                  }
+                },
+                {
+                  "key": "full_command",
+                  "value": {
+                    "stringValue": "python3 -m unittest -q"
+                  }
+                },
+                {
+                  "key": "bash_command_class",
+                  "value": {
+                    "stringValue": "lang_runtime"
+                  }
+                },
+                {
+                  "key": "bash_argv0",
+                  "value": {
+                    "stringValue": "python"
+                  }
+                },
+                {
+                  "key": "tool_use_id",
+                  "value": {
+                    "stringValue": "toolu_01FIXTURE000000000000014"
+                  }
+                },
+                {
+                  "key": "gen_ai.tool.call.id",
+                  "value": {
+                    "stringValue": "toolu_01FIXTURE000000000000014"
+                  }
+                },
+                {
+                  "key": "duration_ms",
+                  "value": {
+                    "intValue": "364"
+                  }
+                },
+                {
+                  "key": "gen_ai.tool.type",
+                  "value": {
+                    "stringValue": "function"
                   }
                 }
               ],

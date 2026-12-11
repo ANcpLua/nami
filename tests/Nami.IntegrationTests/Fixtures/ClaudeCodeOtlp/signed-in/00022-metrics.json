@@ -36,7 +36,7 @@
           {
             "key": "service.version",
             "value": {
-              "stringValue": "2.1.331"
+              "stringValue": "2.1.346"
             }
           }
         ]
@@ -45,98 +45,9 @@
         {
           "scope": {
             "name": "com.anthropic.claude_code",
-            "version": "2.1.331"
+            "version": "2.1.346"
           },
           "metrics": [
-            {
-              "name": "claude_code.session.count",
-              "description": "Count of CLI sessions started",
-              "sum": {
-                "dataPoints": [
-                  {
-                    "startTimeUnixNano": "1795471464898000000",
-                    "timeUnixNano": "1795471466474000000",
-                    "asDouble": 1.0,
-                    "attributes": [
-                      {
-                        "key": "gen_ai.agent.name",
-                        "value": {
-                          "stringValue": "fixture-builder"
-                        }
-                      },
-                      {
-                        "key": "user.id",
-                        "value": {
-                          "stringValue": "0000000000000000000000000000000000000000000000000000000000000002"
-                        }
-                      },
-                      {
-                        "key": "session.id",
-                        "value": {
-                          "stringValue": "00000000-0000-4000-8000-000000000026"
-                        }
-                      },
-                      {
-                        "key": "organization.id",
-                        "value": {
-                          "stringValue": "00000000-0000-4000-8000-00000000000a"
-                        }
-                      },
-                      {
-                        "key": "user.email",
-                        "value": {
-                          "stringValue": "scrubbed-email-1"
-                        }
-                      },
-                      {
-                        "key": "user.account_uuid",
-                        "value": {
-                          "stringValue": "00000000-0000-4000-8000-00000000000b"
-                        }
-                      },
-                      {
-                        "key": "user.account_id",
-                        "value": {
-                          "stringValue": "user_scrubbed0001"
-                        }
-                      },
-                      {
-                        "key": "anthropic.provider",
-                        "value": {
-                          "stringValue": "firstParty"
-                        }
-                      },
-                      {
-                        "key": "anthropic.custom_base_url",
-                        "value": {
-                          "boolValue": false
-                        }
-                      },
-                      {
-                        "key": "anthropic.plan",
-                        "value": {
-                          "stringValue": "max"
-                        }
-                      },
-                      {
-                        "key": "terminal.type",
-                        "value": {
-                          "stringValue": "xterm-256color"
-                        }
-                      },
-                      {
-                        "key": "start_type",
-                        "value": {
-                          "stringValue": "fresh"
-                        }
-                      }
-                    ]
-                  }
-                ],
-                "aggregationTemporality": 1,
-                "isMonotonic": true
-              }
-            },
             {
               "name": "claude_code.cost.usage",
               "description": "Cost of the Claude Code session",
@@ -144,9 +55,9 @@
               "sum": {
                 "dataPoints": [
                   {
-                    "startTimeUnixNano": "1795471465918000000",
-                    "timeUnixNano": "1795471466474000000",
-                    "asDouble": 0.0014367,
+                    "startTimeUnixNano": "1797024647530000000",
+                    "timeUnixNano": "1797024649005000000",
+                    "asDouble": 0.001764185,
                     "attributes": [
                       {
                         "key": "gen_ai.agent.name",
@@ -163,7 +74,7 @@
                       {
                         "key": "session.id",
                         "value": {
-                          "stringValue": "00000000-0000-4000-8000-000000000026"
+                          "stringValue": "00000000-0000-4000-8000-000000000015"
                         }
                       },
                       {
@@ -216,6 +127,115 @@
                       },
                       {
                         "key": "model",
+                        "value": {
+                          "stringValue": "claude-haiku-5-5"
+                        }
+                      },
+                      {
+                        "key": "canonical_model",
+                        "value": {
+                          "stringValue": "claude-haiku-5-5"
+                        }
+                      },
+                      {
+                        "key": "query_source",
+                        "value": {
+                          "stringValue": "subagent"
+                        }
+                      },
+                      {
+                        "key": "effort",
+                        "value": {
+                          "stringValue": "medium"
+                        }
+                      },
+                      {
+                        "key": "agent.name",
+                        "value": {
+                          "stringValue": "general-purpose"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "startTimeUnixNano": "1797024647004000000",
+                    "timeUnixNano": "1797024649005000000",
+                    "asDouble": 0.00043306,
+                    "attributes": [
+                      {
+                        "key": "gen_ai.agent.name",
+                        "value": {
+                          "stringValue": "fixture-builder"
+                        }
+                      },
+                      {
+                        "key": "user.id",
+                        "value": {
+                          "stringValue": "0000000000000000000000000000000000000000000000000000000000000002"
+                        }
+                      },
+                      {
+                        "key": "session.id",
+                        "value": {
+                          "stringValue": "00000000-0000-4000-8000-000000000015"
+                        }
+                      },
+                      {
+                        "key": "organization.id",
+                        "value": {
+                          "stringValue": "00000000-0000-4000-8000-00000000000a"
+                        }
+                      },
+                      {
+                        "key": "user.email",
+                        "value": {
+                          "stringValue": "scrubbed-email-1"
+                        }
+                      },
+                      {
+                        "key": "user.account_uuid",
+                        "value": {
+                          "stringValue": "00000000-0000-4000-8000-00000000000b"
+                        }
+                      },
+                      {
+                        "key": "user.account_id",
+                        "value": {
+                          "stringValue": "user_scrubbed0001"
+                        }
+                      },
+                      {
+                        "key": "anthropic.provider",
+                        "value": {
+                          "stringValue": "firstParty"
+                        }
+                      },
+                      {
+                        "key": "anthropic.custom_base_url",
+                        "value": {
+                          "boolValue": false
+                        }
+                      },
+                      {
+                        "key": "anthropic.plan",
+                        "value": {
+                          "stringValue": "max"
+                        }
+                      },
+                      {
+                        "key": "terminal.type",
+                        "value": {
+                          "stringValue": "xterm-256color"
+                        }
+                      },
+                      {
+                        "key": "model",
+                        "value": {
+                          "stringValue": "claude-haiku-5-5"
+                        }
+                      },
+                      {
+                        "key": "canonical_model",
                         "value": {
                           "stringValue": "claude-haiku-5-5"
                         }
@@ -246,8 +266,8 @@
               "sum": {
                 "dataPoints": [
                   {
-                    "startTimeUnixNano": "1795471465918000000",
-                    "timeUnixNano": "1795471466474000000",
+                    "startTimeUnixNano": "1797024647530000000",
+                    "timeUnixNano": "1797024649005000000",
                     "asDouble": 4.0,
                     "attributes": [
                       {
@@ -265,7 +285,7 @@
                       {
                         "key": "session.id",
                         "value": {
-                          "stringValue": "00000000-0000-4000-8000-000000000026"
+                          "stringValue": "00000000-0000-4000-8000-000000000015"
                         }
                       },
                       {
@@ -318,6 +338,448 @@
                       },
                       {
                         "key": "model",
+                        "value": {
+                          "stringValue": "claude-haiku-5-5"
+                        }
+                      },
+                      {
+                        "key": "canonical_model",
+                        "value": {
+                          "stringValue": "claude-haiku-5-5"
+                        }
+                      },
+                      {
+                        "key": "query_source",
+                        "value": {
+                          "stringValue": "subagent"
+                        }
+                      },
+                      {
+                        "key": "effort",
+                        "value": {
+                          "stringValue": "medium"
+                        }
+                      },
+                      {
+                        "key": "agent.name",
+                        "value": {
+                          "stringValue": "general-purpose"
+                        }
+                      },
+                      {
+                        "key": "type",
+                        "value": {
+                          "stringValue": "input"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "startTimeUnixNano": "1797024647530000000",
+                    "timeUnixNano": "1797024649005000000",
+                    "asDouble": 196.0,
+                    "attributes": [
+                      {
+                        "key": "gen_ai.agent.name",
+                        "value": {
+                          "stringValue": "fixture-builder"
+                        }
+                      },
+                      {
+                        "key": "user.id",
+                        "value": {
+                          "stringValue": "0000000000000000000000000000000000000000000000000000000000000002"
+                        }
+                      },
+                      {
+                        "key": "session.id",
+                        "value": {
+                          "stringValue": "00000000-0000-4000-8000-000000000015"
+                        }
+                      },
+                      {
+                        "key": "organization.id",
+                        "value": {
+                          "stringValue": "00000000-0000-4000-8000-00000000000a"
+                        }
+                      },
+                      {
+                        "key": "user.email",
+                        "value": {
+                          "stringValue": "scrubbed-email-1"
+                        }
+                      },
+                      {
+                        "key": "user.account_uuid",
+                        "value": {
+                          "stringValue": "00000000-0000-4000-8000-00000000000b"
+                        }
+                      },
+                      {
+                        "key": "user.account_id",
+                        "value": {
+                          "stringValue": "user_scrubbed0001"
+                        }
+                      },
+                      {
+                        "key": "anthropic.provider",
+                        "value": {
+                          "stringValue": "firstParty"
+                        }
+                      },
+                      {
+                        "key": "anthropic.custom_base_url",
+                        "value": {
+                          "boolValue": false
+                        }
+                      },
+                      {
+                        "key": "anthropic.plan",
+                        "value": {
+                          "stringValue": "max"
+                        }
+                      },
+                      {
+                        "key": "terminal.type",
+                        "value": {
+                          "stringValue": "xterm-256color"
+                        }
+                      },
+                      {
+                        "key": "model",
+                        "value": {
+                          "stringValue": "claude-haiku-5-5"
+                        }
+                      },
+                      {
+                        "key": "canonical_model",
+                        "value": {
+                          "stringValue": "claude-haiku-5-5"
+                        }
+                      },
+                      {
+                        "key": "query_source",
+                        "value": {
+                          "stringValue": "subagent"
+                        }
+                      },
+                      {
+                        "key": "effort",
+                        "value": {
+                          "stringValue": "medium"
+                        }
+                      },
+                      {
+                        "key": "agent.name",
+                        "value": {
+                          "stringValue": "general-purpose"
+                        }
+                      },
+                      {
+                        "key": "type",
+                        "value": {
+                          "stringValue": "output"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "startTimeUnixNano": "1797024647530000000",
+                    "timeUnixNano": "1797024649005000000",
+                    "asDouble": 10816.0,
+                    "attributes": [
+                      {
+                        "key": "gen_ai.agent.name",
+                        "value": {
+                          "stringValue": "fixture-builder"
+                        }
+                      },
+                      {
+                        "key": "user.id",
+                        "value": {
+                          "stringValue": "0000000000000000000000000000000000000000000000000000000000000002"
+                        }
+                      },
+                      {
+                        "key": "session.id",
+                        "value": {
+                          "stringValue": "00000000-0000-4000-8000-000000000015"
+                        }
+                      },
+                      {
+                        "key": "organization.id",
+                        "value": {
+                          "stringValue": "00000000-0000-4000-8000-00000000000a"
+                        }
+                      },
+                      {
+                        "key": "user.email",
+                        "value": {
+                          "stringValue": "scrubbed-email-1"
+                        }
+                      },
+                      {
+                        "key": "user.account_uuid",
+                        "value": {
+                          "stringValue": "00000000-0000-4000-8000-00000000000b"
+                        }
+                      },
+                      {
+                        "key": "user.account_id",
+                        "value": {
+                          "stringValue": "user_scrubbed0001"
+                        }
+                      },
+                      {
+                        "key": "anthropic.provider",
+                        "value": {
+                          "stringValue": "firstParty"
+                        }
+                      },
+                      {
+                        "key": "anthropic.custom_base_url",
+                        "value": {
+                          "boolValue": false
+                        }
+                      },
+                      {
+                        "key": "anthropic.plan",
+                        "value": {
+                          "stringValue": "max"
+                        }
+                      },
+                      {
+                        "key": "terminal.type",
+                        "value": {
+                          "stringValue": "xterm-256color"
+                        }
+                      },
+                      {
+                        "key": "model",
+                        "value": {
+                          "stringValue": "claude-haiku-5-5"
+                        }
+                      },
+                      {
+                        "key": "canonical_model",
+                        "value": {
+                          "stringValue": "claude-haiku-5-5"
+                        }
+                      },
+                      {
+                        "key": "query_source",
+                        "value": {
+                          "stringValue": "subagent"
+                        }
+                      },
+                      {
+                        "key": "effort",
+                        "value": {
+                          "stringValue": "medium"
+                        }
+                      },
+                      {
+                        "key": "agent.name",
+                        "value": {
+                          "stringValue": "general-purpose"
+                        }
+                      },
+                      {
+                        "key": "type",
+                        "value": {
+                          "stringValue": "cacheRead"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "startTimeUnixNano": "1797024647530000000",
+                    "timeUnixNano": "1797024649005000000",
+                    "asDouble": 12461.0,
+                    "attributes": [
+                      {
+                        "key": "gen_ai.agent.name",
+                        "value": {
+                          "stringValue": "fixture-builder"
+                        }
+                      },
+                      {
+                        "key": "user.id",
+                        "value": {
+                          "stringValue": "0000000000000000000000000000000000000000000000000000000000000002"
+                        }
+                      },
+                      {
+                        "key": "session.id",
+                        "value": {
+                          "stringValue": "00000000-0000-4000-8000-000000000015"
+                        }
+                      },
+                      {
+                        "key": "organization.id",
+                        "value": {
+                          "stringValue": "00000000-0000-4000-8000-00000000000a"
+                        }
+                      },
+                      {
+                        "key": "user.email",
+                        "value": {
+                          "stringValue": "scrubbed-email-1"
+                        }
+                      },
+                      {
+                        "key": "user.account_uuid",
+                        "value": {
+                          "stringValue": "00000000-0000-4000-8000-00000000000b"
+                        }
+                      },
+                      {
+                        "key": "user.account_id",
+                        "value": {
+                          "stringValue": "user_scrubbed0001"
+                        }
+                      },
+                      {
+                        "key": "anthropic.provider",
+                        "value": {
+                          "stringValue": "firstParty"
+                        }
+                      },
+                      {
+                        "key": "anthropic.custom_base_url",
+                        "value": {
+                          "boolValue": false
+                        }
+                      },
+                      {
+                        "key": "anthropic.plan",
+                        "value": {
+                          "stringValue": "max"
+                        }
+                      },
+                      {
+                        "key": "terminal.type",
+                        "value": {
+                          "stringValue": "xterm-256color"
+                        }
+                      },
+                      {
+                        "key": "model",
+                        "value": {
+                          "stringValue": "claude-haiku-5-5"
+                        }
+                      },
+                      {
+                        "key": "canonical_model",
+                        "value": {
+                          "stringValue": "claude-haiku-5-5"
+                        }
+                      },
+                      {
+                        "key": "query_source",
+                        "value": {
+                          "stringValue": "subagent"
+                        }
+                      },
+                      {
+                        "key": "effort",
+                        "value": {
+                          "stringValue": "medium"
+                        }
+                      },
+                      {
+                        "key": "agent.name",
+                        "value": {
+                          "stringValue": "general-purpose"
+                        }
+                      },
+                      {
+                        "key": "type",
+                        "value": {
+                          "stringValue": "cacheCreation"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "startTimeUnixNano": "1797024647004000000",
+                    "timeUnixNano": "1797024649005000000",
+                    "asDouble": 2.0,
+                    "attributes": [
+                      {
+                        "key": "gen_ai.agent.name",
+                        "value": {
+                          "stringValue": "fixture-builder"
+                        }
+                      },
+                      {
+                        "key": "user.id",
+                        "value": {
+                          "stringValue": "0000000000000000000000000000000000000000000000000000000000000002"
+                        }
+                      },
+                      {
+                        "key": "session.id",
+                        "value": {
+                          "stringValue": "00000000-0000-4000-8000-000000000015"
+                        }
+                      },
+                      {
+                        "key": "organization.id",
+                        "value": {
+                          "stringValue": "00000000-0000-4000-8000-00000000000a"
+                        }
+                      },
+                      {
+                        "key": "user.email",
+                        "value": {
+                          "stringValue": "scrubbed-email-1"
+                        }
+                      },
+                      {
+                        "key": "user.account_uuid",
+                        "value": {
+                          "stringValue": "00000000-0000-4000-8000-00000000000b"
+                        }
+                      },
+                      {
+                        "key": "user.account_id",
+                        "value": {
+                          "stringValue": "user_scrubbed0001"
+                        }
+                      },
+                      {
+                        "key": "anthropic.provider",
+                        "value": {
+                          "stringValue": "firstParty"
+                        }
+                      },
+                      {
+                        "key": "anthropic.custom_base_url",
+                        "value": {
+                          "boolValue": false
+                        }
+                      },
+                      {
+                        "key": "anthropic.plan",
+                        "value": {
+                          "stringValue": "max"
+                        }
+                      },
+                      {
+                        "key": "terminal.type",
+                        "value": {
+                          "stringValue": "xterm-256color"
+                        }
+                      },
+                      {
+                        "key": "model",
+                        "value": {
+                          "stringValue": "claude-haiku-5-5"
+                        }
+                      },
+                      {
+                        "key": "canonical_model",
                         "value": {
                           "stringValue": "claude-haiku-5-5"
                         }
@@ -343,9 +805,9 @@
                     ]
                   },
                   {
-                    "startTimeUnixNano": "1795471465918000000",
-                    "timeUnixNano": "1795471466474000000",
-                    "asDouble": 102.0,
+                    "startTimeUnixNano": "1797024647004000000",
+                    "timeUnixNano": "1797024649005000000",
+                    "asDouble": 226.0,
                     "attributes": [
                       {
                         "key": "gen_ai.agent.name",
@@ -362,7 +824,7 @@
                       {
                         "key": "session.id",
                         "value": {
-                          "stringValue": "00000000-0000-4000-8000-000000000026"
+                          "stringValue": "00000000-0000-4000-8000-000000000015"
                         }
                       },
                       {
@@ -415,6 +877,12 @@
                       },
                       {
                         "key": "model",
+                        "value": {
+                          "stringValue": "claude-haiku-5-5"
+                        }
+                      },
+                      {
+                        "key": "canonical_model",
                         "value": {
                           "stringValue": "claude-haiku-5-5"
                         }
@@ -440,9 +908,9 @@
                     ]
                   },
                   {
-                    "startTimeUnixNano": "1795471465918000000",
-                    "timeUnixNano": "1795471466474000000",
-                    "asDouble": 33890.0,
+                    "startTimeUnixNano": "1797024647004000000",
+                    "timeUnixNano": "1797024649005000000",
+                    "asDouble": 20186.0,
                     "attributes": [
                       {
                         "key": "gen_ai.agent.name",
@@ -459,7 +927,7 @@
                       {
                         "key": "session.id",
                         "value": {
-                          "stringValue": "00000000-0000-4000-8000-000000000026"
+                          "stringValue": "00000000-0000-4000-8000-000000000015"
                         }
                       },
                       {
@@ -517,6 +985,12 @@
                         }
                       },
                       {
+                        "key": "canonical_model",
+                        "value": {
+                          "stringValue": "claude-haiku-5-5"
+                        }
+                      },
+                      {
                         "key": "query_source",
                         "value": {
                           "stringValue": "main"
@@ -537,9 +1011,9 @@
                     ]
                   },
                   {
-                    "startTimeUnixNano": "1795471465918000000",
-                    "timeUnixNano": "1795471466474000000",
-                    "asDouble": 5232.0,
+                    "startTimeUnixNano": "1797024647004000000",
+                    "timeUnixNano": "1797024649005000000",
+                    "asDouble": 590.0,
                     "attributes": [
                       {
                         "key": "gen_ai.agent.name",
@@ -556,7 +1030,7 @@
                       {
                         "key": "session.id",
                         "value": {
-                          "stringValue": "00000000-0000-4000-8000-000000000026"
+                          "stringValue": "00000000-0000-4000-8000-000000000015"
                         }
                       },
                       {
@@ -609,6 +1083,12 @@
                       },
                       {
                         "key": "model",
+                        "value": {
+                          "stringValue": "claude-haiku-5-5"
+                        }
+                      },
+                      {
+                        "key": "canonical_model",
                         "value": {
                           "stringValue": "claude-haiku-5-5"
                         }
@@ -645,9 +1125,9 @@
               "sum": {
                 "dataPoints": [
                   {
-                    "startTimeUnixNano": "1795471466469000000",
-                    "timeUnixNano": "1795471466474000000",
-                    "asDouble": 1.561,
+                    "startTimeUnixNano": "1797024648150000000",
+                    "timeUnixNano": "1797024649005000000",
+                    "asDouble": 3.145,
                     "attributes": [
                       {
                         "key": "gen_ai.agent.name",
@@ -664,7 +1144,7 @@
                       {
                         "key": "session.id",
                         "value": {
-                          "stringValue": "00000000-0000-4000-8000-000000000026"
+                          "stringValue": "00000000-0000-4000-8000-000000000015"
                         }
                       },
                       {
