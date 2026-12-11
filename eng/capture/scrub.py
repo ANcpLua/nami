@@ -20,7 +20,8 @@ not a placeholder); leakcheck.py, which takes what to look for from the raw capt
 table, finds none of it; every .pb decodes to exactly its .json, and every body keeps the structure
 of the original. Only when every check passes do the files replace the fixture; otherwise the
 fixture stays as it was and the script exits with 1. The replacement table is never written
-anywhere. test_scrub.py checks both scripts on made-up captures and on the fixture in the repository.
+anywhere. test_scrub.py checks both scripts on made-up captures, and the checks that need no table
+on the fixture in the repository.
 
 A check can only find what it has a pattern or a recorded value for. Read the diff of one logs and
 one traces .json before committing a new capture.

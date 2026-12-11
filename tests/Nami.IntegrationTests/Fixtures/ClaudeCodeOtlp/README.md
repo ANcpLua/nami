@@ -167,20 +167,24 @@ only when every check passes:
 - no UUID; no request, tool use, server tool use, message, file or batch id; no account id
   (`user_…`) or agent id (`a` and 16 hex digits); and no 40- or 64-digit hex value, other than
   the placeholders above;
-- none of the real values the table replaced, no host name and no name of the person (login,
-  full name, git user name) in any file, as text in any letter case or as bytes;
-- `eng/capture/leakcheck.py` finds nothing of what it takes from the raw capture without the
-  table: every id-like value in the bodies and in the CLI's results, the raw bytes of every
-  trace and span id, the paths, names and hosts of `environment.json`, and the user, home and
-  host name of the Mac that scrubs;
+- none of the real values the table replaced (from six characters on), no host name and no
+  name of the person (login, full name, git user name, from four characters on) in any file,
+  as text in any ASCII letter case or as bytes;
+- `eng/capture/leakcheck.py` finds nothing, in any letter case, of what it takes from the raw
+  capture without the table: every id-like value in the strings of the bodies and of the CLI's
+  results, also inside a string that holds JSON, the raw bytes of every trace and span id, the
+  paths, names and hosts of `environment.json`, and the user, home and host name of the Mac
+  that scrubs;
 - every `.pb` decodes to exactly its `.json` and keeps the structure of the original body
   (records, attribute keys, numbers, the lengths of ids).
 
 The table is never written anywhere. A check finds only what it has a pattern or a recorded
 value for, so a new kind of id needs a pattern in `scrub.py` and `leakcheck.py` before its
-capture is committed. `uv run eng/capture/test_scrub.py` runs both scripts on made-up captures,
-one per kind of leak, and the checks that need no table on the files of this folder; run it
-after changing either script.
+capture is committed. Neither looks for an id directly after a letter or a digit, such as one
+URL-encoded after `%22`. `uv run eng/capture/test_scrub.py` runs both scripts on made-up
+captures, one for each kind of leak that passed before 11 Dec 2026, checks that `leakcheck.py`
+finds each kind of value it looks for, and runs the checks that need no table on the files of
+this folder; run it after changing either script.
 
 ## Cost cross-check (signed-in)
 
