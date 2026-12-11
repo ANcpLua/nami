@@ -14,11 +14,13 @@ with deterministic serialization and written as NNNNN-<signal>.pb and .json with
 per folder.
 
 The files are written to a temporary folder first and checked there: none of the values the table
-replaced and no name from environment.json is left in any file, no string matches a pattern of
-FORBIDDEN (an at sign, a home or temporary path, a credential, an id that is not a placeholder),
-every .pb decodes to exactly its .json, and every body keeps the structure of the original. Only
-when every check passes do the files replace the fixture; otherwise the fixture stays as it was and
-the script exits with 1. The replacement table is never written anywhere.
+replaced and no name from environment.json is left in any file, in any letter case; no string
+matches a pattern of FORBIDDEN (an at sign, a home or temporary path, a credential, an id that is
+not a placeholder); leakcheck.py, which takes what to look for from the raw capture instead of the
+table, finds none of it; every .pb decodes to exactly its .json, and every body keeps the structure
+of the original. Only when every check passes do the files replace the fixture; otherwise the
+fixture stays as it was and the script exits with 1. The replacement table is never written
+anywhere. test_scrub.py checks both scripts on made-up captures and on the fixture in the repository.
 
 A check can only find what it has a pattern or a recorded value for. Read the diff of one logs and
 one traces .json before committing a new capture.
@@ -39,6 +41,9 @@ from google.protobuf.descriptor import FieldDescriptor
 from opentelemetry.proto.collector.logs.v1.logs_service_pb2 import ExportLogsServiceRequest
 from opentelemetry.proto.collector.metrics.v1.metrics_service_pb2 import ExportMetricsServiceRequest
 from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import ExportTraceServiceRequest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import leakcheck  # noqa: E402  the second check, beside this script
 
 REQUESTS = {"logs": ExportLogsServiceRequest, "metrics": ExportMetricsServiceRequest,
             "traces": ExportTraceServiceRequest}
@@ -70,8 +75,14 @@ FORBIDDEN = [
     ("a credential", re.compile(rb"sk-ant-|sk-proj-|Bearer |eyJ[A-Za-z0-9_-]{8,}\.")),
     ("a UUID that is no placeholder", re.compile(
         rb"(?<![0-9a-fA-F])(?!00000000-0000-4000-8000-)[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![0-9a-fA-F])")),
-    ("a request, tool use or message id that is no placeholder", re.compile(
-        rb"(?<![0-9A-Za-z])(?:req_(?!011FIXTURE)|toolu_(?!01FIXTURE)|msg_)[0-9A-Za-z]{16,}")),
+    ("a request, tool use, server tool use, message, file or batch id that is no placeholder", re.compile(
+        rb"(?<![0-9A-Za-z])(?:req_(?!011FIXTURE)|toolu_(?!01FIXTURE)|srvtoolu_|msg_|file_|batch_)[0-9A-Za-z]{12,}")),
+    # The table learns these two by their keys, user.account_id and agent_id, so the same id under another key
+    # or inside a text would pass the check of the real values.
+    ("an account id that is no placeholder", re.compile(
+        rb"(?<![0-9A-Za-z])user_(?!scrubbed\d{4}(?![0-9A-Za-z]))[0-9A-Za-z]{12,}")),
+    ("an agent id that is no placeholder", re.compile(
+        rb"(?<![0-9A-Za-z])a(?!fade0)[0-9a-f]{16}(?![0-9A-Za-z])")),
     ("a 40-digit hex value that is no placeholder", re.compile(
         rb"(?<![0-9A-Za-z])(?!c0ffee0)[0-9a-fA-F]{40}(?![0-9A-Za-z])")),
     ("a 64-digit hex value that is no placeholder", re.compile(
@@ -322,7 +333,8 @@ def main():
         print("\n".join(sorted(set(failures))))
         print(f"{fixture} was not changed")
         raise SystemExit(1)
-    print(f"checked {written} files: no real value, no name, no forbidden pattern, every .pb equals its .json")
+    print(f"checked {written} files: no real value, no name, no forbidden pattern, nothing leakcheck.py looks for, "
+          f"every .pb equals its .json")
     print(f"wrote them to {fixture}")
 
 
@@ -391,32 +403,47 @@ def write_and_check(raw, staging, table, bodies, sets):
             written.append(path)
 
     failures = []
-    real_values = table.real_values()
+    # In any letter case: the table replaces a path, a host name or an id only as it was met, so the same value
+    # in another case, such as a macOS path typed in lower case, would pass a comparison of the exact bytes.
+    real_values = [(kind, real.lower()) for kind, real in table.real_values()]
     for path in written:
-        content = open(path, "rb").read()
+        content = open(path, "rb").read().lower()
         where = os.path.relpath(path, staging)
         for kind, real in real_values:
             if real in content:
                 failures.append(f"{where}: a real {kind} is left")
         for name in table.names:
-            if name.encode() in content.lower():
+            if name.encode() in content:
                 failures.append(f"{where}: a name from environment.json is left")
-        strings = [content]
-        if path.endswith("manifest.json"):
-            strings = [re.sub(rb'"sha256": "[0-9a-f]{64}"', b'"sha256": ""', content)]
-        if path.endswith(".pb"):
-            # A pattern is looked for in the strings of a protobuf body, not in its length prefixes and numbers.
-            signal = os.path.basename(path).removesuffix(".pb").split("-", 1)[1]
-            decoded = REQUESTS[signal]()
-            decoded.ParseFromString(content)
-            if from_otlp_json(open(path.removesuffix(".pb") + ".json").read(), REQUESTS[signal]) != decoded:
-                failures.append(f"{where}: does not decode to its .json")
-            strings = []
-            walk(decoded, lambda value: strings.append(value.encode()) or value, lambda value: value)
-        for what, pattern in FORBIDDEN:
-            if any(pattern.search(text) for text in strings):
-                failures.append(f"{where}: {what} is left")
+        failures += [f"{where}: {failure}" for failure in file_failures(path)]
+    failures += leakcheck.check(raw, staging)[0]
     return summary, failures, len(written)
+
+
+def file_failures(path):
+    """What the checks that need no table find in one written file: a .pb that does not decode to exactly its .json,
+    and each pattern of FORBIDDEN that one of its strings matches. The fixture in the repository passes them too."""
+    failures = []
+    with open(path, "rb") as file:
+        content = file.read()
+    strings = [content]
+    if path.endswith("manifest.json"):
+        strings = [re.sub(rb'"sha256": "[0-9a-f]{64}"', b'"sha256": ""', content)]
+    if path.endswith(".pb"):
+        # A pattern is looked for in the strings of a protobuf body, not in its length prefixes and numbers.
+        signal = os.path.basename(path).removesuffix(".pb").split("-", 1)[1]
+        decoded = REQUESTS[signal]()
+        decoded.ParseFromString(content)
+        with open(path.removesuffix(".pb") + ".json") as file:
+            text = file.read()
+        if from_otlp_json(text, REQUESTS[signal]) != decoded:
+            failures.append("does not decode to its .json")
+        strings = []
+        walk(decoded, lambda value: strings.append(value.encode()) or value, lambda value: value)
+    for what, pattern in FORBIDDEN:
+        if any(pattern.search(text) for text in strings):
+            failures.append(f"{what} is left")
+    return failures
 
 
 if __name__ == "__main__":

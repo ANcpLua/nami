@@ -164,15 +164,23 @@ only when every check passes:
 
 - no at sign, home or temporary path and no credential pattern in any `.json` file or in the
   decoded strings of any `.pb`;
-- no UUID, request, tool use or message id and no 40- or 64-digit hex value other than the
-  placeholders above;
+- no UUID; no request, tool use, server tool use, message, file or batch id; no account id
+  (`user_…`) or agent id (`a` and 16 hex digits); and no 40- or 64-digit hex value, other than
+  the placeholders above;
 - none of the real values the table replaced, no host name and no name of the person (login,
-  full name, git user name) in any file, as text or as bytes;
+  full name, git user name) in any file, as text in any letter case or as bytes;
+- `eng/capture/leakcheck.py` finds nothing of what it takes from the raw capture without the
+  table: every id-like value in the bodies and in the CLI's results, the raw bytes of every
+  trace and span id, the paths, names and hosts of `environment.json`, and the user, home and
+  host name of the Mac that scrubs;
 - every `.pb` decodes to exactly its `.json` and keeps the structure of the original body
   (records, attribute keys, numbers, the lengths of ids).
 
 The table is never written anywhere. A check finds only what it has a pattern or a recorded
-value for, so a new kind of id needs a pattern in `scrub.py` before its capture is committed.
+value for, so a new kind of id needs a pattern in `scrub.py` and `leakcheck.py` before its
+capture is committed. `uv run eng/capture/test_scrub.py` runs both scripts on made-up captures,
+one per kind of leak, and the checks that need no table on the files of this folder; run it
+after changing either script.
 
 ## Cost cross-check (signed-in)
 
