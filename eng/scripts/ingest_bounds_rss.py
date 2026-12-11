@@ -50,8 +50,10 @@ def compositions(n):
     mixed = (n - 3) // per_mixed
     event = ld(11, text(2, "e") + ld(3, text(1, "ek") + ld(2, text(1, "v"))))        # Event{name, attributes[KeyValue{AnyValue}]}
     filler = (n - 3) - mixed * per_mixed                                            # messages left: spans without anything
-    like = (n - 3) // 37                                                            # the 15 Nov fixture: 37 messages per record
-    like_rest = (n - 3) - like * 37
+    like_attrs = 28                                                                 # Claude Code's spans of 23 Nov 2026 (2.1.331):
+    per_like = 1 + 2 * like_attrs                                                   # 4,127 messages in 73, about 57 per span
+    like = (n - 3) // per_like
+    like_rest = (n - 3) - like * per_like
     def filling(records):
         # records spans that fill n messages between them: as many attributes each as fit, the rest as bare members
         each = max(0, (n - 3 - records) // (2 * records))
@@ -62,7 +64,7 @@ def compositions(n):
         "2500 spans filling the messages": filling(2500),
         "3000 spans filling the messages": filling(3000),
         "3500 spans filling the messages": filling(3500),
-        "fixture-like spans": ("traces", traces([span(i, attrs=18) for i in range(like)] +
+        "fixture-like spans": ("traces", traces([span(i, attrs=like_attrs) for i in range(like)] +
                                                 [span(like + i) for i in range(like_rest)]), like + like_rest),
         "empty spans": ("traces", ld(1, ld(2, ld(2, b"") * (n - 3))), n - 3),
         "minimal valid spans": ("traces", traces([span(i) for i in range(n - 3)]), n - 3),

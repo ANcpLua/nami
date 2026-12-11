@@ -307,7 +307,9 @@ where `claude` is signed in. It costs about one cent (Haiku).
    above s1's highest `event.sequence` (22 now). The version or date is also named in
    `ClaudeCode/ClaudeCodeContent.cs`, `Sessions/SessionTools.cs` and a comment in
    `src/nami.collector.ingestion/OtlpConverter.cs`. `README.md` quotes the messages per record
-   under its ingest bounds, and `docs/testing.md` the capture's date.
+   under its ingest bounds, `src/nami.collector.ingestion/IngestLimits.cs` the messages of 512
+   records, `eng/scripts/ingest_bounds_rss.py` builds its fixture-like spans to the messages per
+   span, and `docs/testing.md` quotes the capture's date.
 6. When a new attribute has a column in `contracts/models/storage-rows.tsp`, or should get one,
    that is a contract change: edit the TypeSpec model and its `SpanHotAttributeProjection`,
    regenerate with `./eng/build.sh Contracts`, and pin the stored value with a test beside

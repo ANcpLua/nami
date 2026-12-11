@@ -122,7 +122,7 @@ internal sealed class IngestLimits
     ///     the byte bounds alone do not bound what a request costs to parse. What a structure over the value cap
     ///     held is not counted: it is dropped without being built. A request over the bound is refused whole, like
     ///     one over a byte bound. The default lets the default batch of an OpenTelemetry SDK through with room to
-    ///     spare (512 records of the density Claude Code sends are about 19,000 messages).
+    ///     spare (512 records of the density Claude Code 2.1.331 sends are about 30,000 messages).
     /// </summary>
     [ConfigurationKeyName(MaxRequestMessagesKey)]
     [ConfiguredRange(Key = MaxRequestMessagesKey, Minimum = 1, Maximum = int.MaxValue - 1)]
