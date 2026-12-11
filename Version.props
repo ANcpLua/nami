@@ -24,7 +24,7 @@
   <PropertyGroup Label="Rule set">
     <!-- The shared rule set (ANcpLua.NET.Sdk, docs/specs/shared-rule-set.md), referenced as a package:
          its build props add the rule files and four analysis properties, nothing else of the SDK. -->
-    <ANcpLuaNetSdkVersion>5.0.0</ANcpLuaNetSdkVersion>
+    <ANcpLuaNetSdkVersion>5.1.19</ANcpLuaNetSdkVersion>
   </PropertyGroup>
 
   <PropertyGroup Label="Generator tooling">
