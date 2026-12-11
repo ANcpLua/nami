@@ -26,6 +26,12 @@
     <PackageVersion Include="Microsoft.VisualStudio.Threading.Analyzers" Version="$(VisualStudioThreadingAnalyzersVersion)" />
   </ItemGroup>
 
+  <ItemGroup Label="Agent rules">
+    <!-- Every C# project gets Ward's analyzers; the JavaScript .esproj has no target framework for an
+         analyzer package and fails restore with NU1012 when it gets one. -->
+    <GlobalPackageReference Include="ANcpLua.Ward" Version="$(WardVersion)" Condition="'$(MSBuildProjectExtension)' == '.csproj'" />
+  </ItemGroup>
+
   <ItemGroup Label="Storage and wire">
     <PackageVersion Include="DuckDB.NET.Data.Full" Version="$(DuckDBVersion)" />
     <PackageVersion Include="Google.Protobuf" Version="$(GoogleProtobufVersion)" />

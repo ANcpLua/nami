@@ -304,7 +304,7 @@ internal sealed class InspectionFixture(string root, TestContext context)
     {
         using var document = JsonDocument.Parse(line);
         return [.. document.RootElement.EnumerateArray()
-            .Select(value => value.GetString() ?? throw new InvalidDataException())];
+            .Select(value => value.GetString() ?? throw new InvalidDataException($"commands.jsonl has a null argument: {line}"))];
     }
 
     internal static async Task<InspectionFixture> CreateAsync(TestContext context)

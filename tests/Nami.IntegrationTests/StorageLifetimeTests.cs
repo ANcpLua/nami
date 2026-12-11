@@ -1052,7 +1052,7 @@ public sealed class StorageLifetimeTests(TestContext context)
         public async ValueTask WaitAsync(CancellationToken token)
         {
             if (Interlocked.Increment(ref _calls) != 1) return;
-            using var registration = token.Register(static state => ((TaskCompletionSource)state!).TrySetResult(), Canceled);
+            await using var registration = token.Register(static state => ((TaskCompletionSource)state!).TrySetResult(), Canceled);
             Entered.SetResult(token);
             await _released.Task;
         }

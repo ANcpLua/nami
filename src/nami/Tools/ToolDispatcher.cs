@@ -68,7 +68,7 @@ internal static class ToolDispatcher
                 "logs_search" => LogsSearchTool.Run(snapshot, window, Text(input, "query")!),
                 "changes_recent" => ChangesRecentTool.Run(snapshot, window),
                 "traces_get" => TracesGetTool.Run(snapshot, window, Text(input, "trace_id")!),
-                _ => throw new InvalidOperationException()
+                _ => throw new InvalidOperationException($"Tool '{name}' is in Tools but has no case in ToolDispatcher.Run.")
             };
             return Page(name, contracts.Output, snapshot, input, result, fields, maxBytes, window, matched);
         }

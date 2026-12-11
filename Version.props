@@ -25,6 +25,12 @@
     <VisualStudioThreadingAnalyzersVersion>18.13.4</VisualStudioThreadingAnalyzersVersion>
   </PropertyGroup>
 
+  <PropertyGroup Label="Agent rules">
+    <!-- ANcpLua.Ward: rules for mistakes coding agents make (ANcpLua/Ward). The ward command in
+         .config/dotnet-tools.json explains them and is kept at the same version. -->
+    <WardVersion>0.1.0</WardVersion>
+  </PropertyGroup>
+
   <PropertyGroup Label="Telemetry and wire">
     <OpenTelemetryVersion>1.21.0</OpenTelemetryVersion>
     <!-- The earlier "1.5.4+ grows without limit" finding was wrong; a CLI repro disproved
