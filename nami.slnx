@@ -38,4 +38,7 @@
         <File Path="eng/inspect.sh"/>
         <Project Path="eng/build/build.csproj"/>
     </Folder>
+    <Folder Name="/samples/">
+        <Project Path="samples/Nami.SkillMigrationPipeline/Nami.SkillMigrationPipeline.csproj"/>
+    </Folder>
 </Solution>
