@@ -4,17 +4,23 @@
   "tools": {
     "jetbrains.resharper.globaltools": {
       "version": "2026.3.1",
-      "commands": ["jb"],
+      "commands": [
+        "jb"
+      ],
       "rollForward": false
     },
     "reftrace": {
       "version": "0.19.0",
-      "commands": ["ref"],
+      "commands": [
+        "ref"
+      ],
       "rollForward": false
     },
     "ancplua.ward.cli": {
-      "version": "0.1.0",
-      "commands": ["ward"],
+      "version": "0.1.2",
+      "commands": [
+        "ward"
+      ],
       "rollForward": false
     }
   }

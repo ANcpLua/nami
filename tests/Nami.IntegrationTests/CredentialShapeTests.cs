@@ -293,7 +293,7 @@ public sealed partial class CredentialShapeTests(TestContext context)
                 foreach (var (from, to) in new[] { ("ZZOPAQUEZZ", "ZQR950X0"), ("zzkeyzz", "password") })
                 {
                     using var update = connection.CreateCommand();
-                    update.CommandText = $"UPDATE \"{table}\" SET \"{column}\" = replace(CAST(\"{column}\" AS VARCHAR), $1, $2) WHERE contains(CAST(\"{column}\" AS VARCHAR), $1)";
+                    update.CommandText = $"UPDATE {Quote(table)} SET {Quote(column)} = replace(CAST({Quote(column)} AS VARCHAR), $1, $2) WHERE contains(CAST({Quote(column)} AS VARCHAR), $1)";
                     update.Parameters.Add(new DuckDBParameter { Value = from });
                     update.Parameters.Add(new DuckDBParameter { Value = to });
                     planted += update.ExecuteNonQuery();
@@ -330,6 +330,9 @@ public sealed partial class CredentialShapeTests(TestContext context)
 
     [GeneratedRegex(@"ZQR\d\d\dX\d\d\d|91511[5-9]\d{3}|RkFLRUJZVEVTU0VDUkVU")]
     private static partial Regex Planted();
+
+    // A DuckDB identifier as SQL text: wrapped in double quotes, a double quote inside doubled.
+    private static string Quote(string name) => "\"" + name.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
 
     private static JsonObject A(string key, JsonObject value) => new() { ["key"] = key, ["value"] = value };
     private static JsonObject Sv(string text) => new() { ["stringValue"] = text };

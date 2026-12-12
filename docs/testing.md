@@ -56,9 +56,9 @@ decides otherwise, each with its reason. The JavaScript project evaluates as wit
 of it is for `.csproj` projects, because a C# setting fails that project's restore (NU1012).
 
 Ward (`ANcpLua.Ward`, rule IDs `WD`, since 2026-12-11) is the rule set for mistakes coding agents make,
-such as a catch-all that drops the failure or a blocking wait in async code. `Directory.Packages.props`
-gives it to every C# project as a `GlobalPackageReference`, at `WardVersion` in `Version.props`, and its
-findings fail a Release build like the set's. Run `dotnet ward brief` before writing C#. For a finding,
+such as a catch-all that drops the failure or a blocking wait in async code. ANcpLua.NET.Sdk installs it
+in every C# project since 6.1 (its version comes with the SDK line in `global.json`), and its findings fail a
+Release build like the set's. Run `dotnet ward brief` before writing C#. For a finding,
 `dotnet ward explain WDxxxx` prints the fix, and `dotnet build 2>&1 | dotnet ward why` (or `dotnet ward
 check`, which rebuilds) lists all of them grouped by rule. A finding that is wrong for nami is a defect of
 the rule: change or delete it in ANcpLua/Ward instead of suppressing it here. The local tool in
