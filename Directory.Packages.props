@@ -51,6 +51,14 @@
   <ItemGroup Label="MCP">
     <PackageVersion Include="ModelContextProtocol" Version="$(McpVersion)" />
   </ItemGroup>
+  <ItemGroup Label="Agent samples">
+    <PackageVersion Include="Anthropic" Version="$(AnthropicSdkVersion)" />
+    <PackageVersion Include="Microsoft.Agents.AI" Version="$(MicrosoftAgentsAiVersion)" />
+    <PackageVersion Include="Microsoft.Extensions.AI" Version="$(MicrosoftExtensionsAiVersion)" />
+    <PackageVersion Include="Microsoft.Extensions.AI.Abstractions" Version="$(MicrosoftExtensionsAiVersion)" />
+    <PackageVersion Include="Microsoft.Extensions.AI.Evaluation" Version="$(MicrosoftExtensionsAiVersion)" />
+    <PackageVersion Include="Microsoft.Extensions.Hosting" Version="$(DotNetRuntimeVersion)" />
+  </ItemGroup>
   <ItemGroup Label="Verified transitive compatibility">
     <!-- Roots only: companion packages advance through their verified owning dependencies. -->
     <PackageVersion Include="Microsoft.Bcl.AsyncInterfaces" Version="$(DotNetRuntimeVersion)" />
