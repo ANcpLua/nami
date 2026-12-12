@@ -33,6 +33,9 @@
 
   <PropertyGroup Label="Telemetry and wire">
     <OpenTelemetryVersion>1.21.0</OpenTelemetryVersion>
+    <AnthropicSdkVersion>13.20.0</AnthropicSdkVersion>
+    <MicrosoftAgentsAiVersion>1.29.0</MicrosoftAgentsAiVersion>
+    <MicrosoftExtensionsAiVersion>11.0.1</MicrosoftExtensionsAiVersion>
     <!-- The earlier "1.5.4+ grows without limit" finding was wrong; a CLI repro disproved
          it (2026-07-26). Retention's space reuse rides the experimental
          vacuum_rebuild_indexes option in DuckDbStore's connection string, and 1.5.4/1.5.5
