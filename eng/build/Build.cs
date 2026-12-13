@@ -8,7 +8,6 @@ namespace Nami.Build;
 sealed class Build : FalloutBuild, IHasConfiguration
 {
     string Configuration => ((IHasConfiguration)this).Configuration;
-    static string CpuLimit => $"-maxcpucount:{Environment.GetEnvironmentVariable("NAMI_BUILD_WORKERS") ?? "2"}";
     static void Run(string tool, string arguments, string? directory = null) =>
         ProcessTasks.StartProcess(tool, arguments, directory ?? RootDirectory.ToString(), logOutput: true).AssertZeroExitCode();
     static string BinaryLog(string name)
@@ -34,9 +33,9 @@ sealed class Build : FalloutBuild, IHasConfiguration
         .Before(Compile)
         .Executes(() => Run("bash", "eng/contracts.sh verify"));
     public Target Mcp => d => d.Description("Build the TypeScript MCP adapter and validate generated wire types")
-        .Executes(() => Run("dotnet", $"build src/nami.mcp/nami.mcp.esproj -c {Configuration} {CpuLimit} -nodeReuse:false {BinaryLog("mcp")}"));
+        .Executes(() => Run("dotnet", $"build src/nami.mcp/nami.mcp.esproj -c {Configuration} -nodeReuse:false {BinaryLog("mcp")}"));
     public Target Compile => d => d.Description("Build the Nami solution, including the TypeScript MCP adapter")
-        .Executes(() => Run("dotnet", $"build nami.slnx -c {Configuration} {CpuLimit} -nodeReuse:false -p:UseSharedCompilation=false {BinaryLog("compile")}"));
+        .Executes(() => Run("dotnet", $"build nami.slnx -c {Configuration} -nodeReuse:false -p:UseSharedCompilation=false {BinaryLog("compile")}"));
     public Target BuildDiagnostics => d => d.Description("Verify build and inspection diagnostic reporting")
         .DependsOn(Compile)
         .Executes(() => Run("bash", $"eng/test.sh --suite Integration --configuration {Configuration} --no-build --filter FullyQualifiedName~BuildDiagnosticsTests"));
@@ -60,7 +59,7 @@ sealed class Build : FalloutBuild, IHasConfiguration
         .DependsOn(Compile)
         .Executes(() =>
         {
-            Run("dotnet", $"publish src/nami/nami.csproj -c {Configuration} -o artifacts/publish {CpuLimit} -nodeReuse:false -p:UseSharedCompilation=false {BinaryLog("publish")}");
+            Run("dotnet", $"publish src/nami/nami.csproj -c {Configuration} -o artifacts/publish -nodeReuse:false -p:UseSharedCompilation=false {BinaryLog("publish")}");
             var output = (RootDirectory / "artifacts/publish/mcp").ToString();
             Directory.CreateDirectory(output);
             // The bundle and the container's health probe, as the image holds them.

@@ -208,9 +208,8 @@ def main():
             summary["build"] = dict(status="reused", diagnostics=state.get("diagnostics", []))
         else:
             state_path.unlink(missing_ok=True)
-            print("INSPECT BUILD: full solution, bounded workers", flush=True)
-            code = execute([dotnet, "build", str(ROOT / "nami.slnx"), "--configuration", args.configuration,
-                            "-maxcpucount:" + environment.get("NAMI_BUILD_WORKERS", "2"), "-nodeReuse:false",
+            print("INSPECT BUILD: full solution", flush=True)
+            code = execute([dotnet, "build", str(ROOT / "nami.slnx"), "--configuration", args.configuration, "-nodeReuse:false",
                             "-p:UseSharedCompilation=false", f"-bl:{directory}/build-{{}}.binlog"], directory / "build.log", environment)
             if code:
                 summary.update(status="BUILD_FAILED", exitCode=code)
@@ -229,7 +228,6 @@ def main():
         print("INSPECT ANALYZE: pinned local tool, full solution reference graph", flush=True)
         context["outputs"] = state["outputs"]
         command = [dotnet, "tool", "run", "jb", "--", "inspectcode", str(ROOT / "nami.slnx"), "--no-build", "--no-updates", "--swea",
-                   "--jobs=" + environment.get("NAMI_BUILD_WORKERS", "2"),
                    "--severity=INFO", "--format=Sarif", f"--dotnetcoresdk={pin}", f"--properties=Configuration={args.configuration}",
                    "--disable-settings-layers=GlobalAll;GlobalPerProduct;SolutionPersonal;ProjectPersonal",
                    f"--caches-home={base}/cache/{pin}/{tool}/{args.configuration}", f"--output={directory}/inspectcode.sarif",

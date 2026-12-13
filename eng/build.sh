@@ -4,8 +4,6 @@ set -eo pipefail
 export PYTHONDONTWRITEBYTECODE=1
 SCRIPT_DIR=$(cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd)
 cd "$SCRIPT_DIR/.."
-# shellcheck source=eng/scripts/limits.sh
-source "$SCRIPT_DIR/scripts/limits.sh"
 if [[ ${NAMI_LOCKED_ENTRY:-} != "$SCRIPT_DIR/build.sh" ]]; then
     exec python3 "$SCRIPT_DIR/scripts/workspace_lock.py" "$PWD" "$SCRIPT_DIR/build.sh" "$@"
 fi
@@ -48,5 +46,5 @@ export DOTNET_NOLOGO=1
 echo "Microsoft (R) .NET SDK version $("$DOTNET_EXE" --version)"
 
 mkdir -p "$NAMI_DIAGNOSTICS_ROOT/build/current"
-"$DOTNET_EXE" build "$BUILD_PROJECT_FILE" "-maxcpucount:$NAMI_BUILD_WORKERS" -nodeReuse:false -p:UseSharedCompilation=false -nologo -clp:NoSummary --verbosity quiet "-bl:$NAMI_DIAGNOSTICS_ROOT/build/current/bootstrap-{}.binlog"
+"$DOTNET_EXE" build "$BUILD_PROJECT_FILE" -nodeReuse:false -p:UseSharedCompilation=false -nologo -clp:NoSummary --verbosity quiet "-bl:$NAMI_DIAGNOSTICS_ROOT/build/current/bootstrap-{}.binlog"
 "$DOTNET_EXE" run --project "$BUILD_PROJECT_FILE" --no-build -- "$@"

@@ -8,6 +8,15 @@
     <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
     <EnableConfigurationBindingGenerator>true</EnableConfigurationBindingGenerator>
   </PropertyGroup>
+  <!-- DuckDB.NET.Data only: IL2104 and IL3053 are ILC's summaries of the trim and AOT warnings inside that package's
+       assembly (Activator.CreateInstance, Type.GetProperties, MakeGenericType in its LIST, MAP and STRUCT readers,
+       two overrides annotated unlike their base), which no change to nami removes; 2.0.1 still has them (NativeAOT
+       probe, 2026-12-13). ILC 11.0.1 takes warning codes, never an assembly, so the package scope is the gate's:
+       eng/accepted-warnings.json accepts the two lines for DuckDB.NET.Data.Full 1.5.6.1, and any other assembly's
+       summary fails the run (eng/scripts/quiet.sh). -->
+  <PropertyGroup>
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);IL2104;IL3053</WarningsNotAsErrors>
+  </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Grpc.AspNetCore.Server"/>
     <PackageReference Include="Microsoft.VisualStudio.Threading.Analyzers" PrivateAssets="all"/>

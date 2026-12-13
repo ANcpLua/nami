@@ -11,7 +11,7 @@ FROM mcr.microsoft.com/dotnet/sdk:11.0.101@sha256:6a14ece77c00a311b43289dd63ba7a
 WORKDIR /source
 RUN apt-get update && apt-get install -y --no-install-recommends clang zlib1g-dev && rm -rf /var/lib/apt/lists/*
 COPY . .
-RUN dotnet publish src/nami/nami.csproj -c Release -o /app -maxcpucount:2 -nodeReuse:false -p:UseSharedCompilation=false
+RUN dotnet publish src/nami/nami.csproj -c Release -o /app -nodeReuse:false -p:UseSharedCompilation=false
 # Debug symbols stay out of the image: nami.dbg (the engine's native symbols, larger than the engine) and the
 # .pdb files of its libraries. They go to the stage "symbols" below.
 RUN mkdir /symbols && find /app -maxdepth 1 -type f \( -name '*.dbg' -o -name '*.pdb' \) -exec mv -t /symbols {} + \

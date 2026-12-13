@@ -167,7 +167,7 @@ def render(summary, findings, args, directory):
 class Run:
     def __init__(self, args, directory, context):
         self.args, self.directory, self.context = args, directory, context
-        self.environment = dict(os.environ, NO_COLOR="1", FORCE_COLOR="0", GOMAXPROCS=os.environ.get("NAMI_BUILD_WORKERS", "2"))
+        self.environment = dict(os.environ, NO_COLOR="1", FORCE_COLOR="0")
         for key in ("MSBuildSDKsPath", "MSBUILD_EXE_PATH", "DOTNET_MSBUILD_SDK_RESOLVER_SDKS_DIR", "DOTNET_MSBUILD_SDK_RESOLVER_SDKS_VER"):
             self.environment.pop(key, None)
         self.summary = dict(context=context, status="SETUP_FAILED", exitCode=2, build="not run", checks=[], problems=[])

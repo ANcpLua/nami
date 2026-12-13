@@ -21,9 +21,12 @@ public sealed class BuildPolicyTests(TestContext context)
     // A known vulnerability of low, moderate, high or critical severity.
     private static readonly string[] s_auditFindings = ["NU1901", "NU1902", "NU1903", "NU1904"];
 
-    // At NativeAOT publish IL2104 and IL3053 summarize the trim and AOT warnings of a package assembly; today only
-    // DuckDB.NET.Data has them. NU1900 says the vulnerability data could not be read, which is not a finding.
-    private static readonly string[] s_warningsKeptAsWarnings = ["IL2104", "IL3053", "NU1900"];
+    // NU1900 says the vulnerability data could not be read, which is not a finding.
+    private static readonly string[] s_warningsKeptAsWarnings = ["NU1900"];
+
+    // The NativeAOT engine also keeps ILC's summaries of DuckDB.NET.Data's trim and AOT warnings (nami.csproj says why).
+    private const string NativeAotProject = "src/nami/nami.csproj";
+    private static readonly string[] s_nativeAotWarningsKeptAsWarnings = ["IL2104", "IL3053", "NU1900"];
 
     private static readonly (string Name, string Value)[] s_auditSettings =
         [("NuGetAudit", "true"), ("NuGetAuditMode", "all"), ("NuGetAuditLevel", "low")];
@@ -40,7 +43,8 @@ public sealed class BuildPolicyTests(TestContext context)
         foreach (var project in projects)
         {
             var properties = await EvaluateAsync(project, release: true, ci: false);
-            problems.AddRange(StrictPolicyProblems(properties).Select(problem => project + ": " + problem));
+            var kept = project == NativeAotProject ? s_nativeAotWarningsKeptAsWarnings : s_warningsKeptAsWarnings;
+            problems.AddRange(StrictPolicyProblems(properties, kept).Select(problem => project + ": " + problem));
         }
 
         Assert.IsEmpty(problems, string.Join(Environment.NewLine, problems));
@@ -51,7 +55,7 @@ public sealed class BuildPolicyTests(TestContext context)
     {
         // eng/build.sh builds this project without -c, and on GitHub Actions only CI=true marks the build.
         var properties = await EvaluateAsync("eng/build/build.csproj", release: false, ci: true);
-        var problems = StrictPolicyProblems(properties);
+        var problems = StrictPolicyProblems(properties, s_warningsKeptAsWarnings);
         Assert.IsEmpty(problems, string.Join(Environment.NewLine, problems));
     }
 
@@ -76,7 +80,7 @@ public sealed class BuildPolicyTests(TestContext context)
             .Where(static path => path.EndsWith(".csproj", StringComparison.Ordinal))];
     }
 
-    private static List<string> StrictPolicyProblems(Dictionary<string, string> properties)
+    private static List<string> StrictPolicyProblems(Dictionary<string, string> properties, string[] kept)
     {
         var problems = new List<string>();
         if (!string.Equals(properties["TreatWarningsAsErrors"], "true", StringComparison.OrdinalIgnoreCase))
@@ -84,9 +88,9 @@ public sealed class BuildPolicyTests(TestContext context)
         var errors = Codes(properties["WarningsAsErrors"]);
         var missing = s_auditFindings.Append("CS0612").Where(code => !errors.Contains(code)).ToArray();
         if (missing.Length > 0) problems.Add("WarningsAsErrors lacks " + string.Join(';', missing));
-        if (!Codes(properties["WarningsNotAsErrors"]).SetEquals(s_warningsKeptAsWarnings))
+        if (!Codes(properties["WarningsNotAsErrors"]).SetEquals(kept))
             problems.Add("WarningsNotAsErrors is '" + properties["WarningsNotAsErrors"] + "', expected exactly " +
-                         string.Join(';', s_warningsKeptAsWarnings));
+                         string.Join(';', kept));
         foreach (var (name, expected) in s_auditSettings)
         {
             if (!string.Equals(properties[name], expected, StringComparison.OrdinalIgnoreCase))

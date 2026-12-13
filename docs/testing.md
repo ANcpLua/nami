@@ -36,17 +36,18 @@ projects outside the test harness remain RID-independent.
 
 Release builds and every build on CI (`CI=true`) treat warnings as errors and fail on NuGet audit
 findings (NU1901 to NU1904). `Directory.Build.props` sets this for every project, and
-`BuildPolicyTests` checks each C# project of `nami.slnx`. Three codes stay warnings: IL2104 and
-IL3053, ILC's NativeAOT summaries of DuckDB.NET.Data's trim and AOT warnings, and NU1900,
-vulnerability data that could not be read. The gate's verdict still counts the two summaries and
-accepts them for one package version (below, "Current diagnostics"). Local Debug builds keep
-warnings as warnings and still audit.
+`BuildPolicyTests` checks each C# project of `nami.slnx`. NU1900, vulnerability data that could not
+be read, stays a warning. `src/nami/nami.csproj`, the one project ILC compiles, also keeps IL2104 and
+IL3053, ILC's NativeAOT summaries of DuckDB.NET.Data's trim and AOT warnings. ILC (11.0.1) takes warning
+codes, never an assembly, so the gate's verdict gives the package scope: it accepts the two summaries
+for one version of that package and fails on any other assembly's (below, "Current diagnostics").
+Local Debug builds keep warnings as warnings and still audit.
 
 ### Warnings: the shared rule set and the gate's step
 
 What counts as a warning is decided outside this repository, by the shared rule set of the MSBuild SDK
 `ANcpLua.NET.Sdk`: `<Sdk Name="ANcpLua.NET.Sdk" />` first in `Directory.Build.props`, its version in
-`global.json` under `msbuild-sdks` (6.0.0 since 2026-12-11; until then nami referenced 5.1.19 as a package).
+`global.json` under `msbuild-sdks`, which Renovate raises.
 Besides its rule files and four analysis properties it sets, for C# projects and only where nami sets no
 value, the build and restore defaults, `LangVersion`, `Nullable`, `ImplicitUsings`,
 `GenerateDocumentationFile` and warnings as errors in Release and CI; its README lists them. Each rule is
@@ -130,10 +131,11 @@ The repository entry points resolve the pinned Bun executable. Direct MSBuild/ID
 on PATH or an explicit `BunExecutable` property. C# version-source generation excludes `.esproj`.
 A `.slnf` is optional for IDE loading; suite selection does not require one.
 MSBuild follows the projects' `ProjectReference` dependencies for build
-ordering. Repository commands default to two MSBuild workers and `DOTNET_PROCESSOR_COUNT=2`;
-`NAMI_BUILD_WORKERS` explicitly overrides the command budget when needed. The test runner separately
-orders the three suites and uses two MSTest workers within each suite. The two registry checks that
-write shared generated outputs are explicitly serialized.
+ordering. Repository commands leave MSBuild, MSTest and InspectCode at their default parallelism;
+how many builds a machine runs at once is the machine's decision (on Alexander's Mac, `heavy`,
+since 2026-12-13; until then a cap of two workers, `NAMI_BUILD_WORKERS`). The test runner runs the
+three suites one after another. The two registry checks that write shared generated outputs are
+explicitly serialized.
 
 In Rider, open `nami.slnx` and explicitly index the `contracts` web project for TypeSpec/emitter
 editing. IDE project unloading only changes the editor's working set; the CLI still uses the
@@ -495,7 +497,7 @@ with a code of the TypeSpec compiler (`main.tsp:40:10 - error invalid-ref:`, and
 `error emitter-not-found:` for a finding that has no place); a sentence such as `Error messages:` is
 none. Such a line fails the run, also when every step passed:
 `FAIL build-Check in 7m02s (exit 1: 1 warning or error line, listed above)`. A Release build already
-fails on every warning except the three codes it keeps as warnings (IL2104, IL3053 and NU1900, see
+fails on every warning except NU1900 and, in the NativeAOT publish, IL2104 and IL3053 (see
 the build policy above); the verdict adds what the build does not judge, such as a linker's lines.
 
 A TypeSpec finding reaches the list through `VerifyContracts`, the gate's second step. Seen on
@@ -520,7 +522,8 @@ The one exception is a line that [`eng/accepted-warnings.json`](../eng/accepted-
 accepts: a code for an assembly of one version of a package, with the reason. It is listed as
 accepted with that reason, and the run passes: `PASS build-Check in 7m02s; 2 accepted warning or
 error lines, listed above`. Since 2026-12-10 the file accepts IL2104 and IL3053 for
-DuckDB.NET.Data 1.5.6.1, whose trim and AOT warnings no change to nami removes. Under another
+DuckDB.NET.Data 1.5.6.1, whose trim and AOT warnings no change to nami removes; 2.0.1 still produces
+both (NativeAOT probe, 2026-12-13). Under another
 version of the package the line counts again, and `test_gate.py` fails while an entry names a
 version that `Version.props` no longer pins. On a Mac the link printed five more lines until that
 day (`xcodebuild` missing, four of `dsymutil`); `Directory.Build.props` now sets
@@ -563,7 +566,7 @@ from `mise.toml`; the SDK must also match `global.json`. JetBrains and RefTrace 
 `.config/dotnet-tools.json`. Missing tools require explicit installation; validation does not
 silently install another toolchain. Personal IDE settings do not select the inspection policy.
 
-A normal C# run builds the full solution in Release and gives MSBuild and InspectCode two workers.
+A normal C# run builds the full solution in Release.
 `--configuration Debug` is explicit. `--no-build` only accepts the wrapper's matching preparation:
 source, toolchain, configuration and output fingerprints must agree. The native TypeScript compiler
 and TypeSpec checks retain their own compiler findings; the MCP lane separately validates the

@@ -277,7 +277,6 @@ def main():
     parser.add_argument("--status", type=Path, help="Show running/completed cases from a previous or active run's MTP diagnostic logs.")
     args = parser.parse_args()
     root = args.root.resolve()
-    workers = os.environ.get("NAMI_BUILD_WORKERS", "2")
     if args.status is not None:
         directory = state_root(root) / "tests/current" if str(args.status) == "current" else args.status if args.status.is_absolute() else root / args.status
         if not directory.is_dir():
@@ -334,7 +333,7 @@ def main():
     try:
         if not args.no_build and not args.test_modules:
             target = root / ("nami.slnx" if len(selected) > 1 else manifest[selected[0]]["project"])
-            command = [args.dotnet, "build", str(target), "-c", args.configuration, f"-maxcpucount:{workers}", "-nodeReuse:false", "-p:UseSharedCompilation=false", f"-bl:{run}/build-{{}}.binlog"]
+            command = [args.dotnet, "build", str(target), "-c", args.configuration, "-nodeReuse:false", "-p:UseSharedCompilation=false", f"-bl:{run}/build-{{}}.binlog"]
             if args.no_restore:
                 command.append("--no-restore")
             code = execute(command, run / "build.log", root)
@@ -347,7 +346,7 @@ def main():
                     if code:
                         return finish(summary, code)
                 command = [args.dotnet, "publish", str(root / "src/nami/nami.csproj"), "-c", args.configuration,
-                           "-o", str(root / "artifacts/publish"), f"-maxcpucount:{workers}", "-nodeReuse:false", "-p:UseSharedCompilation=false", f"-bl:{run}/publish-{{}}.binlog"]
+                           "-o", str(root / "artifacts/publish"), "-nodeReuse:false", "-p:UseSharedCompilation=false", f"-bl:{run}/publish-{{}}.binlog"]
                 if args.no_restore:
                     command.append("--no-restore")
                 code = execute(command, run / "publish.log", root)
@@ -393,7 +392,7 @@ def main():
                 raise HarnessError(f"MSTest configuration is missing: {config}")
             display = json.loads(config.read_text())["commandLineOptions"]
             on_linux = sys.platform == "linux"
-            command += ["--max-parallel-test-modules", "1", *platform_minimum(minimum, on_linux),
+            command += [*platform_minimum(minimum, on_linux),
                         "--output", settings["verbosity"], "--show-test-results", display["show-test-results"],
                         "--no-ansi", "--no-progress",
                         "--timeout", timeout, "--report-trx", "--results-directory", str(directory),

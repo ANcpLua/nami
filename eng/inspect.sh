@@ -3,7 +3,6 @@ set -euo pipefail
 export PYTHONDONTWRITEBYTECODE=1
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$script_dir/.." && pwd)
-source "$script_dir/scripts/limits.sh"
 if [[ ${NAMI_LOCKED_ENTRY:-} != "$script_dir/inspect.sh" ]]; then
     exec python3 "$script_dir/scripts/workspace_lock.py" "$root" "$script_dir/inspect.sh" "$@"
 fi
