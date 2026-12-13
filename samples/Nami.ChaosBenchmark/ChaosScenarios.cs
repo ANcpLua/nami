@@ -42,14 +42,14 @@ internal static class ChaosScenarios
 
         using (var listSpan = source.StartActivity("db.query SELECT * FROM orders", ActivityKind.Client))
         {
-            listSpan?.SetTag("db.system", "duckdb");
+            listSpan?.SetTag(DbAttributes.SystemName, "duckdb");
             await Task.Delay(15, ct);
         }
 
         for (var i = 1; i <= 25; i++)
         {
             using var itemSpan = source.StartActivity("db.query SELECT * FROM order_items WHERE order_id = ?", ActivityKind.Client);
-            itemSpan?.SetTag("db.system", "duckdb");
+            itemSpan?.SetTag(DbAttributes.SystemName, "duckdb");
             itemSpan?.SetTag("chaos.n_plus_one.iteration", i);
             await Task.Delay(5, ct);
         }
@@ -91,8 +91,8 @@ internal static class ChaosScenarios
     {
         using var root = source.StartActivity("POST /api/billing/invoice", ActivityKind.Server);
         root?.SetTag("chaos.scenario", "pii-leak");
-        root?.SetTag("user.email", "customer@example.invalid");
-        root?.SetTag("http.request.header.authorization", "Bearer sk-ant-fake-chaos-sentinel-0000");
+        root?.SetTag(UserAttributes.Email, "customer@example.invalid");
+        root?.SetTag($"{HttpAttributes.RequestHeader}.authorization", "Bearer sk-ant-fake-chaos-sentinel-0000");
         return Task.CompletedTask;
     }
 }
