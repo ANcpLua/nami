@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Nami.Samples.Common</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Nami.ChaosBenchmark" />
+    <InternalsVisibleTo Include="Nami.HarnessHillclimber" />
+    <InternalsVisibleTo Include="Nami.SkillMigrationPipeline" />
+    <InternalsVisibleTo Include="Nami.SkillsAndOrchestrators" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../internal/nami.semconv/Nami.SemanticConventions.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Anthropic" />
+    <PackageReference Include="Microsoft.Agents.AI" />
+    <PackageReference Include="Microsoft.Extensions.AI" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <PackageReference Include="ModelContextProtocol" />
+    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
+  </ItemGroup>
+</Project>

@@ -38,4 +38,11 @@
         <File Path="eng/inspect.sh"/>
         <Project Path="eng/build/build.csproj"/>
     </Folder>
+    <Folder Name="/samples/">
+        <Project Path="samples/Nami.Samples.Common/Nami.Samples.Common.csproj"/>
+        <Project Path="samples/Nami.ChaosBenchmark/Nami.ChaosBenchmark.csproj"/>
+        <Project Path="samples/Nami.HarnessHillclimber/Nami.HarnessHillclimber.csproj"/>
+        <Project Path="samples/Nami.SkillMigrationPipeline/Nami.SkillMigrationPipeline.csproj"/>
+        <Project Path="samples/Nami.SkillsAndOrchestrators/Nami.SkillsAndOrchestrators.csproj"/>
+    </Folder>
 </Solution>
