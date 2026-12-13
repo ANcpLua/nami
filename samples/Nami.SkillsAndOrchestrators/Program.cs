@@ -18,25 +18,40 @@ using OpenTelemetry.Trace;
 
 const string SourceName = "Nami.SkillsAndOrchestrators";
 const string AnthropicSdkSource = "com.anthropic.sdk.csharp*";
-const string DefaultModel = "claude-sonnet-4-6";
+const string DefaultModel = "claude-sonnet-5-5";
+const string OtlpApiKeyHeader = "x-otlp-api-key";
+const string ProjectHeader = "x-nami-project";
+const long NamiDefaultMaxAttributeBytes = 256 * 1024;
 
 var otlpBaseUri = new Uri(Environment.GetEnvironmentVariable("NAMI_OTLP_ENDPOINT") ?? "http://127.0.0.1:4318");
-var namiApiKey = Environment.GetEnvironmentVariable("NAMI_API_KEY");
+var namiIngestKey = Environment.GetEnvironmentVariable("NAMI_OTLP_API_KEY");
+var projectId = Environment.GetEnvironmentVariable("NAMI_PROJECT_ID") ?? "skills-and-orchestrators";
 var model = Environment.GetEnvironmentVariable("ANTHROPIC_MODEL") ?? DefaultModel;
 
 var builder = Host.CreateApplicationBuilder(args);
 
 var resource = ResourceBuilder.CreateDefault()
     .AddService(SourceName, serviceVersion: "0.1.0")
-    .AddAttributes([new KeyValuePair<string, object>(NamiAttributes.ProjectId, "skills-and-orchestrators")]);
+    .AddAttributes([new KeyValuePair<string, object>(NamiAttributes.ProjectId, projectId)]);
 
-static void ConfigureOtlp(OtlpExporterOptions options, Uri baseUri, string path, string? apiKey)
+static void ConfigureOtlp(OtlpExporterOptions options, Uri baseUri, string path, string? apiKey, string project)
 {
     options.Protocol = OtlpExportProtocol.HttpProtobuf;
     options.Endpoint = new Uri(baseUri, path);
+    var headers = new List<string>();
     if (!string.IsNullOrWhiteSpace(apiKey))
     {
-        options.Headers = $"x-nami-api-key={apiKey}";
+        headers.Add($"{OtlpApiKeyHeader}={apiKey}");
+    }
+
+    if (!string.IsNullOrWhiteSpace(project))
+    {
+        headers.Add($"{ProjectHeader}={project}");
+    }
+
+    if (headers.Count > 0)
+    {
+        options.Headers = string.Join(",", headers);
     }
 }
 
@@ -45,18 +60,18 @@ builder.Services.AddOpenTelemetry()
         .SetResourceBuilder(resource)
         .AddSource(SourceName)
         .AddSource(AnthropicSdkSource)
-        .AddOtlpExporter(options => ConfigureOtlp(options, otlpBaseUri, "/v1/traces", namiApiKey)))
+        .AddOtlpExporter(options => ConfigureOtlp(options, otlpBaseUri, "/v1/traces", namiIngestKey, projectId)))
     .WithMetrics(metrics => metrics
         .SetResourceBuilder(resource)
         .AddMeter(SourceName)
-        .AddOtlpExporter(options => ConfigureOtlp(options, otlpBaseUri, "/v1/metrics", namiApiKey)));
+        .AddOtlpExporter(options => ConfigureOtlp(options, otlpBaseUri, "/v1/metrics", namiIngestKey, projectId)));
 
 builder.Logging.AddOpenTelemetry(logging =>
 {
     logging.SetResourceBuilder(resource);
     logging.IncludeFormattedMessage = true;
     logging.IncludeScopes = true;
-    logging.AddOtlpExporter(options => ConfigureOtlp(options, otlpBaseUri, "/v1/logs", namiApiKey));
+    logging.AddOtlpExporter(options => ConfigureOtlp(options, otlpBaseUri, "/v1/logs", namiIngestKey, projectId));
 });
 
 using var host = builder.Build();
@@ -67,15 +82,27 @@ var meterFactory = host.Services.GetRequiredService<IMeterFactory>();
 
 using var activitySource = new ActivitySource(SourceName);
 using var meter = meterFactory.Create(SourceName);
-var orchestratorCounter = meter.CreateCounter<int>(Metrics.GenAiInvokeAgentToolCalls.Name);
+var orchestratorCounter = meter.CreateCounter<int>("nami.orchestrator.operations");
 
 using var anthropicClient = new AnthropicClient
 {
-    OpenTelemetry = new() { Traces = new() { ContentMode = OpenTelemetryContentMode.Content } },
+    OpenTelemetry = new()
+    {
+        Traces = new()
+        {
+            ContentMode = OpenTelemetryContentMode.Content,
+            MaxContentBytes = NamiDefaultMaxAttributeBytes,
+        },
+    },
 };
 
-using var chatClient = anthropicClient
-    .AsIChatClient(defaultModelId: model)
+var scopedClient = anthropicClient.WithOptions(options => options with
+{
+    OpenTelemetryRequest = new() { ConversationId = $"orchestrators-{projectId}" },
+});
+
+using var chatClient = scopedClient
+    .AsIChatClient(defaultModelId: model, thinkingMode: AnthropicThinkingMode.Adaptive)
     .AsBuilder()
     .ConfigureOptions(options => options.Reasoning = new ReasoningOptions { Effort = ReasoningEffort.Medium })
     .Build();
@@ -99,7 +126,6 @@ AIAgent CreateAgent(string name, string instructions, AIContextProvider? provide
     })
         .AsBuilder()
         .UseLogging(loggerFactory)
-        .UseOpenTelemetry(SourceName)
         .Build();
 
 var triageAgent = CreateAgent("NamiTriageAgent", "Route alerts to either 'scrub-leak' or 'latency-regression'.");
