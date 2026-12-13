@@ -44,4 +44,7 @@ deep that goes.
   lists them; nami does not promise to read them.
 - The Claude Code capture (`tests/Nami.IntegrationTests/Fixtures/ClaudeCodeOtlp`) follows
   every release whose changelog changes the telemetry, as its README says.
+- nami never reads or sets a variable whose name starts with `ANT_` (Alexander, the night of
+  2026-12-11). `AntVariableNameTests` fails when such a name appears in any file of the repository
+  outside this record.
 - A switch to Neon only is a new record that supersedes this one.
