@@ -29,6 +29,8 @@ internal sealed record HillclimbRoundSummary(
 /// </summary>
 internal static class HillclimbGate
 {
+    private static readonly JsonSerializerOptions s_indentedJson = new() { WriteIndented = true };
+
     public static bool ShouldAccept(
         HillclimbRoundSummary baseline,
         HillclimbRoundSummary candidate,
@@ -60,6 +62,6 @@ internal static class HillclimbGate
         }
 
         var summaryPath = Path.Combine(roundDir, "summary.json");
-        await File.WriteAllTextAsync(summaryPath, JsonSerializer.Serialize(summary, new JsonSerializerOptions { WriteIndented = true }), ct);
+        await File.WriteAllTextAsync(summaryPath, JsonSerializer.Serialize(summary, s_indentedJson), ct);
     }
 }
