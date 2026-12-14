@@ -62,6 +62,12 @@ public sealed class SourcesStatusInput
     [JsonPropertyName("service")]
     public string? Service { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("session_id")]
+    public string? SessionId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("attributes")]
+    public IReadOnlyList<Nami.Api.Contracts.Common.AttributeFilter>? Attributes { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("since")]
     public string? Since { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -142,6 +148,12 @@ public sealed class ErrorsRecentInput
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("service")]
     public string? Service { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("session_id")]
+    public string? SessionId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("attributes")]
+    public IReadOnlyList<Nami.Api.Contracts.Common.AttributeFilter>? Attributes { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("since")]
     public string? Since { get; init; }
@@ -233,6 +245,12 @@ public sealed class TracesGetInput
     [JsonPropertyName("service")]
     public string? Service { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("session_id")]
+    public string? SessionId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("attributes")]
+    public IReadOnlyList<Nami.Api.Contracts.Common.AttributeFilter>? Attributes { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("since")]
     public string? Since { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -311,6 +329,12 @@ public sealed class TracesSlowestInput
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("service")]
     public string? Service { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("session_id")]
+    public string? SessionId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("attributes")]
+    public IReadOnlyList<Nami.Api.Contracts.Common.AttributeFilter>? Attributes { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("since")]
     public string? Since { get; init; }
@@ -394,6 +418,12 @@ public sealed class LogsSearchInput
     [JsonPropertyName("service")]
     public string? Service { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("session_id")]
+    public string? SessionId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("attributes")]
+    public IReadOnlyList<Nami.Api.Contracts.Common.AttributeFilter>? Attributes { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("since")]
     public string? Since { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -475,6 +505,12 @@ public sealed class ChangesRecentInput
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("service")]
     public string? Service { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("session_id")]
+    public string? SessionId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("attributes")]
+    public IReadOnlyList<Nami.Api.Contracts.Common.AttributeFilter>? Attributes { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("since")]
     public string? Since { get; init; }

@@ -1,10 +1,319 @@
 using System.Diagnostics;
 using DuckDB.NET.Data;
+using Nami.Api.Contracts.Common;
 
 namespace Nami.Collector.Storage;
 
 internal sealed partial class DuckDbStore
 {
+    private const string FilterSchemaSql = """'[{"p":"VARCHAR","v":"VARCHAR","s":"BOOLEAN","e":"BOOLEAN"}]'""";
+
+    // Compile-time constant SQL predicates for two-valued (never NULL) attribute filter evaluation in DuckDB 2.0.
+    // Every filter array is passed as a single bound JSON parameter parsed via from_json; no SQL text is built at runtime.
+    private const string RecordDefiniteMatchBody =
+        "((f.s AND session_id IS NOT NULL AND session_id = f.v)" +
+        " OR (f.e AND attributes_json IS NOT NULL AND coalesce(CASE json_type(json_extract(attributes_json, f.p))" +
+        "   WHEN 'VARCHAR' THEN json_extract_string(attributes_json, f.p) = f.v" +
+        "   WHEN 'BOOLEAN' THEN (CASE WHEN TRY_CAST(json_extract(attributes_json, f.p) AS BOOLEAN) THEN 'true' ELSE 'false' END) = f.v" +
+        "   WHEN 'OBJECT' THEN json_extract_string(json_extract(attributes_json, f.p), '$.type') = 'int'" +
+        "     AND json_extract_string(json_extract(attributes_json, f.p), '$.value') = f.v" +
+        "   ELSE FALSE END, FALSE))" +
+        " OR (f.e AND resource_json IS NOT NULL AND coalesce(CASE json_type(json_extract(resource_json, f.p))" +
+        "   WHEN 'VARCHAR' THEN json_extract_string(resource_json, f.p) = f.v" +
+        "   WHEN 'BOOLEAN' THEN (CASE WHEN TRY_CAST(json_extract(resource_json, f.p) AS BOOLEAN) THEN 'true' ELSE 'false' END) = f.v" +
+        "   WHEN 'OBJECT' THEN json_extract_string(json_extract(resource_json, f.p), '$.type') = 'int'" +
+        "     AND json_extract_string(json_extract(resource_json, f.p), '$.value') = f.v" +
+        "   ELSE FALSE END, FALSE)))";
+
+    private const string RecordMaybeMatchBody =
+        "(" + RecordDefiniteMatchBody +
+        " OR NOT f.e" +
+        " OR (f.e AND attributes_json IS NOT NULL AND coalesce(CASE json_type(json_extract(attributes_json, f.p))" +
+        "   WHEN 'VARCHAR' THEN FALSE WHEN 'BOOLEAN' THEN FALSE WHEN 'NULL' THEN FALSE" +
+        "   WHEN 'OBJECT' THEN coalesce(json_extract_string(json_extract(attributes_json, f.p), '$.type'), '') != 'int'" +
+        "   ELSE json_type(json_extract(attributes_json, f.p)) IS NOT NULL END, FALSE))" +
+        " OR (f.e AND resource_json IS NOT NULL AND coalesce(CASE json_type(json_extract(resource_json, f.p))" +
+        "   WHEN 'VARCHAR' THEN FALSE WHEN 'BOOLEAN' THEN FALSE WHEN 'NULL' THEN FALSE" +
+        "   WHEN 'OBJECT' THEN coalesce(json_extract_string(json_extract(resource_json, f.p), '$.type'), '') != 'int'" +
+        "   ELSE json_type(json_extract(resource_json, f.p)) IS NOT NULL END, FALSE)))";
+
+    private const string LogAliasDefiniteMatchBody =
+        "((f.s AND l.session_id IS NOT NULL AND l.session_id = f.v)" +
+        " OR (f.e AND l.attributes_json IS NOT NULL AND coalesce(CASE json_type(json_extract(l.attributes_json, f.p))" +
+        "   WHEN 'VARCHAR' THEN json_extract_string(l.attributes_json, f.p) = f.v" +
+        "   WHEN 'BOOLEAN' THEN (CASE WHEN TRY_CAST(json_extract(l.attributes_json, f.p) AS BOOLEAN) THEN 'true' ELSE 'false' END) = f.v" +
+        "   WHEN 'OBJECT' THEN json_extract_string(json_extract(l.attributes_json, f.p), '$.type') = 'int'" +
+        "     AND json_extract_string(json_extract(l.attributes_json, f.p), '$.value') = f.v" +
+        "   ELSE FALSE END, FALSE))" +
+        " OR (f.e AND l.resource_json IS NOT NULL AND coalesce(CASE json_type(json_extract(l.resource_json, f.p))" +
+        "   WHEN 'VARCHAR' THEN json_extract_string(l.resource_json, f.p) = f.v" +
+        "   WHEN 'BOOLEAN' THEN (CASE WHEN TRY_CAST(json_extract(l.resource_json, f.p) AS BOOLEAN) THEN 'true' ELSE 'false' END) = f.v" +
+        "   WHEN 'OBJECT' THEN json_extract_string(json_extract(l.resource_json, f.p), '$.type') = 'int'" +
+        "     AND json_extract_string(json_extract(l.resource_json, f.p), '$.value') = f.v" +
+        "   ELSE FALSE END, FALSE)))";
+
+    private const string LogAliasMaybeMatchBody =
+        "(" + LogAliasDefiniteMatchBody +
+        " OR NOT f.e" +
+        " OR (f.e AND l.attributes_json IS NOT NULL AND coalesce(CASE json_type(json_extract(l.attributes_json, f.p))" +
+        "   WHEN 'VARCHAR' THEN FALSE WHEN 'BOOLEAN' THEN FALSE WHEN 'NULL' THEN FALSE" +
+        "   WHEN 'OBJECT' THEN coalesce(json_extract_string(json_extract(l.attributes_json, f.p), '$.type'), '') != 'int'" +
+        "   ELSE json_type(json_extract(l.attributes_json, f.p)) IS NOT NULL END, FALSE))" +
+        " OR (f.e AND l.resource_json IS NOT NULL AND coalesce(CASE json_type(json_extract(l.resource_json, f.p))" +
+        "   WHEN 'VARCHAR' THEN FALSE WHEN 'BOOLEAN' THEN FALSE WHEN 'NULL' THEN FALSE" +
+        "   WHEN 'OBJECT' THEN coalesce(json_extract_string(json_extract(l.resource_json, f.p), '$.type'), '') != 'int'" +
+        "   ELSE json_type(json_extract(l.resource_json, f.p)) IS NOT NULL END, FALSE)))";
+
+    private const string MetricDefiniteMatchBody =
+        "((f.e AND attributes_json IS NOT NULL AND coalesce(CASE json_type(json_extract(attributes_json, f.p))" +
+        "   WHEN 'VARCHAR' THEN json_extract_string(attributes_json, f.p) = f.v" +
+        "   WHEN 'BOOLEAN' THEN (CASE WHEN TRY_CAST(json_extract(attributes_json, f.p) AS BOOLEAN) THEN 'true' ELSE 'false' END) = f.v" +
+        "   WHEN 'OBJECT' THEN json_extract_string(json_extract(attributes_json, f.p), '$.type') = 'int'" +
+        "     AND json_extract_string(json_extract(attributes_json, f.p), '$.value') = f.v" +
+        "   ELSE FALSE END, FALSE))" +
+        " OR (f.e AND resource_json IS NOT NULL AND coalesce(CASE json_type(json_extract(resource_json, f.p))" +
+        "   WHEN 'VARCHAR' THEN json_extract_string(resource_json, f.p) = f.v" +
+        "   WHEN 'BOOLEAN' THEN (CASE WHEN TRY_CAST(json_extract(resource_json, f.p) AS BOOLEAN) THEN 'true' ELSE 'false' END) = f.v" +
+        "   WHEN 'OBJECT' THEN json_extract_string(json_extract(resource_json, f.p), '$.type') = 'int'" +
+        "     AND json_extract_string(json_extract(resource_json, f.p), '$.value') = f.v" +
+        "   ELSE FALSE END, FALSE)))";
+
+    private const string MetricMaybeMatchBody =
+        "(" + MetricDefiniteMatchBody +
+        " OR NOT f.e" +
+        " OR (f.e AND attributes_json IS NOT NULL AND coalesce(CASE json_type(json_extract(attributes_json, f.p))" +
+        "   WHEN 'VARCHAR' THEN FALSE WHEN 'BOOLEAN' THEN FALSE WHEN 'NULL' THEN FALSE" +
+        "   WHEN 'OBJECT' THEN coalesce(json_extract_string(json_extract(attributes_json, f.p), '$.type'), '') != 'int'" +
+        "   ELSE json_type(json_extract(attributes_json, f.p)) IS NOT NULL END, FALSE))" +
+        " OR (f.e AND resource_json IS NOT NULL AND coalesce(CASE json_type(json_extract(resource_json, f.p))" +
+        "   WHEN 'VARCHAR' THEN FALSE WHEN 'BOOLEAN' THEN FALSE WHEN 'NULL' THEN FALSE" +
+        "   WHEN 'OBJECT' THEN coalesce(json_extract_string(json_extract(resource_json, f.p), '$.type'), '') != 'int'" +
+        "   ELSE json_type(json_extract(resource_json, f.p)) IS NOT NULL END, FALSE)))";
+
+    private const string ResourceDefiniteMatchBody =
+        "(f.e AND attributes_json IS NOT NULL AND coalesce(CASE json_type(json_extract(attributes_json, f.p))" +
+        "   WHEN 'VARCHAR' THEN json_extract_string(attributes_json, f.p) = f.v" +
+        "   WHEN 'BOOLEAN' THEN (CASE WHEN TRY_CAST(json_extract(attributes_json, f.p) AS BOOLEAN) THEN 'true' ELSE 'false' END) = f.v" +
+        "   WHEN 'OBJECT' THEN json_extract_string(json_extract(attributes_json, f.p), '$.type') = 'int'" +
+        "     AND json_extract_string(json_extract(attributes_json, f.p), '$.value') = f.v" +
+        "   ELSE FALSE END, FALSE))";
+
+    private const string ResourceMaybeMatchBody =
+        "(" + ResourceDefiniteMatchBody +
+        " OR NOT f.e" +
+        " OR (f.e AND attributes_json IS NOT NULL AND coalesce(CASE json_type(json_extract(attributes_json, f.p))" +
+        "   WHEN 'VARCHAR' THEN FALSE WHEN 'BOOLEAN' THEN FALSE WHEN 'NULL' THEN FALSE" +
+        "   WHEN 'OBJECT' THEN coalesce(json_extract_string(json_extract(attributes_json, f.p), '$.type'), '') != 'int'" +
+        "   ELSE json_type(json_extract(attributes_json, f.p)) IS NOT NULL END, FALSE)))";
+
+    private const string RecordDefiniteP3 = "coalesce(list_bool_and(list_transform(from_json($3, " + FilterSchemaSql + "), lambda f: " + RecordDefiniteMatchBody + ")), FALSE)";
+    private const string RecordMaybeP3 = "coalesce(list_bool_and(list_transform(from_json($3, " + FilterSchemaSql + "), lambda f: " + RecordMaybeMatchBody + ")), FALSE)";
+    private const string MetricDefiniteP3 = "coalesce(list_bool_and(list_transform(from_json($3, " + FilterSchemaSql + "), lambda f: " + MetricDefiniteMatchBody + ")), FALSE)";
+    private const string MetricMaybeP3 = "coalesce(list_bool_and(list_transform(from_json($3, " + FilterSchemaSql + "), lambda f: " + MetricMaybeMatchBody + ")), FALSE)";
+    private const string ResourceDefiniteP3 = "coalesce(list_bool_and(list_transform(from_json($3, " + FilterSchemaSql + "), lambda f: " + ResourceDefiniteMatchBody + ")), FALSE)";
+    private const string ResourceMaybeP3 = "coalesce(list_bool_and(list_transform(from_json($3, " + FilterSchemaSql + "), lambda f: " + ResourceMaybeMatchBody + ")), FALSE)";
+    private const string ResourceMaybeP4 = "coalesce(list_bool_and(list_transform(from_json($4, " + FilterSchemaSql + "), lambda f: " + ResourceMaybeMatchBody + ")), FALSE)";
+    private const string LogAliasDefiniteP5 = "coalesce(list_bool_and(list_transform(from_json($5, " + FilterSchemaSql + "), lambda f: " + LogAliasDefiniteMatchBody + ")), FALSE)";
+    private const string LogAliasMaybeP5 = "coalesce(list_bool_and(list_transform(from_json($5, " + FilterSchemaSql + "), lambda f: " + LogAliasMaybeMatchBody + ")), FALSE)";
+    private const string RecordDefiniteP5 = "coalesce(list_bool_and(list_transform(from_json($5, " + FilterSchemaSql + "), lambda f: " + RecordDefiniteMatchBody + ")), FALSE)";
+    private const string RecordMaybeP5 = "coalesce(list_bool_and(list_transform(from_json($5, " + FilterSchemaSql + "), lambda f: " + RecordMaybeMatchBody + ")), FALSE)";
+    private const string RecordDefiniteP6 = "coalesce(list_bool_and(list_transform(from_json($6, " + FilterSchemaSql + "), lambda f: " + RecordDefiniteMatchBody + ")), FALSE)";
+    private const string RecordMaybeP6 = "coalesce(list_bool_and(list_transform(from_json($6, " + FilterSchemaSql + "), lambda f: " + RecordMaybeMatchBody + ")), FALSE)";
+    private const string RecordDefiniteP7 = "coalesce(list_bool_and(list_transform(from_json($7, " + FilterSchemaSql + "), lambda f: " + RecordDefiniteMatchBody + ")), FALSE)";
+
+    private const string SourcesSpansDefiniteSql =
+        "SELECT coalesce(service_name, 'unknown'), max(greatest(start_time_unix_nano, end_time_unix_nano)) " +
+        "FROM spans WHERE project_id = $1 AND ($2 IS NULL OR coalesce(service_name, 'unknown') = $2) " +
+        "AND " + RecordDefiniteP3 + " GROUP BY coalesce(service_name, 'unknown')";
+
+    private const string SourcesSpansAmbiguousSql =
+        "SELECT coalesce(service_name, 'unknown'), greatest(start_time_unix_nano, end_time_unix_nano), attributes_json, resource_json, session_id " +
+        "FROM spans WHERE project_id = $1 AND ($2 IS NULL OR coalesce(service_name, 'unknown') = $2) " +
+        "AND " + RecordMaybeP3 + " AND NOT " + RecordDefiniteP3;
+
+    private const string SourcesLogsDefiniteSql =
+        "SELECT coalesce(service_name, 'unknown'), max(coalesce(nullif(received_time_unix_nano, 0), nullif(time_unix_nano, 0), nullif(observed_time_unix_nano, 0), 0)) " +
+        "FROM logs WHERE project_id = $1 AND ($2 IS NULL OR coalesce(service_name, 'unknown') = $2) " +
+        "AND " + RecordDefiniteP3 + " GROUP BY coalesce(service_name, 'unknown')";
+
+    private const string SourcesLogsAmbiguousSql =
+        "SELECT coalesce(service_name, 'unknown'), coalesce(nullif(received_time_unix_nano, 0), nullif(time_unix_nano, 0), nullif(observed_time_unix_nano, 0), 0), attributes_json, resource_json, session_id " +
+        "FROM logs WHERE project_id = $1 AND ($2 IS NULL OR coalesce(service_name, 'unknown') = $2) " +
+        "AND " + RecordMaybeP3 + " AND NOT " + RecordDefiniteP3;
+
+    private const string SourcesMetricsDefiniteSql =
+        "SELECT coalesce(service_name, 'unknown'), max(last_seen_unix_nano) " +
+        "FROM metric_series WHERE project_id = $1 AND ($2 IS NULL OR coalesce(service_name, 'unknown') = $2) " +
+        "AND " + MetricDefiniteP3 + " GROUP BY coalesce(service_name, 'unknown')";
+
+    private const string SourcesMetricsAmbiguousSql =
+        "SELECT coalesce(service_name, 'unknown'), last_seen_unix_nano, attributes_json, resource_json, CAST(NULL AS VARCHAR) " +
+        "FROM metric_series WHERE project_id = $1 AND ($2 IS NULL OR coalesce(service_name, 'unknown') = $2) " +
+        "AND " + MetricMaybeP3 + " AND NOT " + MetricDefiniteP3;
+
+    private const string SourcesResourcesDefiniteSql =
+        "SELECT DISTINCT service_name FROM resource_observations " +
+        "WHERE project_id = $1 AND ($2 IS NULL OR service_name = $2) AND " + ResourceDefiniteP3;
+
+    private const string SourcesResourcesAmbiguousSql =
+        "SELECT service_name, attributes_json FROM resource_observations " +
+        "WHERE project_id = $1 AND ($2 IS NULL OR service_name = $2) AND " + ResourceMaybeP3 +
+        " AND NOT " + ResourceDefiniteP3;
+
+    private const string ErrorsLogsUnfilteredSql = """
+        SELECT
+            l.trace_id,
+            l.span_id,
+            l.time_unix_nano,
+            l.observed_time_unix_nano,
+            l.received_time_unix_nano,
+            l.event_name,
+            l.attributes_json,
+            s.name
+        FROM logs l
+        LEFT JOIN spans s
+          ON s.project_id = l.project_id
+         AND s.trace_id = l.trace_id
+         AND s.span_id = l.span_id
+        WHERE l.project_id = $1
+          AND ($2 IS NULL OR l.service_name = $2)
+          AND coalesce(nullif(l.time_unix_nano, 0), nullif(l.observed_time_unix_nano, 0), l.received_time_unix_nano, 0) >= $3
+          AND coalesce(nullif(l.time_unix_nano, 0), nullif(l.observed_time_unix_nano, 0), l.received_time_unix_nano, 0) < $4
+          AND (
+              l.event_name = 'exception'
+              OR (l.event_name IS NULL AND l.attributes_json IS NOT NULL AND strpos(l.attributes_json, '"event.name"') > 0)
+          )
+        """;
+
+    private const string ErrorsLogsFilteredSql =
+        "SELECT l.trace_id, l.span_id, l.time_unix_nano, l.observed_time_unix_nano, l.received_time_unix_nano, " +
+        "l.event_name, l.attributes_json, s.name, " +
+        LogAliasDefiniteP5 + " AS verified_in_sql, " +
+        "CASE WHEN " + LogAliasDefiniteP5 + " THEN NULL ELSE l.session_id END, " +
+        "CASE WHEN " + LogAliasDefiniteP5 + " THEN NULL ELSE l.resource_json END " +
+        "FROM logs l LEFT JOIN spans s ON s.project_id = l.project_id AND s.trace_id = l.trace_id AND s.span_id = l.span_id " +
+        "WHERE l.project_id = $1 AND ($2 IS NULL OR l.service_name = $2) " +
+        "AND coalesce(nullif(l.time_unix_nano, 0), nullif(l.observed_time_unix_nano, 0), l.received_time_unix_nano, 0) >= $3 " +
+        "AND coalesce(nullif(l.time_unix_nano, 0), nullif(l.observed_time_unix_nano, 0), l.received_time_unix_nano, 0) < $4 " +
+        "AND (l.event_name = 'exception' OR (l.event_name IS NULL AND l.attributes_json IS NOT NULL AND strpos(l.attributes_json, '\"event.name\"') > 0)) " +
+        "AND " + LogAliasMaybeP5;
+
+    private const string ErrorsSpansUnfilteredSql = """
+        SELECT
+            trace_id,
+            span_id,
+            name,
+            start_time_unix_nano,
+            status_code,
+            attributes_json,
+            events_json
+        FROM spans
+        WHERE project_id = $1
+          AND ($2 IS NULL OR service_name = $2)
+          AND (
+              (status_code = 2 AND start_time_unix_nano >= $3 AND start_time_unix_nano < $4)
+              OR (events_json IS NOT NULL AND strpos(events_json, '"exception"') > 0)
+          )
+        """;
+
+    private const string ErrorsSpansFilteredSql =
+        "SELECT trace_id, span_id, name, start_time_unix_nano, status_code, attributes_json, events_json, " +
+        RecordDefiniteP5 + " AS verified_in_sql, " +
+        "CASE WHEN " + RecordDefiniteP5 + " THEN NULL ELSE session_id END, " +
+        "CASE WHEN " + RecordDefiniteP5 + " THEN NULL ELSE resource_json END " +
+        "FROM spans WHERE project_id = $1 AND ($2 IS NULL OR service_name = $2) " +
+        "AND ((status_code = 2 AND start_time_unix_nano >= $3 AND start_time_unix_nano < $4) " +
+        "OR (events_json IS NOT NULL AND strpos(events_json, '\"exception\"') > 0)) " +
+        "AND " + RecordMaybeP5;
+
+    private const string TracesSlowestHasAmbiguousSql =
+        "SELECT EXISTS (SELECT 1 FROM spans WHERE project_id = $1 AND ($2 IS NULL OR service_name = $2) " +
+        "AND " + RecordMaybeP3 + " AND NOT " + RecordDefiniteP3 + ")";
+
+    private const string TracesSlowestFilteredSql =
+        "WITH matching_traces AS (" +
+        "  SELECT DISTINCT trace_id FROM spans WHERE project_id = $1 AND ($2 IS NULL OR service_name = $2) AND " + RecordDefiniteP7 +
+        "), trace_spans AS (" +
+        "  SELECT s.trace_id, s.span_id, s.parent_span_id, s.name, s.start_time_unix_nano, s.end_time_unix_nano, s.status_code " +
+        "  FROM spans s INNER JOIN matching_traces m ON m.trace_id = s.trace_id WHERE s.project_id = $1" +
+        "), roots AS (" +
+        "  SELECT s.trace_id, s.span_id, s.name, s.start_time_unix_nano, s.end_time_unix_nano, s.status_code, " +
+        "    CASE WHEN s.parent_span_id IS NULL THEN 0 " +
+        "         WHEN NOT EXISTS (SELECT 1 FROM trace_spans p WHERE p.trace_id = s.trace_id AND p.span_id = s.parent_span_id) THEN 0 " +
+        "         ELSE 1 END AS root_rank " +
+        "  FROM trace_spans s" +
+        "), per_trace AS (" +
+        "  SELECT trace_id, arg_min(name, (root_rank, start_time_unix_nano, span_id)) AS root_name, " +
+        "    min(start_time_unix_nano) AS trace_start, " +
+        "    CASE WHEN max(end_time_unix_nano) > min(start_time_unix_nano) THEN max(end_time_unix_nano) - min(start_time_unix_nano) ELSE 0::UBIGINT END AS elapsed_ns, " +
+        "    CASE WHEN bool_or(status_code = 2) THEN 'error' WHEN bool_or(status_code = 1) THEN 'ok' ELSE 'unset' END AS status " +
+        "  FROM roots GROUP BY trace_id" +
+        "), filtered AS (" +
+        "  SELECT trace_id, root_name, elapsed_ns, trace_start, status FROM per_trace " +
+        "  WHERE trace_start >= $3 AND trace_start < $4 AND ($5 IS NULL OR root_name = $5)" +
+        ") SELECT trace_id, root_name, elapsed_ns, trace_start, status, count(*) OVER () AS matched_count " +
+        "FROM filtered ORDER BY elapsed_ns DESC, trace_id ASC LIMIT $6";
+
+    private const string TracesSlowestCandidatesSql =
+        "WITH candidate_traces AS (" +
+        "  SELECT DISTINCT trace_id FROM spans WHERE project_id = $1 AND ($2 IS NULL OR service_name = $2) AND " + RecordMaybeP3 +
+        ") SELECT s.trace_id, s.span_id, s.parent_span_id, s.name, s.start_time_unix_nano, s.end_time_unix_nano, " +
+        "s.status_code, s.service_name, s.session_id, s.attributes_json, s.resource_json " +
+        "FROM spans s INNER JOIN candidate_traces c ON c.trace_id = s.trace_id WHERE s.project_id = $1";
+
+    private const string LogsSearchUnfilteredSql = """
+        SELECT
+            log_id,
+            trace_id,
+            span_id,
+            time_unix_nano,
+            observed_time_unix_nano,
+            received_time_unix_nano,
+            severity_number,
+            severity_text,
+            body,
+            service_name
+        FROM logs
+        WHERE project_id = $1
+          AND ($2 IS NULL OR service_name = $2)
+          AND coalesce(nullif(time_unix_nano, 0), nullif(observed_time_unix_nano, 0), received_time_unix_nano, 0) >= $3
+          AND coalesce(nullif(time_unix_nano, 0), nullif(observed_time_unix_nano, 0), received_time_unix_nano, 0) < $4
+          AND body IS NOT NULL
+          AND (
+              NOT json_valid(body)
+              OR json_type(body) != 'VARCHAR'
+              OR strpos(json_extract_string(body, '$'), $5) > 0
+          )
+        ORDER BY coalesce(nullif(time_unix_nano, 0), nullif(observed_time_unix_nano, 0)) DESC NULLS LAST,
+                 log_id ASC
+        """;
+
+    private const string LogsSearchFilteredSql =
+        "SELECT log_id, trace_id, span_id, time_unix_nano, observed_time_unix_nano, received_time_unix_nano, " +
+        "severity_number, severity_text, body, service_name, " +
+        RecordDefiniteP6 + " AS verified_in_sql, " +
+        "CASE WHEN " + RecordDefiniteP6 + " THEN NULL ELSE session_id END, " +
+        "CASE WHEN " + RecordDefiniteP6 + " THEN NULL ELSE attributes_json END, " +
+        "CASE WHEN " + RecordDefiniteP6 + " THEN NULL ELSE resource_json END " +
+        "FROM logs WHERE project_id = $1 AND ($2 IS NULL OR service_name = $2) " +
+        "AND coalesce(nullif(time_unix_nano, 0), nullif(observed_time_unix_nano, 0), received_time_unix_nano, 0) >= $3 " +
+        "AND coalesce(nullif(time_unix_nano, 0), nullif(observed_time_unix_nano, 0), received_time_unix_nano, 0) < $4 " +
+        "AND body IS NOT NULL AND (NOT json_valid(body) OR json_type(body) != 'VARCHAR' OR strpos(json_extract_string(body, '$'), $5) > 0) " +
+        "AND " + RecordMaybeP6 +
+        " ORDER BY coalesce(nullif(time_unix_nano, 0), nullif(observed_time_unix_nano, 0)) DESC NULLS LAST, log_id ASC";
+
+    private const string ChangesRecentUnfilteredSql =
+        "SELECT " + ResourceObservationRow.SelectColumnList +
+        " FROM resource_observations WHERE project_id = $1 AND observed_unix_nano < $2" +
+        " AND ($3 IS NULL OR service_name = $3)" +
+        " ORDER BY service_name ASC, observed_unix_nano ASC, sequence_number ASC";
+
+    private const string ChangesRecentFilteredSql =
+        "SELECT " + ResourceObservationRow.SelectColumnList +
+        " FROM resource_observations WHERE project_id = $1 AND observed_unix_nano < $2" +
+        " AND ($3 IS NULL OR service_name = $3) AND " + ResourceMaybeP4 +
+        " ORDER BY service_name ASC, observed_unix_nano ASC, sequence_number ASC";
+
     public async Task<AnalyticalResult> QueryAnalyticsAsync(
         string projectId,
         string? snapshotId,
@@ -97,14 +406,16 @@ internal sealed partial class DuckDbStore
 
         AnalyticalResult result = query switch
         {
-            SourcesStatusQuery => RunSourcesStatusSql(connection, tx, handle, windowSpec.Service, ct),
-            ErrorsRecentQuery => RunErrorsRecentSql(connection, tx, handle, windowSpec.Service, startNano, tracesEnd,
-                logsEnd, ct),
-            TracesSlowestQuery q => RunTracesSlowestSql(connection, tx, handle, windowSpec.Service, q.Operation,
-                q.Limit, startNano, tracesEnd, ct),
-            LogsSearchQuery q => RunLogsSearchSql(connection, tx, handle, windowSpec.Service, q.Query, startNano,
-                logsEnd, ct),
-            ChangesRecentQuery => RunChangesRecentSql(connection, tx, handle, windowSpec.Service, endNano, ct),
+            SourcesStatusQuery => RunSourcesStatusSql(connection, tx, handle, windowSpec.Service, windowSpec.Attributes,
+                ct),
+            ErrorsRecentQuery => RunErrorsRecentSql(connection, tx, handle, windowSpec.Service, windowSpec.Attributes,
+                startNano, tracesEnd, logsEnd, ct),
+            TracesSlowestQuery q => RunTracesSlowestSql(connection, tx, handle, windowSpec.Service,
+                windowSpec.Attributes, q.Operation, q.Limit, startNano, tracesEnd, ct),
+            LogsSearchQuery q => RunLogsSearchSql(connection, tx, handle, windowSpec.Service, windowSpec.Attributes,
+                q.Query, startNano, logsEnd, ct),
+            ChangesRecentQuery => RunChangesRecentSql(connection, tx, handle, windowSpec.Service, windowSpec.Attributes,
+                endNano, ct),
             TracesGetQuery q => RunTracesGetSql(connection, tx, handle, q.TraceId, tracesEnd, ct),
             null => throw new UnreachableException()
         };
@@ -200,37 +511,177 @@ internal sealed partial class DuckDbStore
         DbTransaction tx,
         SnapshotHandle snapshot,
         string? service,
+        IReadOnlyList<AttributeFilter>? attributes,
         CancellationToken ct)
     {
-        var services = new SortedSet<string>(StringComparer.Ordinal);
-        for (var i = 0; i < snapshot.Signals.Count; i++)
+        if (attributes is null or { Count: 0 })
         {
-            var svc = snapshot.Signals[i].ServiceName;
-            if (service is null || svc == service)
-                services.Add(svc);
+            var services = new SortedSet<string>(StringComparer.Ordinal);
+            for (var i = 0; i < snapshot.Signals.Count; i++)
+            {
+                var svc = snapshot.Signals[i].ServiceName;
+                if (service is null || svc == service)
+                    services.Add(svc);
+            }
+
+            using (var cmd = connection.CreateCommand())
+            {
+                cmd.Transaction = tx;
+                cmd.CommandText = service is null
+                    ? "SELECT DISTINCT service_name FROM resource_observations WHERE project_id = $1"
+                    : "SELECT DISTINCT service_name FROM resource_observations WHERE project_id = $1 AND service_name = $2";
+                if (service is null)
+                    AddParameters(cmd, snapshot.ProjectId);
+                else
+                    AddParameters(cmd, snapshot.ProjectId, service);
+                using var reader = cmd.ExecuteReader();
+                while (reader.Read())
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if (DuckDbValueReader.ReadString(reader, 0) is { } svc)
+                        services.Add(svc);
+                }
+            }
+
+            var ordered = services.Count is 0 ? [service ?? "unknown"] : services.ToArray();
+            return new SourcesStatusQueryResult(snapshot, ordered, snapshot.Signals.Count);
         }
 
+        var filtersJson = AttributeFilterMatcher.SerializeSqlFilters(attributes);
+        var matchedServices = new SortedSet<string>(StringComparer.Ordinal);
+        var signalMax = new Dictionary<(string Service, string Signal), ulong>();
+
+        void RecordSignal(string svc, string signal, ulong lastSeen)
+        {
+            matchedServices.Add(svc);
+            var key = (svc, signal);
+            if (!signalMax.TryGetValue(key, out var current) || lastSeen > current)
+                signalMax[key] = lastSeen;
+        }
+
+        AggregateSignalQuery(connection, tx, snapshot.ProjectId, service, filtersJson, attributes,
+            SourcesSpansDefiniteSql, SourcesSpansAmbiguousSql, "traces", RecordSignal, ct);
+        AggregateSignalQuery(connection, tx, snapshot.ProjectId, service, filtersJson, attributes,
+            SourcesLogsDefiniteSql, SourcesLogsAmbiguousSql, "logs", RecordSignal, ct);
+        AggregateSignalQuery(connection, tx, snapshot.ProjectId, service, filtersJson, attributes,
+            SourcesMetricsDefiniteSql, SourcesMetricsAmbiguousSql, "metrics", RecordSignal, ct);
+        AggregateResourceObservations(connection, tx, snapshot.ProjectId, service, filtersJson, attributes,
+            matchedServices, ct);
+
+        if (matchedServices.Count is 0 && service is not null)
+            matchedServices.Add(service);
+
+        long evidenceCount;
+        using (var countCmd = connection.CreateCommand())
+        {
+            countCmd.Transaction = tx;
+            countCmd.CommandText =
+                "SELECT (SELECT count(*) FROM spans WHERE project_id = $1)" +
+                " + (SELECT count(*) FROM logs WHERE project_id = $1)" +
+                " + (SELECT count(*) FROM metric_series WHERE project_id = $1)" +
+                " + (SELECT count(*) FROM resource_observations WHERE project_id = $1)";
+            AddParameters(countCmd, snapshot.ProjectId);
+            evidenceCount = Convert.ToInt64(countCmd.ExecuteScalar(), CultureInfo.InvariantCulture);
+        }
+
+        var activities = new List<SignalActivity>(signalMax.Count);
+        foreach (var ((svc, signal), lastSeen) in signalMax)
+            activities.Add(new SignalActivity(svc, signal, lastSeen));
+
+        return new SourcesStatusQueryResult(snapshot, [.. matchedServices], evidenceCount, activities);
+    }
+
+    private static void AggregateSignalQuery(
+        DuckDBConnection connection,
+        DbTransaction tx,
+        string projectId,
+        string? service,
+        string filtersJson,
+        IReadOnlyList<AttributeFilter> attributes,
+        string definiteSql,
+        string ambiguousSql,
+        string signalName,
+        Action<string, string, ulong> recordSignal,
+        CancellationToken ct)
+    {
         using (var cmd = connection.CreateCommand())
         {
             cmd.Transaction = tx;
-            cmd.CommandText = service is null
-                ? "SELECT DISTINCT service_name FROM resource_observations WHERE project_id = $1"
-                : "SELECT DISTINCT service_name FROM resource_observations WHERE project_id = $1 AND service_name = $2";
-            if (service is null)
-                AddParameters(cmd, snapshot.ProjectId);
-            else
-                AddParameters(cmd, snapshot.ProjectId, service);
+            cmd.CommandText = definiteSql;
+            cmd.Parameters.Add(new DuckDBParameter { Value = projectId });
+            cmd.Parameters.Add(new DuckDBParameter { Value = (object?)service ?? DBNull.Value });
+            cmd.Parameters.Add(new DuckDBParameter { Value = filtersJson });
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                ct.ThrowIfCancellationRequested();
+                recordSignal(reader.GetString(0), signalName, DuckDbValueReader.Read<ulong>(reader, 1, 0));
+            }
+        }
+
+        using (var ambigCmd = connection.CreateCommand())
+        {
+            ambigCmd.Transaction = tx;
+            ambigCmd.CommandText = ambiguousSql;
+            ambigCmd.Parameters.Add(new DuckDBParameter { Value = projectId });
+            ambigCmd.Parameters.Add(new DuckDBParameter { Value = (object?)service ?? DBNull.Value });
+            ambigCmd.Parameters.Add(new DuckDBParameter { Value = filtersJson });
+            using var reader = ambigCmd.ExecuteReader();
+            while (reader.Read())
+            {
+                ct.ThrowIfCancellationRequested();
+                var attrsJson = DuckDbValueReader.ReadString(reader, 2);
+                var resJson = DuckDbValueReader.ReadString(reader, 3);
+                var sessId = DuckDbValueReader.ReadString(reader, 4);
+                if (AttributeFilterMatcher.MatchesRecord(attributes, attrsJson, resJson, sessId))
+                    recordSignal(reader.GetString(0), signalName, DuckDbValueReader.Read<ulong>(reader, 1, 0));
+            }
+        }
+    }
+
+    private static void AggregateResourceObservations(
+        DuckDBConnection connection,
+        DbTransaction tx,
+        string projectId,
+        string? service,
+        string filtersJson,
+        IReadOnlyList<AttributeFilter> attributes,
+        SortedSet<string> matchedServices,
+        CancellationToken ct)
+    {
+        using (var cmd = connection.CreateCommand())
+        {
+            cmd.Transaction = tx;
+            cmd.CommandText = SourcesResourcesDefiniteSql;
+            cmd.Parameters.Add(new DuckDBParameter { Value = projectId });
+            cmd.Parameters.Add(new DuckDBParameter { Value = (object?)service ?? DBNull.Value });
+            cmd.Parameters.Add(new DuckDBParameter { Value = filtersJson });
             using var reader = cmd.ExecuteReader();
             while (reader.Read())
             {
                 ct.ThrowIfCancellationRequested();
                 if (DuckDbValueReader.ReadString(reader, 0) is { } svc)
-                    services.Add(svc);
+                    matchedServices.Add(svc);
             }
         }
 
-        var ordered = services.Count is 0 ? [service ?? "unknown"] : services.ToArray();
-        return new SourcesStatusQueryResult(snapshot, ordered, snapshot.Signals.Count);
+        using (var ambigCmd = connection.CreateCommand())
+        {
+            ambigCmd.Transaction = tx;
+            ambigCmd.CommandText = SourcesResourcesAmbiguousSql;
+            ambigCmd.Parameters.Add(new DuckDBParameter { Value = projectId });
+            ambigCmd.Parameters.Add(new DuckDBParameter { Value = (object?)service ?? DBNull.Value });
+            ambigCmd.Parameters.Add(new DuckDBParameter { Value = filtersJson });
+            using var reader = ambigCmd.ExecuteReader();
+            while (reader.Read())
+            {
+                ct.ThrowIfCancellationRequested();
+                var svc = DuckDbValueReader.ReadString(reader, 0);
+                var attrsJson = DuckDbValueReader.ReadString(reader, 1);
+                if (svc is not null && AttributeFilterMatcher.MatchesResource(attributes, attrsJson))
+                    matchedServices.Add(svc);
+            }
+        }
     }
 
     private static ErrorsRecentQueryResult RunErrorsRecentSql(
@@ -238,43 +689,26 @@ internal sealed partial class DuckDbStore
         DbTransaction tx,
         SnapshotHandle snapshot,
         string? service,
+        IReadOnlyList<AttributeFilter>? attributes,
         ulong startNano,
         ulong tracesEnd,
         ulong logsEnd,
         CancellationToken ct)
     {
+        var hasFilter = attributes is { Count: > 0 };
+        var filtersJson = hasFilter ? AttributeFilterMatcher.SerializeSqlFilters(attributes!) : null;
+
         var logs = new List<ErrorLogCandidate>();
         using (var logCmd = connection.CreateCommand())
         {
             logCmd.Transaction = tx;
-            logCmd.CommandText = """
-                                 SELECT
-                                     l.trace_id,
-                                     l.span_id,
-                                     l.time_unix_nano,
-                                     l.observed_time_unix_nano,
-                                     l.received_time_unix_nano,
-                                     l.event_name,
-                                     l.attributes_json,
-                                     s.name
-                                 FROM logs l
-                                 LEFT JOIN spans s
-                                   ON s.project_id = l.project_id
-                                  AND s.trace_id = l.trace_id
-                                  AND s.span_id = l.span_id
-                                 WHERE l.project_id = $1
-                                   AND ($2 IS NULL OR l.service_name = $2)
-                                   AND coalesce(nullif(l.time_unix_nano, 0), nullif(l.observed_time_unix_nano, 0), l.received_time_unix_nano, 0) >= $3
-                                   AND coalesce(nullif(l.time_unix_nano, 0), nullif(l.observed_time_unix_nano, 0), l.received_time_unix_nano, 0) < $4
-                                   AND (
-                                       l.event_name = 'exception'
-                                       OR (l.event_name IS NULL AND l.attributes_json IS NOT NULL AND strpos(l.attributes_json, '"event.name"') > 0)
-                                   )
-                                 """;
+            logCmd.CommandText = hasFilter ? ErrorsLogsFilteredSql : ErrorsLogsUnfilteredSql;
             logCmd.Parameters.Add(new DuckDBParameter { Value = snapshot.ProjectId });
             logCmd.Parameters.Add(new DuckDBParameter { Value = (object?)service ?? DBNull.Value });
             logCmd.Parameters.Add(new DuckDBParameter { Value = startNano });
             logCmd.Parameters.Add(new DuckDBParameter { Value = logsEnd });
+            if (filtersJson is not null)
+                logCmd.Parameters.Add(new DuckDBParameter { Value = filtersJson });
             using var reader = logCmd.ExecuteReader();
             while (reader.Read())
             {
@@ -287,7 +721,10 @@ internal sealed partial class DuckDbStore
                     DuckDbValueReader.Read<ulong>(reader, 4),
                     DuckDbValueReader.ReadString(reader, 5),
                     DuckDbValueReader.ReadString(reader, 6),
-                    DuckDbValueReader.ReadString(reader, 7)));
+                    DuckDbValueReader.ReadString(reader, 7),
+                    hasFilter ? reader.GetBoolean(8) : true,
+                    hasFilter ? DuckDbValueReader.ReadString(reader, 9) : null,
+                    hasFilter ? DuckDbValueReader.ReadString(reader, 10) : null));
             }
         }
 
@@ -295,27 +732,13 @@ internal sealed partial class DuckDbStore
         using (var spanCmd = connection.CreateCommand())
         {
             spanCmd.Transaction = tx;
-            spanCmd.CommandText = """
-                                  SELECT
-                                      trace_id,
-                                      span_id,
-                                      name,
-                                      start_time_unix_nano,
-                                      status_code,
-                                      attributes_json,
-                                      events_json
-                                  FROM spans
-                                  WHERE project_id = $1
-                                    AND ($2 IS NULL OR service_name = $2)
-                                    AND (
-                                        (status_code = 2 AND start_time_unix_nano >= $3 AND start_time_unix_nano < $4)
-                                        OR (events_json IS NOT NULL AND strpos(events_json, '"exception"') > 0)
-                                    )
-                                  """;
+            spanCmd.CommandText = hasFilter ? ErrorsSpansFilteredSql : ErrorsSpansUnfilteredSql;
             spanCmd.Parameters.Add(new DuckDBParameter { Value = snapshot.ProjectId });
             spanCmd.Parameters.Add(new DuckDBParameter { Value = (object?)service ?? DBNull.Value });
             spanCmd.Parameters.Add(new DuckDBParameter { Value = startNano });
             spanCmd.Parameters.Add(new DuckDBParameter { Value = tracesEnd });
+            if (filtersJson is not null)
+                spanCmd.Parameters.Add(new DuckDBParameter { Value = filtersJson });
             using var reader = spanCmd.ExecuteReader();
             while (reader.Read())
             {
@@ -327,7 +750,10 @@ internal sealed partial class DuckDbStore
                     DuckDbValueReader.Read<ulong>(reader, 3, 0),
                     DuckDbValueReader.Read<byte>(reader, 4, 0),
                     DuckDbValueReader.ReadString(reader, 5),
-                    DuckDbValueReader.ReadString(reader, 6)));
+                    DuckDbValueReader.ReadString(reader, 6),
+                    hasFilter ? reader.GetBoolean(7) : true,
+                    hasFilter ? DuckDbValueReader.ReadString(reader, 8) : null,
+                    hasFilter ? DuckDbValueReader.ReadString(reader, 9) : null));
             }
         }
 
@@ -349,81 +775,115 @@ internal sealed partial class DuckDbStore
         DbTransaction tx,
         SnapshotHandle snapshot,
         string? service,
+        IReadOnlyList<AttributeFilter>? attributes,
         string? operation,
         int limit,
         ulong startNano,
         ulong tracesEnd,
         CancellationToken ct)
     {
+        var hasFilter = attributes is { Count: > 0 };
+        var filtersJson = hasFilter ? AttributeFilterMatcher.SerializeSqlFilters(attributes!) : null;
+        var hasAmbiguous = false;
+        if (filtersJson is not null)
+        {
+            using var checkCmd = connection.CreateCommand();
+            checkCmd.Transaction = tx;
+            checkCmd.CommandText = TracesSlowestHasAmbiguousSql;
+            checkCmd.Parameters.Add(new DuckDBParameter { Value = snapshot.ProjectId });
+            checkCmd.Parameters.Add(new DuckDBParameter { Value = (object?)service ?? DBNull.Value });
+            checkCmd.Parameters.Add(new DuckDBParameter { Value = filtersJson });
+            hasAmbiguous = checkCmd.ExecuteScalar() is true;
+        }
+
+        long spanCount;
+        using (var countCmd = connection.CreateCommand())
+        {
+            countCmd.Transaction = tx;
+            countCmd.CommandText = "SELECT count(*) FROM spans WHERE project_id = $1";
+            AddParameters(countCmd, snapshot.ProjectId);
+            spanCount = Convert.ToInt64(countCmd.ExecuteScalar(), CultureInfo.InvariantCulture);
+        }
+
+        if (hasAmbiguous)
+        {
+            return RunTracesSlowestWithCSharpFilter(connection, tx, snapshot, service, filtersJson!, attributes!,
+                operation, limit, startNano, tracesEnd, spanCount, ct);
+        }
+
         var traces = new List<SlowTraceCandidate>(Math.Min(limit, 100));
         var matched = 0;
         using (var cmd = connection.CreateCommand())
         {
             cmd.Transaction = tx;
-            cmd.CommandText = """
-                              WITH trace_spans AS (
-                                  SELECT trace_id, span_id, parent_span_id, name, start_time_unix_nano, end_time_unix_nano, status_code, service_name
-                                  FROM spans
-                                  WHERE project_id = $1
-                              ),
-                              roots AS (
-                                  SELECT
-                                      s.trace_id,
-                                      s.span_id,
-                                      s.name,
-                                      s.start_time_unix_nano,
-                                      s.end_time_unix_nano,
-                                      s.status_code,
-                                      s.service_name,
-                                      CASE
-                                          WHEN s.parent_span_id IS NULL THEN 0
-                                          WHEN NOT EXISTS (
-                                              SELECT 1 FROM trace_spans p
-                                              WHERE p.trace_id = s.trace_id AND p.span_id = s.parent_span_id
-                                          ) THEN 0
-                                          ELSE 1
-                                      END AS root_rank
-                                  FROM trace_spans s
-                              ),
-                              per_trace AS (
-                                  SELECT
-                                      trace_id,
-                                      arg_min(name, (root_rank, start_time_unix_nano, span_id)) AS root_name,
-                                      min(start_time_unix_nano) AS trace_start,
-                                      CASE WHEN max(end_time_unix_nano) > min(start_time_unix_nano)
-                                           THEN max(end_time_unix_nano) - min(start_time_unix_nano)
-                                           ELSE 0::UBIGINT END AS elapsed_ns,
-                                      CASE WHEN bool_or(status_code = 2) THEN 'error'
-                                           WHEN bool_or(status_code = 1) THEN 'ok'
-                                           ELSE 'unset' END AS status,
-                                      coalesce(bool_or($2 IS NULL OR service_name = $2), false) AS matches_service
-                                  FROM roots
-                                  GROUP BY trace_id
-                              ),
-                              filtered AS (
-                                  SELECT trace_id, root_name, elapsed_ns, trace_start, status
-                                  FROM per_trace
-                                  WHERE trace_start >= $3 AND trace_start < $4
-                                    AND matches_service
-                                    AND ($5 IS NULL OR root_name = $5)
-                              )
-                              SELECT
-                                  trace_id,
-                                  root_name,
-                                  elapsed_ns,
-                                  trace_start,
-                                  status,
-                                  count(*) OVER () AS matched_count
-                              FROM filtered
-                              ORDER BY elapsed_ns DESC, trace_id ASC
-                              LIMIT $6
-                              """;
+            cmd.CommandText = hasFilter
+                ? TracesSlowestFilteredSql
+                : """
+                  WITH trace_spans AS (
+                      SELECT trace_id, span_id, parent_span_id, name, start_time_unix_nano, end_time_unix_nano, status_code, service_name
+                      FROM spans
+                      WHERE project_id = $1
+                  ),
+                  roots AS (
+                      SELECT
+                          s.trace_id,
+                          s.span_id,
+                          s.name,
+                          s.start_time_unix_nano,
+                          s.end_time_unix_nano,
+                          s.status_code,
+                          s.service_name,
+                          CASE
+                              WHEN s.parent_span_id IS NULL THEN 0
+                              WHEN NOT EXISTS (
+                                  SELECT 1 FROM trace_spans p
+                                  WHERE p.trace_id = s.trace_id AND p.span_id = s.parent_span_id
+                              ) THEN 0
+                              ELSE 1
+                          END AS root_rank
+                      FROM trace_spans s
+                  ),
+                  per_trace AS (
+                      SELECT
+                          trace_id,
+                          arg_min(name, (root_rank, start_time_unix_nano, span_id)) AS root_name,
+                          min(start_time_unix_nano) AS trace_start,
+                          CASE WHEN max(end_time_unix_nano) > min(start_time_unix_nano)
+                               THEN max(end_time_unix_nano) - min(start_time_unix_nano)
+                               ELSE 0::UBIGINT END AS elapsed_ns,
+                          CASE WHEN bool_or(status_code = 2) THEN 'error'
+                               WHEN bool_or(status_code = 1) THEN 'ok'
+                               ELSE 'unset' END AS status,
+                          coalesce(bool_or($2 IS NULL OR service_name = $2), false) AS matches_service
+                      FROM roots
+                      GROUP BY trace_id
+                  ),
+                  filtered AS (
+                      SELECT trace_id, root_name, elapsed_ns, trace_start, status
+                      FROM per_trace
+                      WHERE trace_start >= $3 AND trace_start < $4
+                        AND matches_service
+                        AND ($5 IS NULL OR root_name = $5)
+                  )
+                  SELECT
+                      trace_id,
+                      root_name,
+                      elapsed_ns,
+                      trace_start,
+                      status,
+                      count(*) OVER () AS matched_count
+                  FROM filtered
+                  ORDER BY elapsed_ns DESC, trace_id ASC
+                  LIMIT $6
+                  """;
             cmd.Parameters.Add(new DuckDBParameter { Value = snapshot.ProjectId });
             cmd.Parameters.Add(new DuckDBParameter { Value = (object?)service ?? DBNull.Value });
             cmd.Parameters.Add(new DuckDBParameter { Value = startNano });
             cmd.Parameters.Add(new DuckDBParameter { Value = tracesEnd });
             cmd.Parameters.Add(new DuckDBParameter { Value = (object?)operation ?? DBNull.Value });
             cmd.Parameters.Add(new DuckDBParameter { Value = limit });
+            if (filtersJson is not null)
+                cmd.Parameters.Add(new DuckDBParameter { Value = filtersJson });
 
             using var reader = cmd.ExecuteReader();
             while (reader.Read())
@@ -439,63 +899,168 @@ internal sealed partial class DuckDbStore
             }
         }
 
-        long spanCount;
-        using (var countCmd = connection.CreateCommand())
-        {
-            countCmd.Transaction = tx;
-            countCmd.CommandText = "SELECT count(*) FROM spans WHERE project_id = $1";
-            AddParameters(countCmd, snapshot.ProjectId);
-            spanCount = Convert.ToInt64(countCmd.ExecuteScalar(), CultureInfo.InvariantCulture);
-        }
-
         return new TracesSlowestQueryResult(snapshot, traces, matched, spanCount);
     }
+
+    private static TracesSlowestQueryResult RunTracesSlowestWithCSharpFilter(
+        DuckDBConnection connection,
+        DbTransaction tx,
+        SnapshotHandle snapshot,
+        string? service,
+        string filtersJson,
+        IReadOnlyList<AttributeFilter> attributes,
+        string? operation,
+        int limit,
+        ulong startNano,
+        ulong tracesEnd,
+        long spanCount,
+        CancellationToken ct)
+    {
+        var byTrace = new Dictionary<string, List<SlowTraceSpanCandidate>>(StringComparer.Ordinal);
+        using (var cmd = connection.CreateCommand())
+        {
+            cmd.Transaction = tx;
+            cmd.CommandText = TracesSlowestCandidatesSql;
+            cmd.Parameters.Add(new DuckDBParameter { Value = snapshot.ProjectId });
+            cmd.Parameters.Add(new DuckDBParameter { Value = (object?)service ?? DBNull.Value });
+            cmd.Parameters.Add(new DuckDBParameter { Value = filtersJson });
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                ct.ThrowIfCancellationRequested();
+                var traceId = reader.GetString(0);
+                if (!byTrace.TryGetValue(traceId, out var list))
+                {
+                    list = [];
+                    byTrace[traceId] = list;
+                }
+
+                list.Add(new SlowTraceSpanCandidate(
+                    traceId,
+                    reader.GetString(1),
+                    DuckDbValueReader.ReadString(reader, 2),
+                    reader.GetString(3),
+                    DuckDbValueReader.Read<ulong>(reader, 4, 0),
+                    DuckDbValueReader.Read<ulong>(reader, 5, 0),
+                    DuckDbValueReader.Read<byte>(reader, 6, 0),
+                    DuckDbValueReader.ReadString(reader, 7),
+                    DuckDbValueReader.ReadString(reader, 8),
+                    DuckDbValueReader.ReadString(reader, 9),
+                    DuckDbValueReader.ReadString(reader, 10)));
+            }
+        }
+
+        var ranked = new List<SlowTraceCandidate>();
+        foreach (var (_, list) in byTrace)
+        {
+            var matchedSpan = false;
+            for (var i = 0; i < list.Count; i++)
+            {
+                var span = list[i];
+                if ((service is null || span.ServiceName == service) &&
+                    AttributeFilterMatcher.MatchesRecord(attributes, span.AttributesJson, span.ResourceJson,
+                        span.SessionId))
+                {
+                    matchedSpan = true;
+                    break;
+                }
+            }
+
+            if (!matchedSpan)
+                continue;
+
+            list.Sort(static (left, right) =>
+            {
+                var cmp = left.StartTimeUnixNano.CompareTo(right.StartTimeUnixNano);
+                return cmp != 0 ? cmp : string.CompareOrdinal(left.SpanId, right.SpanId);
+            });
+            var ids = new HashSet<string>(StringComparer.Ordinal);
+            var traceStart = ulong.MaxValue;
+            var traceEnd = 0UL;
+            var hasError = false;
+            var hasOk = false;
+            for (var i = 0; i < list.Count; i++)
+            {
+                var span = list[i];
+                ids.Add(span.SpanId);
+                if (span.StartTimeUnixNano < traceStart) traceStart = span.StartTimeUnixNano;
+                if (span.EndTimeUnixNano > traceEnd) traceEnd = span.EndTimeUnixNano;
+                if (span.StatusCode == 2) hasError = true;
+                else if (span.StatusCode == 1) hasOk = true;
+            }
+
+            if (traceStart < startNano || traceStart >= tracesEnd)
+                continue;
+
+            var root = list[0];
+            for (var i = 0; i < list.Count; i++)
+            {
+                if (list[i].ParentSpanId is null || !ids.Contains(list[i].ParentSpanId!))
+                {
+                    root = list[i];
+                    break;
+                }
+            }
+
+            if (operation is not null && root.Name != operation)
+                continue;
+
+            var elapsed = traceEnd > traceStart ? traceEnd - traceStart : 0UL;
+            var status = hasError ? "error" : hasOk ? "ok" : "unset";
+            ranked.Add(new SlowTraceCandidate(root.TraceId, root.Name, elapsed, traceStart, status));
+        }
+
+        ranked.Sort(static (left, right) =>
+        {
+            var cmp = right.ElapsedNs.CompareTo(left.ElapsedNs);
+            return cmp != 0 ? cmp : string.CompareOrdinal(left.TraceId, right.TraceId);
+        });
+
+        var matchedCount = ranked.Count;
+        if (ranked.Count > limit)
+            ranked.RemoveRange(limit, ranked.Count - limit);
+
+        return new TracesSlowestQueryResult(snapshot, ranked, matchedCount, spanCount);
+    }
+
+    private sealed record SlowTraceSpanCandidate(
+        string TraceId,
+        string SpanId,
+        string? ParentSpanId,
+        string Name,
+        ulong StartTimeUnixNano,
+        ulong EndTimeUnixNano,
+        byte StatusCode,
+        string? ServiceName,
+        string? SessionId,
+        string? AttributesJson,
+        string? ResourceJson);
 
     private static LogsSearchQueryResult RunLogsSearchSql(
         DuckDBConnection connection,
         DbTransaction tx,
         SnapshotHandle snapshot,
         string? service,
+        IReadOnlyList<AttributeFilter>? attributes,
         string query,
         ulong startNano,
         ulong logsEnd,
         CancellationToken ct)
     {
+        var hasFilter = attributes is { Count: > 0 };
+        var filtersJson = hasFilter ? AttributeFilterMatcher.SerializeSqlFilters(attributes!) : null;
         var logs = new List<LogSearchCandidate>();
         using (var cmd = connection.CreateCommand())
         {
             cmd.Transaction = tx;
-            cmd.CommandText = """
-                              SELECT
-                                  log_id,
-                                  trace_id,
-                                  span_id,
-                                  time_unix_nano,
-                                  observed_time_unix_nano,
-                                  received_time_unix_nano,
-                                  severity_number,
-                                  severity_text,
-                                  body,
-                                  service_name
-                              FROM logs
-                              WHERE project_id = $1
-                                AND ($2 IS NULL OR service_name = $2)
-                                AND coalesce(nullif(time_unix_nano, 0), nullif(observed_time_unix_nano, 0), received_time_unix_nano, 0) >= $3
-                                AND coalesce(nullif(time_unix_nano, 0), nullif(observed_time_unix_nano, 0), received_time_unix_nano, 0) < $4
-                                AND body IS NOT NULL
-                                AND (
-                                    NOT json_valid(body)
-                                    OR json_type(body) != 'VARCHAR'
-                                    OR strpos(json_extract_string(body, '$'), $5) > 0
-                                )
-                              ORDER BY coalesce(nullif(time_unix_nano, 0), nullif(observed_time_unix_nano, 0)) DESC NULLS LAST,
-                                       log_id ASC
-                              """;
+            cmd.CommandText = hasFilter ? LogsSearchFilteredSql : LogsSearchUnfilteredSql;
             cmd.Parameters.Add(new DuckDBParameter { Value = snapshot.ProjectId });
             cmd.Parameters.Add(new DuckDBParameter { Value = (object?)service ?? DBNull.Value });
             cmd.Parameters.Add(new DuckDBParameter { Value = startNano });
             cmd.Parameters.Add(new DuckDBParameter { Value = logsEnd });
             cmd.Parameters.Add(new DuckDBParameter { Value = query });
+            if (filtersJson is not null)
+                cmd.Parameters.Add(new DuckDBParameter { Value = filtersJson });
 
             using var reader = cmd.ExecuteReader();
             while (reader.Read())
@@ -511,7 +1076,11 @@ internal sealed partial class DuckDbStore
                     DuckDbValueReader.Read<byte>(reader, 6, 0),
                     DuckDbValueReader.ReadString(reader, 7),
                     DuckDbValueReader.ReadString(reader, 8),
-                    DuckDbValueReader.ReadString(reader, 9)));
+                    DuckDbValueReader.ReadString(reader, 9),
+                    hasFilter ? reader.GetBoolean(10) : true,
+                    hasFilter ? DuckDbValueReader.ReadString(reader, 11) : null,
+                    hasFilter ? DuckDbValueReader.ReadString(reader, 12) : null,
+                    hasFilter ? DuckDbValueReader.ReadString(reader, 13) : null));
             }
         }
 
@@ -532,20 +1101,22 @@ internal sealed partial class DuckDbStore
         DbTransaction tx,
         SnapshotHandle snapshot,
         string? service,
+        IReadOnlyList<AttributeFilter>? attributes,
         ulong endNano,
         CancellationToken ct)
     {
+        var hasFilter = attributes is { Count: > 0 };
+        var filtersJson = hasFilter ? AttributeFilterMatcher.SerializeSqlFilters(attributes!) : null;
         var resources = new List<ResourceObservationRow>();
         using (var cmd = connection.CreateCommand())
         {
             cmd.Transaction = tx;
-            cmd.CommandText = "SELECT " + ResourceObservationRow.SelectColumnList +
-                              " FROM resource_observations WHERE project_id = $1 AND observed_unix_nano < $2" +
-                              " AND ($3 IS NULL OR service_name = $3)" +
-                              " ORDER BY service_name ASC, observed_unix_nano ASC, sequence_number ASC";
+            cmd.CommandText = hasFilter ? ChangesRecentFilteredSql : ChangesRecentUnfilteredSql;
             cmd.Parameters.Add(new DuckDBParameter { Value = snapshot.ProjectId });
             cmd.Parameters.Add(new DuckDBParameter { Value = endNano });
             cmd.Parameters.Add(new DuckDBParameter { Value = (object?)service ?? DBNull.Value });
+            if (filtersJson is not null)
+                cmd.Parameters.Add(new DuckDBParameter { Value = filtersJson });
 
             using var reader = cmd.ExecuteReader();
             while (reader.Read())

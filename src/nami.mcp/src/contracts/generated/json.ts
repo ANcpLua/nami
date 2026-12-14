@@ -146,8 +146,15 @@ export interface Freshness {
   "truncated": boolean;
 }
 
+export interface AttributeFilter {
+  "key": string;
+  "value": string;
+}
+
 export interface ToolReadInput {
   "service"?: string;
+  "session_id"?: string;
+  "attributes"?: AttributeFilter[];
   "since"?: string;
   "fields"?: string[];
   "max_bytes"?: number;

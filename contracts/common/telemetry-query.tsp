@@ -32,12 +32,32 @@ model Freshness {
   truncated: boolean;
 }
 
+@doc("Exact, case-sensitive key-value predicate matched against record or resource attributes.")
+model AttributeFilter {
+  @doc("Exact, case-sensitive attribute key, for example session.id, gen_ai.agent.name, or http.request.method.")
+  @minLength(1)
+  @maxLength(256)
+  key: string;
+
+  @doc("Exact, case-sensitive attribute value matched against the attribute's text form (plain text for strings, booleans and numbers; canonical JSON for arrays, maps and bytes).")
+  @maxLength(4096)
+  value: string;
+}
+
 @doc("Arguments shared by every read-only tool.")
 model ToolReadInput {
   @doc("Only telemetry from the service with exactly this service.name (case-sensitive). sources_status lists the names; an unknown name is refused with the known ones.")
   @minLength(1)
   @maxLength(256)
   service?: string;
+
+  @doc("Only telemetry carrying this session.id on the record or its resource. Shorthand for an attributes filter on session.id; combined with attributes when both are passed.")
+  @encodedName("application/json", "session_id")
+  sessionId?: SessionId;
+
+  @doc("Only telemetry whose record or resource attributes match every key-value pair (exact, case-sensitive AND; at most 32 pairs). Spans, logs and metrics check record and resource attributes; changes_recent checks resource attributes; sources_status reports services and signals with matching telemetry.")
+  @maxItems(32)
+  attributes?: AttributeFilter[];
 
   @doc("Start of the window: a negative duration relative to now (-30s, -15m, -2h, -7d) or a past RFC 3339 time (2026-11-22T13:00:00Z). The window ends now (when the snapshot was taken). Default -60m. traces_get reads a trace whole whatever since says.")
   since?: TimeSpec = "-60m";

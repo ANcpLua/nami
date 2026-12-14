@@ -1,3 +1,5 @@
+using Nami.Api.Contracts.Common;
+
 namespace Nami.Collector.Storage;
 
 /// <summary>
@@ -7,7 +9,8 @@ namespace Nami.Collector.Storage;
 internal readonly record struct WindowSpec(
     DateTimeOffset? AbsoluteStart,
     TimeSpan? RelativeOffset,
-    string? Service)
+    string? Service,
+    IReadOnlyList<AttributeFilter>? Attributes = null)
 {
     public DateTimeOffset ResolveStart(DateTimeOffset capturedAt)
     {
@@ -52,6 +55,11 @@ internal readonly union AnalyticalQuery(
     ChangesRecentQuery,
     TracesGetQuery);
 
+internal sealed record SignalActivity(
+    string ServiceName,
+    string Signal,
+    ulong LastSeenUnixNano);
+
 internal sealed record ErrorLogCandidate(
     string? TraceId,
     string? SpanId,
@@ -60,7 +68,10 @@ internal sealed record ErrorLogCandidate(
     ulong? ReceivedTimeUnixNano,
     string? EventName,
     string? AttributesJson,
-    string? SpanName);
+    string? SpanName,
+    bool VerifiedInSql = true,
+    string? SessionId = null,
+    string? ResourceJson = null);
 
 internal sealed record ErrorSpanCandidate(
     string TraceId,
@@ -69,7 +80,10 @@ internal sealed record ErrorSpanCandidate(
     ulong StartTimeUnixNano,
     byte StatusCode,
     string? AttributesJson,
-    string? EventsJson);
+    string? EventsJson,
+    bool VerifiedInSql = true,
+    string? SessionId = null,
+    string? ResourceJson = null);
 
 internal sealed record SlowTraceCandidate(
     string TraceId,
@@ -88,12 +102,17 @@ internal sealed record LogSearchCandidate(
     byte SeverityNumber,
     string? SeverityText,
     string? Body,
-    string? ServiceName);
+    string? ServiceName,
+    bool VerifiedInSql = true,
+    string? SessionId = null,
+    string? AttributesJson = null,
+    string? ResourceJson = null);
 
 internal sealed record SourcesStatusQueryResult(
     SnapshotHandle Snapshot,
     string[] Services,
-    long EvidenceCount);
+    long EvidenceCount,
+    IReadOnlyList<SignalActivity>? FilteredSignals = null);
 
 internal sealed record ErrorsRecentQueryResult(
     SnapshotHandle Snapshot,

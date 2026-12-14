@@ -605,4 +605,36 @@ public sealed class HostTransportTests(TestContext context)
         Assert.AreEqual(ContractRevision.Value, json.RootElement.GetProperty("contract_revision").GetString());
         Assert.AreEqual("healthy", json.RootElement.GetProperty("status").GetString());
     }
+
+    [TestMethod]
+    [Timeout(90000, CooperativeCancellation = true)]
+    public async Task SessionAndAttributeFilter_ThroughMcpHost_IsolatesSessionTelemetry()
+    {
+        await using var host = await McpHarness.StartAsync(TestData.HostBinary, false,
+            context.TestTempDirectory ?? throw new InvalidOperationException("Missing test temp directory"),
+            context.CancellationToken);
+        var now = TestData.Nanos(DateTimeOffset.UtcNow.AddSeconds(-2));
+        var attrsA = new JsonArray(OtlpData.Attribute("session.id", "e2e-sess-a"),
+            OtlpData.Attribute("gen_ai.agent.name", "worker-a"));
+        var attrsB = new JsonArray(OtlpData.Attribute("session.id", "e2e-sess-b"),
+            OtlpData.Attribute("gen_ai.agent.name", "worker-b"));
+
+        using (var resp = await host.SendJsonAsync("traces",
+                   OtlpData.Traces(now, offset: 0, attributes: attrsA, error: true), context.CancellationToken))
+            Assert.AreEqual(HttpStatusCode.OK, resp.StatusCode);
+        using (var resp = await host.SendJsonAsync("traces",
+                   OtlpData.Traces(now, offset: 1, attributes: attrsB, error: true), context.CancellationToken))
+            Assert.AreEqual(HttpStatusCode.OK, resp.StatusCode);
+
+        var filtered = Content(await host.CallAsync("traces_slowest",
+            """{"session_id":"e2e-sess-a","attributes":[{"key":"gen_ai.agent.name","value":"worker-a"}]}""",
+            context.CancellationToken));
+        var trace = Assert.ContainsSingle(filtered.GetProperty("traces").EnumerateArray().ToArray());
+        Assert.AreEqual(1.ToString("x32", CultureInfo.InvariantCulture), trace.GetProperty("trace_id").GetString());
+
+        var sources = Content(await host.CallAsync("sources_status",
+            """{"session_id":"e2e-sess-a"}""", context.CancellationToken));
+        var svc = Assert.ContainsSingle(sources.GetProperty("services").EnumerateArray().ToArray());
+        Assert.AreEqual("checkout", svc.GetProperty("service").GetString());
+    }
 }

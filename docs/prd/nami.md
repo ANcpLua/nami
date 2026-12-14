@@ -180,7 +180,7 @@ Sechs Lese-Tools für Agenten, unabhängig von Zielanwendung und Agentenhost. Wi
 | `logs_search` | Diese Logzeile, literal | `query`, `service`, `since` | `search_logs` |
 | `changes_recent` | Was hat sich seit wann geändert | `service`, `since` | `list_releases` + `ci_log`, aus `vcs.*`, `cicd.*` und `deployment.*` der Resource |
 
-Jedes Tool nimmt zusätzlich `fields`, `max_bytes` und relative Zeiten (`-15m`). Jedes Ergebnis trägt den Freshness-Block, `ToolCoverage` um die Wasserlinie erweitert:
+Jedes Tool nimmt zusätzlich `session_id`, `attributes` (`[{ key, value }]`, exaktes case-sensitives UND auf Record- und Resource-Attributen), `fields`, `max_bytes` und relative Zeiten (`-15m`). Jedes Ergebnis trägt den Freshness-Block, `ToolCoverage` um die Wasserlinie erweitert:
 
 ```yaml
 freshness:
@@ -207,6 +207,7 @@ freshness:
 | T11 | Profiles und Baggage antworten `DataUnavailable` mit Grund; kein leerer Erfolg für ein Signal ohne Ziel. | `code == "data_unavailable"` |
 | T12 | `traceparent` aus `_meta` wird extrahiert; der Tool-Span ist Kind des Agenten-Spans; fehlendes `_meta` → neuer Root, kein Fehler. | Parent-Beziehung; Root ohne Parent |
 | T13 | `since` ist halboffen `[start, now)` gegen die Wasserlinie; ein Record exakt bei `start` zählt, einer jenseits der Wasserlinie nie. | Randwerte |
+| T14 | `session_id` und `attributes` (`[{ key, value }]`, bis zu 32 Paare) filtern jedes Lese-Tool exakt und case-sensitiv per UND über Record- und Resource-Attribute (`changes_recent` über Resource-Beobachtungen; `sources_status` über Signale mit passenden Records; `traces_get` liefert den gesamten Trace, wenn mindestens ein Span passt, sonst `not_found`). Live-DuckDB-Pushdown und eingefrorener Snapshot sind byte-identisch. | Alle 6 Tools, Live vs. Snapshot, `Assert.AreEqual` |
 
 ## E2E-Harness
 

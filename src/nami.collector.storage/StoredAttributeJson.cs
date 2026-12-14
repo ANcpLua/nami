@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Nami.Api.Contracts.Common;
 
 namespace Nami.Collector.Storage;
@@ -40,6 +41,35 @@ internal static class StoredAttributeJson
             : null;
     }
 
-    private static AttributeValue? Decode(JsonElement value) =>
+    /// <summary>
+    ///     Canonical text form of a contract attribute value: plain text for strings, booleans and numbers
+    ///     (a double as the contract's canonical number); canonical JSON for bytes, arrays and key-value lists.
+    /// </summary>
+    internal static string? Text(AttributeValue? value)
+    {
+        return value switch
+        {
+            null => null,
+            AttributeValue.StringValue text => text.Value,
+            AttributeValue.BoolValue flag => flag.Value ? "true" : "false",
+            AttributeValue.ObjectValue structured => structured.Value switch
+            {
+                AttributeIntValue number => number.Value.ToString(CultureInfo.InvariantCulture),
+                AttributeDoubleValue => CanonicalNumber(structured),
+                AttributeBytesValue or AttributeKeyValueListValue => structured.ToStableString(),
+                null => throw new UnreachableException()
+            },
+            AttributeValue.ArrayValue array => array.ToStableString()
+        };
+    }
+
+    internal static AttributeValue? Decode(JsonElement value) =>
         StoredAttributeProjection.ToContract(value.Deserialize(StorageJsonSerializerContext.Default.StoredAttributeValue));
+
+    private static string CanonicalNumber(AttributeValue value)
+    {
+        using var document = JsonDocument.Parse(value.ToStableString());
+        var number = document.RootElement.GetProperty("value");
+        return number.ValueKind == JsonValueKind.String ? number.GetString()! : number.GetRawText();
+    }
 }

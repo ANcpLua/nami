@@ -21,7 +21,7 @@
     "unevaluatedProperties": {
         "not": {}
     },
-    "description": "Find log records whose body contains query as literal, case-sensitive text (not a regular expression, no wildcards), newest first, in the window (since, default the last hour). Only the body is searched, not attributes, severity or the service name; narrow by service with service. Each record has its timestamp, severity, body, service and, when the log was written inside a span, trace_id and span_id for traces_get. Prefer several short, distinctive queries (an error code, an exception class name) over one long sentence.",
+    "description": "Find log records whose body contains query as literal, case-sensitive text (not a regular expression, no wildcards), newest first, in the window (since, default the last hour). Only the body is searched, not attributes, severity or the service name; narrow by service with service, or by record and resource attributes with session_id or attributes. Each record has its timestamp, severity, body, service and, when the log was written inside a span, trace_id and span_id for traces_get. Prefer several short, distinctive queries (an error code, an exception class name) over one long sentence.",
     "$defs": {
         "ToolReadInput": {
             "type": "object",
@@ -31,6 +31,18 @@
                     "minLength": 1,
                     "maxLength": 256,
                     "description": "Only telemetry from the service with exactly this service.name (case-sensitive). sources_status lists the names; an unknown name is refused with the known ones."
+                },
+                "sessionId": {
+                    "$ref": "#/$defs/SessionId",
+                    "description": "Only telemetry carrying this session.id on the record or its resource. Shorthand for an attributes filter on session.id; combined with attributes when both are passed."
+                },
+                "attributes": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/AttributeFilter"
+                    },
+                    "maxItems": 32,
+                    "description": "Only telemetry whose record or resource attributes match every key-value pair (exact, case-sensitive AND; at most 32 pairs). Spans, logs and metrics check record and resource attributes; changes_recent checks resource attributes; sources_status reports services and signals with matching telemetry."
                 },
                 "since": {
                     "$ref": "#/$defs/TimeSpec",
@@ -62,6 +74,37 @@
                 }
             },
             "description": "Arguments shared by every read-only tool."
+        },
+        "SessionId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9._~-]*[A-Za-z0-9_~-][A-Za-z0-9._~-]*$",
+            "description": "Unique session identifier: URL-safe characters, at least one, at most 128, not only dots. The same rule the SDK enforces on the baggage header."
+        },
+        "AttributeFilter": {
+            "type": "object",
+            "properties": {
+                "key": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256,
+                    "description": "Exact, case-sensitive attribute key, for example session.id, gen_ai.agent.name, or http.request.method."
+                },
+                "value": {
+                    "type": "string",
+                    "maxLength": 4096,
+                    "description": "Exact, case-sensitive attribute value matched against the attribute's text form (plain text for strings, booleans and numbers; canonical JSON for arrays, maps and bytes)."
+                }
+            },
+            "required": [
+                "key",
+                "value"
+            ],
+            "unevaluatedProperties": {
+                "not": {}
+            },
+            "description": "Exact, case-sensitive key-value predicate matched against record or resource attributes."
         },
         "TimeSpec": {
             "type": "string",

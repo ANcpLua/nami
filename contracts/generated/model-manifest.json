@@ -4706,6 +4706,12 @@
         "json": "watermarks",
         "optional": true,
         "nullable": false
+      },
+      {
+        "code": "attributes",
+        "json": "attributes",
+        "optional": true,
+        "nullable": false
       }
     ]
   },

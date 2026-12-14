@@ -221,7 +221,7 @@ public sealed class McpSupervisorTests(TestContext context)
         // H2: arguments the input schema refused were forwarded as they came; 70 levels of nesting ended the engine.
         using var result = await RunAsync("refusal");
         var seen = result.RootElement;
-        string[] accepted = ["service", "since", "fields", "max_bytes", "snapshot_id", "cursor"];
+        string[] accepted = ["service", "session_id", "attributes", "since", "fields", "max_bytes", "snapshot_id", "cursor"];
         (string Case, string Field, string Message, string Hint, bool Allowed)[] expected =
         [
             ("unknownNestedDeep", "nested", "nested is not accepted here; accepted: " + string.Join(", ", accepted),

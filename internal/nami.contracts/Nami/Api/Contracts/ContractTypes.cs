@@ -25,6 +25,7 @@ public static class ContractTypes
         _ when type == typeof(global::Nami.Api.Contracts.Common.Attribute) => "Common.Attribute",
         _ when type == typeof(global::Nami.Api.Contracts.Common.AttributeBytesValue) => "Common.AttributeBytesValue",
         _ when type == typeof(global::Nami.Api.Contracts.Common.AttributeDoubleValue) => "Common.AttributeDoubleValue",
+        _ when type == typeof(global::Nami.Api.Contracts.Common.AttributeFilter) => "Common.AttributeFilter",
         _ when type == typeof(global::Nami.Api.Contracts.Common.AttributeIntValue) => "Common.AttributeIntValue",
         _ when type == typeof(global::Nami.Api.Contracts.Common.AttributeKeyValueListValue) => "Common.AttributeKeyValueListValue",
         _ when type == typeof(global::Nami.Api.Contracts.Common.AttributeObjectValue) => "Common.AttributeObjectValue",
@@ -98,6 +99,7 @@ public static class ContractTypes
         "Common.Attribute" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Common.Attribute))!,
         "Common.AttributeBytesValue" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Common.AttributeBytesValue))!,
         "Common.AttributeDoubleValue" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Common.AttributeDoubleValue))!,
+        "Common.AttributeFilter" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Common.AttributeFilter))!,
         "Common.AttributeIntValue" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Common.AttributeIntValue))!,
         "Common.AttributeKeyValueListValue" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Common.AttributeKeyValueListValue))!,
         "Common.AttributeObjectValue" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Common.AttributeObjectValue))!,
@@ -173,6 +175,7 @@ public static class ContractTypes
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Common.Attribute))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Common.AttributeBytesValue))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Common.AttributeDoubleValue))]
+[JsonSerializable(typeof(global::Nami.Api.Contracts.Common.AttributeFilter))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Common.AttributeIntValue))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Common.AttributeKeyValueListValue))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Common.AttributeObjectValue))]

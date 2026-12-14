@@ -399,6 +399,14 @@ public sealed class Freshness
     public required bool Truncated { get; init; }
 }
 
+public sealed class AttributeFilter
+{
+    [JsonPropertyName("key")]
+    public required string Key { get; init; }
+    [JsonPropertyName("value")]
+    public required string Value { get; init; }
+}
+
 public sealed class ToolReadInput
 {
     public const string SinceDefault = "-60m";
@@ -408,6 +416,12 @@ public sealed class ToolReadInput
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("service")]
     public string? Service { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("session_id")]
+    public string? SessionId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("attributes")]
+    public IReadOnlyList<Nami.Api.Contracts.Common.AttributeFilter>? Attributes { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("since")]
     public string? Since { get; init; }

@@ -4,7 +4,7 @@ using Nami.Api.Contracts.Common;
 using TypeSpec.JsonSchema;
 namespace Nami.Api.Contracts.Tools;
 
-@doc("List every service that has sent telemetry to nami, and for each of its three signals (traces, metrics, logs) whether it is active or silent. A signal is active when something arrived at or after since (default: the last hour) and silent otherwise; a silent signal carries silent_for and, if it was ever seen, last_seen. Call this first: it tells you which services exist (the values service accepts in every nami tool) and whether missing evidence means nothing happened or nothing was sent. nami stores metrics but has no tool that reads metric values. Rows are ordered by service name.")
+@doc("List every service that has sent telemetry to nami, and for each of its three signals (traces, metrics, logs) whether it is active or silent. A signal is active when something arrived at or after since (default: the last hour) and silent otherwise; a silent signal carries silent_for and, if it was ever seen, last_seen. Call this first: it tells you which services exist (the values service accepts in every nami tool) and whether missing evidence means nothing happened or nothing was sent. With session_id or attributes, lists only services and signals with matching telemetry. nami stores metrics but has no tool that reads metric values. Rows are ordered by service name.")
 @jsonSchema
 model SourcesStatusInput extends ToolReadInput {}
 @doc("Recorded service and signal activity.")
@@ -60,7 +60,7 @@ model ErrorGroup {
   source: "log_event" | "span_event" | "span_status";
 }
 
-@doc("Read one trace by its 32-character lowercase hex trace ID: its root span, duration, services, error flag and every span with attributes, events (including exception events) and links. Use it after errors_recent, traces_slowest or logs_search gave you a trace ID. The trace is read whole whatever since says, up to the snapshot; with service, it is found only when one of its spans is from that service. Spans are ordered by start time and paged: when next_cursor is present, call again with it to read the next spans. To keep the answer small, pass fields, for example [\"trace_id\",\"root_span\",\"span_count\",\"duration_ns\",\"has_error\"] without spans.")
+@doc("Read one trace by its 32-character lowercase hex trace ID: its root span, duration, services, error flag and every span with attributes, events (including exception events) and links. Use it after errors_recent, traces_slowest or logs_search gave you a trace ID. The trace is read whole whatever since says, up to the snapshot; with service, session_id or attributes, it is found only when one of its spans matches them. Spans are ordered by start time and paged: when next_cursor is present, call again with it to read the next spans. To keep the answer small, pass fields, for example [\"trace_id\",\"root_span\",\"span_count\",\"duration_ns\",\"has_error\"] without spans.")
 @jsonSchema
 model TracesGetInput extends ToolReadInput {
   @encodedName("application/json", "trace_id") traceId: TraceId;
@@ -104,7 +104,7 @@ model SlowTrace {
   status: "unset" | "ok" | "error";
 }
 
-@doc("Find log records whose body contains query as literal, case-sensitive text (not a regular expression, no wildcards), newest first, in the window (since, default the last hour). Only the body is searched, not attributes, severity or the service name; narrow by service with service. Each record has its timestamp, severity, body, service and, when the log was written inside a span, trace_id and span_id for traces_get. Prefer several short, distinctive queries (an error code, an exception class name) over one long sentence.")
+@doc("Find log records whose body contains query as literal, case-sensitive text (not a regular expression, no wildcards), newest first, in the window (since, default the last hour). Only the body is searched, not attributes, severity or the service name; narrow by service with service, or by record and resource attributes with session_id or attributes. Each record has its timestamp, severity, body, service and, when the log was written inside a span, trace_id and span_id for traces_get. Prefer several short, distinctive queries (an error code, an exception class name) over one long sentence.")
 @jsonSchema
 model LogsSearchInput extends ToolReadInput {
   @doc("Literal, case-sensitive text to find in log bodies, 1 to 4096 characters, for example OutOfMemoryException or order 4711.")

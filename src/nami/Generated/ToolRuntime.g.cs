@@ -42,4 +42,4 @@ internal sealed partial record SpanApiValues
 
 internal readonly record struct ToolRunResult(JsonElement Content, bool IsError);
 internal sealed record ToolRows(string Member, IReadOnlyList<System.Text.Json.Nodes.JsonObject> Items, long Examined, IReadOnlyList<string> Signals, IReadOnlyList<string> AllowedFields, bool Single = false);
-internal readonly partial record struct ToolWindow(DateTimeOffset Start, DateTimeOffset End, string? Service, IReadOnlyDictionary<string, ulong>? Watermarks = null);
+internal readonly partial record struct ToolWindow(DateTimeOffset Start, DateTimeOffset End, string? Service, IReadOnlyDictionary<string, ulong>? Watermarks = null, IReadOnlyList<Nami.Api.Contracts.Common.AttributeFilter>? Attributes = null);

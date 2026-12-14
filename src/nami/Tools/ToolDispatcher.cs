@@ -5,6 +5,7 @@ using Nami.Api.Contracts.Common;
 using Nami.Api.Contracts.Tools;
 using Nami.Collector.Ingestion;
 using Nami.Collector.Storage;
+using Nami.SemanticConventions;
 
 namespace Nami.Tools;
 
@@ -36,11 +37,12 @@ internal static class ToolDispatcher
             var end = snapshot.CapturedAt;
             var start = ParseSince(Text(input, "since") ?? ToolReadInput.SinceDefault, end);
             var service = Text(input, "service");
+            var attributes = ReadAttributeFilters(input);
             if (service is not null && UnknownService(snapshot, service) is { } unknown) return unknown;
             var watermarks = snapshot.Signals.Where(s => service is null || s.ServiceName == service)
                 .GroupBy(static s => s.Signal).ToDictionary(static g => g.Key,
                     static g => g.Max(s => s.WatermarkUnixNano), StringComparer.Ordinal);
-            var window = new ToolWindow(start, end, service) { Watermarks = watermarks };
+            var window = new ToolWindow(start, end, service) { Watermarks = watermarks, Attributes = attributes };
             if (!TryReadProjectionAndBudget(input, out var fields, out var maxBytes, out refusal))
                 return refusal;
 
@@ -569,7 +571,52 @@ internal static class ToolDispatcher
         return value.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null;
     }
 
-    internal static WindowSpec ParseWindowSpec(string value, string? service)
+    internal static IReadOnlyList<AttributeFilter>? ReadAttributeFilters(JsonElement input)
+    {
+        var sessionId = Text(input, "session_id");
+        var hasArray = input.TryGetProperty("attributes", out var array) &&
+                       array.ValueKind == JsonValueKind.Array &&
+                       array.GetArrayLength() > 0;
+        if (sessionId is null && !hasArray)
+            return null;
+
+        var list = new List<AttributeFilter>((sessionId is not null ? 1 : 0) + (hasArray ? array.GetArrayLength() : 0));
+        if (sessionId is not null)
+        {
+            list.Add(new AttributeFilter
+            {
+                Key = CollectorSemanticAttributeCatalog.SessionId,
+                Value = sessionId
+            });
+        }
+
+        if (hasArray)
+        {
+            foreach (var item in array.EnumerateArray())
+            {
+                var key = item.GetProperty("key").GetString()!;
+                var value = item.GetProperty("value").GetString()!;
+                var duplicate = false;
+                for (var i = 0; i < list.Count; i++)
+                {
+                    if (string.Equals(list[i].Key, key, StringComparison.Ordinal) &&
+                        string.Equals(list[i].Value, value, StringComparison.Ordinal))
+                    {
+                        duplicate = true;
+                        break;
+                    }
+                }
+
+                if (!duplicate)
+                    list.Add(new AttributeFilter { Key = key, Value = value });
+            }
+        }
+
+        return list;
+    }
+
+    internal static WindowSpec ParseWindowSpec(string value, string? service,
+        IReadOnlyList<AttributeFilter>? attributes = null)
     {
         if (value.StartsWith('-') && value.Length > 2 && double.TryParse(value.AsSpan(1, value.Length - 2),
                 NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var amount) &&
@@ -584,14 +631,14 @@ internal static class ToolDispatcher
                 _ => throw new ToolInputException("since",
                     "Relative time must use seconds (s), minutes (m), hours (h), or days (d).")
             };
-            return new WindowSpec(null, duration, service);
+            return new WindowSpec(null, duration, service, attributes);
         }
 
         if (ContractJson.Validate("Common.Timestamp", ContractJson.ToElement(JsonValue.Create(value))) is not null ||
             !DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind,
                 out var absolute))
             throw new ToolInputException("since", "Expected a past RFC 3339 timestamp or relative time such as -15m.");
-        return new WindowSpec(absolute, null, service);
+        return new WindowSpec(absolute, null, service, attributes);
     }
 
     internal static ToolWindow BuildWindow(SnapshotHandle snapshot, WindowSpec spec)
@@ -602,7 +649,7 @@ internal static class ToolDispatcher
         var watermarks = snapshot.Signals.Where(s => service is null || s.ServiceName == service)
             .GroupBy(static s => s.Signal).ToDictionary(static g => g.Key,
                 static g => g.Max(s => s.WatermarkUnixNano), StringComparer.Ordinal);
-        return new ToolWindow(start, end, service) { Watermarks = watermarks };
+        return new ToolWindow(start, end, service) { Watermarks = watermarks, Attributes = spec.Attributes };
     }
 
     internal static string Timestamp(ulong nanos)
@@ -621,10 +668,18 @@ internal static class ToolDispatcher
 
 internal readonly partial record struct ToolWindow
 {
+    internal bool HasAttributeFilters => Attributes is { Count: > 0 };
+
     internal bool Matches(string? service)
     {
         return Service is null || Service == service;
     }
+
+    internal bool MatchesAttributes(string? attributesJson, string? resourceJson, string? sessionId = null) =>
+        AttributeFilterMatcher.MatchesRecord(Attributes, attributesJson, resourceJson, sessionId);
+
+    internal bool MatchesResource(string? resourceJson) =>
+        AttributeFilterMatcher.MatchesResource(Attributes, resourceJson);
 
     internal bool Contains(ulong nanos, string? signal = null)
     {
@@ -668,8 +723,9 @@ internal sealed class NamiToolService(INamiStore store)
             if (!ToolDispatcher.TryReadProjectionAndBudget(input, out var fields, out var maxBytes, out refusal))
                 return refusal;
             var service = ToolDispatcher.Text(input, "service");
+            var attributes = ToolDispatcher.ReadAttributeFilters(input);
             var windowSpec = ToolDispatcher.ParseWindowSpec(
-                ToolDispatcher.Text(input, "since") ?? ToolReadInput.SinceDefault, service);
+                ToolDispatcher.Text(input, "since") ?? ToolReadInput.SinceDefault, service, attributes);
 
             AnalyticalQuery query = name switch
             {
@@ -713,7 +769,7 @@ internal sealed class NamiToolService(INamiStore store)
                     TracesSlowestTool.RunFromQuery(slowest, out var matched),
                     ToolDispatcher.BuildWindow(slowest.Snapshot, windowSpec), matched),
                 LogsSearchQueryResult logs => PageWithWindow(logs.Snapshot,
-                    _ => LogsSearchTool.RunFromQuery(logs, ToolDispatcher.Text(input, "query")!)),
+                    window => LogsSearchTool.RunFromQuery(logs, window, ToolDispatcher.Text(input, "query")!)),
                 ChangesRecentQueryResult changes => PageWithWindow(changes.Snapshot,
                     window => ChangesRecentTool.RunFromQuery(changes, window)),
                 TracesGetQueryResult trace => PageWithWindow(trace.Snapshot,

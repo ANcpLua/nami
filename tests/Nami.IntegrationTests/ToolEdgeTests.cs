@@ -238,6 +238,12 @@ public sealed class ToolEdgeTests(TestContext context)
     [DataRow("traces_slowest", "{\"limit\":0}", "limit", DisplayName = "Limit below minimum")]
     [DataRow("traces_slowest", "{\"limit\":101}", "limit", DisplayName = "Limit above maximum")]
     [DataRow("sources_status", "{\"fields\":{}}", "fields", DisplayName = "Wrong fields type")]
+    [DataRow("sources_status", "{\"session_id\":\"\"}", "session_id", DisplayName = "Empty session_id")]
+    [DataRow("sources_status", "{\"session_id\":\"...\"}", "session_id", DisplayName = "Dots-only session_id")]
+    [DataRow("sources_status", "{\"session_id\":\"bad space\"}", "session_id", DisplayName = "Non-URL-safe session_id")]
+    [DataRow("sources_status", "{\"attributes\":[{\"key\":\"\",\"value\":\"v\"}]}", "attributes[0].key", DisplayName = "Empty attribute filter key")]
+    [DataRow("sources_status", "{\"attributes\":[{\"key\":\"session.id\"}]}", "attributes[0].value", DisplayName = "Missing attribute filter value")]
+    [DataRow("sources_status", "{\"attributes\":[{\"key\":\"a\",\"value\":\"b\",\"extra\":1}]}", "attributes[0].extra", DisplayName = "Unknown property in attribute filter")]
     public async Task InvalidInputs_IdentifyRepairableField(string tool, string input, string field)
     {
         await using var store = new DuckDbStore(":memory:", timeProvider: new FakeTimeProvider(TestData.s_now));

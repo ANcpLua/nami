@@ -1,3 +1,4 @@
+import "../common/telemetry-query.tsp";
 import "../otel/span.tsp";
 import "./storage-persistence.tsp";
 using Nami.Api.Schema.Emit.CSharp;
@@ -25,6 +26,7 @@ model ToolWindow {
   end: utcDateTime;
   service: string | null;
   watermarks?: Record<uint64>;
+  attributes?: Nami.Api.Contracts.Common.AttributeFilter[];
 }
 
 model SpanApiValues {
