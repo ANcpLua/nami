@@ -72,7 +72,7 @@ features:
 
 | Feature | Flag | Since | In nami |
 |---|---|---|---|
-| `auto dec` | `auto-decorators` | 1.14 | in use since `081efb5` (`emitters/csharp/tspconfig.yaml`) |
+| `auto dec` | `auto-decorators` | 1.14 | in use since `f186830` (`emitters/csharp/tspconfig.yaml`) |
 | Type info provider | `type-info-provider` | 1.17 or earlier | in use in `contracts/agent-control` |
 | `union … extends` | `union-extends` | 1.16 | not used; does not fit today |
 | Declaration expressions | `declaration-expressions` | 1.17 | not used; does not fit |
@@ -88,7 +88,7 @@ names in 1.18.0 and 1.19.0.
 |---|---|---|
 | JSON Schema `file-name` & `T \| null` type arrays | **in use on `main` (`e4c671b`)**: `tspconfig.yaml` uses `file-name: "{name}.schema.{ext}"` emitting 12 per-type files under `json-schema/raw/<Type>.schema.json` | expect `{ "type": ["string", "null"] }` when a `@jsonSchema` type adds a plain nullable primitive (`$ref \| null` keeps `anyOf`) |
 | Numeric defaults under `@encode(string)` are strings | **verified & kept on `main` (`ce3b277`)**: no encoded number has a default today | holds only when `@encode(string)` sits on the property or its own scalar; `exact-schema.ts` stays because an inherited encoding still emits a JSON number |
-| Augmenting a template parameter is an error | none: all 67 augments compile | do not write `@@dec(Model.prop::type, …)` when `prop`'s type is a template parameter |
+| Augmenting a template parameter is an error | none: every augment in `emit-config.tsp` compiles | do not write `@@dec(Model.prop::type, …)` when `prop`'s type is a template parameter |
 | `DocData.sourceTarget` | **in use on `main` (`59a40ba`)**: `confusable-identity-documented` reports on `docData.sourceTarget` when `writtenOn(scalar, sourceTarget)` holds | use `sourceTarget` only for text written inside the declaration itself so `#suppress` on the declaration keeps working |
 | HTTP queries return diagnostics instead of reporting them | none | keep discarding them only where the HTTP library's validation also runs |
 | `.mts` decorator modules | none: nami compiles `.ts` via `tsc -b` (`f778109`) | useful for scratch experiments and `playground/neon` |
@@ -150,7 +150,7 @@ model Bar is Box<Ref>;
 @@doc(Bar.a::type, "…");   // error augment-decorator-target: Cannot augment a template parameter.
 ```
 
-nami has 67 augment decorators in `emit-config.tsp` and all compile. Use `@@doc(Bar.a, "…")` for one
+nami has 66 augment decorators in `emit-config.tsp` (counted 14 Dec 2026) and all compile. Use `@@doc(Bar.a, "…")` for one
 property and `@@doc(Ref, "…")` for the type itself.
 
 ### `DocData.sourceTarget`: report where documentation was written
@@ -193,15 +193,25 @@ and emitted the shown broken output; "read" rows were identified by reading emit
 
 | You write | C# output | TypeScript output | State |
 |---|---|---|---|
-| `model ProbeStatus { status: string; }` | `class ProbeStatus` with `string Status` (`CS0542`) | fine | reproduced |
+| `model Status { status: string; }` | `class Status` with `string Status` (`CS0542`) | fine | reproduced |
 | `removed: never;` | `public required void Removed { get; init; }` | `"removed": never;` | reproduced |
 | `detail: { code: string; };` (inline model) | `Nami.Api.Contracts.OTel.Traces. Detail` (empty type name) | `"detail": ;` | reproduced |
 | `union U { text: string, num: float64, obj: M }` as property type | `object` (no union type, no diagnostic) | `string \| number \| M` | reproduced |
 | model without `namespace` or `@@csharpNamespace` | no declaration, references stay | no declaration, references stay | read |
 | `@encode(...)` on a date, `bytes` or 32-bit integer | throws `String encoding needs a converter for …` | `string` | read |
-| `total: int64;` without `@encode(string)` | `long` as JSON number | `number` (loses precision > 2^53) | read |
+| `total: int64;` without `@encode(string)` | `long` as JSON number; on a type that reaches the OpenAPI output `emit-schemas.mjs` then stops with `numeric 64-bit values need explicit safe-integer bounds` | `number` (loses precision > 2^53) | read |
 | `model Tags is string[];` | empty `class Tags {}` beside `IReadOnlyList<string>` | nothing | read |
 | names such as `` `content-type` ``, `$schema`, `` `2fa` `` | invalid C# identifiers | property keys quoted, type names not | read |
+
+Two rows were compiled again through the C# emitter on 14 Dec 2026 (`71ed3d9`), in a scratch folder as
+described under "How to work with TypeSpec in nami":
+
+- The first row needs a property whose PascalCase name equals the model's name. `model ProbeStatus {
+  status: string; }`, which this table named until then, emits a valid `class ProbeStatus` with
+  `string Status`.
+- A named union in the shape `AttributeValue` has (`null`, `string`, `boolean`, an array of itself and a
+  tagged union) became a `closed class`. With a `float64` variant beside the tagged union, or with a
+  model that has no tag, the property was `object` and no diagnostic appeared.
 
 Until the generator reports these, keep using named models, no `never` properties, no property named
 like its enclosing model, `@discriminated` unions (which emit C# 15 `union` types since `e4c671b`),
@@ -218,7 +228,9 @@ Declared with `auto dec` (requires `features: [auto-decorators]` in `tspconfig.y
   is silent and last-write-wins.
 - A library's `tspconfig.yaml` applies only when imported as a package (`import "emitters/csharp"`),
   not by file path; any diagnostic in `tspconfig.yaml` silently drops its `features`.
-- `tspd gen-extern-signature` generates typed accessors for auto decorators.
+- `tspd gen-extern-signature` generates typed accessors for auto decorators. It belongs to the package
+  `@typespec/tspd`, which nami does not install (14 Dec 2026); nami types the stored records by hand in
+  `contracts/emitters/csharp/src/decorators.ts` (`DecoratorArguments`).
 
 ## Type info provider: what `mise agent -- type-info` runs on
 
