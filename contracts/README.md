@@ -1,5 +1,8 @@
 # Nami contracts
 
+For the TypeSpec 1.13–1.19 feature guide, emitter caveats, and verification recipes in nami, see
+[docs/typespec.md](../docs/typespec.md).
+
 ## Package maintenance
 
 `../eng/typespec.sh --check` checks the npm tag configured in `typespec-packages.json`
