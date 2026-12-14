@@ -86,7 +86,7 @@ internal sealed partial class DuckDbStore
         }
         else
         {
-            AddParameters(command, keys[0].ProjectId, keys[0].SeriesId, (decimal)keys[0].TimeUnixNano);
+            AddParameters(command, keys[0].ProjectId, keys[0].SeriesId, keys[0].TimeUnixNano);
         }
 
         // The rows of a table (or of its alias) that are at one of the keys. Every statement below names the keys
@@ -196,7 +196,7 @@ internal sealed partial class DuckDbStore
                                        : "WHERE (project_id, series_id, time_unix_nano) > ($1, $2, $3) ") +
                                    "ORDER BY project_id, series_id, time_unix_nano LIMIT 1000";
                 if (after is { } cursor)
-                    AddParameters(read, cursor.ProjectId, cursor.SeriesId, (decimal)cursor.TimeUnixNano);
+                    AddParameters(read, cursor.ProjectId, cursor.SeriesId, cursor.TimeUnixNano);
                 using var reader = read.ExecuteReader();
                 while (reader.Read())
                 {

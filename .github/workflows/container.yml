@@ -4,6 +4,7 @@ name: container
 # Integration suite has no minutes to spare (ledger N79). Nothing is pushed to a registry.
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 permissions:

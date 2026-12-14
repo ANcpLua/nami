@@ -521,11 +521,10 @@ of the contract state.
 The one exception is a line that [`eng/accepted-warnings.json`](../eng/accepted-warnings.json)
 accepts: a code for an assembly of one version of a package, with the reason. It is listed as
 accepted with that reason, and the run passes: `PASS build-Check in 7m02s; 2 accepted warning or
-error lines, listed above`. Since 2026-12-10 the file accepts IL2104 and IL3053 for
-DuckDB.NET.Data 1.5.6.1, whose trim and AOT warnings no change to nami removes; 2.0.1 still produces
-both (NativeAOT probe, 2026-12-13). Under another
+error lines, listed above`. The file accepts IL2104 and IL3053 for
+DuckDB.NET.Data 2.0.1 (upgraded from 1.5.6.1 on 2026-12-14), whose trim and AOT warnings no change to nami removes. Under another
 version of the package the line counts again, and `test_gate.py` fails while an entry names a
-version that `Version.props` no longer pins. On a Mac the link printed five more lines until that
+version that `Directory.Packages.props` or `Version.props` no longer pins. On a Mac the link printed five more lines until that
 day (`xcodebuild` missing, four of `dsymutil`); `Directory.Build.props` now sets
 `UseLdClassicXCodeLinker` and `StripSymbols` to `false` there and says why.
 

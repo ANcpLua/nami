@@ -330,14 +330,12 @@ public sealed partial class CredentialGateTests(TestContext context)
                     continue;
                 }
 
-                using var stream = reader.GetStream(0);
-                using var copy = new MemoryStream();
-                stream.CopyTo(copy);
-                cells.Add((name, Encoding.UTF8.GetString(copy.ToArray())));
+                var payload = reader.GetFieldValue<byte[]>(0);
+                cells.Add((name, Encoding.UTF8.GetString(payload)));
                 try
                 {
-                    copy.Position = 0;
-                    using var brotli = new BrotliStream(copy, CompressionMode.Decompress, true);
+                    using var compressed = new MemoryStream(payload, false);
+                    using var brotli = new BrotliStream(compressed, CompressionMode.Decompress);
                     using var text = new StreamReader(brotli, Encoding.UTF8);
                     cells.Add((name, text.ReadToEnd()));
                 }

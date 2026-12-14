@@ -18,8 +18,7 @@ internal static class StoreScan
         // The builder quotes a path that holds a separator of the connection string, such as ';' or '='.
         await using var connection = new DuckDBConnection(new DuckDBConnectionStringBuilder
         {
-            DataSource = databasePath,
-            ["vacuum_rebuild_indexes"] = ulong.MaxValue.ToString(CultureInfo.InvariantCulture)
+            DataSource = databasePath
         }.ConnectionString);
         await connection.OpenAsync(cancellationToken);
         var columns = new List<(string Schema, string Table, string Column, string Type)>();
@@ -52,7 +51,7 @@ internal static class StoreScan
                 await using var rows = await command.ExecuteReaderAsync(cancellationToken);
                 while (await rows.ReadAsync(cancellationToken))
                 {
-                    if (!Holds(Bytes(rows.GetValue(0)), needle)) continue;
+                    if (!Holds(rows.GetFieldValue<byte[]>(0), needle)) continue;
                     hits.Add(name + " (BLOB)");
                     break;
                 }
@@ -71,23 +70,6 @@ internal static class StoreScan
     }
 
     private static string Quote(string identifier) => "\"" + identifier.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
-
-    private static byte[] Bytes(object value)
-    {
-        switch (value)
-        {
-            case byte[] bytes:
-                return bytes;
-            case Stream stream:
-                {
-                    using var copy = new MemoryStream();
-                    stream.CopyTo(copy);
-                    return copy.ToArray();
-                }
-            default:
-                return Encoding.UTF8.GetBytes(Convert.ToString(value, CultureInfo.InvariantCulture) ?? "");
-        }
-    }
 
     private static bool Holds(byte[] value, string needle)
     {

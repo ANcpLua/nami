@@ -112,8 +112,8 @@ public sealed class ChildProcessTests(TestContext context) : IAsyncDisposable
     [Timeout(30_000, CooperativeCancellation = true)]
     public async Task ChildProcess_NonzeroExit_RetainsBothOutputStreams()
     {
-        var result = await ChildProcess.RunAsync(PowerShell(
-                "[Console]::Out.WriteLine('process-output'); [Console]::Error.WriteLine('process-error'); exit 7"),
+        var result = await ChildProcess.RunAsync(Shell(
+                "printf 'process-output\\n'; printf 'process-error\\n' >&2; exit 7"),
             "output probe", context.CancellationToken);
         Assert.AreEqual(7, result.ExitCode);
         Assert.Contains("process-output", result.Output);
@@ -127,8 +127,8 @@ public sealed class ChildProcessTests(TestContext context) : IAsyncDisposable
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(context.CancellationToken);
         var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var output = new StringBuilder();
-        var execution = ChildProcess.RunAsync(PowerShell(
-                "[Console]::Error.WriteLine('process-error'); [Console]::Out.WriteLine('process-ready'); Start-Sleep -Seconds 600"),
+        var execution = ChildProcess.RunAsync(Shell(
+                "printf 'process-error\\n' >&2; printf 'process-ready\\n'; sleep 600"),
             "cancellation probe", cancellation.Token, new ChildProcessOptions
             {
                 StandardOutputReceived = chunk =>
@@ -149,8 +149,8 @@ public sealed class ChildProcessTests(TestContext context) : IAsyncDisposable
     [Timeout(30_000, CooperativeCancellation = true)]
     public async Task ChildProcess_ExecutionDeadlineExpires_TerminatesAndRetainsOutput()
     {
-        var failure = await Assert.ThrowsExactlyAsync<TimeoutException>(() => ChildProcess.RunAsync(PowerShell(
-                "[Console]::Out.WriteLine('deadline-output'); [Console]::Error.WriteLine('deadline-error'); Start-Sleep -Seconds 600"),
+        var failure = await Assert.ThrowsExactlyAsync<TimeoutException>(() => ChildProcess.RunAsync(Shell(
+                "printf 'deadline-output\\n'; printf 'deadline-error\\n' >&2; sleep 600"),
             "deadline probe", context.CancellationToken,
             new ChildProcessOptions { ExecutionTimeout = TimeSpan.FromSeconds(5) }));
         Assert.Contains("execution deadline", failure.Message);
@@ -165,16 +165,13 @@ public sealed class ChildProcessTests(TestContext context) : IAsyncDisposable
     public async Task ChildProcess_LeaderExitsBeforeDescendant_TerminatesTheDescendant(bool inheritOutput)
     {
         var marker = Path.Combine(context.TestTempDirectory!, "descendant-ready.txt");
-        var childScript = $"[IO.File]::WriteAllText('{Quote(marker)}', $PID.ToString()); Start-Sleep -Seconds 600";
-        var encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(childScript));
-        var script = "$start = [Diagnostics.ProcessStartInfo]::new('pwsh'); $start.UseShellExecute = $false; "
-                     + $"$start.RedirectStandardOutput = ${(!inheritOutput).ToString().ToLowerInvariant()}; "
-                     + $"$start.RedirectStandardError = ${(!inheritOutput).ToString().ToLowerInvariant()}; "
-                     + $"$start.Arguments = '-NoProfile -NonInteractive -EncodedCommand {encoded}'; "
-                     + "$child = [Diagnostics.Process]::Start($start); "
-                     + $"while (![IO.File]::Exists('{Quote(marker)}')) {{ Start-Sleep -Milliseconds 10 }}; "
-                     + "[Console]::Out.WriteLine('descendant:' + $child.Id); exit 0";
-        var result = await ChildProcess.RunAsync(PowerShell(script), "descendant probe", context.CancellationToken,
+        var staging = marker + ".tmp";
+        var redirect = inheritOutput ? "" : "</dev/null >/dev/null 2>&1 ";
+        var childScript = $"printf '%s' \"$$\" > '{Quote(staging)}' && mv '{Quote(staging)}' '{Quote(marker)}' && exec sleep 600";
+        var script = $"sh -c '{Quote(childScript)}' {redirect}& child=$!; "
+                     + $"while [ ! -f '{Quote(marker)}' ]; do sleep 0.01; done; "
+                     + "printf 'descendant:%s\\n' \"$child\"; exit 0";
+        var result = await ChildProcess.RunAsync(Shell(script), "descendant probe", context.CancellationToken,
             new ChildProcessOptions
             {
                 ExecutionTimeout = TimeSpan.FromSeconds(10),
@@ -209,15 +206,7 @@ public sealed class ChildProcessTests(TestContext context) : IAsyncDisposable
 
     private static string Quote(string text)
     {
-        return text.Replace("'", "''", StringComparison.Ordinal);
-    }
-
-    private static ProcessStartInfo PowerShell(string script)
-    {
-        var start = new ProcessStartInfo("pwsh");
-        foreach (var argument in new[] { "-NoProfile", "-NonInteractive", "-Command", script })
-            start.ArgumentList.Add(argument);
-        return start;
+        return text.Replace("'", "'\\''", StringComparison.Ordinal);
     }
 
     private static ProcessStartInfo Shell(string script)

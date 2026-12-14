@@ -52,12 +52,11 @@ class ToolchainPinTests(unittest.TestCase):
     def test_toolchain_pins_agree(self):
         global_json = json.loads(read("global.json"))
         sdk = global_json["sdk"]["version"]
-        # The six pins of the .NET release train, read by name.
+        # The five pins of the .NET release train, read by name.
         pins = {
             "global.json sdk.version": sdk,
             "mise.toml dotnet": tomllib.loads(read("mise.toml"))["tools"]["dotnet"],
             "Version.props DotNetRuntimeVersion": version_property("DotNetRuntimeVersion"),
-            "Version.props MicrosoftDiaSymReaderVersion": version_property("MicrosoftDiaSymReaderVersion"),
             "src/nami/Dockerfile dotnet/sdk": image_tag("sdk"),
             "src/nami/Dockerfile dotnet/runtime-deps": image_tag("runtime-deps"),
         }
