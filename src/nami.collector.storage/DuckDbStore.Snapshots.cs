@@ -1,11 +1,15 @@
-using System.IO.Compression;
 using DuckDB.NET.Data;
-using static System.Threading.Volatile;
 
 namespace Nami.Collector.Storage;
 
 internal sealed partial class DuckDbStore
 {
+    /// <summary>
+    ///     The rows of a project as a snapshot reads them: as the named snapshot does, or, without an id, as a new
+    ///     snapshot taken now does. Nothing is copied into the snapshot; what keeps its answer the same is
+    ///     <see cref="VersionedTable" />. The two attribute tables are the stored ones at the time of the call: no tool
+    ///     reads them through a snapshot.
+    /// </summary>
     public Task<TelemetrySnapshot> ReadSnapshotAsync(string projectId, string? snapshotId = null,
         CancellationToken ct = default) =>
         ExecuteWriteAsync<TelemetrySnapshot>(async (connection, token) =>
@@ -19,70 +23,58 @@ internal sealed partial class DuckDbStore
                 await using var read = connection.CreateCommand();
                 read.Transaction = transaction;
                 read.CommandText =
-                    "SELECT captured_at_unix_nano, watermarks_json, payload FROM read_snapshots WHERE project_id = $1 AND snapshot_id = $2 AND expires_unix_nano > $3";
+                    "SELECT captured_at_unix_nano, watermarks_json, visible_seq FROM read_snapshots WHERE project_id = $1 AND snapshot_id = $2 AND expires_unix_nano > $3";
                 AddParameters(read, projectId, snapshotId, now);
                 ulong storedCapturedAt;
                 string watermarksJson;
-                byte[]? payload;
+                ulong visibleSequence;
                 await using (var rows = read.ExecuteReader())
                 {
                     if (!rows.Read()) throw new SnapshotUnavailableException();
                     storedCapturedAt = DuckDbValueReader.Read<ulong>(rows, 0, 0);
                     watermarksJson = DuckDbValueReader.ReadString(rows, 1) ?? "[]";
-                    payload = DuckDbValueReader.ReadBytes(rows, 2);
+                    visibleSequence = DuckDbValueReader.Read<ulong>(rows, 2, 0);
                 }
 
-                TelemetrySnapshot restored;
-                if (payload is not null)
-                {
-                    restored = DecompressSnapshot(payload);
-                }
-                else
-                {
-                    var signals = DeserializeSignals(watermarksJson);
-                    var tables = ReadProjectTables(connection, transaction, projectId, token);
-                    restored = new TelemetrySnapshot(snapshotId, projectId,
-                        NamiTimeConversions.NanosToDateTimeOffset(storedCapturedAt),
-                        tables.Spans, tables.Logs, tables.Metrics, signals,
-                        tables.Resources, tables.Stabilities, tables.Discoveries);
-                }
-
+                var tables = ReadProjectTables(connection, transaction, projectId, visibleSequence, token);
+                var restored = new TelemetrySnapshot(snapshotId, projectId,
+                    NamiTimeConversions.NanosToDateTimeOffset(storedCapturedAt),
+                    tables.Spans, tables.Logs, tables.Metrics, DeserializeSignals(watermarksJson),
+                    tables.Resources, tables.Stabilities, tables.Discoveries);
                 token.ThrowIfCancellationRequested();
                 transaction.Commit();
                 return restored;
             }
 
             var currentSignals = AdvanceAndReadSignalWatermarks(connection, transaction, projectId, now, token);
-            var currentTables = ReadProjectTables(connection, transaction, projectId, token);
+            var sequence = _writeSequence;
+            var currentTables = ReadProjectTables(connection, transaction, projectId, sequence, token);
             var snapshot = new TelemetrySnapshot(Guid.NewGuid().ToString("N"), projectId, capturedAt,
                 currentTables.Spans, currentTables.Logs, currentTables.Metrics, currentSignals,
                 currentTables.Resources, currentTables.Stabilities, currentTables.Discoveries);
-            var watermarksText = SerializeSignals(currentSignals);
-            var encodedPayload = CompressSnapshot(snapshot);
             token.ThrowIfCancellationRequested();
             var expires = NamiTimeConversions.ToUnixNanoUnsigned(capturedAt + _snapshotLifetime);
-            var stored = new ReadSnapshotRow
+            InsertSnapshotRow(connection, transaction, new ReadSnapshotRow
             {
                 ProjectId = projectId,
                 SnapshotId = snapshot.Id,
                 CapturedAtUnixNano = now,
                 ExpiresUnixNano = expires,
-                WatermarksJson = watermarksText,
-                Payload = encodedPayload
-            };
-            InsertSnapshotRow(connection, transaction, stored);
-            var nextExpiry = MaybePurgeExpiredSnapshots(connection, transaction, now, expires);
+                WatermarksJson = SerializeSignals(currentSignals),
+                VisibleSeq = sequence
+            });
+            var sweep = MaybePurgeExpiredSnapshots(connection, transaction, now, expires);
 
             token.ThrowIfCancellationRequested();
             transaction.Commit();
-            _earliestSnapshotExpiryUnixNano = nextExpiry;
+            CommitSnapshot(sequence, expires, sweep);
             return snapshot;
         }, cancelAfterClaim: true, ct);
 
     /// <summary>
-    ///     Creates a lightweight Copy-on-Write snapshot barrier on the writer queue (&lt;0.3 ms, payload NULL).
-    ///     Subsequent concurrent reads run vectorized DuckDB 2.0 SQL on the MVCC reader pool; the payload is
-    ///     materialized only if a later write or retention job mutates this project before the snapshot expires.
+    ///     Takes a snapshot on the writer queue: one row that holds the receipt frontier of each signal and the
+    ///     number of the last write. The read then runs on the reader pool against the rows as that number reads
+    ///     them (<see cref="VersionedTable" />).
     /// </summary>
     private Task<SnapshotHandle> CreateLiveSnapshotAsync(string projectId, CancellationToken ct) =>
         ExecuteWriteAsync<SnapshotHandle>(async (connection, token) =>
@@ -94,131 +86,24 @@ internal sealed partial class DuckDbStore
 
             var signals = AdvanceAndReadSignalWatermarks(connection, transaction, projectId, now, token);
             var snapshotId = Guid.NewGuid().ToString("N");
+            var sequence = _writeSequence;
             var expires = NamiTimeConversions.ToUnixNanoUnsigned(capturedAt + _snapshotLifetime);
-            var stored = new ReadSnapshotRow
+            InsertSnapshotRow(connection, transaction, new ReadSnapshotRow
             {
                 ProjectId = projectId,
                 SnapshotId = snapshotId,
                 CapturedAtUnixNano = now,
                 ExpiresUnixNano = expires,
                 WatermarksJson = SerializeSignals(signals),
-                Payload = null
-            };
-            InsertSnapshotRow(connection, transaction, stored);
-            var nextExpiry = MaybePurgeExpiredSnapshots(connection, transaction, now, expires);
+                VisibleSeq = sequence
+            });
+            var sweep = MaybePurgeExpiredSnapshots(connection, transaction, now, expires);
 
             token.ThrowIfCancellationRequested();
             transaction.Commit();
-            _earliestSnapshotExpiryUnixNano = nextExpiry;
-            Write(ref _hasUnfrozenSnapshots, 1);
-            return new SnapshotHandle(snapshotId, projectId, capturedAt, signals);
+            CommitSnapshot(sequence, expires, sweep);
+            return new SnapshotHandle(snapshotId, projectId, capturedAt, signals, sequence);
         }, cancelAfterClaim: true, ct);
-
-    /// <summary>
-    ///     Copy-on-Write barrier called inside a writer transaction BEFORE mutating telemetry tables.
-    ///     Freezes any unexpired <c>payload IS NULL</c> snapshots for affected projects into compressed payloads
-    ///     within the same ACID transaction so MVCC readers either observe the pre-mutation live tables or the
-    ///     frozen payload, never a torn view.
-    ///     Returns <c>true</c> when no unexpired unfrozen snapshots remain after this transaction commits; callers
-    ///     must pass that flag to <see cref="CommitSnapshotFreeze" /> only AFTER <c>CommitAsync</c> succeeds so a
-    ///     rolled-back write never clears <see cref="_hasUnfrozenSnapshots" />.
-    /// </summary>
-    private bool FreezeLiveSnapshotsIfNeeded(DuckDBConnection connection, DbTransaction transaction,
-        IEnumerable<string>? projectIds, CancellationToken ct)
-    {
-        if (Read(ref _hasUnfrozenSnapshots) is 0)
-            return false;
-
-        var now = NamiTimeConversions.ToUnixNanoUnsigned(_timeProvider.GetUtcNow());
-        HashSet<string>? filter = null;
-        if (projectIds is not null)
-        {
-            filter = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var id in projectIds)
-                filter.Add(id);
-            if (filter.Count is 0)
-                return false;
-        }
-
-        var pending = new Dictionary<string, List<(string SnapshotId, ulong CapturedAt, string WatermarksJson)>>(
-            StringComparer.Ordinal);
-        var unfrozenOtherProjects = 0;
-        using (var query = connection.CreateCommand())
-        {
-            query.Transaction = transaction;
-            query.CommandText =
-                "SELECT project_id, snapshot_id, captured_at_unix_nano, watermarks_json FROM read_snapshots WHERE payload IS NULL AND expires_unix_nano > $1";
-            AddParameters(query, now);
-            using var reader = query.ExecuteReader();
-            while (reader.Read())
-            {
-                ct.ThrowIfCancellationRequested();
-                var proj = reader.GetString(0);
-                if (filter is not null && !filter.Contains(proj))
-                {
-                    unfrozenOtherProjects++;
-                    continue;
-                }
-
-                if (!pending.TryGetValue(proj, out var list))
-                {
-                    list = [];
-                    pending[proj] = list;
-                }
-
-                list.Add((reader.GetString(1), DuckDbValueReader.Read<ulong>(reader, 2, 0),
-                    DuckDbValueReader.ReadString(reader, 3) ?? "[]"));
-            }
-        }
-
-        if (pending.Count is 0)
-            return unfrozenOtherProjects is 0;
-
-        using var update = connection.CreateCommand();
-        update.Transaction = transaction;
-        update.CommandText = "UPDATE read_snapshots SET payload = $1 WHERE project_id = $2 AND snapshot_id = $3";
-        update.Prepare();
-        var pPayload = new DuckDBParameter();
-        var pProject = new DuckDBParameter();
-        var pSnapshot = new DuckDBParameter();
-        update.Parameters.Add(pPayload);
-        update.Parameters.Add(pProject);
-        update.Parameters.Add(pSnapshot);
-
-        foreach (var (proj, snapshots) in pending)
-        {
-            ct.ThrowIfCancellationRequested();
-            var tables = ReadProjectTables(connection, transaction, proj, ct);
-            foreach (var (snapId, capturedAtNano, watermarksJson) in snapshots)
-            {
-                ct.ThrowIfCancellationRequested();
-                var signals = DeserializeSignals(watermarksJson);
-                var snapshot = new TelemetrySnapshot(snapId, proj,
-                    NamiTimeConversions.NanosToDateTimeOffset(capturedAtNano),
-                    tables.Spans, tables.Logs, tables.Metrics, signals,
-                    tables.Resources, tables.Stabilities, tables.Discoveries);
-                pPayload.Value = CompressSnapshot(snapshot);
-                pProject.Value = proj;
-                pSnapshot.Value = snapId;
-                update.ExecuteNonQuery();
-            }
-        }
-
-        return unfrozenOtherProjects is 0;
-    }
-
-    private void CommitSnapshotFreeze(bool allSnapshotsFrozen)
-    {
-        if (allSnapshotsFrozen)
-            Write(ref _hasUnfrozenSnapshots, 0);
-    }
-
-    private static bool HasUnfrozenSnapshots(DuckDBConnection connection)
-    {
-        using var cmd = connection.CreateCommand();
-        cmd.CommandText = "SELECT EXISTS (SELECT 1 FROM read_snapshots WHERE payload IS NULL LIMIT 1)";
-        return cmd.ExecuteScalar() is true;
-    }
 
     private static List<SignalWatermarkRow> AdvanceAndReadSignalWatermarks(DuckDBConnection connection,
         DbTransaction transaction, string projectId, ulong now, CancellationToken ct)
@@ -255,21 +140,26 @@ internal sealed partial class DuckDbStore
         write.ExecuteNonQuery();
     }
 
-    private ulong MaybePurgeExpiredSnapshots(DuckDBConnection connection, DbTransaction transaction,
+    /// <summary>
+    ///     Once the earliest snapshot has expired: removes the expired ones and, with them, the history no live
+    ///     snapshot can read any more. The caller keeps the result after its transaction committed.
+    /// </summary>
+    private SnapshotSweep MaybePurgeExpiredSnapshots(DuckDBConnection connection, DbTransaction transaction,
         ulong now, ulong insertedExpiry)
     {
         var tracked = _earliestSnapshotExpiryUnixNano;
         if (tracked is not 0 && now < tracked)
-            return insertedExpiry < tracked ? insertedExpiry : tracked;
+            return new SnapshotSweep(insertedExpiry < tracked ? insertedExpiry : tracked, _oldestHistorySequence);
 
         PurgeExpiredSnapshots(connection, transaction, now);
+        var oldestHistory = PurgeUnreadableHistory(connection, transaction, now);
         using var minCmd = connection.CreateCommand();
         minCmd.Transaction = transaction;
         minCmd.CommandText = "SELECT min(expires_unix_nano) FROM read_snapshots";
         var scalar = minCmd.ExecuteScalar();
-        return scalar is null or DBNull
+        return new SnapshotSweep(scalar is null or DBNull
             ? insertedExpiry
-            : Convert.ToUInt64(scalar, CultureInfo.InvariantCulture);
+            : Convert.ToUInt64(scalar, CultureInfo.InvariantCulture), oldestHistory);
     }
 
     private static void PurgeExpiredSnapshots(DuckDBConnection connection, DbTransaction transaction, ulong now)
@@ -282,30 +172,44 @@ internal sealed partial class DuckDbStore
     }
 
     private static ProjectTables ReadProjectTables(DuckDBConnection connection, DbTransaction transaction,
-        string projectId, CancellationToken ct) =>
+        string projectId, ulong sequence, CancellationToken ct) =>
         new(
-            ReadTable(connection, transaction, projectId, "spans", SpanStorageRow.SelectColumnList,
-                "start_time_unix_nano, trace_id, span_id", SpanStorageRow.MapFromReader, ct),
-            ReadTable(connection, transaction, projectId, "logs", LogStorageRow.SelectColumnList,
-                "time_unix_nano, log_id", LogStorageRow.MapFromReader, ct),
-            ReadTable(connection, transaction, projectId, "metric_series", MetricSeriesRow.SelectColumnList,
-                "series_id", MetricSeriesRow.MapFromReader, ct),
-            ReadTable(connection, transaction, projectId, "resource_observations",
+            ReadTable(connection, transaction, projectId, VersionedTable.Spans, SpanStorageRow.SelectColumnList,
+                "start_time_unix_nano, trace_id, span_id", SpanStorageRow.MapFromReader, ct, sequence),
+            ReadTable(connection, transaction, projectId, VersionedTable.Logs, LogStorageRow.SelectColumnList,
+                "time_unix_nano, log_id", LogStorageRow.MapFromReader, ct, sequence),
+            ReadTable(connection, transaction, projectId, VersionedTable.MetricSeries,
+                MetricSeriesRow.SelectColumnList, "series_id", MetricSeriesRow.MapFromReader, ct, sequence),
+            ReadTable(connection, transaction, projectId, VersionedTable.ResourceObservations,
                 ResourceObservationRow.SelectColumnList, "observed_unix_nano, sequence_number",
-                ResourceObservationRow.MapFromReader, ct),
+                ResourceObservationRow.MapFromReader, ct, sequence),
             ReadTable(connection, transaction, projectId, "attribute_stability",
                 AttributeStabilityRow.SelectColumnList, "attribute_key", AttributeStabilityRow.MapFromReader, ct),
             ReadTable(connection, transaction, projectId, "attribute_discovery",
                 AttributeDiscoveryRow.SelectColumnList, "original_key", AttributeDiscoveryRow.MapFromReader, ct));
 
+    /// <summary>The rows of a versioned table as the snapshot with this number reads them.</summary>
+    private static List<T> ReadTable<T>(DuckDBConnection connection, DbTransaction transaction,
+        string projectId, VersionedTable table, string columns, string order, Func<DbDataReader, T> mapper,
+        CancellationToken ct, ulong sequence) =>
+        ReadTable(connection, transaction, table.ReadMacro + "($1, $2)", columns, order, mapper, ct, projectId,
+            sequence);
+
+    /// <summary>The stored rows of a table no tool reads through a snapshot.</summary>
     private static List<T> ReadTable<T>(DuckDBConnection connection, DbTransaction transaction,
         string projectId, string table, string columns, string order, Func<DbDataReader, T> mapper,
-        CancellationToken ct)
+        CancellationToken ct) =>
+        ReadTable(connection, transaction, table + " WHERE project_id = $1", columns, order, mapper, ct, projectId);
+
+    private static List<T> ReadTable<T>(DuckDBConnection connection, DbTransaction transaction, string source,
+        string columns, string order, Func<DbDataReader, T> mapper, CancellationToken ct,
+        params object[] parameters)
     {
         using var read = connection.CreateCommand();
         read.Transaction = transaction;
-        read.CommandText = "SELECT " + columns + " FROM " + table + " WHERE project_id = $1 ORDER BY " + order;
-        AddParameters(read, projectId);
+        // CA2100: source is a table or macro named by the two overloads above; the values are parameters.
+        read.CommandText = "SELECT " + columns + " FROM " + source + " ORDER BY " + order;
+        AddParameters(read, parameters);
         using var rows = read.ExecuteReader();
         var result = new List<T>();
         while (rows.Read())
@@ -315,22 +219,6 @@ internal sealed partial class DuckDbStore
         }
 
         return result;
-    }
-
-    private static byte[] CompressSnapshot(TelemetrySnapshot snapshot)
-    {
-        using var compressed = new MemoryStream();
-        using (var encoder = new BrotliStream(compressed, CompressionLevel.Fastest, true))
-            JsonSerializer.Serialize(encoder, snapshot, StorageJsonSerializerContext.Default.TelemetrySnapshot);
-        return compressed.ToArray();
-    }
-
-    private static TelemetrySnapshot DecompressSnapshot(byte[] payload)
-    {
-        using var compressed = new MemoryStream(payload, false);
-        using var decoded = new BrotliStream(compressed, CompressionMode.Decompress);
-        return JsonSerializer.Deserialize(decoded, StorageJsonSerializerContext.Default.TelemetrySnapshot)
-               ?? throw new SnapshotUnavailableException();
     }
 
     private static string SerializeSignals(List<SignalWatermarkRow> signals) =>
@@ -350,7 +238,7 @@ internal sealed partial class DuckDbStore
     private const int MaxStabilityRowsPerStatement = 300;
 
     private List<(string Project, string Key)> RecordIngestion(DuckDBConnection connection, DbTransaction transaction,
-        string signal, IEnumerable<ArrivingResource> arriving, CancellationToken cancellationToken)
+        string signal, ulong sequence, IEnumerable<ArrivingResource> arriving, CancellationToken cancellationToken)
     {
         var received = NamiTimeConversions.ToUnixNanoUnsigned(_timeProvider.GetUtcNow());
         var seenSignals = new HashSet<(string Project, string Service)>();
@@ -446,13 +334,13 @@ internal sealed partial class DuckDbStore
 
                 obsLatestCmd.Parameters.Clear();
                 AddParameters(obsLatestCmd, resource.ProjectId, service);
-                long sequence = 1;
+                long observation = 1;
                 string? storedJson = null;
                 using (var latestReader = obsLatestCmd.ExecuteReader())
                 {
                     if (latestReader.Read())
                     {
-                        sequence = latestReader.GetInt64(0) + 1;
+                        observation = latestReader.GetInt64(0) + 1;
                         storedJson = DuckDbValueReader.ReadString(latestReader, 1);
                     }
                 }
@@ -474,8 +362,9 @@ internal sealed partial class DuckDbStore
                     ServiceName = service,
                     ObservationId = Guid.NewGuid().ToString("N"),
                     ObservedUnixNano = received,
-                    SequenceNumber = sequence,
-                    AttributesJson = json
+                    SequenceNumber = observation,
+                    AttributesJson = json,
+                    IngestSeq = sequence
                 });
                 obsInsertCmd.ExecuteNonQuery();
             }

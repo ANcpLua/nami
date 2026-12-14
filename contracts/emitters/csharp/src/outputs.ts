@@ -10,7 +10,7 @@ import { pascal, resolveProperty, typeIdentity } from "./semantics.js";
 
 export interface OutputOptions { directory: string; namespace: string; file: string; json?: boolean; context?: string; typescript?: boolean; schema?: boolean; mutable?: boolean; strictJson?: boolean }
 export interface TableOptions { name: string; indexes?: string; uniqueIndexes?: string; conflict?: "ignore" | "update"; parameterSets?: string; derived?: boolean; bootstrap?: boolean; appenderEligible?: boolean; arrowEligible?: boolean }
-export interface ColumnOptions { order: number; sqlType?: string; primaryKeyOrdinal?: number; defaultSql?: string; excludeFromInsert?: boolean; privateInit?: boolean; sequenceName?: string; merge?: "replace" | "coalesce" | "min" | "max" | "minPresent" | "longest" }
+export interface ColumnOptions { order: number; sqlType?: string; primaryKeyOrdinal?: number; defaultSql?: string; excludeFromInsert?: boolean; privateInit?: boolean; sequenceName?: string; merge?: "replace" | "coalesce" | "min" | "max" | "minPresent" | "longest" | "version" }
 export function outputFor(program: Program, type: Type): OutputOptions | undefined {
   let current: Type | undefined = type;
   while (current) {
@@ -46,7 +46,10 @@ function conflictClause(program: Program, table: TableOptions, properties: Model
   }
   const keys = columns.filter(c => c.primaryKeyOrdinal !== undefined).sort((a,b) => a.primaryKeyOrdinal! - b.primaryKeyOrdinal!);
   if (!keys.length || !updates.length) throw new Error(`${table.name} update conflicts need keys and merge columns`);
-  const assignments = updates.map(column => {
+  // A "version" column takes the incoming value only where the conflict changes another merged column: a record
+  // that is sent again unchanged leaves its row as it is, version included.
+  const versions = updates.filter(column => column.merge === "version");
+  const merged = updates.filter(column => column.merge !== "version").map(column => {
     if (column.primaryKeyOrdinal !== undefined || column.excludeFromInsert) throw new Error(`${table.name}.${column.name} cannot merge a key or database-generated value`);
     const current = column.name, incoming = `EXCLUDED.${current}`;
     let expression: string;
@@ -59,8 +62,17 @@ function conflictClause(program: Program, table: TableOptions, properties: Model
       case "longest": expression = `CASE WHEN length(coalesce(${incoming}, '')) > length(coalesce(${current}, '')) THEN ${incoming} WHEN length(coalesce(${incoming}, '')) < length(coalesce(${current}, '')) THEN ${current} ELSE greatest(${current}, ${incoming}) END`; break;
       default: throw new Error(`Unsupported merge rule ${column.merge}`);
     }
-    return `${current} = ${expression}`;
+    return { current, expression };
   });
+  if (versions.length && !merged.length) throw new Error(`${table.name} versions rows that no other column can change`);
+  const changed = merged.map(({ current, expression }) => `${current} IS DISTINCT FROM ${expression}`).join(" OR ");
+  const assignments = [
+    ...merged.map(({ current, expression }) => `${current} = ${expression}`),
+    ...versions.map(column => {
+      if (column.primaryKeyOrdinal !== undefined || column.excludeFromInsert) throw new Error(`${table.name}.${column.name} cannot merge a key or database-generated value`);
+      return `${column.name} = CASE WHEN ${changed} THEN EXCLUDED.${column.name} ELSE ${column.name} END`;
+    }),
+  ];
   return `ON CONFLICT (${keys.map(key => key.name).join(", ")}) DO UPDATE SET\n    ${assignments.join(",\n    ")}`;
 }
 function valueExpression(value: Value): string {

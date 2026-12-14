@@ -7,6 +7,99 @@ internal sealed partial class DuckDbStore
     private const int RetentionBatchSize = 1000;
     private static readonly TimeSpan s_shutdownCheckpointTimeout = TimeSpan.FromSeconds(30);
 
+    /// <summary>The keys of the next batch of expired logs: <c>$1</c> is the cutoff and <c>$2</c> the batch size.</summary>
+    private const string ExpiredLogsSql = """
+        SELECT project_id, log_id
+        FROM logs
+        WHERE COALESCE(NULLIF(time_unix_nano, 0), NULLIF(observed_time_unix_nano, 0)) < $1
+        ORDER BY COALESCE(NULLIF(time_unix_nano, 0), NULLIF(observed_time_unix_nano, 0)), project_id, log_id
+        LIMIT $2
+        """;
+
+    /// <summary>
+    ///     The keys of the next batch of expired spans that nothing holds (see
+    ///     <see cref="DeleteExpiredSpansBatchInternalAsync" />): <c>$1</c> is the cutoff and <c>$2</c> the batch size.
+    /// </summary>
+    private const string ExpiredSpansSql = """
+        WITH RECURSIVE held(project_id, trace_id, span_id) AS (
+            SELECT parent.project_id, parent.trace_id, parent.span_id
+            FROM spans AS parent
+            JOIN spans AS child
+              ON child.project_id = parent.project_id
+             AND child.trace_id = parent.trace_id
+             AND child.parent_span_id = parent.span_id
+            WHERE parent.end_time_unix_nano < $1
+              AND (
+                  child.end_time_unix_nano >= $1
+                  OR EXISTS (
+                      SELECT 1
+                      FROM logs AS child_log
+                      WHERE child_log.project_id = child.project_id
+                        AND child_log.trace_id IS NULL
+                        AND child_log.span_id = child.span_id
+                  )
+              )
+            UNION
+            SELECT parent.project_id, parent.trace_id, parent.span_id
+            FROM held
+            JOIN spans AS child
+              ON child.project_id = held.project_id
+             AND child.trace_id = held.trace_id
+             AND child.span_id = held.span_id
+            JOIN spans AS parent
+              ON parent.project_id = child.project_id
+             AND parent.trace_id = child.trace_id
+             AND parent.span_id = child.parent_span_id
+            WHERE parent.end_time_unix_nano < $1
+        )
+        SELECT candidate.project_id, candidate.trace_id, candidate.span_id
+        FROM spans AS candidate
+        WHERE candidate.end_time_unix_nano < $1
+          AND NOT EXISTS (
+              SELECT 1
+              FROM held
+              WHERE held.project_id = candidate.project_id
+                AND held.trace_id = candidate.trace_id
+                AND held.span_id = candidate.span_id
+          )
+          AND NOT EXISTS (
+              SELECT 1
+              FROM logs AS child_log
+              WHERE child_log.project_id = candidate.project_id
+                AND (
+                    child_log.trace_id = candidate.trace_id
+                    OR (child_log.trace_id IS NULL AND child_log.span_id = candidate.span_id)
+                )
+          )
+        ORDER BY candidate.end_time_unix_nano, candidate.project_id,
+                 candidate.trace_id, candidate.span_id
+        LIMIT $2
+        """;
+
+    /// <summary>
+    ///     The resource observations retention removes: all before the cutoff (<c>$1</c>) but the last of each
+    ///     service, because a change inside the retained window needs its predecessor.
+    /// </summary>
+    private const string ExpiredResourcesSql = """
+        observed_unix_nano < $1 AND sequence_number < (
+            SELECT max(previous.sequence_number) FROM resource_observations AS previous
+            WHERE previous.project_id = resource_observations.project_id
+              AND previous.service_name = resource_observations.service_name
+              AND previous.observed_unix_nano < $1)
+        """;
+
+    // What a live snapshot can still read is kept before retention removes it. The statements name the same rows
+    // as the DELETE that follows them in the same transaction, and take the write's number and the newest live
+    // snapshot's after the DELETE's own parameters.
+    private static readonly string s_keepExpiredLogsSql =
+        VersionedTable.Logs.KeepWhereSql("(project_id, log_id) IN (" + ExpiredLogsSql + ")", 3, 4);
+
+    private static readonly string s_keepExpiredSpansSql =
+        VersionedTable.Spans.KeepWhereSql("(project_id, trace_id, span_id) IN (" + ExpiredSpansSql + ")", 3, 4);
+
+    private static readonly string s_keepExpiredResourcesSql =
+        VersionedTable.ResourceObservations.KeepWhereSql(ExpiredResourcesSql, 2, 3);
+
     public async Task<(long Logs, long Spans, long MetricPoints, long MetricSeries)> DeleteExpiredAsync(
         ulong cutoffUnixNano, CancellationToken ct = default)
     {
@@ -96,26 +189,25 @@ internal sealed partial class DuckDbStore
         {
             await using var transaction = await con.BeginTransactionAsync(token).ConfigureAwait(false);
             using var rollbackUninterrupted = WriterInterrupt.EndBeforeTheTransactionDoes();
-            var allSnapshotsFrozen = FreezeLiveSnapshotsIfNeeded(con, transaction, projectIds: null, token);
+            var version = BeginWrite();
+            var kept = version.KeepsHistory
+                ? Execute(con, transaction, s_keepExpiredResourcesSql, cutoffUnixNano, version.Sequence,
+                    version.NewestLiveSnapshot)
+                : 0;
             await using var command = con.CreateCommand();
             command.Transaction = transaction;
-            // Keep one pre-window resource per service: changes in the retained window need their predecessor.
-            command.CommandText = """
-                                  DELETE FROM resource_observations
-                                  WHERE observed_unix_nano < $1 AND sequence_number < (
-                                    SELECT max(previous.sequence_number) FROM resource_observations AS previous
-                                    WHERE previous.project_id = resource_observations.project_id
-                                      AND previous.service_name = resource_observations.service_name
-                                      AND previous.observed_unix_nano < $1)
-                                  """;
+            command.CommandText = "DELETE FROM resource_observations WHERE " + ExpiredResourcesSql;
             AddParameters(command, cutoffUnixNano);
             long deleted = await command.ExecuteNonQueryAsync(token).ConfigureAwait(false);
             command.Parameters.Clear();
+            var now = NamiTimeConversions.ToUnixNanoUnsigned(_timeProvider.GetUtcNow());
             command.CommandText = "DELETE FROM read_snapshots WHERE expires_unix_nano <= $1";
-            AddParameters(command, NamiTimeConversions.ToUnixNanoUnsigned(_timeProvider.GetUtcNow()));
+            AddParameters(command, now);
             deleted += await command.ExecuteNonQueryAsync(token).ConfigureAwait(false);
+            // The history this sweep wrote stays: the snapshots it was kept for are live.
+            var oldestHistory = PurgeUnreadableHistory(con, transaction, now);
             await transaction.CommitAsync(token).ConfigureAwait(false);
-            CommitSnapshotFreeze(allSnapshotsFrozen);
+            _oldestHistorySequence = oldestHistory is 0 && kept > 0 ? version.Sequence : oldestHistory;
             return deleted;
         }, ct);
 
@@ -157,20 +249,15 @@ internal sealed partial class DuckDbStore
     {
         await using var transaction = await con.BeginTransactionAsync(ct).ConfigureAwait(false);
         using var rollbackUninterrupted = WriterInterrupt.EndBeforeTheTransactionDoes();
-        var allSnapshotsFrozen = FreezeLiveSnapshotsIfNeeded(con, transaction, projectIds: null, ct);
+        var version = BeginWrite();
+        var kept = version.KeepsHistory
+            ? Execute(con, transaction, s_keepExpiredLogsSql, cutoffUnixNano, batchSize, version.Sequence,
+                version.NewestLiveSnapshot)
+            : 0;
         await using var command = con.CreateCommand();
         command.Transaction = transaction;
-        command.CommandText = """
-                              DELETE FROM logs
-                              WHERE (project_id, log_id) IN (
-                                  SELECT project_id, log_id
-                                  FROM logs
-                                  WHERE COALESCE(NULLIF(time_unix_nano, 0), NULLIF(observed_time_unix_nano, 0)) < $1
-                                  ORDER BY COALESCE(NULLIF(time_unix_nano, 0), NULLIF(observed_time_unix_nano, 0)), project_id, log_id
-                                  LIMIT $2
-                              )
-                              RETURNING log_id
-                              """;
+        command.CommandText = "DELETE FROM logs WHERE (project_id, log_id) IN (" + ExpiredLogsSql +
+                              ") RETURNING log_id";
         command.Parameters.Add(new DuckDBParameter { Value = cutoffUnixNano });
         command.Parameters.Add(new DuckDBParameter { Value = batchSize });
 
@@ -182,7 +269,7 @@ internal sealed partial class DuckDbStore
         }
 
         await transaction.CommitAsync(ct).ConfigureAwait(false);
-        CommitSnapshotFreeze(allSnapshotsFrozen);
+        CommitWrite(version, kept);
         return deleted;
     }
 
@@ -201,68 +288,15 @@ internal sealed partial class DuckDbStore
     {
         await using var transaction = await con.BeginTransactionAsync(ct).ConfigureAwait(false);
         using var rollbackUninterrupted = WriterInterrupt.EndBeforeTheTransactionDoes();
-        var allSnapshotsFrozen = FreezeLiveSnapshotsIfNeeded(con, transaction, projectIds: null, ct);
+        var version = BeginWrite();
+        var kept = version.KeepsHistory
+            ? Execute(con, transaction, s_keepExpiredSpansSql, cutoffUnixNano, batchSize, version.Sequence,
+                version.NewestLiveSnapshot)
+            : 0;
         await using var command = con.CreateCommand();
         command.Transaction = transaction;
-        command.CommandText = """
-                              DELETE FROM spans
-                              WHERE (project_id, trace_id, span_id) IN (
-                                  WITH RECURSIVE held(project_id, trace_id, span_id) AS (
-                                      SELECT parent.project_id, parent.trace_id, parent.span_id
-                                      FROM spans AS parent
-                                      JOIN spans AS child
-                                        ON child.project_id = parent.project_id
-                                       AND child.trace_id = parent.trace_id
-                                       AND child.parent_span_id = parent.span_id
-                                      WHERE parent.end_time_unix_nano < $1
-                                        AND (
-                                            child.end_time_unix_nano >= $1
-                                            OR EXISTS (
-                                                SELECT 1
-                                                FROM logs AS child_log
-                                                WHERE child_log.project_id = child.project_id
-                                                  AND child_log.trace_id IS NULL
-                                                  AND child_log.span_id = child.span_id
-                                            )
-                                        )
-                                      UNION
-                                      SELECT parent.project_id, parent.trace_id, parent.span_id
-                                      FROM held
-                                      JOIN spans AS child
-                                        ON child.project_id = held.project_id
-                                       AND child.trace_id = held.trace_id
-                                       AND child.span_id = held.span_id
-                                      JOIN spans AS parent
-                                        ON parent.project_id = child.project_id
-                                       AND parent.trace_id = child.trace_id
-                                       AND parent.span_id = child.parent_span_id
-                                      WHERE parent.end_time_unix_nano < $1
-                                  )
-                                  SELECT candidate.project_id, candidate.trace_id, candidate.span_id
-                                  FROM spans AS candidate
-                                  WHERE candidate.end_time_unix_nano < $1
-                                    AND NOT EXISTS (
-                                        SELECT 1
-                                        FROM held
-                                        WHERE held.project_id = candidate.project_id
-                                          AND held.trace_id = candidate.trace_id
-                                          AND held.span_id = candidate.span_id
-                                    )
-                                    AND NOT EXISTS (
-                                        SELECT 1
-                                        FROM logs AS child_log
-                                        WHERE child_log.project_id = candidate.project_id
-                                          AND (
-                                              child_log.trace_id = candidate.trace_id
-                                              OR (child_log.trace_id IS NULL AND child_log.span_id = candidate.span_id)
-                                          )
-                                    )
-                                  ORDER BY candidate.end_time_unix_nano, candidate.project_id,
-                                           candidate.trace_id, candidate.span_id
-                                  LIMIT $2
-                              )
-                              RETURNING span_id
-                              """;
+        command.CommandText = "DELETE FROM spans WHERE (project_id, trace_id, span_id) IN (" + ExpiredSpansSql +
+                              ") RETURNING span_id";
         command.Parameters.Add(new DuckDBParameter { Value = cutoffUnixNano });
         command.Parameters.Add(new DuckDBParameter { Value = batchSize });
 
@@ -274,7 +308,7 @@ internal sealed partial class DuckDbStore
         }
 
         await transaction.CommitAsync(ct).ConfigureAwait(false);
-        CommitSnapshotFreeze(allSnapshotsFrozen);
+        CommitWrite(version, kept);
         return deleted;
     }
 }

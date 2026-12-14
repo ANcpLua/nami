@@ -27,7 +27,10 @@ public sealed partial class DeletePathTests(TestContext context)
     /// <summary>
     ///     Every statement in src/ and internal/ that removes rows or tables, as file, method and statement. The first
     ///     seven are retention: methods that only <c>DuckDbStore.DeleteExpiredAsync</c> calls (see
-    ///     <see cref="s_retentionCalls" />). The rest never touch recorded telemetry: metric_points and
+    ///     <see cref="s_retentionCalls" />). The rest never touch recorded telemetry: a history table of a
+    ///     <see cref="VersionedTable" /> holds row versions that a write replaced or retention removed, kept for
+    ///     the snapshots that had read them, and loses them when no live snapshot can read them (BuildPurge) or
+    ///     when the write changed nothing after all (BuildUnkeep); metric_points and
     ///     metric_exemplars are projections derived from metric_observations and rewritten from them, read_snapshots
     ///     is the cache of answered reads, and DropTables recreates the schema only while the authoritative tables are
     ///     empty (StorageSchemaTests.Open_MissingSchemaIdentityWithData_RejectsAdoptionWithoutChangingRows), and
@@ -50,6 +53,8 @@ public sealed partial class DeletePathTests(TestContext context)
         Storage + "DuckDbStore.MetricObservations.cs RebuildMetricProjections: DELETE FROM metric_points",
         Storage + "DuckDbStore.MetricObservations.cs RebuildMetricProjections: DELETE FROM metric_exemplars",
         Storage + "DuckDbStore.Snapshots.cs PurgeExpiredSnapshots: DELETE FROM read_snapshots",
+        Storage + "VersionedTable.cs BuildPurge: DELETE FROM",
+        Storage + "VersionedTable.cs BuildUnkeep: DELETE FROM",
         Storage + "DuckDbStore.cs DropTables: DROP TABLE",
         "internal/nami.collector.storage.generators/DuckDbEmitter.cs EmitStagedInsert: DROP TABLE"
     ];

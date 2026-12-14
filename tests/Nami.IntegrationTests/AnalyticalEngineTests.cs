@@ -10,9 +10,9 @@ namespace Nami.IntegrationTests;
 
 /// <summary>
 ///     Verifies DuckDB 2.0 analytical engine invariants:
-///     1. Live MVCC SQL pushdown matches the frozen <see cref="TelemetrySnapshot" /> path byte-for-byte for all 6 tools.
-///     2. Copy-on-Write snapshots stay payload-free while live and freeze atomically before writes or retention deletes.
-///     3. Apache Arrow bulk staging (&gt;= 64 rows) preserves every column, nullability, and conflict-merge rule.
+///     1. Live MVCC SQL pushdown matches the in-memory <see cref="TelemetrySnapshot" /> path byte-for-byte for all 6 tools.
+///     2. Apache Arrow bulk staging (&gt;= 64 rows) preserves every column, nullability, and conflict-merge rule.
+///     What keeps a snapshot's answer the same after later writes is in <see cref="SnapshotVersionTests" />.
 /// </summary>
 [TestClass]
 [TestCategory("Integration")]
@@ -206,97 +206,6 @@ public sealed class AnalyticalEngineTests(TestContext context)
     }
 
     [TestMethod]
-    public async Task CopyOnWriteSnapshots_StayNullWhileLive_AndFreezeAtomicallyBeforeMutation()
-    {
-        var path = Path.Combine(
-            context.TestTempDirectory ?? throw new InvalidOperationException("Missing test temp directory"),
-            "cow-snapshots.duckdb");
-        var clock = new FakeTimeProvider(s_now);
-        var baseNs = TestData.Nanos(s_now.AddMinutes(-5));
-
-        await using var store = new DuckDbStore(path, timeProvider: clock);
-        var trace1 = 100.ToString("x32", CultureInfo.InvariantCulture);
-        await store.EnqueueAsync(new SpanBatch([
-            new SpanStorageRow
-            {
-                ProjectId = "default",
-                TraceId = trace1,
-                SpanId = 1.ToString("x16", CultureInfo.InvariantCulture),
-                Name = "initial_op",
-                Kind = 2,
-                StartTimeUnixNano = baseNs,
-                EndTimeUnixNano = baseNs + 10_000_000,
-                DurationNs = 10_000_000,
-                StatusCode = 1,
-                ServiceName = "svc-a",
-                ResourceJson = """{"service.name":"svc-a","service.version":"1.0.0"}"""
-            }
-        ]), context.CancellationToken);
-
-        var tools = new NamiToolService(store);
-        using var slowestArgs = JsonDocument.Parse("{}");
-        var before = await tools.InvokeAsync("traces_slowest", slowestArgs.RootElement, "default",
-            context.CancellationToken);
-        Assert.IsFalse(before.IsError);
-        var snapshotId = before.Content.GetProperty("snapshot_id").GetString()!;
-        Assert.AreEqual(1, before.Content.GetProperty("traces").GetArrayLength());
-
-        // While unmutated, payload in read_snapshots must stay NULL (zero-copy live snapshot).
-        await using (var probe = new DuckDBConnection($"DataSource={path}"))
-        {
-            probe.Open();
-            await using var cmd = probe.CreateCommand();
-            cmd.CommandText = "SELECT payload IS NULL FROM read_snapshots WHERE snapshot_id = $1";
-            cmd.Parameters.Add(new DuckDBParameter { Value = snapshotId });
-            Assert.IsTrue((bool)cmd.ExecuteScalar()!, "Live snapshot should have payload IS NULL before mutation.");
-        }
-
-        // Mutate the project by ingesting a second trace AND advancing the clock.
-        clock.Advance(TimeSpan.FromSeconds(30));
-        var trace2 = 200.ToString("x32", CultureInfo.InvariantCulture);
-        await store.EnqueueAsync(new SpanBatch([
-            new SpanStorageRow
-            {
-                ProjectId = "default",
-                TraceId = trace2,
-                SpanId = 2.ToString("x16", CultureInfo.InvariantCulture),
-                Name = "later_op",
-                Kind = 2,
-                StartTimeUnixNano = baseNs + 20_000_000,
-                EndTimeUnixNano = baseNs + 90_000_000,
-                DurationNs = 70_000_000,
-                StatusCode = 2,
-                ServiceName = "svc-a",
-                ResourceJson = """{"service.name":"svc-a","service.version":"2.0.0"}"""
-            }
-        ]), context.CancellationToken);
-
-        // Mutation must have triggered Copy-on-Write freeze of the active snapshot.
-        await using (var probe = new DuckDBConnection($"DataSource={path}"))
-        {
-            probe.Open();
-            await using var cmd = probe.CreateCommand();
-            cmd.CommandText = "SELECT payload IS NOT NULL FROM read_snapshots WHERE snapshot_id = $1";
-            cmd.Parameters.Add(new DuckDBParameter { Value = snapshotId });
-            Assert.IsTrue((bool)cmd.ExecuteScalar()!, "Mutation must freeze active live snapshot payload via CoW.");
-        }
-
-        // Replaying the original snapshot_id must return the exact pre-mutation answer byte-for-byte.
-        using var replayArgs = JsonDocument.Parse($$$"""{"snapshot_id":"{{{snapshotId}}}"}""");
-        var replayed = await tools.InvokeAsync("traces_slowest", replayArgs.RootElement, "default",
-            context.CancellationToken);
-        Assert.IsFalse(replayed.IsError);
-        Assert.AreEqual(before.Content.GetRawText(), replayed.Content.GetRawText(),
-            "Frozen CoW snapshot replay must remain byte-identical after later mutations.");
-
-        // Meanwhile a fresh call sees both traces.
-        var after = await tools.InvokeAsync("traces_slowest", slowestArgs.RootElement, "default",
-            context.CancellationToken);
-        Assert.IsFalse(after.IsError);
-        Assert.AreEqual(2, after.Content.GetProperty("traces").GetArrayLength());
-    }
-
-    [TestMethod]
     public async Task ArrowBulkStaging_PreservesNullableColumnsAndConflictMerges()
     {
         var path = Path.Combine(
@@ -372,93 +281,6 @@ public sealed class AnalyticalEngineTests(TestContext context)
         var oddSpan = snapshot.Spans.Single(static s => s.Name == "op-5");
         Assert.IsNull(oddSpan.GenAiInputTokens);
         Assert.IsNull(oddSpan.ServiceName);
-    }
-
-    [TestMethod]
-    public async Task CopyOnWriteSnapshot_RolledBackWrite_PreservesUnfrozenFlagAndFreezesOnNextCommit()
-    {
-        var path = Path.Combine(
-            context.TestTempDirectory ?? throw new InvalidOperationException("Missing test temp directory"),
-            "cow-rollback.duckdb");
-        var clock = new FakeTimeProvider(s_now);
-        var baseNs = TestData.Nanos(s_now.AddMinutes(-5));
-
-        await using var store = new DuckDbStore(path, timeProvider: clock);
-        var trace1 = 301.ToString("x32", CultureInfo.InvariantCulture);
-        await store.EnqueueAsync(new SpanBatch([
-            new SpanStorageRow
-            {
-                ProjectId = "default",
-                TraceId = trace1,
-                SpanId = 1.ToString("x16", CultureInfo.InvariantCulture),
-                Name = "before_rollback",
-                Kind = 2,
-                StartTimeUnixNano = baseNs,
-                EndTimeUnixNano = baseNs + 10_000_000,
-                DurationNs = 10_000_000,
-                StatusCode = 1,
-                ServiceName = "svc-a",
-                ResourceJson = """{"service.name":"svc-a"}"""
-            }
-        ]), context.CancellationToken);
-
-        var tools = new NamiToolService(store);
-        using var slowestArgs = JsonDocument.Parse("{}");
-        var before = await tools.InvokeAsync("traces_slowest", slowestArgs.RootElement, "default",
-            context.CancellationToken);
-        Assert.IsFalse(before.IsError);
-        var snapshotId = before.Content.GetProperty("snapshot_id").GetString()!;
-
-        // Trigger a write whose transaction rolls back AFTER FreezeLiveSnapshotsIfNeeded runs
-        // (LogId is NOT NULL, so staging/merge throws before CommitAsync).
-        await Assert.ThrowsAsync<DuckDBException>(() => store.InsertLogsAsync([
-            new LogStorageRow
-            {
-                ProjectId = "default",
-                LogId = null!,
-                TimeUnixNano = baseNs + 1_000_000,
-                ObservedTimeUnixNano = baseNs + 1_000_000,
-                SeverityNumber = 9,
-                ServiceName = "svc-a"
-            }
-        ], context.CancellationToken));
-
-        // The rolled-back transaction must have left payload NULL in read_snapshots.
-        await using (var probe = new DuckDBConnection($"DataSource={path}"))
-        {
-            probe.Open();
-            await using var cmd = probe.CreateCommand();
-            cmd.CommandText = "SELECT payload IS NULL FROM read_snapshots WHERE snapshot_id = $1";
-            cmd.Parameters.Add(new DuckDBParameter { Value = snapshotId });
-            Assert.IsTrue((bool)cmd.ExecuteScalar()!, "Rolled-back write must not leave a frozen payload behind.");
-        }
-
-        // A subsequent valid mutation must STILL see _hasUnfrozenSnapshots == 1 and freeze the live snapshot.
-        clock.Advance(TimeSpan.FromSeconds(10));
-        var trace2 = 302.ToString("x32", CultureInfo.InvariantCulture);
-        await store.EnqueueAsync(new SpanBatch([
-            new SpanStorageRow
-            {
-                ProjectId = "default",
-                TraceId = trace2,
-                SpanId = 2.ToString("x16", CultureInfo.InvariantCulture),
-                Name = "after_rollback",
-                Kind = 2,
-                StartTimeUnixNano = baseNs + 20_000_000,
-                EndTimeUnixNano = baseNs + 80_000_000,
-                DurationNs = 60_000_000,
-                StatusCode = 1,
-                ServiceName = "svc-a",
-                ResourceJson = """{"service.name":"svc-a"}"""
-            }
-        ]), context.CancellationToken);
-
-        using var replayArgs = JsonDocument.Parse($$$"""{"snapshot_id":"{{{snapshotId}}}"}""");
-        var replayed = await tools.InvokeAsync("traces_slowest", replayArgs.RootElement, "default",
-            context.CancellationToken);
-        Assert.IsFalse(replayed.IsError);
-        Assert.AreEqual(before.Content.GetRawText(), replayed.Content.GetRawText(),
-            "Snapshot must still be frozen and immutable after an earlier rolled-back write.");
     }
 
     [TestMethod]

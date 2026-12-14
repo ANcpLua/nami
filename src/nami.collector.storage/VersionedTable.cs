@@ -1,0 +1,129 @@
+namespace Nami.Collector.Storage;
+
+/// <summary>
+///     A table whose rows a snapshot reads, and every statement that keeps a snapshot's answer the same while the
+///     table changes. A snapshot answers the same for as long as it lives, and a tool call takes one.
+///     <para>
+///         Every write takes the next number of one counter and stores it with the rows it writes
+///         (<c>ingest_seq</c>). A snapshot keeps the number of the last write before it (<c>visible_seq</c>) and
+///         reads the rows whose number is at most its own, so what is written later does not reach it. A row that
+///         a later write replaces, or that retention removes, is first copied into the table's history with that
+///         write's number as <c>ended_seq</c>, but only while a live snapshot can still read it; the snapshot reads
+///         that version there. History goes when no live snapshot can read it.
+///     </para>
+///     <para>
+///         So a tool call costs one row in <c>read_snapshots</c>, and a write what it replaces or removes. Until
+///         14 Dec 2026 the first write after a tool call stored a compressed copy of every row of the project in
+///         each open snapshot: 435 ms and 10.7 MB a tool call at 120,000 spans that day, growing with the rows
+///         stored and with the calls.
+///     </para>
+///     <para>
+///         A table takes part by three things: a column <c>ingest_seq</c> and a history table (the row with
+///         <c>ended_seq</c>) in <c>contracts/models/storage-rows.tsp</c>, and a line here. The store derives the
+///         rest from <see cref="All" />, and SnapshotVersionTests fails when the three disagree or when a statement
+///         reads such a table without its <see cref="ReadMacro" />.
+///     </para>
+/// </summary>
+internal sealed class VersionedTable
+{
+    public static readonly VersionedTable Spans = new(SpanStorageRow.TableName, SpanHistoryRow.TableName,
+        SpanStorageRow.SelectColumnList, SpanStorageRow.KeyColumns, SpanStorageRow.StageTableName);
+
+    public static readonly VersionedTable Logs = new(LogStorageRow.TableName, LogHistoryRow.TableName,
+        LogStorageRow.SelectColumnList, LogStorageRow.KeyColumns, LogStorageRow.StageTableName);
+
+    /// <summary>sources_status with a filter reads the series; no tool reads a metric value through a snapshot.</summary>
+    public static readonly VersionedTable MetricSeries = new(MetricSeriesRow.TableName,
+        MetricSeriesHistoryRow.TableName, MetricSeriesRow.SelectColumnList, MetricSeriesRow.KeyColumns,
+        MetricSeriesRow.StageTableName);
+
+    public static readonly VersionedTable ResourceObservations = new(ResourceObservationRow.TableName,
+        ResourceObservationHistoryRow.TableName, ResourceObservationRow.SelectColumnList,
+        ResourceObservationRow.KeyColumns, ResourceObservationRow.StageTableName);
+
+    public static readonly IReadOnlyList<VersionedTable> All = [Spans, Logs, MetricSeries, ResourceObservations];
+
+    /// <summary>
+    ///     The largest number a row, a history row or a snapshot holds, 0 for none: the counter goes on above it
+    ///     after a restart, so a write of the restarted engine is later than each of them.
+    /// </summary>
+    public static readonly string NewestNumberSql = "SELECT coalesce(max(number), 0) FROM (" +
+        string.Join(" UNION ALL ", All.SelectMany(static table => new[]
+        {
+            $"SELECT max(ingest_seq) AS number FROM {table.Table}",
+            $"SELECT max(ended_seq) AS number FROM {table.History}"
+        })) + " UNION ALL SELECT max(visible_seq) AS number FROM read_snapshots)";
+
+    /// <summary>The smallest <c>ended_seq</c> of any history row, 0 while the histories are empty.</summary>
+    public static readonly string OldestHistorySql = "SELECT coalesce(min(number), 0) FROM (" +
+        string.Join(" UNION ALL ", All.Select(static table => $"SELECT min(ended_seq) AS number FROM {table.History}")) +
+        ")";
+
+    private readonly string _columns;
+
+    private VersionedTable(string table, string history, string columns, string[] key, string stage)
+    {
+        Table = table;
+        History = history;
+        _columns = columns;
+        ReadMacro = table + "_at";
+        ReadMacroDdl =
+            $"CREATE OR REPLACE MACRO {ReadMacro}(project, sequence) AS TABLE " +
+            $"SELECT * FROM {table} WHERE project_id = project AND ingest_seq <= sequence UNION ALL BY NAME " +
+            $"SELECT * EXCLUDE (ended_seq) FROM {history} WHERE project_id = project AND ingest_seq <= sequence " +
+            "AND ended_seq > sequence";
+        var keys = string.Join(", ", key.Select(static column => "\"" + column + "\""));
+        KeepStagedSql = KeepWhereSql($"({keys}) IN (SELECT {keys} FROM temp.main.\"{stage}\")", 1, 2);
+        UnkeepUnchangedSql = BuildUnkeep(table, history,
+            string.Join(" AND ", key.Select(static column => $"b.\"{column}\" = h.\"{column}\"")));
+        PurgeSql = BuildPurge(history);
+    }
+
+    public string Table { get; }
+
+    public string History { get; }
+
+    /// <summary>
+    ///     What a statement of a tool names where it would name the table: <c>spans_at($1, $n)</c>, with the project
+    ///     and the snapshot's number as parameters. It yields the stored rows of the project written up to that
+    ///     number, and from the history the versions that were replaced or removed after it.
+    /// </summary>
+    public string ReadMacro { get; }
+
+    /// <summary>Defines <see cref="ReadMacro" />. A macro is no part of the storage schema: the store writes it at every start.</summary>
+    public string ReadMacroDdl { get; }
+
+    /// <summary>
+    ///     Keeps the stored rows of a staged batch's keys that a live snapshot can read, before the batch replaces
+    ///     them: <c>$1</c> is the write's number and <c>$2</c> the newest live snapshot's.
+    /// </summary>
+    public string KeepStagedSql { get; }
+
+    /// <summary>
+    ///     Takes back what <see cref="KeepStagedSql" /> kept for a record that came again and changed nothing: the
+    ///     stored row still carries the number of the kept version (the merge rule "version"), so nothing replaced
+    ///     it and the snapshot reads the stored row. <c>$1</c> is the write's number.
+    /// </summary>
+    public string UnkeepUnchangedSql { get; }
+
+    /// <summary>
+    ///     Removes the history no live snapshot can read: what ended at or before <c>$1</c>, the number of the
+    ///     oldest live snapshot. A history row is no recorded telemetry: a write replaced it or retention removed
+    ///     it, and it was kept for the snapshots that had read it.
+    /// </summary>
+    public string PurgeSql { get; }
+
+    /// <summary>
+    ///     Keeps the rows a DELETE with the same <paramref name="where" /> is about to remove, those a live snapshot
+    ///     can read. The two parameters are the write's number and the newest live snapshot's.
+    /// </summary>
+    public string KeepWhereSql(string where, int writeParameter, int snapshotParameter) =>
+        $"INSERT INTO {History} ({_columns}, ended_seq) SELECT {_columns}, CAST(${writeParameter} AS UBIGINT) " +
+        $"FROM {Table} WHERE ingest_seq <= ${snapshotParameter} AND {where}";
+
+    private static string BuildUnkeep(string table, string history, string sameKey) =>
+        $"DELETE FROM {history} AS h WHERE h.ended_seq = $1 AND EXISTS (SELECT 1 FROM {table} AS b WHERE {sameKey} " +
+        "AND b.ingest_seq = h.ingest_seq)";
+
+    private static string BuildPurge(string history) => $"DELETE FROM {history} WHERE ended_seq <= $1";
+}

@@ -314,6 +314,11 @@ reads the same rows with the same clock, also after a restart, for 30 minutes. A
 bound to its snapshot, tool and query, and a snapshot is looked up only under the caller's project,
 so neither carries over to another project.
 
+A snapshot costs one row, and nothing is copied to keep it: every write numbers the rows it stores, and
+a snapshot reads the rows up to the number of the last write before it. A row that a later export
+replaces, or that retention removes, is kept in a history table for as long as a live snapshot can
+read it. `VersionedTable` in `src/nami.collector.storage` declares the tables this holds for.
+
 Every result carries the freshness block:
 
 ```yaml

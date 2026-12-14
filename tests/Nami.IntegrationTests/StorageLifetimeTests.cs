@@ -786,7 +786,7 @@ public sealed class StorageLifetimeTests(TestContext context)
         OperationCanceledException? nativeFailure = null;
         writer.BeforeRead = command =>
         {
-            if (!command.CommandText.Contains(" FROM spans WHERE", StringComparison.Ordinal)) return;
+            if (!command.CommandText.Contains(" FROM spans_at(", StringComparison.Ordinal)) return;
             using var nativeQuery = new DuckDBCommand(
                 "SELECT sum(hold_snapshot(i::INTEGER)) FROM range(10000) AS t(i)", writer);
             try

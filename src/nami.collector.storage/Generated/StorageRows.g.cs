@@ -7,7 +7,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 namespace Nami.Collector.Storage;
 
-[DuckDbTable("spans", Indexes = "TraceId", ArrowEligible = true, OnConflict = "ON CONFLICT (\"project_id\", \"trace_id\", \"span_id\") DO UPDATE SET\n    \"parent_span_id\" = EXCLUDED.\"parent_span_id\",\n    \"session_id\" = EXCLUDED.\"session_id\",\n    \"name\" = EXCLUDED.\"name\",\n    \"kind\" = EXCLUDED.\"kind\",\n    \"start_time_unix_nano\" = EXCLUDED.\"start_time_unix_nano\",\n    \"end_time_unix_nano\" = EXCLUDED.\"end_time_unix_nano\",\n    \"duration_ns\" = EXCLUDED.\"duration_ns\",\n    \"status_code\" = EXCLUDED.\"status_code\",\n    \"service_name\" = coalesce(EXCLUDED.\"service_name\", \"service_name\"),\n    \"gen_ai_provider_name\" = EXCLUDED.\"gen_ai_provider_name\",\n    \"gen_ai_operation_name\" = EXCLUDED.\"gen_ai_operation_name\",\n    \"gen_ai_output_type\" = EXCLUDED.\"gen_ai_output_type\",\n    \"gen_ai_request_model\" = EXCLUDED.\"gen_ai_request_model\",\n    \"gen_ai_response_model\" = EXCLUDED.\"gen_ai_response_model\",\n    \"gen_ai_input_tokens\" = EXCLUDED.\"gen_ai_input_tokens\",\n    \"gen_ai_output_tokens\" = EXCLUDED.\"gen_ai_output_tokens\",\n    \"gen_ai_cache_read_input_tokens\" = EXCLUDED.\"gen_ai_cache_read_input_tokens\",\n    \"gen_ai_cache_write_input_tokens\" = EXCLUDED.\"gen_ai_cache_write_input_tokens\",\n    \"gen_ai_reasoning_tokens\" = EXCLUDED.\"gen_ai_reasoning_tokens\",\n    \"attributes_json\" = EXCLUDED.\"attributes_json\",\n    \"resource_json\" = EXCLUDED.\"resource_json\",\n    \"resource_entity_refs_json\" = EXCLUDED.\"resource_entity_refs_json\",\n    \"schema_url\" = EXCLUDED.\"schema_url\",\n    \"status_message\" = EXCLUDED.\"status_message\",\n    \"events_json\" = EXCLUDED.\"events_json\",\n    \"links_json\" = EXCLUDED.\"links_json\",\n    \"scope_name\" = EXCLUDED.\"scope_name\",\n    \"scope_version\" = EXCLUDED.\"scope_version\",\n    \"scope_schema_url\" = EXCLUDED.\"scope_schema_url\",\n    \"scope_attributes_json\" = EXCLUDED.\"scope_attributes_json\",\n    \"scope_dropped_attributes_count\" = EXCLUDED.\"scope_dropped_attributes_count\",\n    \"resource_schema_url\" = EXCLUDED.\"resource_schema_url\",\n    \"resource_dropped_attributes_count\" = EXCLUDED.\"resource_dropped_attributes_count\",\n    \"trace_state\" = EXCLUDED.\"trace_state\",\n    \"flags\" = EXCLUDED.\"flags\",\n    \"dropped_attributes_count\" = EXCLUDED.\"dropped_attributes_count\",\n    \"dropped_events_count\" = EXCLUDED.\"dropped_events_count\",\n    \"dropped_links_count\" = EXCLUDED.\"dropped_links_count\"")]
+[DuckDbTable("spans", Indexes = "TraceId", ArrowEligible = true, OnConflict = "ON CONFLICT (\"project_id\", \"trace_id\", \"span_id\") DO UPDATE SET\n    \"parent_span_id\" = EXCLUDED.\"parent_span_id\",\n    \"session_id\" = EXCLUDED.\"session_id\",\n    \"name\" = EXCLUDED.\"name\",\n    \"kind\" = EXCLUDED.\"kind\",\n    \"start_time_unix_nano\" = EXCLUDED.\"start_time_unix_nano\",\n    \"end_time_unix_nano\" = EXCLUDED.\"end_time_unix_nano\",\n    \"duration_ns\" = EXCLUDED.\"duration_ns\",\n    \"status_code\" = EXCLUDED.\"status_code\",\n    \"service_name\" = coalesce(EXCLUDED.\"service_name\", \"service_name\"),\n    \"gen_ai_provider_name\" = EXCLUDED.\"gen_ai_provider_name\",\n    \"gen_ai_operation_name\" = EXCLUDED.\"gen_ai_operation_name\",\n    \"gen_ai_output_type\" = EXCLUDED.\"gen_ai_output_type\",\n    \"gen_ai_request_model\" = EXCLUDED.\"gen_ai_request_model\",\n    \"gen_ai_response_model\" = EXCLUDED.\"gen_ai_response_model\",\n    \"gen_ai_input_tokens\" = EXCLUDED.\"gen_ai_input_tokens\",\n    \"gen_ai_output_tokens\" = EXCLUDED.\"gen_ai_output_tokens\",\n    \"gen_ai_cache_read_input_tokens\" = EXCLUDED.\"gen_ai_cache_read_input_tokens\",\n    \"gen_ai_cache_write_input_tokens\" = EXCLUDED.\"gen_ai_cache_write_input_tokens\",\n    \"gen_ai_reasoning_tokens\" = EXCLUDED.\"gen_ai_reasoning_tokens\",\n    \"attributes_json\" = EXCLUDED.\"attributes_json\",\n    \"resource_json\" = EXCLUDED.\"resource_json\",\n    \"resource_entity_refs_json\" = EXCLUDED.\"resource_entity_refs_json\",\n    \"schema_url\" = EXCLUDED.\"schema_url\",\n    \"status_message\" = EXCLUDED.\"status_message\",\n    \"events_json\" = EXCLUDED.\"events_json\",\n    \"links_json\" = EXCLUDED.\"links_json\",\n    \"scope_name\" = EXCLUDED.\"scope_name\",\n    \"scope_version\" = EXCLUDED.\"scope_version\",\n    \"scope_schema_url\" = EXCLUDED.\"scope_schema_url\",\n    \"scope_attributes_json\" = EXCLUDED.\"scope_attributes_json\",\n    \"scope_dropped_attributes_count\" = EXCLUDED.\"scope_dropped_attributes_count\",\n    \"resource_schema_url\" = EXCLUDED.\"resource_schema_url\",\n    \"resource_dropped_attributes_count\" = EXCLUDED.\"resource_dropped_attributes_count\",\n    \"trace_state\" = EXCLUDED.\"trace_state\",\n    \"flags\" = EXCLUDED.\"flags\",\n    \"dropped_attributes_count\" = EXCLUDED.\"dropped_attributes_count\",\n    \"dropped_events_count\" = EXCLUDED.\"dropped_events_count\",\n    \"dropped_links_count\" = EXCLUDED.\"dropped_links_count\",\n    \"ingest_seq\" = CASE WHEN \"parent_span_id\" IS DISTINCT FROM EXCLUDED.\"parent_span_id\" OR \"session_id\" IS DISTINCT FROM EXCLUDED.\"session_id\" OR \"name\" IS DISTINCT FROM EXCLUDED.\"name\" OR \"kind\" IS DISTINCT FROM EXCLUDED.\"kind\" OR \"start_time_unix_nano\" IS DISTINCT FROM EXCLUDED.\"start_time_unix_nano\" OR \"end_time_unix_nano\" IS DISTINCT FROM EXCLUDED.\"end_time_unix_nano\" OR \"duration_ns\" IS DISTINCT FROM EXCLUDED.\"duration_ns\" OR \"status_code\" IS DISTINCT FROM EXCLUDED.\"status_code\" OR \"service_name\" IS DISTINCT FROM coalesce(EXCLUDED.\"service_name\", \"service_name\") OR \"gen_ai_provider_name\" IS DISTINCT FROM EXCLUDED.\"gen_ai_provider_name\" OR \"gen_ai_operation_name\" IS DISTINCT FROM EXCLUDED.\"gen_ai_operation_name\" OR \"gen_ai_output_type\" IS DISTINCT FROM EXCLUDED.\"gen_ai_output_type\" OR \"gen_ai_request_model\" IS DISTINCT FROM EXCLUDED.\"gen_ai_request_model\" OR \"gen_ai_response_model\" IS DISTINCT FROM EXCLUDED.\"gen_ai_response_model\" OR \"gen_ai_input_tokens\" IS DISTINCT FROM EXCLUDED.\"gen_ai_input_tokens\" OR \"gen_ai_output_tokens\" IS DISTINCT FROM EXCLUDED.\"gen_ai_output_tokens\" OR \"gen_ai_cache_read_input_tokens\" IS DISTINCT FROM EXCLUDED.\"gen_ai_cache_read_input_tokens\" OR \"gen_ai_cache_write_input_tokens\" IS DISTINCT FROM EXCLUDED.\"gen_ai_cache_write_input_tokens\" OR \"gen_ai_reasoning_tokens\" IS DISTINCT FROM EXCLUDED.\"gen_ai_reasoning_tokens\" OR \"attributes_json\" IS DISTINCT FROM EXCLUDED.\"attributes_json\" OR \"resource_json\" IS DISTINCT FROM EXCLUDED.\"resource_json\" OR \"resource_entity_refs_json\" IS DISTINCT FROM EXCLUDED.\"resource_entity_refs_json\" OR \"schema_url\" IS DISTINCT FROM EXCLUDED.\"schema_url\" OR \"status_message\" IS DISTINCT FROM EXCLUDED.\"status_message\" OR \"events_json\" IS DISTINCT FROM EXCLUDED.\"events_json\" OR \"links_json\" IS DISTINCT FROM EXCLUDED.\"links_json\" OR \"scope_name\" IS DISTINCT FROM EXCLUDED.\"scope_name\" OR \"scope_version\" IS DISTINCT FROM EXCLUDED.\"scope_version\" OR \"scope_schema_url\" IS DISTINCT FROM EXCLUDED.\"scope_schema_url\" OR \"scope_attributes_json\" IS DISTINCT FROM EXCLUDED.\"scope_attributes_json\" OR \"scope_dropped_attributes_count\" IS DISTINCT FROM EXCLUDED.\"scope_dropped_attributes_count\" OR \"resource_schema_url\" IS DISTINCT FROM EXCLUDED.\"resource_schema_url\" OR \"resource_dropped_attributes_count\" IS DISTINCT FROM EXCLUDED.\"resource_dropped_attributes_count\" OR \"trace_state\" IS DISTINCT FROM EXCLUDED.\"trace_state\" OR \"flags\" IS DISTINCT FROM EXCLUDED.\"flags\" OR \"dropped_attributes_count\" IS DISTINCT FROM EXCLUDED.\"dropped_attributes_count\" OR \"dropped_events_count\" IS DISTINCT FROM EXCLUDED.\"dropped_events_count\" OR \"dropped_links_count\" IS DISTINCT FROM EXCLUDED.\"dropped_links_count\" THEN EXCLUDED.\"ingest_seq\" ELSE \"ingest_seq\" END")]
 internal sealed partial record SpanStorageRow
 {
     [DuckDbColumn(PrimaryKeyOrdinal = 0, SqlType = "VARCHAR(128)")]
@@ -64,6 +64,7 @@ internal sealed partial record SpanStorageRow
     public uint? DroppedAttributesCount { get; init; }
     public uint? DroppedEventsCount { get; init; }
     public uint? DroppedLinksCount { get; init; }
+    public ulong IngestSeq { get; private set; } = 0;
     [JsonIgnore]
     internal IReadOnlyList<Nami.Collector.Ingestion.AttributeRename> AttributeRenames { get; init; } = [];
 }
@@ -77,7 +78,71 @@ internal sealed partial record SchemaMetadataRow
     public required string DerivedSchemaHash { get; init; }
 }
 
-[DuckDbTable("logs", Indexes = "TraceId", ArrowEligible = true, OnConflict = "ON CONFLICT (\"project_id\", \"log_id\") DO UPDATE SET\n    \"trace_id\" = EXCLUDED.\"trace_id\",\n    \"span_id\" = EXCLUDED.\"span_id\",\n    \"event_name\" = EXCLUDED.\"event_name\",\n    \"session_id\" = EXCLUDED.\"session_id\",\n    \"time_unix_nano\" = EXCLUDED.\"time_unix_nano\",\n    \"observed_time_unix_nano\" = least(\"observed_time_unix_nano\", EXCLUDED.\"observed_time_unix_nano\"),\n    \"severity_number\" = EXCLUDED.\"severity_number\",\n    \"severity_text\" = EXCLUDED.\"severity_text\",\n    \"body\" = EXCLUDED.\"body\",\n    \"service_name\" = EXCLUDED.\"service_name\",\n    \"attributes_json\" = EXCLUDED.\"attributes_json\",\n    \"resource_json\" = EXCLUDED.\"resource_json\",\n    \"resource_entity_refs_json\" = EXCLUDED.\"resource_entity_refs_json\",\n    \"scope_name\" = EXCLUDED.\"scope_name\",\n    \"scope_version\" = EXCLUDED.\"scope_version\",\n    \"scope_schema_url\" = EXCLUDED.\"scope_schema_url\",\n    \"scope_attributes_json\" = EXCLUDED.\"scope_attributes_json\",\n    \"scope_dropped_attributes_count\" = EXCLUDED.\"scope_dropped_attributes_count\",\n    \"resource_schema_url\" = EXCLUDED.\"resource_schema_url\",\n    \"resource_dropped_attributes_count\" = EXCLUDED.\"resource_dropped_attributes_count\",\n    \"flags\" = EXCLUDED.\"flags\",\n    \"dropped_attributes_count\" = EXCLUDED.\"dropped_attributes_count\",\n    \"received_time_unix_nano\" = coalesce(least(\"received_time_unix_nano\", EXCLUDED.\"received_time_unix_nano\"), \"received_time_unix_nano\", EXCLUDED.\"received_time_unix_nano\")")]
+[DuckDbTable("span_history", OnConflict = "ON CONFLICT (\"project_id\", \"trace_id\", \"span_id\", \"ended_seq\") DO UPDATE SET\n    \"parent_span_id\" = EXCLUDED.\"parent_span_id\",\n    \"session_id\" = EXCLUDED.\"session_id\",\n    \"name\" = EXCLUDED.\"name\",\n    \"kind\" = EXCLUDED.\"kind\",\n    \"start_time_unix_nano\" = EXCLUDED.\"start_time_unix_nano\",\n    \"end_time_unix_nano\" = EXCLUDED.\"end_time_unix_nano\",\n    \"duration_ns\" = EXCLUDED.\"duration_ns\",\n    \"status_code\" = EXCLUDED.\"status_code\",\n    \"service_name\" = coalesce(EXCLUDED.\"service_name\", \"service_name\"),\n    \"gen_ai_provider_name\" = EXCLUDED.\"gen_ai_provider_name\",\n    \"gen_ai_operation_name\" = EXCLUDED.\"gen_ai_operation_name\",\n    \"gen_ai_output_type\" = EXCLUDED.\"gen_ai_output_type\",\n    \"gen_ai_request_model\" = EXCLUDED.\"gen_ai_request_model\",\n    \"gen_ai_response_model\" = EXCLUDED.\"gen_ai_response_model\",\n    \"gen_ai_input_tokens\" = EXCLUDED.\"gen_ai_input_tokens\",\n    \"gen_ai_output_tokens\" = EXCLUDED.\"gen_ai_output_tokens\",\n    \"gen_ai_cache_read_input_tokens\" = EXCLUDED.\"gen_ai_cache_read_input_tokens\",\n    \"gen_ai_cache_write_input_tokens\" = EXCLUDED.\"gen_ai_cache_write_input_tokens\",\n    \"gen_ai_reasoning_tokens\" = EXCLUDED.\"gen_ai_reasoning_tokens\",\n    \"attributes_json\" = EXCLUDED.\"attributes_json\",\n    \"resource_json\" = EXCLUDED.\"resource_json\",\n    \"resource_entity_refs_json\" = EXCLUDED.\"resource_entity_refs_json\",\n    \"schema_url\" = EXCLUDED.\"schema_url\",\n    \"status_message\" = EXCLUDED.\"status_message\",\n    \"events_json\" = EXCLUDED.\"events_json\",\n    \"links_json\" = EXCLUDED.\"links_json\",\n    \"scope_name\" = EXCLUDED.\"scope_name\",\n    \"scope_version\" = EXCLUDED.\"scope_version\",\n    \"scope_schema_url\" = EXCLUDED.\"scope_schema_url\",\n    \"scope_attributes_json\" = EXCLUDED.\"scope_attributes_json\",\n    \"scope_dropped_attributes_count\" = EXCLUDED.\"scope_dropped_attributes_count\",\n    \"resource_schema_url\" = EXCLUDED.\"resource_schema_url\",\n    \"resource_dropped_attributes_count\" = EXCLUDED.\"resource_dropped_attributes_count\",\n    \"trace_state\" = EXCLUDED.\"trace_state\",\n    \"flags\" = EXCLUDED.\"flags\",\n    \"dropped_attributes_count\" = EXCLUDED.\"dropped_attributes_count\",\n    \"dropped_events_count\" = EXCLUDED.\"dropped_events_count\",\n    \"dropped_links_count\" = EXCLUDED.\"dropped_links_count\",\n    \"ingest_seq\" = CASE WHEN \"parent_span_id\" IS DISTINCT FROM EXCLUDED.\"parent_span_id\" OR \"session_id\" IS DISTINCT FROM EXCLUDED.\"session_id\" OR \"name\" IS DISTINCT FROM EXCLUDED.\"name\" OR \"kind\" IS DISTINCT FROM EXCLUDED.\"kind\" OR \"start_time_unix_nano\" IS DISTINCT FROM EXCLUDED.\"start_time_unix_nano\" OR \"end_time_unix_nano\" IS DISTINCT FROM EXCLUDED.\"end_time_unix_nano\" OR \"duration_ns\" IS DISTINCT FROM EXCLUDED.\"duration_ns\" OR \"status_code\" IS DISTINCT FROM EXCLUDED.\"status_code\" OR \"service_name\" IS DISTINCT FROM coalesce(EXCLUDED.\"service_name\", \"service_name\") OR \"gen_ai_provider_name\" IS DISTINCT FROM EXCLUDED.\"gen_ai_provider_name\" OR \"gen_ai_operation_name\" IS DISTINCT FROM EXCLUDED.\"gen_ai_operation_name\" OR \"gen_ai_output_type\" IS DISTINCT FROM EXCLUDED.\"gen_ai_output_type\" OR \"gen_ai_request_model\" IS DISTINCT FROM EXCLUDED.\"gen_ai_request_model\" OR \"gen_ai_response_model\" IS DISTINCT FROM EXCLUDED.\"gen_ai_response_model\" OR \"gen_ai_input_tokens\" IS DISTINCT FROM EXCLUDED.\"gen_ai_input_tokens\" OR \"gen_ai_output_tokens\" IS DISTINCT FROM EXCLUDED.\"gen_ai_output_tokens\" OR \"gen_ai_cache_read_input_tokens\" IS DISTINCT FROM EXCLUDED.\"gen_ai_cache_read_input_tokens\" OR \"gen_ai_cache_write_input_tokens\" IS DISTINCT FROM EXCLUDED.\"gen_ai_cache_write_input_tokens\" OR \"gen_ai_reasoning_tokens\" IS DISTINCT FROM EXCLUDED.\"gen_ai_reasoning_tokens\" OR \"attributes_json\" IS DISTINCT FROM EXCLUDED.\"attributes_json\" OR \"resource_json\" IS DISTINCT FROM EXCLUDED.\"resource_json\" OR \"resource_entity_refs_json\" IS DISTINCT FROM EXCLUDED.\"resource_entity_refs_json\" OR \"schema_url\" IS DISTINCT FROM EXCLUDED.\"schema_url\" OR \"status_message\" IS DISTINCT FROM EXCLUDED.\"status_message\" OR \"events_json\" IS DISTINCT FROM EXCLUDED.\"events_json\" OR \"links_json\" IS DISTINCT FROM EXCLUDED.\"links_json\" OR \"scope_name\" IS DISTINCT FROM EXCLUDED.\"scope_name\" OR \"scope_version\" IS DISTINCT FROM EXCLUDED.\"scope_version\" OR \"scope_schema_url\" IS DISTINCT FROM EXCLUDED.\"scope_schema_url\" OR \"scope_attributes_json\" IS DISTINCT FROM EXCLUDED.\"scope_attributes_json\" OR \"scope_dropped_attributes_count\" IS DISTINCT FROM EXCLUDED.\"scope_dropped_attributes_count\" OR \"resource_schema_url\" IS DISTINCT FROM EXCLUDED.\"resource_schema_url\" OR \"resource_dropped_attributes_count\" IS DISTINCT FROM EXCLUDED.\"resource_dropped_attributes_count\" OR \"trace_state\" IS DISTINCT FROM EXCLUDED.\"trace_state\" OR \"flags\" IS DISTINCT FROM EXCLUDED.\"flags\" OR \"dropped_attributes_count\" IS DISTINCT FROM EXCLUDED.\"dropped_attributes_count\" OR \"dropped_events_count\" IS DISTINCT FROM EXCLUDED.\"dropped_events_count\" OR \"dropped_links_count\" IS DISTINCT FROM EXCLUDED.\"dropped_links_count\" THEN EXCLUDED.\"ingest_seq\" ELSE \"ingest_seq\" END")]
+internal sealed partial record SpanHistoryRow
+{
+    [DuckDbColumn(PrimaryKeyOrdinal = 0, SqlType = "VARCHAR(128)")]
+    public required string ProjectId { get; init; }
+    [DuckDbColumn(PrimaryKeyOrdinal = 2)]
+    public required string SpanId { get; init; }
+    [DuckDbColumn(PrimaryKeyOrdinal = 1)]
+    public required string TraceId { get; init; }
+    public string? ParentSpanId { get; init; }
+    public string? SessionId { get; init; }
+    public required string Name { get; init; }
+    public required byte Kind { get; init; }
+    public required ulong StartTimeUnixNano { get; init; }
+    public required ulong EndTimeUnixNano { get; init; }
+    public required ulong DurationNs { get; init; }
+    public required byte StatusCode { get; init; }
+    public string? ServiceName { get; init; }
+    public string? GenAiProviderName { get; init; }
+    public string? GenAiOperationName { get; init; }
+    public string? GenAiOutputType { get; init; }
+    public string? GenAiRequestModel { get; init; }
+    public string? GenAiResponseModel { get; init; }
+    public long? GenAiInputTokens { get; init; }
+    public long? GenAiOutputTokens { get; init; }
+    public long? GenAiCacheReadInputTokens { get; init; }
+    public long? GenAiCacheWriteInputTokens { get; init; }
+    public long? GenAiReasoningTokens { get; init; }
+    [DuckDbColumn(SqlType = "JSON")]
+    public string? AttributesJson { get; init; }
+    [DuckDbColumn(SqlType = "JSON")]
+    public string? ResourceJson { get; init; }
+    [DuckDbColumn(SqlType = "JSON")]
+    public string? ResourceEntityRefsJson { get; init; }
+    [DuckDbColumn(SqlType = "VARCHAR(256)")]
+    public string? SchemaUrl { get; init; }
+    [DuckDbColumn(SqlType = "VARCHAR")]
+    public string? StatusMessage { get; init; }
+    [DuckDbColumn(SqlType = "JSON")]
+    public string? EventsJson { get; init; }
+    [DuckDbColumn(SqlType = "JSON")]
+    public string? LinksJson { get; init; }
+    [DuckDbColumn(SqlType = "VARCHAR(256)")]
+    public string? ScopeName { get; init; }
+    [DuckDbColumn(SqlType = "VARCHAR(64)")]
+    public string? ScopeVersion { get; init; }
+    public string? ScopeSchemaUrl { get; init; }
+    [DuckDbColumn(SqlType = "JSON")]
+    public string? ScopeAttributesJson { get; init; }
+    public uint? ScopeDroppedAttributesCount { get; init; }
+    public string? ResourceSchemaUrl { get; init; }
+    public uint? ResourceDroppedAttributesCount { get; init; }
+    public string? TraceState { get; init; }
+    public uint? Flags { get; init; }
+    public uint? DroppedAttributesCount { get; init; }
+    public uint? DroppedEventsCount { get; init; }
+    public uint? DroppedLinksCount { get; init; }
+    public ulong IngestSeq { get; private set; } = 0;
+    [DuckDbColumn(PrimaryKeyOrdinal = 3)]
+    public required ulong EndedSeq { get; init; }
+    [JsonIgnore]
+    internal IReadOnlyList<Nami.Collector.Ingestion.AttributeRename> AttributeRenames { get; init; } = [];
+}
+
+[DuckDbTable("logs", Indexes = "TraceId", ArrowEligible = true, OnConflict = "ON CONFLICT (\"project_id\", \"log_id\") DO UPDATE SET\n    \"trace_id\" = EXCLUDED.\"trace_id\",\n    \"span_id\" = EXCLUDED.\"span_id\",\n    \"event_name\" = EXCLUDED.\"event_name\",\n    \"session_id\" = EXCLUDED.\"session_id\",\n    \"time_unix_nano\" = EXCLUDED.\"time_unix_nano\",\n    \"observed_time_unix_nano\" = least(\"observed_time_unix_nano\", EXCLUDED.\"observed_time_unix_nano\"),\n    \"severity_number\" = EXCLUDED.\"severity_number\",\n    \"severity_text\" = EXCLUDED.\"severity_text\",\n    \"body\" = EXCLUDED.\"body\",\n    \"service_name\" = EXCLUDED.\"service_name\",\n    \"attributes_json\" = EXCLUDED.\"attributes_json\",\n    \"resource_json\" = EXCLUDED.\"resource_json\",\n    \"resource_entity_refs_json\" = EXCLUDED.\"resource_entity_refs_json\",\n    \"scope_name\" = EXCLUDED.\"scope_name\",\n    \"scope_version\" = EXCLUDED.\"scope_version\",\n    \"scope_schema_url\" = EXCLUDED.\"scope_schema_url\",\n    \"scope_attributes_json\" = EXCLUDED.\"scope_attributes_json\",\n    \"scope_dropped_attributes_count\" = EXCLUDED.\"scope_dropped_attributes_count\",\n    \"resource_schema_url\" = EXCLUDED.\"resource_schema_url\",\n    \"resource_dropped_attributes_count\" = EXCLUDED.\"resource_dropped_attributes_count\",\n    \"flags\" = EXCLUDED.\"flags\",\n    \"dropped_attributes_count\" = EXCLUDED.\"dropped_attributes_count\",\n    \"received_time_unix_nano\" = coalesce(least(\"received_time_unix_nano\", EXCLUDED.\"received_time_unix_nano\"), \"received_time_unix_nano\", EXCLUDED.\"received_time_unix_nano\"),\n    \"ingest_seq\" = CASE WHEN \"trace_id\" IS DISTINCT FROM EXCLUDED.\"trace_id\" OR \"span_id\" IS DISTINCT FROM EXCLUDED.\"span_id\" OR \"event_name\" IS DISTINCT FROM EXCLUDED.\"event_name\" OR \"session_id\" IS DISTINCT FROM EXCLUDED.\"session_id\" OR \"time_unix_nano\" IS DISTINCT FROM EXCLUDED.\"time_unix_nano\" OR \"observed_time_unix_nano\" IS DISTINCT FROM least(\"observed_time_unix_nano\", EXCLUDED.\"observed_time_unix_nano\") OR \"severity_number\" IS DISTINCT FROM EXCLUDED.\"severity_number\" OR \"severity_text\" IS DISTINCT FROM EXCLUDED.\"severity_text\" OR \"body\" IS DISTINCT FROM EXCLUDED.\"body\" OR \"service_name\" IS DISTINCT FROM EXCLUDED.\"service_name\" OR \"attributes_json\" IS DISTINCT FROM EXCLUDED.\"attributes_json\" OR \"resource_json\" IS DISTINCT FROM EXCLUDED.\"resource_json\" OR \"resource_entity_refs_json\" IS DISTINCT FROM EXCLUDED.\"resource_entity_refs_json\" OR \"scope_name\" IS DISTINCT FROM EXCLUDED.\"scope_name\" OR \"scope_version\" IS DISTINCT FROM EXCLUDED.\"scope_version\" OR \"scope_schema_url\" IS DISTINCT FROM EXCLUDED.\"scope_schema_url\" OR \"scope_attributes_json\" IS DISTINCT FROM EXCLUDED.\"scope_attributes_json\" OR \"scope_dropped_attributes_count\" IS DISTINCT FROM EXCLUDED.\"scope_dropped_attributes_count\" OR \"resource_schema_url\" IS DISTINCT FROM EXCLUDED.\"resource_schema_url\" OR \"resource_dropped_attributes_count\" IS DISTINCT FROM EXCLUDED.\"resource_dropped_attributes_count\" OR \"flags\" IS DISTINCT FROM EXCLUDED.\"flags\" OR \"dropped_attributes_count\" IS DISTINCT FROM EXCLUDED.\"dropped_attributes_count\" OR \"received_time_unix_nano\" IS DISTINCT FROM coalesce(least(\"received_time_unix_nano\", EXCLUDED.\"received_time_unix_nano\"), \"received_time_unix_nano\", EXCLUDED.\"received_time_unix_nano\") THEN EXCLUDED.\"ingest_seq\" ELSE \"ingest_seq\" END")]
 internal sealed partial record LogStorageRow
 {
     [DuckDbColumn(PrimaryKeyOrdinal = 0, SqlType = "VARCHAR(128)")]
@@ -113,6 +178,50 @@ internal sealed partial record LogStorageRow
     public uint? Flags { get; init; }
     public uint? DroppedAttributesCount { get; init; }
     public ulong? ReceivedTimeUnixNano { get; init; }
+    public ulong IngestSeq { get; private set; } = 0;
+    [JsonIgnore]
+    internal IReadOnlyList<Nami.Collector.Ingestion.AttributeRename> AttributeRenames { get; init; } = [];
+}
+
+[DuckDbTable("log_history", OnConflict = "ON CONFLICT (\"project_id\", \"log_id\", \"ended_seq\") DO UPDATE SET\n    \"trace_id\" = EXCLUDED.\"trace_id\",\n    \"span_id\" = EXCLUDED.\"span_id\",\n    \"event_name\" = EXCLUDED.\"event_name\",\n    \"session_id\" = EXCLUDED.\"session_id\",\n    \"time_unix_nano\" = EXCLUDED.\"time_unix_nano\",\n    \"observed_time_unix_nano\" = least(\"observed_time_unix_nano\", EXCLUDED.\"observed_time_unix_nano\"),\n    \"severity_number\" = EXCLUDED.\"severity_number\",\n    \"severity_text\" = EXCLUDED.\"severity_text\",\n    \"body\" = EXCLUDED.\"body\",\n    \"service_name\" = EXCLUDED.\"service_name\",\n    \"attributes_json\" = EXCLUDED.\"attributes_json\",\n    \"resource_json\" = EXCLUDED.\"resource_json\",\n    \"resource_entity_refs_json\" = EXCLUDED.\"resource_entity_refs_json\",\n    \"scope_name\" = EXCLUDED.\"scope_name\",\n    \"scope_version\" = EXCLUDED.\"scope_version\",\n    \"scope_schema_url\" = EXCLUDED.\"scope_schema_url\",\n    \"scope_attributes_json\" = EXCLUDED.\"scope_attributes_json\",\n    \"scope_dropped_attributes_count\" = EXCLUDED.\"scope_dropped_attributes_count\",\n    \"resource_schema_url\" = EXCLUDED.\"resource_schema_url\",\n    \"resource_dropped_attributes_count\" = EXCLUDED.\"resource_dropped_attributes_count\",\n    \"flags\" = EXCLUDED.\"flags\",\n    \"dropped_attributes_count\" = EXCLUDED.\"dropped_attributes_count\",\n    \"received_time_unix_nano\" = coalesce(least(\"received_time_unix_nano\", EXCLUDED.\"received_time_unix_nano\"), \"received_time_unix_nano\", EXCLUDED.\"received_time_unix_nano\"),\n    \"ingest_seq\" = CASE WHEN \"trace_id\" IS DISTINCT FROM EXCLUDED.\"trace_id\" OR \"span_id\" IS DISTINCT FROM EXCLUDED.\"span_id\" OR \"event_name\" IS DISTINCT FROM EXCLUDED.\"event_name\" OR \"session_id\" IS DISTINCT FROM EXCLUDED.\"session_id\" OR \"time_unix_nano\" IS DISTINCT FROM EXCLUDED.\"time_unix_nano\" OR \"observed_time_unix_nano\" IS DISTINCT FROM least(\"observed_time_unix_nano\", EXCLUDED.\"observed_time_unix_nano\") OR \"severity_number\" IS DISTINCT FROM EXCLUDED.\"severity_number\" OR \"severity_text\" IS DISTINCT FROM EXCLUDED.\"severity_text\" OR \"body\" IS DISTINCT FROM EXCLUDED.\"body\" OR \"service_name\" IS DISTINCT FROM EXCLUDED.\"service_name\" OR \"attributes_json\" IS DISTINCT FROM EXCLUDED.\"attributes_json\" OR \"resource_json\" IS DISTINCT FROM EXCLUDED.\"resource_json\" OR \"resource_entity_refs_json\" IS DISTINCT FROM EXCLUDED.\"resource_entity_refs_json\" OR \"scope_name\" IS DISTINCT FROM EXCLUDED.\"scope_name\" OR \"scope_version\" IS DISTINCT FROM EXCLUDED.\"scope_version\" OR \"scope_schema_url\" IS DISTINCT FROM EXCLUDED.\"scope_schema_url\" OR \"scope_attributes_json\" IS DISTINCT FROM EXCLUDED.\"scope_attributes_json\" OR \"scope_dropped_attributes_count\" IS DISTINCT FROM EXCLUDED.\"scope_dropped_attributes_count\" OR \"resource_schema_url\" IS DISTINCT FROM EXCLUDED.\"resource_schema_url\" OR \"resource_dropped_attributes_count\" IS DISTINCT FROM EXCLUDED.\"resource_dropped_attributes_count\" OR \"flags\" IS DISTINCT FROM EXCLUDED.\"flags\" OR \"dropped_attributes_count\" IS DISTINCT FROM EXCLUDED.\"dropped_attributes_count\" OR \"received_time_unix_nano\" IS DISTINCT FROM coalesce(least(\"received_time_unix_nano\", EXCLUDED.\"received_time_unix_nano\"), \"received_time_unix_nano\", EXCLUDED.\"received_time_unix_nano\") THEN EXCLUDED.\"ingest_seq\" ELSE \"ingest_seq\" END")]
+internal sealed partial record LogHistoryRow
+{
+    [DuckDbColumn(PrimaryKeyOrdinal = 0, SqlType = "VARCHAR(128)")]
+    public required string ProjectId { get; init; }
+    [DuckDbColumn(PrimaryKeyOrdinal = 1)]
+    public required string LogId { get; init; }
+    public string? TraceId { get; init; }
+    public string? SpanId { get; init; }
+    public string? EventName { get; init; }
+    public string? SessionId { get; init; }
+    public ulong? TimeUnixNano { get; init; }
+    public ulong? ObservedTimeUnixNano { get; init; }
+    public required byte SeverityNumber { get; init; }
+    public string? SeverityText { get; init; }
+    public string? Body { get; init; }
+    public string? ServiceName { get; init; }
+    [DuckDbColumn(SqlType = "JSON")]
+    public string? AttributesJson { get; init; }
+    [DuckDbColumn(SqlType = "JSON")]
+    public string? ResourceJson { get; init; }
+    [DuckDbColumn(SqlType = "JSON")]
+    public string? ResourceEntityRefsJson { get; init; }
+    [DuckDbColumn(ExcludeFromInsert = true, SequenceName = "logs_ingest_sequence", DefaultSql = "nextval('logs_ingest_sequence')")]
+    public long IngestSequence { get; private init; }
+    public string? ScopeName { get; init; }
+    public string? ScopeVersion { get; init; }
+    public string? ScopeSchemaUrl { get; init; }
+    [DuckDbColumn(SqlType = "JSON")]
+    public string? ScopeAttributesJson { get; init; }
+    public uint? ScopeDroppedAttributesCount { get; init; }
+    public string? ResourceSchemaUrl { get; init; }
+    public uint? ResourceDroppedAttributesCount { get; init; }
+    public uint? Flags { get; init; }
+    public uint? DroppedAttributesCount { get; init; }
+    public ulong? ReceivedTimeUnixNano { get; init; }
+    public ulong IngestSeq { get; private set; } = 0;
+    [DuckDbColumn(PrimaryKeyOrdinal = 2)]
+    public required ulong EndedSeq { get; init; }
     [JsonIgnore]
     internal IReadOnlyList<Nami.Collector.Ingestion.AttributeRename> AttributeRenames { get; init; } = [];
 }
@@ -142,6 +251,24 @@ internal sealed partial record ResourceObservationRow
     public required long SequenceNumber { get; init; }
     [DuckDbColumn(SqlType = "JSON")]
     public required string AttributesJson { get; init; }
+    public required ulong IngestSeq { get; init; }
+}
+
+[DuckDbTable("resource_observation_history")]
+internal sealed partial record ResourceObservationHistoryRow
+{
+    [DuckDbColumn(PrimaryKeyOrdinal = 0)]
+    public required string ProjectId { get; init; }
+    [DuckDbColumn(PrimaryKeyOrdinal = 1)]
+    public required string ObservationId { get; init; }
+    public required string ServiceName { get; init; }
+    public required ulong ObservedUnixNano { get; init; }
+    public required long SequenceNumber { get; init; }
+    [DuckDbColumn(SqlType = "JSON")]
+    public required string AttributesJson { get; init; }
+    public required ulong IngestSeq { get; init; }
+    [DuckDbColumn(PrimaryKeyOrdinal = 2)]
+    public required ulong EndedSeq { get; init; }
 }
 
 [DuckDbTable("read_snapshots", Indexes = "ExpiresUnixNano")]
@@ -155,8 +282,7 @@ internal sealed partial record ReadSnapshotRow
     public required ulong ExpiresUnixNano { get; init; }
     [DuckDbColumn(SqlType = "JSON")]
     public required string WatermarksJson { get; init; }
-    [DuckDbColumn(SqlType = "BLOB")]
-    public byte[]? Payload { get; init; }
+    public required ulong VisibleSeq { get; init; }
 }
 
 [DuckDbTable("attribute_stability", OnConflict = "ON CONFLICT (\"project_id\", \"attribute_key\") DO UPDATE SET\n    \"stability\" = EXCLUDED.\"stability\"")]
@@ -182,7 +308,7 @@ internal sealed partial record AttributeDiscoveryRow
     public required ulong LastSeenUnixNano { get; init; }
 }
 
-[DuckDbTable("metric_series", ArrowEligible = true, OnConflict = "ON CONFLICT (\"project_id\", \"series_id\") DO UPDATE SET\n    \"metric_kind\" = EXCLUDED.\"metric_kind\",\n    \"temporality\" = EXCLUDED.\"temporality\",\n    \"is_monotonic\" = EXCLUDED.\"is_monotonic\",\n    \"unit\" = EXCLUDED.\"unit\",\n    \"description\" = CASE WHEN length(coalesce(EXCLUDED.\"description\", '')) > length(coalesce(\"description\", '')) THEN EXCLUDED.\"description\" WHEN length(coalesce(EXCLUDED.\"description\", '')) < length(coalesce(\"description\", '')) THEN \"description\" ELSE greatest(\"description\", EXCLUDED.\"description\") END,\n    \"schema_url\" = EXCLUDED.\"schema_url\",\n    \"attributes_json\" = EXCLUDED.\"attributes_json\",\n    \"resource_json\" = EXCLUDED.\"resource_json\",\n    \"resource_entity_refs_json\" = EXCLUDED.\"resource_entity_refs_json\",\n    \"first_seen_unix_nano\" = least(\"first_seen_unix_nano\", EXCLUDED.\"first_seen_unix_nano\"),\n    \"last_seen_unix_nano\" = greatest(\"last_seen_unix_nano\", EXCLUDED.\"last_seen_unix_nano\"),\n    \"scope_name\" = EXCLUDED.\"scope_name\",\n    \"scope_version\" = EXCLUDED.\"scope_version\",\n    \"scope_schema_url\" = EXCLUDED.\"scope_schema_url\",\n    \"scope_attributes_json\" = EXCLUDED.\"scope_attributes_json\",\n    \"scope_dropped_attributes_count\" = EXCLUDED.\"scope_dropped_attributes_count\",\n    \"resource_schema_url\" = EXCLUDED.\"resource_schema_url\",\n    \"resource_dropped_attributes_count\" = EXCLUDED.\"resource_dropped_attributes_count\",\n    \"instrument_id\" = EXCLUDED.\"instrument_id\"")]
+[DuckDbTable("metric_series", ArrowEligible = true, OnConflict = "ON CONFLICT (\"project_id\", \"series_id\") DO UPDATE SET\n    \"metric_kind\" = EXCLUDED.\"metric_kind\",\n    \"temporality\" = EXCLUDED.\"temporality\",\n    \"is_monotonic\" = EXCLUDED.\"is_monotonic\",\n    \"unit\" = EXCLUDED.\"unit\",\n    \"description\" = CASE WHEN length(coalesce(EXCLUDED.\"description\", '')) > length(coalesce(\"description\", '')) THEN EXCLUDED.\"description\" WHEN length(coalesce(EXCLUDED.\"description\", '')) < length(coalesce(\"description\", '')) THEN \"description\" ELSE greatest(\"description\", EXCLUDED.\"description\") END,\n    \"schema_url\" = EXCLUDED.\"schema_url\",\n    \"attributes_json\" = EXCLUDED.\"attributes_json\",\n    \"resource_json\" = EXCLUDED.\"resource_json\",\n    \"resource_entity_refs_json\" = EXCLUDED.\"resource_entity_refs_json\",\n    \"first_seen_unix_nano\" = least(\"first_seen_unix_nano\", EXCLUDED.\"first_seen_unix_nano\"),\n    \"last_seen_unix_nano\" = greatest(\"last_seen_unix_nano\", EXCLUDED.\"last_seen_unix_nano\"),\n    \"scope_name\" = EXCLUDED.\"scope_name\",\n    \"scope_version\" = EXCLUDED.\"scope_version\",\n    \"scope_schema_url\" = EXCLUDED.\"scope_schema_url\",\n    \"scope_attributes_json\" = EXCLUDED.\"scope_attributes_json\",\n    \"scope_dropped_attributes_count\" = EXCLUDED.\"scope_dropped_attributes_count\",\n    \"resource_schema_url\" = EXCLUDED.\"resource_schema_url\",\n    \"resource_dropped_attributes_count\" = EXCLUDED.\"resource_dropped_attributes_count\",\n    \"instrument_id\" = EXCLUDED.\"instrument_id\",\n    \"ingest_seq\" = CASE WHEN \"metric_kind\" IS DISTINCT FROM EXCLUDED.\"metric_kind\" OR \"temporality\" IS DISTINCT FROM EXCLUDED.\"temporality\" OR \"is_monotonic\" IS DISTINCT FROM EXCLUDED.\"is_monotonic\" OR \"unit\" IS DISTINCT FROM EXCLUDED.\"unit\" OR \"description\" IS DISTINCT FROM CASE WHEN length(coalesce(EXCLUDED.\"description\", '')) > length(coalesce(\"description\", '')) THEN EXCLUDED.\"description\" WHEN length(coalesce(EXCLUDED.\"description\", '')) < length(coalesce(\"description\", '')) THEN \"description\" ELSE greatest(\"description\", EXCLUDED.\"description\") END OR \"schema_url\" IS DISTINCT FROM EXCLUDED.\"schema_url\" OR \"attributes_json\" IS DISTINCT FROM EXCLUDED.\"attributes_json\" OR \"resource_json\" IS DISTINCT FROM EXCLUDED.\"resource_json\" OR \"resource_entity_refs_json\" IS DISTINCT FROM EXCLUDED.\"resource_entity_refs_json\" OR \"first_seen_unix_nano\" IS DISTINCT FROM least(\"first_seen_unix_nano\", EXCLUDED.\"first_seen_unix_nano\") OR \"last_seen_unix_nano\" IS DISTINCT FROM greatest(\"last_seen_unix_nano\", EXCLUDED.\"last_seen_unix_nano\") OR \"scope_name\" IS DISTINCT FROM EXCLUDED.\"scope_name\" OR \"scope_version\" IS DISTINCT FROM EXCLUDED.\"scope_version\" OR \"scope_schema_url\" IS DISTINCT FROM EXCLUDED.\"scope_schema_url\" OR \"scope_attributes_json\" IS DISTINCT FROM EXCLUDED.\"scope_attributes_json\" OR \"scope_dropped_attributes_count\" IS DISTINCT FROM EXCLUDED.\"scope_dropped_attributes_count\" OR \"resource_schema_url\" IS DISTINCT FROM EXCLUDED.\"resource_schema_url\" OR \"resource_dropped_attributes_count\" IS DISTINCT FROM EXCLUDED.\"resource_dropped_attributes_count\" OR \"instrument_id\" IS DISTINCT FROM EXCLUDED.\"instrument_id\" THEN EXCLUDED.\"ingest_seq\" ELSE \"ingest_seq\" END")]
 internal sealed partial record MetricSeriesRow
 {
     [DuckDbColumn(PrimaryKeyOrdinal = 0, SqlType = "VARCHAR(128)")]
@@ -215,6 +341,47 @@ internal sealed partial record MetricSeriesRow
     public string? ResourceSchemaUrl { get; init; }
     public uint? ResourceDroppedAttributesCount { get; init; }
     public required string InstrumentId { get; init; }
+    public ulong IngestSeq { get; private set; } = 0;
+    [JsonIgnore]
+    internal IReadOnlyList<Nami.Collector.Ingestion.AttributeRename> AttributeRenames { get; init; } = [];
+}
+
+[DuckDbTable("metric_series_history", OnConflict = "ON CONFLICT (\"project_id\", \"series_id\", \"ended_seq\") DO UPDATE SET\n    \"metric_kind\" = EXCLUDED.\"metric_kind\",\n    \"temporality\" = EXCLUDED.\"temporality\",\n    \"is_monotonic\" = EXCLUDED.\"is_monotonic\",\n    \"unit\" = EXCLUDED.\"unit\",\n    \"description\" = CASE WHEN length(coalesce(EXCLUDED.\"description\", '')) > length(coalesce(\"description\", '')) THEN EXCLUDED.\"description\" WHEN length(coalesce(EXCLUDED.\"description\", '')) < length(coalesce(\"description\", '')) THEN \"description\" ELSE greatest(\"description\", EXCLUDED.\"description\") END,\n    \"schema_url\" = EXCLUDED.\"schema_url\",\n    \"attributes_json\" = EXCLUDED.\"attributes_json\",\n    \"resource_json\" = EXCLUDED.\"resource_json\",\n    \"resource_entity_refs_json\" = EXCLUDED.\"resource_entity_refs_json\",\n    \"first_seen_unix_nano\" = least(\"first_seen_unix_nano\", EXCLUDED.\"first_seen_unix_nano\"),\n    \"last_seen_unix_nano\" = greatest(\"last_seen_unix_nano\", EXCLUDED.\"last_seen_unix_nano\"),\n    \"scope_name\" = EXCLUDED.\"scope_name\",\n    \"scope_version\" = EXCLUDED.\"scope_version\",\n    \"scope_schema_url\" = EXCLUDED.\"scope_schema_url\",\n    \"scope_attributes_json\" = EXCLUDED.\"scope_attributes_json\",\n    \"scope_dropped_attributes_count\" = EXCLUDED.\"scope_dropped_attributes_count\",\n    \"resource_schema_url\" = EXCLUDED.\"resource_schema_url\",\n    \"resource_dropped_attributes_count\" = EXCLUDED.\"resource_dropped_attributes_count\",\n    \"instrument_id\" = EXCLUDED.\"instrument_id\",\n    \"ingest_seq\" = CASE WHEN \"metric_kind\" IS DISTINCT FROM EXCLUDED.\"metric_kind\" OR \"temporality\" IS DISTINCT FROM EXCLUDED.\"temporality\" OR \"is_monotonic\" IS DISTINCT FROM EXCLUDED.\"is_monotonic\" OR \"unit\" IS DISTINCT FROM EXCLUDED.\"unit\" OR \"description\" IS DISTINCT FROM CASE WHEN length(coalesce(EXCLUDED.\"description\", '')) > length(coalesce(\"description\", '')) THEN EXCLUDED.\"description\" WHEN length(coalesce(EXCLUDED.\"description\", '')) < length(coalesce(\"description\", '')) THEN \"description\" ELSE greatest(\"description\", EXCLUDED.\"description\") END OR \"schema_url\" IS DISTINCT FROM EXCLUDED.\"schema_url\" OR \"attributes_json\" IS DISTINCT FROM EXCLUDED.\"attributes_json\" OR \"resource_json\" IS DISTINCT FROM EXCLUDED.\"resource_json\" OR \"resource_entity_refs_json\" IS DISTINCT FROM EXCLUDED.\"resource_entity_refs_json\" OR \"first_seen_unix_nano\" IS DISTINCT FROM least(\"first_seen_unix_nano\", EXCLUDED.\"first_seen_unix_nano\") OR \"last_seen_unix_nano\" IS DISTINCT FROM greatest(\"last_seen_unix_nano\", EXCLUDED.\"last_seen_unix_nano\") OR \"scope_name\" IS DISTINCT FROM EXCLUDED.\"scope_name\" OR \"scope_version\" IS DISTINCT FROM EXCLUDED.\"scope_version\" OR \"scope_schema_url\" IS DISTINCT FROM EXCLUDED.\"scope_schema_url\" OR \"scope_attributes_json\" IS DISTINCT FROM EXCLUDED.\"scope_attributes_json\" OR \"scope_dropped_attributes_count\" IS DISTINCT FROM EXCLUDED.\"scope_dropped_attributes_count\" OR \"resource_schema_url\" IS DISTINCT FROM EXCLUDED.\"resource_schema_url\" OR \"resource_dropped_attributes_count\" IS DISTINCT FROM EXCLUDED.\"resource_dropped_attributes_count\" OR \"instrument_id\" IS DISTINCT FROM EXCLUDED.\"instrument_id\" THEN EXCLUDED.\"ingest_seq\" ELSE \"ingest_seq\" END")]
+internal sealed partial record MetricSeriesHistoryRow
+{
+    [DuckDbColumn(PrimaryKeyOrdinal = 0, SqlType = "VARCHAR(128)")]
+    public required string ProjectId { get; init; }
+    [DuckDbColumn(PrimaryKeyOrdinal = 1)]
+    public required string SeriesId { get; init; }
+    public required string MetricName { get; init; }
+    public required byte MetricKind { get; init; }
+    public required byte Temporality { get; init; }
+    public required byte IsMonotonic { get; init; }
+    public string? Unit { get; init; }
+    public string? Description { get; init; }
+    public string? ServiceName { get; init; }
+    [DuckDbColumn(SqlType = "VARCHAR(256)")]
+    public string? SchemaUrl { get; init; }
+    [DuckDbColumn(SqlType = "JSON")]
+    public string? AttributesJson { get; init; }
+    [DuckDbColumn(SqlType = "JSON")]
+    public string? ResourceJson { get; init; }
+    [DuckDbColumn(SqlType = "JSON")]
+    public string? ResourceEntityRefsJson { get; init; }
+    public required ulong FirstSeenUnixNano { get; init; }
+    public required ulong LastSeenUnixNano { get; init; }
+    public string? ScopeName { get; init; }
+    public string? ScopeVersion { get; init; }
+    public string? ScopeSchemaUrl { get; init; }
+    [DuckDbColumn(SqlType = "JSON")]
+    public string? ScopeAttributesJson { get; init; }
+    public uint? ScopeDroppedAttributesCount { get; init; }
+    public string? ResourceSchemaUrl { get; init; }
+    public uint? ResourceDroppedAttributesCount { get; init; }
+    public required string InstrumentId { get; init; }
+    public ulong IngestSeq { get; private set; } = 0;
+    [DuckDbColumn(PrimaryKeyOrdinal = 2)]
+    public required ulong EndedSeq { get; init; }
     [JsonIgnore]
     internal IReadOnlyList<Nami.Collector.Ingestion.AttributeRename> AttributeRenames { get; init; } = [];
 }

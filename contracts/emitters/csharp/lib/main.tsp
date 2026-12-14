@@ -47,7 +47,16 @@ internal model ColumnOptions {
   excludeFromInsert?: boolean;
   privateInit?: boolean;
   sequenceName?: string;
-  merge?: "replace" | "coalesce" | "min" | "max" | "minPresent" | "longest";
+
+  // "version": the incoming value where the conflict changes another merged column, else the stored one.
+  merge?:
+    | "replace"
+    | "coalesce"
+    | "min"
+    | "max"
+    | "minPresent"
+    | "longest"
+    | "version";
 }
 auto dec csharpOutput(target: Namespace, options: valueof OutputOptions);
 auto dec csharpForm(target: Model, form: valueof string);

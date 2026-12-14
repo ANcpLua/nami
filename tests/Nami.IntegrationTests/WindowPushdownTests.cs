@@ -19,6 +19,12 @@ namespace Nami.IntegrationTests;
 public sealed class WindowPushdownTests(TestContext context)
 {
     private const string Project = "default";
+
+    /// <summary>
+    ///     The snapshot's number a statement takes as its last parameter (VersionedTable): here above every write,
+    ///     so the statement reads the rows as they are stored.
+    /// </summary>
+    private const ulong EveryWrite = ulong.MaxValue;
     private const int EarlierSpans = 2_000;
 
     private static readonly DateTimeOffset s_now =
@@ -99,6 +105,7 @@ public sealed class WindowPushdownTests(TestContext context)
         explain.Parameters.Add(new DuckDBParameter { Value = TestData.Nanos(s_now) });
         explain.Parameters.Add(new DuckDBParameter { Value = DBNull.Value });
         explain.Parameters.Add(new DuckDBParameter { Value = 10 });
+        explain.Parameters.Add(new DuckDBParameter { Value = EveryWrite });
         await using var reader = await explain.ExecuteReaderAsync(context.CancellationToken);
         Assert.IsTrue(await reader.ReadAsync(context.CancellationToken));
         var plan = JsonNode.Parse(reader.GetString(1))!;
@@ -149,6 +156,7 @@ public sealed class WindowPushdownTests(TestContext context)
         check.Parameters.Add(new DuckDBParameter { Value = DBNull.Value });
         check.Parameters.Add(new DuckDBParameter { Value = filters });
         check.Parameters.Add(new DuckDBParameter { Value = TestData.Nanos(s_now.AddHours(-1)) });
+        check.Parameters.Add(new DuckDBParameter { Value = EveryWrite });
         Assert.IsFalse(await check.ExecuteScalarAsync(context.CancellationToken) is true,
             "the undecidable spans of two days ago sent the last hour's traces to C#");
         check.Parameters[3].Value = TestData.Nanos(s_now.AddDays(-3));
@@ -161,6 +169,7 @@ public sealed class WindowPushdownTests(TestContext context)
         candidates.Parameters.Add(new DuckDBParameter { Value = DBNull.Value });
         candidates.Parameters.Add(new DuckDBParameter { Value = TestData.Nanos(s_now.AddHours(-1)) });
         candidates.Parameters.Add(new DuckDBParameter { Value = filters });
+        candidates.Parameters.Add(new DuckDBParameter { Value = EveryWrite });
         await using var reader = await candidates.ExecuteReaderAsync(context.CancellationToken);
         Assert.IsTrue(await reader.ReadAsync(context.CancellationToken));
         var groupings = new List<(string Operator, long Rows)>();

@@ -124,41 +124,41 @@ internal sealed partial class DuckDbStore
 
     private const string SourcesSpansDefiniteSql =
         "SELECT coalesce(service_name, 'unknown'), max(greatest(start_time_unix_nano, end_time_unix_nano)) " +
-        "FROM spans WHERE project_id = $1 AND ($2 IS NULL OR coalesce(service_name, 'unknown') = $2) " +
+        "FROM spans_at($1, $4) WHERE ($2 IS NULL OR coalesce(service_name, 'unknown') = $2) " +
         "AND " + RecordDefiniteP3 + " GROUP BY coalesce(service_name, 'unknown')";
 
     private const string SourcesSpansAmbiguousSql =
         "SELECT coalesce(service_name, 'unknown'), greatest(start_time_unix_nano, end_time_unix_nano), attributes_json, resource_json, session_id " +
-        "FROM spans WHERE project_id = $1 AND ($2 IS NULL OR coalesce(service_name, 'unknown') = $2) " +
+        "FROM spans_at($1, $4) WHERE ($2 IS NULL OR coalesce(service_name, 'unknown') = $2) " +
         "AND " + RecordMaybeP3 + " AND NOT " + RecordDefiniteP3;
 
     private const string SourcesLogsDefiniteSql =
         "SELECT coalesce(service_name, 'unknown'), max(coalesce(nullif(received_time_unix_nano, 0), nullif(time_unix_nano, 0), nullif(observed_time_unix_nano, 0), 0)) " +
-        "FROM logs WHERE project_id = $1 AND ($2 IS NULL OR coalesce(service_name, 'unknown') = $2) " +
+        "FROM logs_at($1, $4) WHERE ($2 IS NULL OR coalesce(service_name, 'unknown') = $2) " +
         "AND " + RecordDefiniteP3 + " GROUP BY coalesce(service_name, 'unknown')";
 
     private const string SourcesLogsAmbiguousSql =
         "SELECT coalesce(service_name, 'unknown'), coalesce(nullif(received_time_unix_nano, 0), nullif(time_unix_nano, 0), nullif(observed_time_unix_nano, 0), 0), attributes_json, resource_json, session_id " +
-        "FROM logs WHERE project_id = $1 AND ($2 IS NULL OR coalesce(service_name, 'unknown') = $2) " +
+        "FROM logs_at($1, $4) WHERE ($2 IS NULL OR coalesce(service_name, 'unknown') = $2) " +
         "AND " + RecordMaybeP3 + " AND NOT " + RecordDefiniteP3;
 
     private const string SourcesMetricsDefiniteSql =
         "SELECT coalesce(service_name, 'unknown'), max(last_seen_unix_nano) " +
-        "FROM metric_series WHERE project_id = $1 AND ($2 IS NULL OR coalesce(service_name, 'unknown') = $2) " +
+        "FROM metric_series_at($1, $4) WHERE ($2 IS NULL OR coalesce(service_name, 'unknown') = $2) " +
         "AND " + MetricDefiniteP3 + " GROUP BY coalesce(service_name, 'unknown')";
 
     private const string SourcesMetricsAmbiguousSql =
         "SELECT coalesce(service_name, 'unknown'), last_seen_unix_nano, attributes_json, resource_json, CAST(NULL AS VARCHAR) " +
-        "FROM metric_series WHERE project_id = $1 AND ($2 IS NULL OR coalesce(service_name, 'unknown') = $2) " +
+        "FROM metric_series_at($1, $4) WHERE ($2 IS NULL OR coalesce(service_name, 'unknown') = $2) " +
         "AND " + MetricMaybeP3 + " AND NOT " + MetricDefiniteP3;
 
     private const string SourcesResourcesDefiniteSql =
-        "SELECT DISTINCT service_name FROM resource_observations " +
-        "WHERE project_id = $1 AND ($2 IS NULL OR service_name = $2) AND " + ResourceDefiniteP3;
+        "SELECT DISTINCT service_name FROM resource_observations_at($1, $4) " +
+        "WHERE ($2 IS NULL OR service_name = $2) AND " + ResourceDefiniteP3;
 
     private const string SourcesResourcesAmbiguousSql =
-        "SELECT service_name, attributes_json FROM resource_observations " +
-        "WHERE project_id = $1 AND ($2 IS NULL OR service_name = $2) AND " + ResourceMaybeP3 +
+        "SELECT service_name, attributes_json FROM resource_observations_at($1, $4) " +
+        "WHERE ($2 IS NULL OR service_name = $2) AND " + ResourceMaybeP3 +
         " AND NOT " + ResourceDefiniteP3;
 
     private const string ErrorsLogsUnfilteredSql = """
@@ -171,8 +171,8 @@ internal sealed partial class DuckDbStore
             l.event_name,
             l.attributes_json,
             s.name
-        FROM logs l
-        LEFT JOIN spans s
+        FROM logs_at($1, $5) l
+        LEFT JOIN spans_at($1, $5) s
           ON s.project_id = l.project_id
          AND s.trace_id = l.trace_id
          AND s.span_id = l.span_id
@@ -192,7 +192,7 @@ internal sealed partial class DuckDbStore
         LogAliasDefiniteP5 + " AS verified_in_sql, " +
         "CASE WHEN " + LogAliasDefiniteP5 + " THEN NULL ELSE l.session_id END, " +
         "CASE WHEN " + LogAliasDefiniteP5 + " THEN NULL ELSE l.resource_json END " +
-        "FROM logs l LEFT JOIN spans s ON s.project_id = l.project_id AND s.trace_id = l.trace_id AND s.span_id = l.span_id " +
+        "FROM logs_at($1, $6) l LEFT JOIN spans_at($1, $6) s ON s.project_id = l.project_id AND s.trace_id = l.trace_id AND s.span_id = l.span_id " +
         "WHERE l.project_id = $1 AND ($2 IS NULL OR l.service_name = $2) " +
         "AND coalesce(nullif(l.time_unix_nano, 0), nullif(l.observed_time_unix_nano, 0), l.received_time_unix_nano, 0) >= $3 " +
         "AND coalesce(nullif(l.time_unix_nano, 0), nullif(l.observed_time_unix_nano, 0), l.received_time_unix_nano, 0) < $4 " +
@@ -212,7 +212,7 @@ internal sealed partial class DuckDbStore
             status_code,
             attributes_json,
             events_json
-        FROM spans
+        FROM spans_at($1, $5)
         WHERE project_id = $1
           AND ($2 IS NULL OR service_name = $2)
           AND start_time_unix_nano < $4
@@ -228,7 +228,7 @@ internal sealed partial class DuckDbStore
         RecordDefiniteP5 + " AS verified_in_sql, " +
         "CASE WHEN " + RecordDefiniteP5 + " THEN NULL ELSE session_id END, " +
         "CASE WHEN " + RecordDefiniteP5 + " THEN NULL ELSE resource_json END " +
-        "FROM spans WHERE project_id = $1 AND ($2 IS NULL OR service_name = $2) " +
+        "FROM spans_at($1, $6) WHERE ($2 IS NULL OR service_name = $2) " +
         "AND start_time_unix_nano < $4 AND end_time_unix_nano >= $3 " +
         "AND ((status_code = 2 AND start_time_unix_nano >= $3) " +
         "OR (events_json IS NOT NULL AND strpos(events_json, '\"exception\"') > 0)) " +
@@ -238,24 +238,27 @@ internal sealed partial class DuckDbStore
     // the spans from the window's start ($3) on hold each such trace whole, and the per-trace work reads no earlier
     // span. Only the check whether a trace also has a span before the window, and so started before it and stays out
     // of the answer as it always did, reads the trace ids of earlier spans.
+    // visible_spans is the first CTE of each statement that uses this: the spans its snapshot reads, named there
+    // because the snapshot's number has another parameter position in each statement.
     private const string WindowTracesSql =
         "window_spans AS (" +
         "  SELECT trace_id, span_id, parent_span_id, name, start_time_unix_nano, end_time_unix_nano, status_code, " +
         "    service_name, session_id, attributes_json, resource_json " +
-        "  FROM spans WHERE project_id = $1 AND start_time_unix_nano >= $3" +
+        "  FROM visible_spans WHERE start_time_unix_nano >= $3" +
         "), started_before AS (" +
-        "  SELECT DISTINCT trace_id FROM spans WHERE project_id = $1 AND start_time_unix_nano < $3 " +
-        "    AND trace_id IN (SELECT trace_id FROM spans WHERE project_id = $1 AND start_time_unix_nano >= $3)" +
+        "  SELECT DISTINCT trace_id FROM visible_spans WHERE start_time_unix_nano < $3 " +
+        "    AND trace_id IN (SELECT trace_id FROM visible_spans WHERE start_time_unix_nano >= $3)" +
         "), window_traces AS (" +
         "  SELECT * FROM window_spans w WHERE NOT EXISTS (SELECT 1 FROM started_before b WHERE b.trace_id = w.trace_id)" +
         ")";
 
     internal const string TracesSlowestHasAmbiguousSql =
-        "SELECT EXISTS (SELECT 1 FROM spans WHERE project_id = $1 AND start_time_unix_nano >= $4 " +
+        "SELECT EXISTS (SELECT 1 FROM spans_at($1, $5) WHERE start_time_unix_nano >= $4 " +
         "AND ($2 IS NULL OR service_name = $2) AND " + RecordMaybeP3 + " AND NOT " + RecordDefiniteP3 + ")";
 
     private const string TracesSlowestFilteredSql =
-        "WITH " + WindowTracesSql + ", matching_traces AS (" +
+        "WITH visible_spans AS NOT MATERIALIZED (SELECT * FROM spans_at($1, $8)), " + WindowTracesSql +
+        ", matching_traces AS (" +
         "  SELECT DISTINCT trace_id FROM window_traces WHERE ($2 IS NULL OR service_name = $2) AND " + RecordDefiniteP7 +
         "), trace_spans AS (" +
         "  SELECT s.trace_id, s.span_id, s.parent_span_id, s.name, s.start_time_unix_nano, s.end_time_unix_nano, s.status_code " +
@@ -279,7 +282,8 @@ internal sealed partial class DuckDbStore
         "FROM filtered ORDER BY elapsed_ns DESC, trace_id ASC LIMIT $6";
 
     internal const string TracesSlowestCandidatesSql =
-        "WITH " + WindowTracesSql + ", candidate_traces AS (" +
+        "WITH visible_spans AS NOT MATERIALIZED (SELECT * FROM spans_at($1, $5)), " + WindowTracesSql +
+        ", candidate_traces AS (" +
         "  SELECT DISTINCT trace_id FROM window_traces WHERE ($2 IS NULL OR service_name = $2) AND " + RecordMaybeP4 +
         ") SELECT s.trace_id, s.span_id, s.parent_span_id, s.name, s.start_time_unix_nano, s.end_time_unix_nano, " +
         "s.status_code, s.service_name, s.session_id, s.attributes_json, s.resource_json " +
@@ -289,14 +293,14 @@ internal sealed partial class DuckDbStore
     internal const string TracesSlowestSql = """
         WITH window_spans AS (
             SELECT trace_id, span_id, parent_span_id, name, start_time_unix_nano, end_time_unix_nano, status_code, service_name
-            FROM spans
-            WHERE project_id = $1 AND start_time_unix_nano >= $3
+            FROM spans_at($1, $7)
+            WHERE start_time_unix_nano >= $3
         ),
         started_before AS (
             SELECT DISTINCT trace_id
-            FROM spans
-            WHERE project_id = $1 AND start_time_unix_nano < $3
-              AND trace_id IN (SELECT trace_id FROM spans WHERE project_id = $1 AND start_time_unix_nano >= $3)
+            FROM spans_at($1, $7)
+            WHERE start_time_unix_nano < $3
+              AND trace_id IN (SELECT trace_id FROM spans_at($1, $7) WHERE start_time_unix_nano >= $3)
         ),
         trace_spans AS (
             SELECT * FROM window_spans w
@@ -368,7 +372,7 @@ internal sealed partial class DuckDbStore
             body,
             service_name,
             CASE WHEN json_valid(body) THEN json_type(body) = 'VARCHAR' ELSE false END AS body_is_text
-        FROM logs
+        FROM logs_at($1, $6)
         WHERE project_id = $1
           AND ($2 IS NULL OR service_name = $2)
           AND coalesce(nullif(time_unix_nano, 0), nullif(observed_time_unix_nano, 0), received_time_unix_nano, 0) >= $3
@@ -391,7 +395,7 @@ internal sealed partial class DuckDbStore
         "CASE WHEN " + RecordDefiniteP6 + " THEN NULL ELSE session_id END, " +
         "CASE WHEN " + RecordDefiniteP6 + " THEN NULL ELSE attributes_json END, " +
         "CASE WHEN " + RecordDefiniteP6 + " THEN NULL ELSE resource_json END " +
-        "FROM logs WHERE project_id = $1 AND ($2 IS NULL OR service_name = $2) " +
+        "FROM logs_at($1, $7) WHERE ($2 IS NULL OR service_name = $2) " +
         "AND coalesce(nullif(time_unix_nano, 0), nullif(observed_time_unix_nano, 0), received_time_unix_nano, 0) >= $3 " +
         "AND coalesce(nullif(time_unix_nano, 0), nullif(observed_time_unix_nano, 0), received_time_unix_nano, 0) < $4 " +
         "AND body IS NOT NULL AND (NOT json_valid(body) OR json_type(body) != 'VARCHAR' OR strpos(json_extract_string(body, '$'), $5) > 0) " +
@@ -400,13 +404,13 @@ internal sealed partial class DuckDbStore
 
     private const string ChangesRecentUnfilteredSql =
         "SELECT " + ResourceObservationRow.SelectColumnList +
-        " FROM resource_observations WHERE project_id = $1 AND observed_unix_nano < $2" +
+        " FROM resource_observations_at($1, $4) WHERE observed_unix_nano < $2" +
         " AND ($3 IS NULL OR service_name = $3)" +
         " ORDER BY service_name ASC, observed_unix_nano ASC, sequence_number ASC";
 
     private const string ChangesRecentFilteredSql =
         "SELECT " + ResourceObservationRow.SelectColumnList +
-        " FROM resource_observations WHERE project_id = $1 AND observed_unix_nano < $2" +
+        " FROM resource_observations_at($1, $5) WHERE observed_unix_nano < $2" +
         " AND ($3 IS NULL OR service_name = $3) AND " + ResourceMaybeP4 +
         " ORDER BY service_name ASC, observed_unix_nano ASC, sequence_number ASC";
 
@@ -440,30 +444,23 @@ internal sealed partial class DuckDbStore
 
         ulong capturedAtNano;
         string watermarksJson;
-        byte[]? payload;
+        ulong sequence;
         using (var lookup = connection.CreateCommand())
         {
             lookup.Transaction = tx;
             lookup.CommandText =
-                "SELECT captured_at_unix_nano, watermarks_json, payload FROM read_snapshots WHERE project_id = $1 AND snapshot_id = $2 AND expires_unix_nano > $3";
+                "SELECT captured_at_unix_nano, watermarks_json, visible_seq FROM read_snapshots WHERE project_id = $1 AND snapshot_id = $2 AND expires_unix_nano > $3";
             AddParameters(lookup, projectId, snapshotId, now);
             using var reader = lookup.ExecuteReader();
             if (!reader.Read())
                 throw new SnapshotUnavailableException();
             capturedAtNano = DuckDbValueReader.Read<ulong>(reader, 0, 0);
             watermarksJson = DuckDbValueReader.ReadString(reader, 1) ?? "[]";
-            payload = DuckDbValueReader.ReadBytes(reader, 2);
+            sequence = DuckDbValueReader.Read<ulong>(reader, 2, 0);
         }
 
-        // If a later write triggered Copy-on-Write before this MVCC transaction began, replay the frozen snapshot.
-        if (payload is not null)
-        {
-            tx.Commit();
-            return new FrozenSnapshotResult(DecompressSnapshot(payload));
-        }
-
-        // Live MVCC path: no mutation has committed for this project in this transaction's MVCC snapshot since
-        // `snapshotId` was created, so querying DuckDB directly sees the exact pre-mutation telemetry state.
+        // The statements of the tools read the versioned tables through their read macros, with the project and
+        // this number (VersionedTable.ReadMacro); SnapshotVersionTests refuses one that names such a table itself.
         var capturedAt = NamiTimeConversions.NanosToDateTimeOffset(capturedAtNano);
         var signals = DeserializeSignals(watermarksJson);
         var windowSpec = query switch
@@ -485,7 +482,7 @@ internal sealed partial class DuckDbStore
 
         if (windowSpec.Service is { } requestedService)
         {
-            if (FindUnknownService(connection, tx, projectId, requestedService, signals, ct) is { } unknown)
+            if (FindUnknownService(connection, tx, projectId, requestedService, signals, sequence, ct) is { } unknown)
             {
                 tx.Commit();
                 return unknown;
@@ -498,7 +495,7 @@ internal sealed partial class DuckDbStore
         var watermarks = ComputeWatermarks(signals, windowSpec.Service);
         var tracesEnd = SignalWindowEnd(endNano, watermarks, "traces");
         var logsEnd = SignalWindowEnd(endNano, watermarks, "logs");
-        var handle = new SnapshotHandle(snapshotId, projectId, capturedAt, signals);
+        var handle = new SnapshotHandle(snapshotId, projectId, capturedAt, signals, sequence);
 
         AnalyticalResult result = query switch
         {
@@ -545,6 +542,7 @@ internal sealed partial class DuckDbStore
         string projectId,
         string service,
         IReadOnlyList<SignalWatermarkRow> signals,
+        ulong sequence,
         CancellationToken ct)
     {
         // Fast in-memory check on frozen signal_watermarks first.
@@ -560,14 +558,14 @@ internal sealed partial class DuckDbStore
             exists.Transaction = tx;
             exists.CommandText = """
                                  SELECT EXISTS (
-                                     SELECT 1 FROM resource_observations WHERE project_id = $1 AND service_name = $2
+                                     SELECT 1 FROM resource_observations_at($1, $3) WHERE service_name = $2
                                      UNION ALL
-                                     SELECT 1 FROM spans WHERE project_id = $1 AND service_name = $2
+                                     SELECT 1 FROM spans_at($1, $3) WHERE service_name = $2
                                      UNION ALL
-                                     SELECT 1 FROM logs WHERE project_id = $1 AND service_name = $2
+                                     SELECT 1 FROM logs_at($1, $3) WHERE service_name = $2
                                  )
                                  """;
-            AddParameters(exists, projectId, service);
+            AddParameters(exists, projectId, service, sequence);
             if (exists.ExecuteScalar() is true)
                 return null;
         }
@@ -582,14 +580,14 @@ internal sealed partial class DuckDbStore
             list.Transaction = tx;
             list.CommandText = """
                                SELECT DISTINCT service_name FROM (
-                                   SELECT service_name FROM resource_observations WHERE project_id = $1
+                                   SELECT service_name FROM resource_observations_at($1, $2)
                                    UNION ALL
-                                   SELECT service_name FROM spans WHERE project_id = $1 AND service_name IS NOT NULL
+                                   SELECT service_name FROM spans_at($1, $2) WHERE service_name IS NOT NULL
                                    UNION ALL
-                                   SELECT service_name FROM logs WHERE project_id = $1 AND service_name IS NOT NULL
+                                   SELECT service_name FROM logs_at($1, $2) WHERE service_name IS NOT NULL
                                )
                                """;
-            AddParameters(list, projectId);
+            AddParameters(list, projectId, sequence);
             using var reader = list.ExecuteReader();
             while (reader.Read())
             {
@@ -624,12 +622,12 @@ internal sealed partial class DuckDbStore
             {
                 cmd.Transaction = tx;
                 cmd.CommandText = service is null
-                    ? "SELECT DISTINCT service_name FROM resource_observations WHERE project_id = $1"
-                    : "SELECT DISTINCT service_name FROM resource_observations WHERE project_id = $1 AND service_name = $2";
+                    ? "SELECT DISTINCT service_name FROM resource_observations_at($1, $2)"
+                    : "SELECT DISTINCT service_name FROM resource_observations_at($1, $3) WHERE service_name = $2";
                 if (service is null)
-                    AddParameters(cmd, snapshot.ProjectId);
+                    AddParameters(cmd, snapshot.ProjectId, snapshot.VisibleSequence);
                 else
-                    AddParameters(cmd, snapshot.ProjectId, service);
+                    AddParameters(cmd, snapshot.ProjectId, service, snapshot.VisibleSequence);
                 using var reader = cmd.ExecuteReader();
                 while (reader.Read())
                 {
@@ -655,13 +653,13 @@ internal sealed partial class DuckDbStore
                 signalMax[key] = lastSeen;
         }
 
-        AggregateSignalQuery(connection, tx, snapshot.ProjectId, service, filtersJson, attributes,
+        AggregateSignalQuery(connection, tx, snapshot, service, filtersJson, attributes,
             SourcesSpansDefiniteSql, SourcesSpansAmbiguousSql, "traces", RecordSignal, ct);
-        AggregateSignalQuery(connection, tx, snapshot.ProjectId, service, filtersJson, attributes,
+        AggregateSignalQuery(connection, tx, snapshot, service, filtersJson, attributes,
             SourcesLogsDefiniteSql, SourcesLogsAmbiguousSql, "logs", RecordSignal, ct);
-        AggregateSignalQuery(connection, tx, snapshot.ProjectId, service, filtersJson, attributes,
+        AggregateSignalQuery(connection, tx, snapshot, service, filtersJson, attributes,
             SourcesMetricsDefiniteSql, SourcesMetricsAmbiguousSql, "metrics", RecordSignal, ct);
-        AggregateResourceObservations(connection, tx, snapshot.ProjectId, service, filtersJson, attributes,
+        AggregateResourceObservations(connection, tx, snapshot, service, filtersJson, attributes,
             matchedServices, ct);
 
         if (matchedServices.Count is 0 && service is not null)
@@ -672,11 +670,11 @@ internal sealed partial class DuckDbStore
         {
             countCmd.Transaction = tx;
             countCmd.CommandText =
-                "SELECT (SELECT count(*) FROM spans WHERE project_id = $1)" +
-                " + (SELECT count(*) FROM logs WHERE project_id = $1)" +
-                " + (SELECT count(*) FROM metric_series WHERE project_id = $1)" +
-                " + (SELECT count(*) FROM resource_observations WHERE project_id = $1)";
-            AddParameters(countCmd, snapshot.ProjectId);
+                "SELECT (SELECT count(*) FROM spans_at($1, $2))" +
+                " + (SELECT count(*) FROM logs_at($1, $2))" +
+                " + (SELECT count(*) FROM metric_series_at($1, $2))" +
+                " + (SELECT count(*) FROM resource_observations_at($1, $2))";
+            AddParameters(countCmd, snapshot.ProjectId, snapshot.VisibleSequence);
             evidenceCount = Convert.ToInt64(countCmd.ExecuteScalar(), CultureInfo.InvariantCulture);
         }
 
@@ -690,7 +688,7 @@ internal sealed partial class DuckDbStore
     private static void AggregateSignalQuery(
         DuckDBConnection connection,
         DbTransaction tx,
-        string projectId,
+        SnapshotHandle snapshot,
         string? service,
         string filtersJson,
         IReadOnlyList<AttributeFilter> attributes,
@@ -704,9 +702,10 @@ internal sealed partial class DuckDbStore
         {
             cmd.Transaction = tx;
             cmd.CommandText = definiteSql;
-            cmd.Parameters.Add(new DuckDBParameter { Value = projectId });
+            cmd.Parameters.Add(new DuckDBParameter { Value = snapshot.ProjectId });
             cmd.Parameters.Add(new DuckDBParameter { Value = (object?)service ?? DBNull.Value });
             cmd.Parameters.Add(new DuckDBParameter { Value = filtersJson });
+            cmd.Parameters.Add(new DuckDBParameter { Value = snapshot.VisibleSequence });
             using var reader = cmd.ExecuteReader();
             while (reader.Read())
             {
@@ -719,9 +718,10 @@ internal sealed partial class DuckDbStore
         {
             ambigCmd.Transaction = tx;
             ambigCmd.CommandText = ambiguousSql;
-            ambigCmd.Parameters.Add(new DuckDBParameter { Value = projectId });
+            ambigCmd.Parameters.Add(new DuckDBParameter { Value = snapshot.ProjectId });
             ambigCmd.Parameters.Add(new DuckDBParameter { Value = (object?)service ?? DBNull.Value });
             ambigCmd.Parameters.Add(new DuckDBParameter { Value = filtersJson });
+            ambigCmd.Parameters.Add(new DuckDBParameter { Value = snapshot.VisibleSequence });
             using var reader = ambigCmd.ExecuteReader();
             while (reader.Read())
             {
@@ -738,7 +738,7 @@ internal sealed partial class DuckDbStore
     private static void AggregateResourceObservations(
         DuckDBConnection connection,
         DbTransaction tx,
-        string projectId,
+        SnapshotHandle snapshot,
         string? service,
         string filtersJson,
         IReadOnlyList<AttributeFilter> attributes,
@@ -749,9 +749,10 @@ internal sealed partial class DuckDbStore
         {
             cmd.Transaction = tx;
             cmd.CommandText = SourcesResourcesDefiniteSql;
-            cmd.Parameters.Add(new DuckDBParameter { Value = projectId });
+            cmd.Parameters.Add(new DuckDBParameter { Value = snapshot.ProjectId });
             cmd.Parameters.Add(new DuckDBParameter { Value = (object?)service ?? DBNull.Value });
             cmd.Parameters.Add(new DuckDBParameter { Value = filtersJson });
+            cmd.Parameters.Add(new DuckDBParameter { Value = snapshot.VisibleSequence });
             using var reader = cmd.ExecuteReader();
             while (reader.Read())
             {
@@ -765,9 +766,10 @@ internal sealed partial class DuckDbStore
         {
             ambigCmd.Transaction = tx;
             ambigCmd.CommandText = SourcesResourcesAmbiguousSql;
-            ambigCmd.Parameters.Add(new DuckDBParameter { Value = projectId });
+            ambigCmd.Parameters.Add(new DuckDBParameter { Value = snapshot.ProjectId });
             ambigCmd.Parameters.Add(new DuckDBParameter { Value = (object?)service ?? DBNull.Value });
             ambigCmd.Parameters.Add(new DuckDBParameter { Value = filtersJson });
+            ambigCmd.Parameters.Add(new DuckDBParameter { Value = snapshot.VisibleSequence });
             using var reader = ambigCmd.ExecuteReader();
             while (reader.Read())
             {
@@ -805,6 +807,7 @@ internal sealed partial class DuckDbStore
             logCmd.Parameters.Add(new DuckDBParameter { Value = logsEnd });
             if (filtersJson is not null)
                 logCmd.Parameters.Add(new DuckDBParameter { Value = filtersJson });
+            logCmd.Parameters.Add(new DuckDBParameter { Value = snapshot.VisibleSequence });
             using var reader = logCmd.ExecuteReader();
             while (reader.Read())
             {
@@ -835,6 +838,7 @@ internal sealed partial class DuckDbStore
             spanCmd.Parameters.Add(new DuckDBParameter { Value = tracesEnd });
             if (filtersJson is not null)
                 spanCmd.Parameters.Add(new DuckDBParameter { Value = filtersJson });
+            spanCmd.Parameters.Add(new DuckDBParameter { Value = snapshot.VisibleSequence });
             using var reader = spanCmd.ExecuteReader();
             while (reader.Read())
             {
@@ -858,8 +862,8 @@ internal sealed partial class DuckDbStore
         {
             countCmd.Transaction = tx;
             countCmd.CommandText =
-                "SELECT (SELECT count(*) FROM spans WHERE project_id = $1) + (SELECT count(*) FROM logs WHERE project_id = $1)";
-            AddParameters(countCmd, snapshot.ProjectId);
+                "SELECT (SELECT count(*) FROM spans_at($1, $2)) + (SELECT count(*) FROM logs_at($1, $2))";
+            AddParameters(countCmd, snapshot.ProjectId, snapshot.VisibleSequence);
             evidenceCount = Convert.ToInt64(countCmd.ExecuteScalar(), CultureInfo.InvariantCulture);
         }
 
@@ -890,6 +894,7 @@ internal sealed partial class DuckDbStore
             checkCmd.Parameters.Add(new DuckDBParameter { Value = (object?)service ?? DBNull.Value });
             checkCmd.Parameters.Add(new DuckDBParameter { Value = filtersJson });
             checkCmd.Parameters.Add(new DuckDBParameter { Value = startNano });
+            checkCmd.Parameters.Add(new DuckDBParameter { Value = snapshot.VisibleSequence });
             hasAmbiguous = checkCmd.ExecuteScalar() is true;
         }
 
@@ -897,8 +902,8 @@ internal sealed partial class DuckDbStore
         using (var countCmd = connection.CreateCommand())
         {
             countCmd.Transaction = tx;
-            countCmd.CommandText = "SELECT count(*) FROM spans WHERE project_id = $1";
-            AddParameters(countCmd, snapshot.ProjectId);
+            countCmd.CommandText = "SELECT count(*) FROM spans_at($1, $2)";
+            AddParameters(countCmd, snapshot.ProjectId, snapshot.VisibleSequence);
             spanCount = Convert.ToInt64(countCmd.ExecuteScalar(), CultureInfo.InvariantCulture);
         }
 
@@ -924,6 +929,7 @@ internal sealed partial class DuckDbStore
             cmd.Parameters.Add(new DuckDBParameter { Value = limit });
             if (filtersJson is not null)
                 cmd.Parameters.Add(new DuckDBParameter { Value = filtersJson });
+            cmd.Parameters.Add(new DuckDBParameter { Value = snapshot.VisibleSequence });
 
             using var reader = cmd.ExecuteReader();
             while (reader.Read())
@@ -965,6 +971,7 @@ internal sealed partial class DuckDbStore
             cmd.Parameters.Add(new DuckDBParameter { Value = (object?)service ?? DBNull.Value });
             cmd.Parameters.Add(new DuckDBParameter { Value = startNano });
             cmd.Parameters.Add(new DuckDBParameter { Value = filtersJson });
+            cmd.Parameters.Add(new DuckDBParameter { Value = snapshot.VisibleSequence });
             using var reader = cmd.ExecuteReader();
             while (reader.Read())
             {
@@ -1105,6 +1112,7 @@ internal sealed partial class DuckDbStore
             cmd.Parameters.Add(new DuckDBParameter { Value = query });
             if (filtersJson is not null)
                 cmd.Parameters.Add(new DuckDBParameter { Value = filtersJson });
+            cmd.Parameters.Add(new DuckDBParameter { Value = snapshot.VisibleSequence });
 
             using var reader = cmd.ExecuteReader();
             while (reader.Read())
@@ -1139,8 +1147,8 @@ internal sealed partial class DuckDbStore
         using (var countCmd = connection.CreateCommand())
         {
             countCmd.Transaction = tx;
-            countCmd.CommandText = "SELECT count(*) FROM logs WHERE project_id = $1";
-            AddParameters(countCmd, snapshot.ProjectId);
+            countCmd.CommandText = "SELECT count(*) FROM logs_at($1, $2)";
+            AddParameters(countCmd, snapshot.ProjectId, snapshot.VisibleSequence);
             logCount = Convert.ToInt64(countCmd.ExecuteScalar(), CultureInfo.InvariantCulture);
         }
 
@@ -1168,6 +1176,7 @@ internal sealed partial class DuckDbStore
             cmd.Parameters.Add(new DuckDBParameter { Value = (object?)service ?? DBNull.Value });
             if (filtersJson is not null)
                 cmd.Parameters.Add(new DuckDBParameter { Value = filtersJson });
+            cmd.Parameters.Add(new DuckDBParameter { Value = snapshot.VisibleSequence });
 
             using var reader = cmd.ExecuteReader();
             while (reader.Read())
@@ -1181,8 +1190,8 @@ internal sealed partial class DuckDbStore
         using (var countCmd = connection.CreateCommand())
         {
             countCmd.Transaction = tx;
-            countCmd.CommandText = "SELECT count(*) FROM resource_observations WHERE project_id = $1";
-            AddParameters(countCmd, snapshot.ProjectId);
+            countCmd.CommandText = "SELECT count(*) FROM resource_observations_at($1, $2)";
+            AddParameters(countCmd, snapshot.ProjectId, snapshot.VisibleSequence);
             totalResources = Convert.ToInt64(countCmd.ExecuteScalar(), CultureInfo.InvariantCulture);
         }
 
@@ -1202,9 +1211,9 @@ internal sealed partial class DuckDbStore
         cmd.Transaction = tx;
         // Uses single-column ART index idx_spans_trace_id for sub-millisecond point lookup.
         cmd.CommandText = "SELECT " + SpanStorageRow.SelectColumnList +
-                          " FROM spans WHERE project_id = $1 AND trace_id = $2 AND start_time_unix_nano < $3" +
+                          " FROM spans_at($1, $4) WHERE trace_id = $2 AND start_time_unix_nano < $3" +
                           " ORDER BY start_time_unix_nano ASC, span_id ASC";
-        AddParameters(cmd, snapshot.ProjectId, traceId, tracesEnd);
+        AddParameters(cmd, snapshot.ProjectId, traceId, tracesEnd, snapshot.VisibleSequence);
 
         using var reader = cmd.ExecuteReader();
         while (reader.Read())

@@ -148,6 +148,29 @@ model SpanStorageRow {
 
   @duckDbColumn(#{ order: 40, merge: "replace" })
   droppedLinksCount?: uint32 | null;
+
+  /**
+   * The number of the write that stored this version of the row. The store sets it inside the write's
+   * transaction; a snapshot reads the rows whose number is at most its own. A record that is sent again and
+   * changes no column keeps its number: the row is the version it was.
+   */
+  @duckDbColumn(#{ order: 41, privateInit: true, merge: "version" })
+  @csharpSetter("set")
+  ingestSeq: uint64 = 0;
+}
+
+/**
+ * A span row that a later write replaced or retention removed while a snapshot could still read it.
+ * The columns and their merge rules come with the spread, and a table with merge rules names its conflict:
+ * a version kept twice under one number is kept once.
+ */
+@duckDbTable(#{ name: "span_history", conflict: "update" })
+model SpanHistoryRow {
+  ...SpanStorageRow;
+
+  /** The number of the write that ended this version; snapshots with a smaller number still read it. */
+  @duckDbColumn(#{ order: 42, primaryKeyOrdinal: 3 })
+  endedSeq: uint64;
 }
 
 @duckDbTable(#{
@@ -242,6 +265,21 @@ model LogStorageRow {
 
   @duckDbColumn(#{ order: 25, merge: "minPresent" })
   receivedTimeUnixNano?: uint64 | null;
+
+  /** The number of the write that stored this version of the row, as on a span. */
+  @duckDbColumn(#{ order: 26, privateInit: true, merge: "version" })
+  @csharpSetter("set")
+  ingestSeq: uint64 = 0;
+}
+
+/** A log row that a later write replaced or retention removed while a snapshot could still read it. */
+@duckDbTable(#{ name: "log_history", conflict: "update" })
+model LogHistoryRow {
+  ...LogStorageRow;
+
+  /** The number of the write that ended this version; snapshots with a smaller number still read it. */
+  @duckDbColumn(#{ order: 27, primaryKeyOrdinal: 2 })
+  endedSeq: uint64;
 }
 
 @duckDbTable(#{ name: "signal_watermarks", conflict: "update" })
@@ -281,6 +319,20 @@ model ResourceObservationRow {
 
   @duckDbColumn(#{ order: 5, sqlType: "JSON" })
   attributesJson: string;
+
+  /** The number of the write that stored the observation. */
+  @duckDbColumn(#{ order: 6 })
+  ingestSeq: uint64;
+}
+
+/** A resource observation that retention removed while a snapshot could still read it. */
+@duckDbTable(#{ name: "resource_observation_history" })
+model ResourceObservationHistoryRow {
+  ...ResourceObservationRow;
+
+  /** The number of the write that ended it; snapshots with a smaller number still read it. */
+  @duckDbColumn(#{ order: 7, primaryKeyOrdinal: 2 })
+  endedSeq: uint64;
 }
 
 @duckDbTable(#{ name: "read_snapshots", indexes: "ExpiresUnixNano" })
@@ -300,9 +352,12 @@ model ReadSnapshotRow {
   @duckDbColumn(#{ order: 4, sqlType: "JSON" })
   watermarksJson: string;
 
-  @duckDbColumn(#{ order: 5, sqlType: "BLOB" })
-  @csharpType("byte[]")
-  payload?: bytes | null;
+  /**
+   * The number of the last write before the snapshot was taken. The snapshot reads the rows stored up to
+   * it, and of the rows replaced or removed since, the versions kept in the history tables.
+   */
+  @duckDbColumn(#{ order: 5 })
+  visibleSeq: uint64;
 }
 
 @duckDbTable(#{ name: "attribute_stability", conflict: "update" })
@@ -415,6 +470,24 @@ model MetricSeriesRow {
 
   @duckDbColumn(#{ order: 22, merge: "replace" })
   instrumentId: Nami.Models.Values.InstrumentId;
+
+  /** The number of the write that stored this version of the row, as on a span. */
+  @duckDbColumn(#{ order: 23, privateInit: true, merge: "version" })
+  @csharpSetter("set")
+  ingestSeq: uint64 = 0;
+}
+
+/**
+ * A metric series row that a later export replaced or retention removed while a snapshot could still read
+ * it: sources_status with a filter reads the series through its snapshot.
+ */
+@duckDbTable(#{ name: "metric_series_history", conflict: "update" })
+model MetricSeriesHistoryRow {
+  ...MetricSeriesRow;
+
+  /** The number of the write that ended this version; snapshots with a smaller number still read it. */
+  @duckDbColumn(#{ order: 24, primaryKeyOrdinal: 2 })
+  endedSeq: uint64;
 }
 
 @duckDbTable(#{

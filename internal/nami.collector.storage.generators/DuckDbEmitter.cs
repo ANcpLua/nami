@@ -384,6 +384,11 @@ internal static class DuckDbEmitter
         static string Constant(string name, string sql) =>
             $"public const string {name} = \"{SourceString.EscapeCSharpString(sql)}\"";
 
+        sb.AppendLine("/// <summary>The columns of the primary key, in key order; empty when the table has none.</summary>");
+        sb.AppendLine("public static readonly string[] KeyColumns = [" + string.Join(", ", table.Columns
+            .Where(static column => column.PrimaryKeyOrdinal >= 0)
+            .OrderBy(static column => column.PrimaryKeyOrdinal)
+            .Select(static column => "\"" + SourceString.EscapeCSharpString(column.ColumnName) + "\"")) + "];");
         sb.AppendLine("/// <summary>The temporary table a batch is appended to before one statement moves it into the table.</summary>");
         sb.AppendLine(Constant("StageTableName", table.TableName + "_stage") + ";");
         sb.AppendLine(Constant("CreateStageSql",
@@ -400,6 +405,9 @@ internal static class DuckDbEmitter
         sb.AppendLine(Constant("MergeStageSql",
             $"INSERT INTO {target} ({columnList}) SELECT {columnList} FROM {stage}{orderClause}") +
             " + InsertConflictSql;");
+        sb.AppendLine("/// <summary>Moves the rows whose key is not stored yet and leaves the others in the stage; the number of rows it changes says whether that was the whole batch.</summary>");
+        sb.AppendLine(Constant("MergeNewStageSql",
+            $"INSERT INTO {target} ({columnList}) SELECT {columnList} FROM {stage}{orderClause} ON CONFLICT DO NOTHING") + ";");
         sb.AppendLine("/// <summary>Moves the $1-th occurrence of every key: a batch that repeats a key is applied one occurrence after the other.</summary>");
         sb.AppendLine(keyList.Length is 0
             ? Constant("MergeStageOccurrenceSql", "") + ";"
@@ -548,6 +556,8 @@ internal static class DuckDbEmitter
         var parameters = string.Join(", ", Enumerable.Range(1, table.Columns.Count(static column => !column.ExcludeFromInsert))
             .Select(static ordinal => "$" + ordinal));
         sb.AppendLine($"public const string InsertSql = \"INSERT INTO \" + QuotedTableName + \" (\" + ColumnList + \") VALUES ({parameters})\" + InsertConflictSql;");
+        sb.AppendLine("/// <summary>Inserts the row unless its key is stored; the number of rows it changes says which.</summary>");
+        sb.AppendLine($"public const string InsertNewSql = \"INSERT INTO \" + QuotedTableName + \" (\" + ColumnList + \") VALUES ({parameters}) ON CONFLICT DO NOTHING\";");
         sb.AppendLine("private const string InsertConflictSql =");
         if (string.IsNullOrEmpty(table.OnConflict))
             sb.AppendLine("    \"\";");

@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.IO.Compression;
 using System.Text;
 using DuckDB.NET.Data;
 
@@ -7,8 +6,9 @@ namespace Nami.EndToEndTests.Sessions;
 
 /// <summary>
 ///     Searches every value a stopped nami stored for a text: each column of each table, cast to text, and each BLOB
-///     as UTF-8 and, when it is Brotli, decompressed (snapshot payloads). The schema is read from the file, so the
-///     scan also covers tables M2 adds.
+///     as UTF-8. The schema is read from the file, so the scan also covers tables M2 adds, and the history tables
+///     that hold what a snapshot still reads (VersionedTable). No table holds a compressed copy of rows since
+///     14 Dec 2026, when the snapshot payloads went.
 /// </summary>
 internal static class StoreScan
 {
@@ -51,7 +51,8 @@ internal static class StoreScan
                 await using var rows = await command.ExecuteReaderAsync(cancellationToken);
                 while (await rows.ReadAsync(cancellationToken))
                 {
-                    if (!Holds(rows.GetFieldValue<byte[]>(0), needle)) continue;
+                    if (!Encoding.UTF8.GetString(rows.GetFieldValue<byte[]>(0)).Contains(needle, StringComparison.Ordinal))
+                        continue;
                     hits.Add(name + " (BLOB)");
                     break;
                 }
@@ -70,20 +71,4 @@ internal static class StoreScan
     }
 
     private static string Quote(string identifier) => "\"" + identifier.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
-
-    private static bool Holds(byte[] value, string needle)
-    {
-        if (Encoding.UTF8.GetString(value).Contains(needle, StringComparison.Ordinal)) return true;
-        try
-        {
-            using var compressed = new MemoryStream(value, false);
-            using var brotli = new BrotliStream(compressed, CompressionMode.Decompress);
-            using var text = new StreamReader(brotli, Encoding.UTF8);
-            return text.ReadToEnd().Contains(needle, StringComparison.Ordinal);
-        }
-        catch (InvalidDataException)
-        {
-            return false;
-        }
-    }
 }

@@ -48,8 +48,8 @@ bounded details. A changed source/output fingerprint requires fresh validation.
 | S8 | `ToolError_EachRefusalClass_HasOneShape`; `InvalidInputs_IdentifyRepairableField`; `Cursor_ExpiredSnapshot_NamesMissingResource` |
 | S9 | `ContractRevision_DocChange_Unchanged` |
 | T1 | `SourcesStatus_NoRecords_ReportsSilentWithDuration`; `SourcesStatus_NoRecords_ReportsEverySignalSilent`; `SourcesStatus_OneSignalSeen_OthersSilent`; `SourcesStatus_AfterOneRequest_LastSeenWithinOneSecond` |
-| T2 | `AnyTool_SameSnapshot_ByteIdentical (six tools)` |
-| T3 | `AnyTool_AfterRestart_SameAnswer (six tools)`; `NativeHost_OtlpAndStdio_PreservesAllToolsAndSnapshotsAcrossRestart` |
+| T2 | `AnyTool_SameSnapshot_ByteIdentical (six tools)`; `SnapshotVersionTests`: the six tools on one snapshot answer the same after later exports of new records, after records were replaced, after retention and after a rolled-back write (`Snapshot_NewRecordsWrittenAfterIt_ReplaysByteIdentically_AndNothingIsKept`, `Snapshot_RecordsReplacedAfterIt_ReadsTheVersionsItSaw`, `Snapshot_RetentionAfterIt_ReadsWhatRetentionRemoved_AndTheHistoryGoesWithTheSnapshot`, `Snapshot_WriteThatIsRolledBack_KeepsNothing_AndTheNextWriteKeepsWhatItReplaces`); `Statements_NameAVersionedTableItself_OnlyWhereReviewed` (source scan: a statement that answers a tool reads a versioned table through its read macro) |
+| T3 | `AnyTool_AfterRestart_SameAnswer (six tools)`; `NativeHost_OtlpAndStdio_PreservesAllToolsAndSnapshotsAcrossRestart`; `Snapshot_AcrossARestart_ReplaysByteIdentically_AndLaterWritesStayOutOfIt` |
 | T4 | `ErrorsRecent_FiveHundredThousandSpans_UnderMaxBytes`; `Cursor_PagesCoverAllRowsWithoutDuplicates`; `Refusal_LargeUnknownName_RespectsByteBudget` |
 | T5 | `Window_WithinWatermark_EmptyIsComplete`; `Window_BeyondWatermark_NeverComplete` |
 | T6 | `Fields_EachTool_ProjectsDeclaredMembers`; `Fields_TraceProjection_OmitsUnrequestedData`; `Fields_Unknown_RefusedNamingAllowed` |

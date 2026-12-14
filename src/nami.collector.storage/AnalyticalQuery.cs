@@ -28,11 +28,13 @@ internal readonly record struct WindowSpec(
         AbsoluteStart is { } absolute && absolute > capturedAt;
 }
 
+/// <param name="VisibleSequence">The number of the last write before the snapshot: it reads the rows stored up to it.</param>
 internal sealed record SnapshotHandle(
     string Id,
     string ProjectId,
     DateTimeOffset CapturedAt,
-    IReadOnlyList<SignalWatermarkRow> Signals);
+    IReadOnlyList<SignalWatermarkRow> Signals,
+    ulong VisibleSequence);
 
 internal sealed record SourcesStatusQuery(WindowSpec Window);
 

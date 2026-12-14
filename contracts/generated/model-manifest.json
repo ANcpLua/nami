@@ -441,6 +441,17 @@
           "order": 40,
           "merge": "replace"
         }
+      },
+      {
+        "code": "ingestSeq",
+        "json": "ingestSeq",
+        "optional": false,
+        "nullable": false,
+        "column": {
+          "order": 41,
+          "privateInit": true,
+          "merge": "version"
+        }
       }
     ]
   },
@@ -480,6 +491,464 @@
         "column": {
           "order": 2,
           "merge": "replace"
+        }
+      }
+    ]
+  },
+  {
+    "type": "Nami.Models.Storage.Rows.SpanHistoryRow",
+    "project": "src/nami.collector.storage/Generated",
+    "file": "StorageRows.g.cs",
+    "namespace": "Nami.Collector.Storage",
+    "form": "internal sealed partial record",
+    "json": false,
+    "properties": [
+      {
+        "code": "attributeRenames",
+        "json": "attributeRenames",
+        "optional": false,
+        "nullable": false
+      },
+      {
+        "code": "projectId",
+        "json": "projectId",
+        "optional": false,
+        "nullable": false,
+        "column": {
+          "order": 0,
+          "primaryKeyOrdinal": 0,
+          "sqlType": "VARCHAR(128)"
+        }
+      },
+      {
+        "code": "spanId",
+        "json": "spanId",
+        "optional": false,
+        "nullable": false,
+        "column": {
+          "order": 1,
+          "primaryKeyOrdinal": 2
+        }
+      },
+      {
+        "code": "traceId",
+        "json": "traceId",
+        "optional": false,
+        "nullable": false,
+        "column": {
+          "order": 2,
+          "primaryKeyOrdinal": 1
+        }
+      },
+      {
+        "code": "parentSpanId",
+        "json": "parentSpanId",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 3,
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "sessionId",
+        "json": "sessionId",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 4,
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "name",
+        "json": "name",
+        "optional": false,
+        "nullable": false,
+        "column": {
+          "order": 5,
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "kind",
+        "json": "kind",
+        "optional": false,
+        "nullable": false,
+        "column": {
+          "order": 6,
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "startTimeUnixNano",
+        "json": "startTimeUnixNano",
+        "optional": false,
+        "nullable": false,
+        "column": {
+          "order": 7,
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "endTimeUnixNano",
+        "json": "endTimeUnixNano",
+        "optional": false,
+        "nullable": false,
+        "column": {
+          "order": 8,
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "durationNs",
+        "json": "durationNs",
+        "optional": false,
+        "nullable": false,
+        "column": {
+          "order": 9,
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "statusCode",
+        "json": "statusCode",
+        "optional": false,
+        "nullable": false,
+        "column": {
+          "order": 10,
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "serviceName",
+        "json": "serviceName",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 11,
+          "merge": "coalesce"
+        }
+      },
+      {
+        "code": "genAiProviderName",
+        "json": "genAiProviderName",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 12,
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "genAiOperationName",
+        "json": "genAiOperationName",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 13,
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "genAiOutputType",
+        "json": "genAiOutputType",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 14,
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "genAiRequestModel",
+        "json": "genAiRequestModel",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 15,
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "genAiResponseModel",
+        "json": "genAiResponseModel",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 16,
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "genAiInputTokens",
+        "json": "genAiInputTokens",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 17,
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "genAiOutputTokens",
+        "json": "genAiOutputTokens",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 18,
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "genAiCacheReadInputTokens",
+        "json": "genAiCacheReadInputTokens",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 19,
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "genAiCacheWriteInputTokens",
+        "json": "genAiCacheWriteInputTokens",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 20,
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "genAiReasoningTokens",
+        "json": "genAiReasoningTokens",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 21,
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "attributesJson",
+        "json": "attributesJson",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 22,
+          "sqlType": "JSON",
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "resourceJson",
+        "json": "resourceJson",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 23,
+          "sqlType": "JSON",
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "resourceEntityRefsJson",
+        "json": "resourceEntityRefsJson",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 24,
+          "sqlType": "JSON",
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "schemaUrl",
+        "json": "schemaUrl",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 25,
+          "sqlType": "VARCHAR(256)",
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "statusMessage",
+        "json": "statusMessage",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 26,
+          "sqlType": "VARCHAR",
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "eventsJson",
+        "json": "eventsJson",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 27,
+          "sqlType": "JSON",
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "linksJson",
+        "json": "linksJson",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 28,
+          "sqlType": "JSON",
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "scopeName",
+        "json": "scopeName",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 29,
+          "sqlType": "VARCHAR(256)",
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "scopeVersion",
+        "json": "scopeVersion",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 30,
+          "sqlType": "VARCHAR(64)",
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "scopeSchemaUrl",
+        "json": "scopeSchemaUrl",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 31,
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "scopeAttributesJson",
+        "json": "scopeAttributesJson",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 32,
+          "sqlType": "JSON",
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "scopeDroppedAttributesCount",
+        "json": "scopeDroppedAttributesCount",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 33,
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "resourceSchemaUrl",
+        "json": "resourceSchemaUrl",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 34,
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "resourceDroppedAttributesCount",
+        "json": "resourceDroppedAttributesCount",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 35,
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "traceState",
+        "json": "traceState",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 36,
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "flags",
+        "json": "flags",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 37,
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "droppedAttributesCount",
+        "json": "droppedAttributesCount",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 38,
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "droppedEventsCount",
+        "json": "droppedEventsCount",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 39,
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "droppedLinksCount",
+        "json": "droppedLinksCount",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 40,
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "ingestSeq",
+        "json": "ingestSeq",
+        "optional": false,
+        "nullable": false,
+        "column": {
+          "order": 41,
+          "privateInit": true,
+          "merge": "version"
+        }
+      },
+      {
+        "code": "endedSeq",
+        "json": "endedSeq",
+        "optional": false,
+        "nullable": false,
+        "column": {
+          "order": 42,
+          "primaryKeyOrdinal": 3
         }
       }
     ]
@@ -764,6 +1233,321 @@
           "order": 25,
           "merge": "minPresent"
         }
+      },
+      {
+        "code": "ingestSeq",
+        "json": "ingestSeq",
+        "optional": false,
+        "nullable": false,
+        "column": {
+          "order": 26,
+          "privateInit": true,
+          "merge": "version"
+        }
+      }
+    ]
+  },
+  {
+    "type": "Nami.Models.Storage.Rows.LogHistoryRow",
+    "project": "src/nami.collector.storage/Generated",
+    "file": "StorageRows.g.cs",
+    "namespace": "Nami.Collector.Storage",
+    "form": "internal sealed partial record",
+    "json": false,
+    "properties": [
+      {
+        "code": "attributeRenames",
+        "json": "attributeRenames",
+        "optional": false,
+        "nullable": false
+      },
+      {
+        "code": "projectId",
+        "json": "projectId",
+        "optional": false,
+        "nullable": false,
+        "column": {
+          "order": 0,
+          "primaryKeyOrdinal": 0,
+          "sqlType": "VARCHAR(128)"
+        }
+      },
+      {
+        "code": "logId",
+        "json": "logId",
+        "optional": false,
+        "nullable": false,
+        "column": {
+          "order": 1,
+          "primaryKeyOrdinal": 1
+        }
+      },
+      {
+        "code": "traceId",
+        "json": "traceId",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 2,
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "spanId",
+        "json": "spanId",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 3,
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "eventName",
+        "json": "eventName",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 4,
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "sessionId",
+        "json": "sessionId",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 5,
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "timeUnixNano",
+        "json": "timeUnixNano",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 6,
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "observedTimeUnixNano",
+        "json": "observedTimeUnixNano",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 7,
+          "merge": "min"
+        }
+      },
+      {
+        "code": "severityNumber",
+        "json": "severityNumber",
+        "optional": false,
+        "nullable": false,
+        "column": {
+          "order": 8,
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "severityText",
+        "json": "severityText",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 9,
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "body",
+        "json": "body",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 10,
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "serviceName",
+        "json": "serviceName",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 11,
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "attributesJson",
+        "json": "attributesJson",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 12,
+          "sqlType": "JSON",
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "resourceJson",
+        "json": "resourceJson",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 13,
+          "sqlType": "JSON",
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "resourceEntityRefsJson",
+        "json": "resourceEntityRefsJson",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 14,
+          "sqlType": "JSON",
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "ingestSequence",
+        "json": "ingestSequence",
+        "optional": true,
+        "nullable": false,
+        "column": {
+          "order": 15,
+          "excludeFromInsert": true,
+          "sequenceName": "logs_ingest_sequence",
+          "privateInit": true
+        }
+      },
+      {
+        "code": "scopeName",
+        "json": "scopeName",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 16,
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "scopeVersion",
+        "json": "scopeVersion",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 17,
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "scopeSchemaUrl",
+        "json": "scopeSchemaUrl",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 18,
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "scopeAttributesJson",
+        "json": "scopeAttributesJson",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 19,
+          "sqlType": "JSON",
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "scopeDroppedAttributesCount",
+        "json": "scopeDroppedAttributesCount",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 20,
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "resourceSchemaUrl",
+        "json": "resourceSchemaUrl",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 21,
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "resourceDroppedAttributesCount",
+        "json": "resourceDroppedAttributesCount",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 22,
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "flags",
+        "json": "flags",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 23,
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "droppedAttributesCount",
+        "json": "droppedAttributesCount",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 24,
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "receivedTimeUnixNano",
+        "json": "receivedTimeUnixNano",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 25,
+          "merge": "minPresent"
+        }
+      },
+      {
+        "code": "ingestSeq",
+        "json": "ingestSeq",
+        "optional": false,
+        "nullable": false,
+        "column": {
+          "order": 26,
+          "privateInit": true,
+          "merge": "version"
+        }
+      },
+      {
+        "code": "endedSeq",
+        "json": "endedSeq",
+        "optional": false,
+        "nullable": false,
+        "column": {
+          "order": 27,
+          "primaryKeyOrdinal": 2
+        }
       }
     ]
   },
@@ -891,6 +1675,101 @@
           "order": 5,
           "sqlType": "JSON"
         }
+      },
+      {
+        "code": "ingestSeq",
+        "json": "ingestSeq",
+        "optional": false,
+        "nullable": false,
+        "column": {
+          "order": 6
+        }
+      }
+    ]
+  },
+  {
+    "type": "Nami.Models.Storage.Rows.ResourceObservationHistoryRow",
+    "project": "src/nami.collector.storage/Generated",
+    "file": "StorageRows.g.cs",
+    "namespace": "Nami.Collector.Storage",
+    "form": "internal sealed partial record",
+    "json": false,
+    "properties": [
+      {
+        "code": "projectId",
+        "json": "projectId",
+        "optional": false,
+        "nullable": false,
+        "column": {
+          "order": 0,
+          "primaryKeyOrdinal": 0
+        }
+      },
+      {
+        "code": "observationId",
+        "json": "observationId",
+        "optional": false,
+        "nullable": false,
+        "column": {
+          "order": 1,
+          "primaryKeyOrdinal": 1
+        }
+      },
+      {
+        "code": "serviceName",
+        "json": "serviceName",
+        "optional": false,
+        "nullable": false,
+        "column": {
+          "order": 2
+        }
+      },
+      {
+        "code": "observedUnixNano",
+        "json": "observedUnixNano",
+        "optional": false,
+        "nullable": false,
+        "column": {
+          "order": 3
+        }
+      },
+      {
+        "code": "sequenceNumber",
+        "json": "sequenceNumber",
+        "optional": false,
+        "nullable": false,
+        "column": {
+          "order": 4
+        }
+      },
+      {
+        "code": "attributesJson",
+        "json": "attributesJson",
+        "optional": false,
+        "nullable": false,
+        "column": {
+          "order": 5,
+          "sqlType": "JSON"
+        }
+      },
+      {
+        "code": "ingestSeq",
+        "json": "ingestSeq",
+        "optional": false,
+        "nullable": false,
+        "column": {
+          "order": 6
+        }
+      },
+      {
+        "code": "endedSeq",
+        "json": "endedSeq",
+        "optional": false,
+        "nullable": false,
+        "column": {
+          "order": 7,
+          "primaryKeyOrdinal": 2
+        }
       }
     ]
   },
@@ -951,13 +1830,12 @@
         }
       },
       {
-        "code": "payload",
-        "json": "payload",
-        "optional": true,
-        "nullable": true,
+        "code": "visibleSeq",
+        "json": "visibleSeq",
+        "optional": false,
+        "nullable": false,
         "column": {
-          "order": 5,
-          "sqlType": "BLOB"
+          "order": 5
         }
       }
     ]
@@ -1316,6 +2194,288 @@
         "column": {
           "order": 22,
           "merge": "replace"
+        }
+      },
+      {
+        "code": "ingestSeq",
+        "json": "ingestSeq",
+        "optional": false,
+        "nullable": false,
+        "column": {
+          "order": 23,
+          "privateInit": true,
+          "merge": "version"
+        }
+      }
+    ]
+  },
+  {
+    "type": "Nami.Models.Storage.Rows.MetricSeriesHistoryRow",
+    "project": "src/nami.collector.storage/Generated",
+    "file": "StorageRows.g.cs",
+    "namespace": "Nami.Collector.Storage",
+    "form": "internal sealed partial record",
+    "json": false,
+    "properties": [
+      {
+        "code": "attributeRenames",
+        "json": "attributeRenames",
+        "optional": false,
+        "nullable": false
+      },
+      {
+        "code": "projectId",
+        "json": "projectId",
+        "optional": false,
+        "nullable": false,
+        "column": {
+          "order": 0,
+          "primaryKeyOrdinal": 0,
+          "sqlType": "VARCHAR(128)"
+        }
+      },
+      {
+        "code": "seriesId",
+        "json": "seriesId",
+        "optional": false,
+        "nullable": false,
+        "column": {
+          "order": 1,
+          "primaryKeyOrdinal": 1
+        }
+      },
+      {
+        "code": "metricName",
+        "json": "metricName",
+        "optional": false,
+        "nullable": false,
+        "column": {
+          "order": 2
+        }
+      },
+      {
+        "code": "metricKind",
+        "json": "metricKind",
+        "optional": false,
+        "nullable": false,
+        "column": {
+          "order": 3,
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "temporality",
+        "json": "temporality",
+        "optional": false,
+        "nullable": false,
+        "column": {
+          "order": 4,
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "isMonotonic",
+        "json": "isMonotonic",
+        "optional": false,
+        "nullable": false,
+        "column": {
+          "order": 5,
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "unit",
+        "json": "unit",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 6,
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "description",
+        "json": "description",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 7,
+          "merge": "longest"
+        }
+      },
+      {
+        "code": "serviceName",
+        "json": "serviceName",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 8
+        }
+      },
+      {
+        "code": "schemaUrl",
+        "json": "schemaUrl",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 9,
+          "sqlType": "VARCHAR(256)",
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "attributesJson",
+        "json": "attributesJson",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 10,
+          "sqlType": "JSON",
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "resourceJson",
+        "json": "resourceJson",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 11,
+          "sqlType": "JSON",
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "resourceEntityRefsJson",
+        "json": "resourceEntityRefsJson",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 12,
+          "sqlType": "JSON",
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "firstSeenUnixNano",
+        "json": "firstSeenUnixNano",
+        "optional": false,
+        "nullable": false,
+        "column": {
+          "order": 13,
+          "merge": "min"
+        }
+      },
+      {
+        "code": "lastSeenUnixNano",
+        "json": "lastSeenUnixNano",
+        "optional": false,
+        "nullable": false,
+        "column": {
+          "order": 14,
+          "merge": "max"
+        }
+      },
+      {
+        "code": "scopeName",
+        "json": "scopeName",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 15,
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "scopeVersion",
+        "json": "scopeVersion",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 16,
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "scopeSchemaUrl",
+        "json": "scopeSchemaUrl",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 17,
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "scopeAttributesJson",
+        "json": "scopeAttributesJson",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 18,
+          "sqlType": "JSON",
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "scopeDroppedAttributesCount",
+        "json": "scopeDroppedAttributesCount",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 19,
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "resourceSchemaUrl",
+        "json": "resourceSchemaUrl",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 20,
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "resourceDroppedAttributesCount",
+        "json": "resourceDroppedAttributesCount",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 21,
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "instrumentId",
+        "json": "instrumentId",
+        "optional": false,
+        "nullable": false,
+        "column": {
+          "order": 22,
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "ingestSeq",
+        "json": "ingestSeq",
+        "optional": false,
+        "nullable": false,
+        "column": {
+          "order": 23,
+          "privateInit": true,
+          "merge": "version"
+        }
+      },
+      {
+        "code": "endedSeq",
+        "json": "endedSeq",
+        "optional": false,
+        "nullable": false,
+        "column": {
+          "order": 24,
+          "primaryKeyOrdinal": 2
         }
       }
     ]

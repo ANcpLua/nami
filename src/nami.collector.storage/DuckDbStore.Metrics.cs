@@ -7,7 +7,22 @@ internal sealed partial class DuckDbStore
     private static readonly StagedInsert<MetricSeriesRow> s_metricSeriesStage = new(MetricSeriesRow.StageTableName,
         MetricSeriesRow.CreateStageSql, MetricSeriesRow.StageKeyOccurrencesSql, MetricSeriesRow.MergeStageSql,
         MetricSeriesRow.MergeStageOccurrenceSql, MetricSeriesRow.DropStageSql, MetricSeriesRow.AppendStageRow,
-        MetricSeriesRow.InsertSql, MetricSeriesRow.AddParameters, MetricSeriesRow.AppendStageBatchArrow);
+        MetricSeriesRow.InsertSql, MetricSeriesRow.AddParameters, MetricSeriesRow.AppendStageBatchArrow,
+        new RowVersions<MetricSeriesRow>(VersionedTable.MetricSeries,
+            static (row, sequence) => row.StampIngest(sequence), MetricSeriesRow.InsertNewSql,
+            MetricSeriesRow.MergeNewStageSql));
+
+    /// <summary>The metric series retention removes: those no observation belongs to any more.</summary>
+    private const string OrphanedMetricSeriesSql = """
+        NOT EXISTS (
+            SELECT 1 FROM metric_observations AS p
+            WHERE p.project_id = metric_series.project_id
+              AND p.series_id = metric_series.series_id
+        )
+        """;
+
+    private static readonly string s_keepOrphanedMetricSeriesSql =
+        VersionedTable.MetricSeries.KeepWhereSql(OrphanedMetricSeriesSql, 1, 2);
 
     private static readonly StagedInsert<MetricObservationRow> s_metricObservationStage = new(
         MetricObservationRow.StageTableName, MetricObservationRow.CreateStageSql,
@@ -29,12 +44,10 @@ internal sealed partial class DuckDbStore
         {
             await using var tx = await con.BeginTransactionAsync(token).ConfigureAwait(false);
             using var rollbackUninterrupted = WriterInterrupt.EndBeforeTheTransactionDoes();
-            var allSnapshotsFrozen = FreezeLiveSnapshotsIfNeeded(con, tx,
-                series.Select(static row => row.ProjectId).Concat(observations.Select(static row => row.ProjectId)),
-                token);
+            var version = BeginWrite();
             // Series first: a point is only reachable through its series row, so writing the
             // point first would expose an unjoinable sample to a concurrent reader.
-            InsertRowsStaged(con, tx, series, s_metricSeriesStage, token);
+            var kept = InsertRowsStaged(con, tx, series, s_metricSeriesStage, token, version: version);
             InsertRowsStaged(con, tx, observations, s_metricObservationStage, token);
             // An export's first observation of a timestamp is the one that arrived first.
             var arriving = new Dictionary<MetricObservationKey, MetricObservationRow>(observations.Count);
@@ -42,11 +55,11 @@ internal sealed partial class DuckDbStore
                 arriving.TryAdd(new MetricObservationKey(row.ProjectId, row.SeriesId, row.TimeUnixNano), row);
             RefreshMetricProjections(con, tx, [.. arriving.Keys], arriving, token);
 
-            var recordedKeys = RecordIngestion(con, tx, "metrics",
+            var recordedKeys = RecordIngestion(con, tx, "metrics", version.Sequence,
                 series.Select(static row => new ArrivingResource(row.ProjectId, row.ServiceName,
                     row.ResourceJson, row.AttributesJson, row.ScopeAttributesJson, row.AttributeRenames)), token);
             await tx.CommitAsync(token).ConfigureAwait(false);
-            CommitSnapshotFreeze(allSnapshotsFrozen);
+            CommitWrite(version, kept);
             CommitRecordedStabilityKeys(recordedKeys);
         }, ct).ConfigureAwait(false);
     }
@@ -63,7 +76,7 @@ internal sealed partial class DuckDbStore
         {
             await using var transaction = await con.BeginTransactionAsync(token).ConfigureAwait(false);
             using var rollbackUninterrupted = WriterInterrupt.EndBeforeTheTransactionDoes();
-            var allSnapshotsFrozen = FreezeLiveSnapshotsIfNeeded(con, transaction, projectIds: null, token);
+            var version = BeginWrite();
 
             var deletedPoints = 0;
             var affected = new HashSet<MetricObservationKey>();
@@ -105,25 +118,24 @@ internal sealed partial class DuckDbStore
             // A series with no points left is unreachable: nothing can query it and it would
             // otherwise keep advertising a metric name that has no data behind it.
             var deletedSeries = 0;
+            long kept = 0;
             await using (var command = con.CreateCommand())
             {
                 command.Transaction = transaction;
-                command.CommandText = """
-                                      DELETE FROM metric_series
-                                      WHERE NOT EXISTS (
-                                          SELECT 1 FROM metric_observations AS p
-                                          WHERE p.project_id = metric_series.project_id
-                                            AND p.series_id = metric_series.series_id
-                                      )
-                                      RETURNING series_id
-                                      """;
+                // What a live snapshot can still read is kept first.
+                if (version.KeepsHistory)
+                    kept = Execute(con, transaction, s_keepOrphanedMetricSeriesSql, version.Sequence,
+                        version.NewestLiveSnapshot);
+
+                command.CommandText = "DELETE FROM metric_series WHERE " + OrphanedMetricSeriesSql +
+                                      " RETURNING series_id";
                 await using var reader = await command.ExecuteReaderAsync(token).ConfigureAwait(false);
                 while (await reader.ReadAsync(token).ConfigureAwait(false))
                     deletedSeries++;
             }
 
             await transaction.CommitAsync(token).ConfigureAwait(false);
-            CommitSnapshotFreeze(allSnapshotsFrozen);
+            CommitWrite(version, kept);
             return new MetricRetentionResult(deletedPoints, deletedSeries);
         }, ct);
     }
