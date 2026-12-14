@@ -20,7 +20,10 @@ model StorageFileMetrics {
   storageFreeBytes: int64;
 }
 @csharpForm("internal readonly record struct")
-model MetricRetentionResult { points: int32; series: int32; }
+model MetricRetentionResult {
+  points: int32;
+  series: int32;
+}
 @csharpForm("internal readonly record struct")
 model MetricWriteSet {
   series: Nami.Models.Storage.Rows.MetricSeriesRow[];
@@ -78,22 +81,31 @@ model MetricSeriesValues {
 model SpanHotAttributeProjection {
   @catalogValue("GenAiProviderName")
   genAiProviderName: Nami.Models.Storage.Rows.SpanStorageRow.genAiProviderName;
+
   @catalogValue("GenAiOperationName")
   genAiOperationName: Nami.Models.Storage.Rows.SpanStorageRow.genAiOperationName;
+
   @catalogValue("GenAiOutputType")
   genAiOutputType: Nami.Models.Storage.Rows.SpanStorageRow.genAiOutputType;
+
   @catalogValue("GenAiRequestModel")
   genAiRequestModel: Nami.Models.Storage.Rows.SpanStorageRow.genAiRequestModel;
+
   @catalogValue("GenAiResponseModel")
   genAiResponseModel: Nami.Models.Storage.Rows.SpanStorageRow.genAiResponseModel;
+
   @catalogValue("GenAiInputTokens")
   genAiInputTokens: Nami.Models.Storage.Rows.SpanStorageRow.genAiInputTokens;
+
   @catalogValue("GenAiOutputTokens")
   genAiOutputTokens: Nami.Models.Storage.Rows.SpanStorageRow.genAiOutputTokens;
+
   @catalogValue("GenAiCacheReadInputTokens")
   genAiCacheReadInputTokens: Nami.Models.Storage.Rows.SpanStorageRow.genAiCacheReadInputTokens;
+
   @catalogValue("GenAiCacheWriteInputTokens")
   genAiCacheWriteInputTokens: Nami.Models.Storage.Rows.SpanStorageRow.genAiCacheWriteInputTokens;
+
   @catalogValue("GenAiReasoningTokens")
   genAiReasoningTokens: Nami.Models.Storage.Rows.SpanStorageRow.genAiReasoningTokens;
 }

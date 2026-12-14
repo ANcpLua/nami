@@ -55,6 +55,7 @@ model ErrorGroup {
   @encodedName("application/json", "last_seen") lastSeen: Timestamp;
   count: Count;
   @encodedName("application/json", "example_trace_id") exampleTraceId?: TraceId;
+
   @doc("Where the errors were recorded, the first that applies to any of them: log_event, a log record named exception; span_event, an exception event on a span; span_status, a span with status error and no exception recorded for it.")
   source: "log_event" | "span_event" | "span_status";
 }
@@ -78,10 +79,14 @@ model TracesGetResult extends ToolResult {
 @jsonSchema
 model TracesSlowestInput extends ToolReadInput {
   @doc("Exact, case-sensitive name of the trace's root span, for example GET /orders/{id}. Omit for all operations.")
-  @minLength(1) @maxLength(1024) operation?: string;
+  @minLength(1)
+  @maxLength(1024)
+  operation?: string;
 
   @doc("How many of the slowest traces to return, 1 to 100; default 10. freshness.matched still counts every matching trace, and truncated is true when the limit left some out.")
-  @minValue(1) @maxValue(100) limit?: int32 = 10;
+  @minValue(1)
+  @maxValue(100)
+  limit?: int32 = 10;
 }
 @doc("Traces ranked by descending duration.")
 @jsonSchema
@@ -94,6 +99,7 @@ model SlowTrace {
   operation: string;
   @encodedName("application/json", "duration_ms") durationMs: DurationMs;
   @encodedName("application/json", "started_at") startedAt: Timestamp;
+
   @doc("error when any span of the trace has status error, otherwise ok when any has status ok, otherwise unset.")
   status: "unset" | "ok" | "error";
 }
@@ -102,7 +108,9 @@ model SlowTrace {
 @jsonSchema
 model LogsSearchInput extends ToolReadInput {
   @doc("Literal, case-sensitive text to find in log bodies, 1 to 4096 characters, for example OutOfMemoryException or order 4711.")
-  @minLength(1) @maxLength(4096) query: string;
+  @minLength(1)
+  @maxLength(4096)
+  query: string;
 }
 @doc("Log records containing the literal query.")
 @jsonSchema
@@ -131,8 +139,10 @@ model ChangesRecentResult extends ToolResult {
 model Change {
   @encodedName("application/json", "observed_at") observedAt: Timestamp;
   service: string;
+
   @doc("The resource attribute that changed, named in source_key: revision is vcs.ref.head.revision, version is service.version, environment is deployment.environment.name, pipeline is any cicd.* attribute.")
   kind: "revision" | "version" | "environment" | "pipeline";
+
   from?: string;
   to: string;
   @encodedName("application/json", "source_key") sourceKey: string;

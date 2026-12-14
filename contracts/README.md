@@ -36,6 +36,14 @@ build/test gate after an accepted update. The generated reference lists entry po
 their hashes, not a claim that every API is implemented or exercised. Missing secondary
 export declarations are recorded explicitly; missing primary entry points fail validation.
 
+## Formatting
+
+Every `.tsp` file is kept in the layout `tsp format` gives it. `bun run lint` and `bun run compile`
+start with `bun run format:check`, so the gate fails on a file the formatter would change, and
+`bun run format` fixes it. The script runs the formatter twice: on 14 Dec 2026, when the whole
+contract was formatted (16 of 33 files changed, the generated output stayed byte for byte), three
+files changed again on the second pass and none on a third.
+
 ## Contract lint
 
 `bun run lint` (`mise run lint:tsp`) runs the lint gate on its own. It builds the emitters and the

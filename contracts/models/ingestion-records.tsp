@@ -31,17 +31,46 @@ model MetricStreamMetadata {
   scopeIdentity: string;
 }
 @csharpForm("internal sealed record")
-model TraceIngestionBatch { spans: SpanIngestionRecord[]; rejectedSpans: int64 = 0; rejectionMessage?: string; }
+model TraceIngestionBatch {
+  spans: SpanIngestionRecord[];
+  rejectedSpans: int64 = 0;
+  rejectionMessage?: string;
+}
 @csharpForm("internal sealed record")
-model LogIngestionBatch { logs: LogIngestionRecord[]; rejectedLogRecords: int64 = 0; rejectionMessage?: string; }
+model LogIngestionBatch {
+  logs: LogIngestionRecord[];
+  rejectedLogRecords: int64 = 0;
+  rejectionMessage?: string;
+}
 @csharpForm("internal sealed record")
-model MetricIngestionBatch { points: MetricPointIngestionRecord[]; rejectedDataPoints: int64; rejectionMessage: string | null; }
+model MetricIngestionBatch {
+  points: MetricPointIngestionRecord[];
+  rejectedDataPoints: int64;
+  rejectionMessage: string | null;
+}
 @csharpForm("internal sealed record")
-model ResourceEntityRefIngestionRecord { schemaUrl: string | null; type: string; idKeys: string[]; descriptionKeys: string[]; }
+model ResourceEntityRefIngestionRecord {
+  schemaUrl: string | null;
+  type: string;
+  idKeys: string[];
+  descriptionKeys: string[];
+}
 @csharpForm("internal sealed record")
-model SpanEventIngest { name: string; timeUnixNano: Nami.Models.Values.UnixNanos; attributes: Nami.Models.Ingestion.NormalizedAttributes; droppedAttributesCount: uint32 = 0; }
+model SpanEventIngest {
+  name: string;
+  timeUnixNano: Nami.Models.Values.UnixNanos;
+  attributes: Nami.Models.Ingestion.NormalizedAttributes;
+  droppedAttributesCount: uint32 = 0;
+}
 @csharpForm("internal sealed record")
-model SpanLinkIngest { traceId: string; spanId: string; attributes: Nami.Models.Ingestion.NormalizedAttributes; traceState?: string; flags: uint32 = 0; droppedAttributesCount: uint32 = 0; }
+model SpanLinkIngest {
+  traceId: string;
+  spanId: string;
+  attributes: Nami.Models.Ingestion.NormalizedAttributes;
+  traceState?: string;
+  flags: uint32 = 0;
+  droppedAttributesCount: uint32 = 0;
+}
 model SpanIngestionRecord {
   ...Nami.Shapes.Ingestion.ResourceAndScope;
   spanId: string;
@@ -92,6 +121,12 @@ model MetricPointIngestionRecord {
   timeUnixNano: Nami.Models.Values.UnixNanos;
   startTimeUnixNano?: Nami.Models.Values.UnixNanos;
   flags: uint32 = 0;
-  exemplars: Nami.Models.Ingestion.NormalizedMetricExemplars = #{ values: #[], renames: #[] };
-  instrumentMetadata: Nami.Models.Ingestion.NormalizedContractAttributes = #{ values: #[], renames: #[] };
+  exemplars: Nami.Models.Ingestion.NormalizedMetricExemplars = #{
+    values: #[],
+    renames: #[],
+  };
+  instrumentMetadata: Nami.Models.Ingestion.NormalizedContractAttributes = #{
+    values: #[],
+    renames: #[],
+  };
 }

@@ -28,7 +28,7 @@ Paths without a leading `~` are relative to `contracts/`, for example `emit-conf
 |---|---|
 | Compile, lint and regenerate | In `contracts/`: `bun run compile`. It builds the emitters (`tsc -b`), runs the lint tests, compiles with `--warn-as-error` and regenerates the schemas. |
 | Lint without emitting | `bun run lint` (0 suppressions on `main` as of 14 Dec 2026) |
-| Format | `bun run format` (`tsp format **/*.tsp`) |
+| Format | `bun run format` (two passes of `tsp format "**/*.tsp"`); `bun run lint` and `bun run compile` start with `bun run format:check` and fail on a file the formatter would change (since 14 Dec 2026) |
 | Ask the compiler about one type | From the repository root: `mise agent -- type-info Nami.Api.Contracts.Common.ToolReadInput.maxBytes` |
 | List the code fixes TypeSpec offers | From the repository root: `mise agent -- codefixes` |
 | Look for a newer TypeSpec | `../eng/typespec.sh --check`, then `--apply` (from `contracts/`) |

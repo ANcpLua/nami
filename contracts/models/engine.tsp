@@ -14,13 +14,17 @@ model EngineResponse {
 model EngineLimits {
   @encodedName("application/json", "max_frame_bytes")
   maxFrameBytes: int32 = 1048576;
+
   @encodedName("application/json", "max_pending") maxPending: int32 = 32;
   workers: int32 = 2;
 }
 
 // A property list spread into each command, not a type of its own: as an alias of a model
 // expression it has no name, so no emitter generates a class, an interface or a schema for it.
-alias EngineEnvelope = { id: string; revision: string; };
+alias EngineEnvelope = {
+  id: string;
+  revision: string;
+};
 model EngineCall {
   ...EngineEnvelope;
   method: "call";
@@ -30,7 +34,17 @@ model EngineCall {
   traceparent: string | null;
   tracestate: string | null;
 }
-model EngineHealth { ...EngineEnvelope; method: "health"; }
-model EngineCancel { ...EngineEnvelope; method: "cancel"; }
-@discriminated(#{envelope: "none", discriminatorPropertyName: "method"})
-union EngineCommand { call: EngineCall, health: EngineHealth, cancel: EngineCancel }
+model EngineHealth {
+  ...EngineEnvelope;
+  method: "health";
+}
+model EngineCancel {
+  ...EngineEnvelope;
+  method: "cancel";
+}
+@discriminated(#{ envelope: "none", discriminatorPropertyName: "method" })
+union EngineCommand {
+  call: EngineCall,
+  health: EngineHealth,
+  cancel: EngineCancel,
+}

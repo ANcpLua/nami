@@ -16,8 +16,13 @@ model TelemetrySnapshot {
   attributeDiscoveries: Nami.Models.Storage.Rows.AttributeDiscoveryRow[];
 }
 @csharpForm("internal sealed record")
-model SpanBatch { spans: Nami.Models.Storage.Rows.SpanStorageRow[]; }
-model StorageStats { spanCount: int64 = 0; sessionCount: int64 = 0; }
+model SpanBatch {
+  spans: Nami.Models.Storage.Rows.SpanStorageRow[];
+}
+model StorageStats {
+  spanCount: int64 = 0;
+  sessionCount: int64 = 0;
+}
 model SpanEventJson {
   name: string = "";
   timeUnixNano: uint64 = 0;

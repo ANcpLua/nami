@@ -17,7 +17,10 @@ model CollectorConfigurationKeys {
   @environment("NAMI_OTLP_AUTH_MODE") authMode?: string;
   @environment("NAMI_OTLP_PROJECT_KEYS") projectKeys?: string;
   @environment("NAMI_RETENTION_DAYS") retentionDays?: string;
-  @environment("NAMI_RETENTION_INTERVAL_MINUTES") retentionIntervalMinutes?: string;
+
+  @environment("NAMI_RETENTION_INTERVAL_MINUTES")
+  retentionIntervalMinutes?: string;
+
   @environment("NAMI_STORAGE_MIN_FREE_MB") storageMinimumFreeMegabytes?: string;
   @environment("NAMI_DATA_PATH") dataPath?: string;
   @environment("NAMI_DB_MEMORY_LIMIT") databaseMemoryLimit?: string;
