@@ -92,6 +92,69 @@ public sealed class CredentialReadSideTests(TestContext context)
         Assert.Contains("[REDACTED]", string.Join('\n', answers.Select(static answer => answer.Text)));
     }
 
+    /// <summary>
+    ///     A filter is compared with the stored value, which a row stored before the stage holds as sent, while answers
+    ///     show it redacted. So a filter on a credential, by its key or by its value, is refused from the request alone:
+    ///     a stored secret and a wrong guess get the same answer from every tool.
+    /// </summary>
+    [TestMethod]
+    [Timeout(60000, CooperativeCancellation = true)]
+    public async Task Filters_OnACredential_CannotTellAStoredSecretFromAWrongGuess()
+    {
+        var path = Path.Combine(
+            context.TestTempDirectory ?? throw new InvalidOperationException("Missing test temp directory"),
+            "credential-filter.duckdb");
+        await using var store = new DuckDbStore(path, timeProvider: new FakeTimeProvider(TestData.s_now));
+        var time = TestData.Nanos(TestData.s_now.AddMinutes(-5));
+        var traceId = 1.ToString("x32", CultureInfo.InvariantCulture);
+        // Written straight into the store, as a row from before the stage holds it.
+        await store.EnqueueAsync(new SpanBatch(
+        [
+            new SpanStorageRow
+            {
+                ProjectId = ProjectScope.DefaultProjectId, TraceId = traceId,
+                SpanId = 1.ToString("x16", CultureInfo.InvariantCulture), Name = "login", Kind = 2,
+                StartTimeUnixNano = time, EndTimeUnixNano = time + 1_000_000, DurationNs = 1_000_000, StatusCode = 2,
+                ServiceName = "auth", AttributesJson = $$"""{"db.password":"hunter2","note":"{{Token}}"}""",
+                ResourceJson = $$"""{"service.name":"auth","db.password":"hunter2","note":"{{Token}}"}"""
+            }
+        ]), context.CancellationToken);
+
+        var tools = new NamiToolService(store);
+        using var first = JsonDocument.Parse("{}");
+        var snapshotId = (await tools.InvokeAsync("sources_status", first.RootElement, ProjectScope.DefaultProjectId,
+            context.CancellationToken)).Content.GetProperty("snapshot_id").GetString();
+        foreach (var (key, stored, wrong) in new[] { ("db.password", "hunter2", "hunter3"), ("note", Token, Token + "0") })
+        {
+            foreach (var (tool, input) in new (string, JsonObject)[]
+                     {
+                         ("sources_status", new JsonObject()), ("errors_recent", new JsonObject()),
+                         ("traces_slowest", new JsonObject()), ("changes_recent", new JsonObject()),
+                         ("logs_search", new JsonObject { ["query"] = "login" }),
+                         ("traces_get", new JsonObject { ["trace_id"] = traceId })
+                     })
+            {
+                var guess = await AskWithFilter(tools, tool, input, snapshotId!, key, stored);
+                var miss = await AskWithFilter(tools, tool, input, snapshotId!, key, wrong);
+                Assert.AreEqual(miss.Content.GetRawText(), guess.Content.GetRawText(),
+                    $"{tool} tells a stored {key} from a wrong guess");
+                Assert.IsTrue(guess.IsError, $"{tool} answered a filter on {key}: {guess.Content.GetRawText()}");
+                Assert.AreEqual("attributes", guess.Content.GetProperty("field").GetString());
+                Assert.DoesNotContain(stored, guess.Content.GetRawText());
+            }
+        }
+    }
+
+    private async Task<ToolRunResult> AskWithFilter(NamiToolService tools, string tool, JsonObject input, string snapshotId,
+        string key, string value)
+    {
+        var request = (JsonObject)input.DeepClone();
+        request["snapshot_id"] = snapshotId;
+        request["attributes"] = new JsonArray(new JsonObject { ["key"] = key, ["value"] = value });
+        using var document = JsonDocument.Parse(request.ToJsonString());
+        return await tools.InvokeAsync(tool, document.RootElement, ProjectScope.DefaultProjectId, context.CancellationToken);
+    }
+
     // Stores ordinary rows with a placeholder, turns the placeholder into the planted text behind the stage's back
     // and asks every tool. proof is what the planted columns must then hold.
     private async Task<List<(string Tool, string Text)>> AnswersAfterPlantingAsync(string planted, string file, string? proof = null)

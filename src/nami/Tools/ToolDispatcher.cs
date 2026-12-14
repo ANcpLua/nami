@@ -237,6 +237,7 @@ internal static class ToolDispatcher
         var seen = new HashSet<(string Key, string Value)>();
         if (sessionId is not null && seen.Add((CollectorSemanticAttributeCatalog.SessionId, sessionId)))
         {
+            RefuseACredential("session_id", CollectorSemanticAttributeCatalog.SessionId, sessionId);
             list.Add(new AttributeFilter
             {
                 Key = CollectorSemanticAttributeCatalog.SessionId,
@@ -250,12 +251,22 @@ internal static class ToolDispatcher
             {
                 var key = RequiredText(item, "key");
                 var value = RequiredText(item, "value");
+                RefuseACredential("attributes", key, value);
                 if (seen.Add((key, value)))
                     list.Add(new AttributeFilter { Key = key, Value = value });
             }
         }
 
         return list;
+    }
+
+    // An answer shows a credential redacted (ToolAnswerRedactor.Project), but a filter is compared with the stored
+    // value, which a row stored before the credential stage holds as sent: matched would tell whether a guessed secret
+    // is stored there. A filter whose key names a credential or whose value holds one is refused, by the request alone.
+    private static void RefuseACredential(string field, string key, string value)
+    {
+        if (CredentialRedaction.NamesACredential(key) || !ReferenceEquals(CredentialRedaction.Redact(value), value))
+            throw new ToolInputException(field, "Answers show credentials redacted, so a filter cannot name or hold one.");
     }
 
     internal static WindowSpec ParseWindowSpec(string value, string? service,
