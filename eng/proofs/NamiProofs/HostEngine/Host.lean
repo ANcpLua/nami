@@ -39,7 +39,8 @@ handling beyond the abort signal, stdio-mode details beyond "end of stdin starts
 
 namespace NamiProofs.HostEngine.Host
 
-/-- `ENGINE_LIMITS.max_pending` (manifest.ts:81, contracts/models/engine.tsp:31). -/
+/-- `ENGINE_LIMITS.max_pending` in the generated `manifest.ts`, from `EngineLimits.maxPending` in
+`contracts/models/engine.tsp`. -/
 def maxPending : Nat := 32
 
 /-- Who waits on an engine request. -/
