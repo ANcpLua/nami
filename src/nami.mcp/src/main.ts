@@ -9,6 +9,7 @@ import { Engine, EngineError } from "./engine.js";
 import { dnsRebindingResponse, isLoopbackBindHost, isWildcardHost, requestNames } from "./http-security.js";
 import { configuredPort } from "./port.js";
 import { removeReadyManifest, writeReadyManifest } from "./ready.js";
+import { refuse } from "./refuse.js";
 import { createServer } from "./server.js";
 import { stdioTransport } from "./stdio.js";
 
@@ -41,12 +42,24 @@ const stopBudgetText = process.env[CONFIG.StopBudgetSeconds] ?? CONFIG_DEFAULTS.
 const stopBudget = /^[0-9]+$/.test(stopBudgetText) ? Number(stopBudgetText) : Number.NaN;
 if (!Number.isInteger(stopBudget) || stopBudget < 1 || stopBudget > 3600)
   throw new Error(`${CONFIG.StopBudgetSeconds} must be a whole number of seconds from 1 to 3600. Write it in decimal digits only.`);
-const engine = new Engine(resolve(enginePath), stopBudget * 1000);
-await engine.ready;
-const keyDocument: unknown = JSON.parse(process.env[CONFIG.ProjectKeys] ?? "{}");
-// Engine readiness follows validation of this shared credential configuration.
+// A bad port stops the host before the engine starts, with the reason as its only line.
+const port = stdio ? 0 : (() => { try { return configuredPort(process.env); } catch (error) { refuse((error as Error).message); } })();
+// A blank value means no keys, as in the engine (ProjectKeysParser.cs). Parse and validate before the engine
+// starts so malformed or non-object JSON is refused in one line against both the real engine and the fixture.
+const keysText = process.env[CONFIG.ProjectKeys]?.trim() || "{}";
+let keyDocument: unknown;
+try { keyDocument = JSON.parse(keysText); }
+catch { refuse(`${CONFIG.ProjectKeys} must be a JSON object of project keys; leave it blank or unset it for none.`); }
+if (typeof keyDocument !== "object" || keyDocument === null || Array.isArray(keyDocument) ||
+    !Object.values(keyDocument).every(entries => Array.isArray(entries) && entries.every(entry =>
+      typeof entry === "object" && entry !== null && typeof (entry as { key?: unknown }).key === "string" &&
+      Array.isArray((entry as { roles?: unknown }).roles) &&
+      (entry as { roles: unknown[] }).roles.every(role => typeof role === "string"))))
+  refuse(`${CONFIG.ProjectKeys} must be a JSON object of project keys; leave it blank or unset it for none.`);
 const keys = Object.values(keyDocument as ProjectKeyDocument)
   .flat().map((entry) => ({ bytes: Buffer.from(entry.key), read: entry.roles.includes("read") }));
+const engine = new Engine(resolve(enginePath), stopBudget * 1000);
+await engine.ready;
 
 function credential(request: Request): string | null | Response {
   if (mode.toLowerCase() !== "apikey") return null;
@@ -90,7 +103,6 @@ if (stdio) {
   const hostname = process.env[CONFIG.BindAddress] ?? CONFIG_DEFAULTS.BindAddress;
   // Port 0 lets the operating system choose; the ready manifest then names the port. Without a manifest nobody
   // could find the listener, and the container's health probe (healthcheck.ts) would fail for good.
-  const port = configuredPort(process.env);
   if (port === 0 && !readyFile)
     throw new Error(`${CONFIG.Port}=0 leaves the port to the operating system; name a ready manifest with --ready-file or ${CONFIG.ReadyFile}, which is where the port is written.`);
   const domain = process.env[CONFIG.RailwayPublicDomain];
