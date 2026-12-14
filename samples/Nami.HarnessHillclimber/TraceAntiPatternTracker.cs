@@ -96,27 +96,24 @@ internal sealed class TraceAntiPatternTracker(ActivitySource activitySource, Cou
                 return;
             case IDictionary dictionary:
             {
-                builder.Append('{');
                 var entries = new List<(string Key, object? Value)>(dictionary.Count);
                 foreach (DictionaryEntry entry in dictionary)
                 {
                     entries.Add((entry.Key.ToString() ?? "<null>", entry.Value));
                 }
 
-                entries.Sort(static (left, right) => StringComparer.Ordinal.Compare(left.Key, right.Key));
-                for (var i = 0; i < entries.Count; i++)
+                AppendCanonicalEntries(builder, entries);
+                return;
+            }
+            case IReadOnlyDictionary<string, object?> readOnlyDictionary:
+            {
+                var entries = new List<(string Key, object? Value)>(readOnlyDictionary.Count);
+                foreach (var entry in readOnlyDictionary)
                 {
-                    if (i > 0)
-                    {
-                        builder.Append(',');
-                    }
-
-                    builder.Append(entries[i].Key);
-                    builder.Append('=');
-                    AppendCanonicalValue(builder, entries[i].Value);
+                    entries.Add((entry.Key, entry.Value));
                 }
 
-                builder.Append('}');
+                AppendCanonicalEntries(builder, entries);
                 return;
             }
             case IEnumerable sequence:
@@ -144,6 +141,25 @@ internal sealed class TraceAntiPatternTracker(ActivitySource activitySource, Cou
                 builder.Append(value.ToString() ?? "<null>");
                 return;
         }
+    }
+
+    private static void AppendCanonicalEntries(StringBuilder builder, List<(string Key, object? Value)> entries)
+    {
+        builder.Append('{');
+        entries.Sort(static (left, right) => StringComparer.Ordinal.Compare(left.Key, right.Key));
+        for (var i = 0; i < entries.Count; i++)
+        {
+            if (i > 0)
+            {
+                builder.Append(',');
+            }
+
+            builder.Append(entries[i].Key);
+            builder.Append('=');
+            AppendCanonicalValue(builder, entries[i].Value);
+        }
+
+        builder.Append('}');
     }
 
     private static void AppendCanonicalJson(StringBuilder builder, JsonElement element)

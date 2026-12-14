@@ -10,14 +10,15 @@ internal sealed class NamiMcpSession : IAsyncDisposable
     private readonly HttpClientTransport? _transport;
     private McpClient? _client;
 
-    private NamiMcpSession()
+    private NamiMcpSession() => Tools = Array.Empty<AITool>();
+
+    private NamiMcpSession(HttpClientTransportOptions transportOptions)
     {
+        _transport = new HttpClientTransport(transportOptions);
+        Tools = Array.Empty<AITool>();
     }
 
-    private NamiMcpSession(HttpClientTransportOptions transportOptions) =>
-        _transport = new HttpClientTransport(transportOptions);
-
-    public IList<AITool> Tools { get; private set; } = [];
+    public IList<AITool> Tools { get; private set; }
 
     public static async Task<NamiMcpSession> ConnectAsync(
         NamiSampleOptions options,
@@ -43,7 +44,8 @@ internal sealed class NamiMcpSession : IAsyncDisposable
         try
         {
             session._client = await McpClient.CreateAsync(session._transport!, cancellationToken: cancellationToken);
-            session.Tools = [.. await session._client.ListToolsAsync(cancellationToken: cancellationToken)];
+            AITool[] tools = [.. await session._client.ListToolsAsync(cancellationToken: cancellationToken)];
+            session.Tools = tools;
             return session;
         }
         catch

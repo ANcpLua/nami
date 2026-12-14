@@ -82,7 +82,7 @@ TS_METHOD = re.compile(r"^\s*(?:(?:private|public|protected|static|async|readonl
 TS_INLINE = [re.compile(r"\basync\s+([A-Za-z_]\w*)\s*\([^)]*\)\s*\{"),
              re.compile(r"\bconst\s+([A-Za-z_]\w*)\s*=\s*(?:async\s*)?\(.*=>\s*\{"),
              re.compile(r"\b(?:async\s+)?function\s+([A-Za-z_]\w*)\s*\(")]
-CS_METHOD = re.compile(r"^\s*(?:(?:private|public|internal|protected|static|async|sealed|override)\s+)+[\w<>?,\[\]. ]+?\s+([A-Za-z_]\w*)\s*\(")
+CS_METHOD = re.compile(r"^\s*(?:(?:private|public|internal|protected|static|async|sealed|override)\s+)+(?:[\w<>?,\[\]. ]+|\([^)]+\)\??)\s+([A-Za-z_]\w*)\s*\(")
 
 
 def braces(line):

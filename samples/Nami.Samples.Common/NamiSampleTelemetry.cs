@@ -76,15 +76,22 @@ internal static class NamiSampleTelemetry
         }
     }
 
+    private static readonly string[] s_knownSignalSuffixes = ["/v1/traces", "/v1/metrics", "/v1/logs"];
+
     private static Uri AppendSignalPath(Uri baseUri, string signalPath)
     {
         var builder = new UriBuilder(baseUri);
         var normalizedBase = builder.Path.TrimEnd('/');
-        if (!normalizedBase.EndsWith("/" + signalPath, StringComparison.OrdinalIgnoreCase))
+        foreach (var suffix in s_knownSignalSuffixes)
         {
-            builder.Path = $"{normalizedBase}/{signalPath}";
+            if (normalizedBase.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+            {
+                normalizedBase = normalizedBase[..^suffix.Length];
+                break;
+            }
         }
 
+        builder.Path = $"{normalizedBase}/{signalPath}";
         return builder.Uri;
     }
 

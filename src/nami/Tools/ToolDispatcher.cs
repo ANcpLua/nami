@@ -282,10 +282,8 @@ internal static class ToolDispatcher
             {
                 var source = spans.Select(static node => node?.DeepClone()).ToArray();
                 spans.Clear();
-                var maxCursorOverhead =
-                    Encoding.UTF8.GetByteCount(EncodeCursor(snapshotId, name, source.Length, queryHash)) + 24;
                 var baseBytes = Encoding.UTF8.GetByteCount(envelope.ToJsonString());
-                var estimatedBytes = baseBytes + maxCursorOverhead;
+                var estimatedBytes = baseBytes + MaxCursorOverhead(snapshotId, name, source.Length, queryHash);
                 for (var i = offset; i < source.Length; i++)
                 {
                     var spanNode = source[i];
@@ -328,10 +326,8 @@ internal static class ToolDispatcher
         }
 
         envelope[result.Member] = page;
-        var pageMaxCursorOverhead =
-            Encoding.UTF8.GetByteCount(EncodeCursor(snapshotId, name, result.Items.Count, queryHash)) + 24;
         var pageBaseBytes = Encoding.UTF8.GetByteCount(envelope.ToJsonString());
-        var pageEstimatedBytes = pageBaseBytes + pageMaxCursorOverhead;
+        var pageEstimatedBytes = pageBaseBytes + MaxCursorOverhead(snapshotId, name, result.Items.Count, queryHash);
         for (var i = offset; i < result.Items.Count; i++)
         {
             var projected = Project(result.Items[i], fields);
@@ -550,6 +546,9 @@ internal static class ToolDispatcher
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(normalized.ToJsonString())));
     }
 
+    private static int MaxCursorOverhead(string snapshotId, string name, int itemCount, string queryHash) =>
+        Encoding.UTF8.GetByteCount(EncodeCursor(snapshotId, name, itemCount, queryHash)) + 24;
+
     private static string EncodeCursor(string snapshot, string name, int offset, string hash)
     {
         return Convert
@@ -713,9 +712,8 @@ internal sealed class NamiToolService(INamiStore store)
                 TracesSlowestQueryResult slowest => PageResult(slowest.Snapshot,
                     TracesSlowestTool.RunFromQuery(slowest, out var matched),
                     ToolDispatcher.BuildWindow(slowest.Snapshot, windowSpec), matched),
-                LogsSearchQueryResult logs => PageResult(logs.Snapshot,
-                    LogsSearchTool.RunFromQuery(logs, ToolDispatcher.Text(input, "query")!),
-                    ToolDispatcher.BuildWindow(logs.Snapshot, windowSpec)),
+                LogsSearchQueryResult logs => PageWithWindow(logs.Snapshot,
+                    _ => LogsSearchTool.RunFromQuery(logs, ToolDispatcher.Text(input, "query")!)),
                 ChangesRecentQueryResult changes => PageWithWindow(changes.Snapshot,
                     window => ChangesRecentTool.RunFromQuery(changes, window)),
                 TracesGetQueryResult trace => PageWithWindow(trace.Snapshot,

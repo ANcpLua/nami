@@ -76,12 +76,15 @@ internal static class MigrationScripts
         string repoPath,
         [Description("Relative path to .csproj or .slnx")]
         string target,
-        CancellationToken cancellationToken = default) =>
-        RunProcessAsync(
+        CancellationToken cancellationToken = default)
+    {
+        var (fullRoot, relativeTarget) = ResolveRelativeTarget(repoPath, target);
+        return RunProcessAsync(
             "dotnet",
-            ["build", ValidateRelativeTarget(repoPath, target), "--nologo"],
-            Path.GetFullPath(repoPath),
+            ["build", relativeTarget, "--nologo"],
+            fullRoot,
             cancellationToken);
+    }
 
     [Description("Run dotnet test on a target test project or solution to verify tests.")]
     public static Task<string> RunTestGateAsync(
@@ -89,27 +92,33 @@ internal static class MigrationScripts
         string repoPath,
         [Description("Relative path to test .csproj or .slnx")]
         string target,
-        CancellationToken cancellationToken = default) =>
-        RunProcessAsync(
-            "dotnet",
-            ["test", ValidateRelativeTarget(repoPath, target), "--no-build", "--nologo"],
-            Path.GetFullPath(repoPath),
-            cancellationToken);
-
-    private static string ValidateRelativeTarget(string repoPath, string target)
+        CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(target) || target.TrimStart().StartsWith('-'))
-        {
-            throw new UnauthorizedAccessException(
-                $"Target '{target}' must be a relative path inside '{repoPath}' and must not start with '-'.");
-        }
-
-        var fullRoot = Path.GetFullPath(repoPath);
-        var fullTarget = ResolveScopedPath(fullRoot, target);
-        return Path.GetRelativePath(fullRoot, fullTarget);
+        var (fullRoot, relativeTarget) = ResolveRelativeTarget(repoPath, target);
+        return RunProcessAsync(
+            "dotnet",
+            ["test", relativeTarget, "--no-build", "--nologo"],
+            fullRoot,
+            cancellationToken);
     }
 
-    private static string ResolveScopedPath(string repoPath, string relativePath)
+    private static (string FullRoot, string RelativeTarget) ResolveRelativeTarget(string repoPath, string target)
+    {
+        var (fullRoot, fullTarget) = ResolveScopedTarget(repoPath, target);
+        var relativeTarget = Path.GetRelativePath(fullRoot, fullTarget);
+        if (relativeTarget.StartsWith('-'))
+        {
+            throw new UnauthorizedAccessException(
+                $"Target '{target}' must be a relative path inside '{fullRoot}' and must not start with '-'.");
+        }
+
+        return (fullRoot, relativeTarget);
+    }
+
+    private static string ResolveScopedPath(string repoPath, string relativePath) =>
+        ResolveScopedTarget(repoPath, relativePath).FullTarget;
+
+    private static (string FullRoot, string FullTarget) ResolveScopedTarget(string repoPath, string relativePath)
     {
         if (string.IsNullOrWhiteSpace(repoPath))
         {
@@ -133,7 +142,7 @@ internal static class MigrationScripts
             throw new UnauthorizedAccessException($"Path '{relativePath}' escapes repository root '{fullRoot}'.");
         }
 
-        return fullTarget;
+        return (fullRoot, fullTarget);
     }
 
     private static async Task<string> RunProcessAsync(

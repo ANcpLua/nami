@@ -32,7 +32,7 @@ using var anthropicClient = NamiAnthropicFactory.CreateClient();
 using var chatClient = NamiAnthropicFactory.CreateChatClient(
     anthropicClient,
     sampleOptions,
-    $"orchestrators-{sampleOptions.ResourceProjectId}");
+    $"orchestrators-{sampleOptions.ProjectLabel}");
 
 var skillOptions = new AgentSkillsProviderOptions
 {
@@ -88,7 +88,7 @@ OrchestratorLog.ReportCompleted(logger, "handoff", handoffReport);
 
 var parallelReport =
     await parallelAudit.RunAsync(
-        $"Run full nightly observability audit on project '{sampleOptions.ResourceProjectId}'.");
+        $"Run full nightly observability audit on project '{sampleOptions.ProjectLabel}'.");
 OrchestratorLog.ReportCompleted(logger, "parallel-audit", parallelReport);
 
 host.ForceFlushTelemetry();

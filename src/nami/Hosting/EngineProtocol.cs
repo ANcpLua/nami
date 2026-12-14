@@ -132,15 +132,23 @@ internal sealed class EngineProtocol(
             return;
         }
 
-        var pending = parsed switch
+        if (parsed is EngineCancel cancel)
         {
-            EngineCancel cancel => CancelPending(cancel),
+            if (cancel.Revision != ContractRevision.Value)
+                Drop("a cancel frame for another contract revision");
+            else if (_pending.TryGetValue(cancel.Id, out var active) &&
+                     _pending.TryRemove(KeyValuePair.Create(cancel.Id, active)))
+                active.Cancel();
+            return;
+        }
+
+        var (id, revision) = parsed switch
+        {
             EngineCall request => (request.Id, request.Revision),
             EngineHealth health => (health.Id, health.Revision),
+            EngineCancel => throw new UnreachableException(),
             null => throw new UnreachableException()
         };
-        if (pending is not var (id, revision))
-            return;
 
         if (revision != ContractRevision.Value)
         {
@@ -167,16 +175,6 @@ internal sealed class EngineProtocol(
 
         _tasks.RemoveAll(static task => task.IsCompletedSuccessfully);
         _tasks.Add(Execute(parsed, id, call));
-    }
-
-    private (string Id, string Revision)? CancelPending(EngineCancel cancel)
-    {
-        if (cancel.Revision != ContractRevision.Value)
-            Drop("a cancel frame for another contract revision");
-        else if (_pending.TryGetValue(cancel.Id, out var active) &&
-                 _pending.TryRemove(KeyValuePair.Create(cancel.Id, active)))
-            active.Cancel();
-        return null;
     }
 
     /// <summary>One line on the diagnostics stream for a frame that names no request to refuse.</summary>

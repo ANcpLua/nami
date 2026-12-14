@@ -6,7 +6,7 @@ internal sealed record NamiSampleOptions(
     Uri? McpEndpoint,
     string? McpApiKey,
     string? ExplicitProjectId,
-    string ResourceProjectId,
+    string ProjectLabel,
     string Model)
 {
     internal const string OtlpApiKeyHeader = "x-otlp-api-key";
@@ -20,7 +20,7 @@ internal sealed record NamiSampleOptions(
 
     private const string DefaultModel = "claude-sonnet-5-5";
 
-    public static NamiSampleOptions FromEnvironment(string defaultResourceProjectId)
+    public static NamiSampleOptions FromEnvironment(string defaultProjectLabel)
     {
         var otlpEndpoint = NormalizeOptional(Environment.GetEnvironmentVariable("NAMI_OTLP_ENDPOINT"))
                            ?? "http://127.0.0.1:4318";
@@ -37,7 +37,7 @@ internal sealed record NamiSampleOptions(
         // otherwise CollectorApiKeyMiddleware / ProjectScope.ForIngest reject a hardcoded fallback that disagrees
         // with the API key's bound project.
         var explicitProjectId = NormalizeOptional(Environment.GetEnvironmentVariable("NAMI_PROJECT_ID"));
-        var resourceProjectId = explicitProjectId ?? defaultResourceProjectId;
+        var projectLabel = explicitProjectId ?? defaultProjectLabel;
 
         var model = NormalizeOptional(Environment.GetEnvironmentVariable("ANTHROPIC_MODEL")) ?? DefaultModel;
 
@@ -47,7 +47,7 @@ internal sealed record NamiSampleOptions(
             mcpEndpoint,
             mcpApiKey,
             explicitProjectId,
-            resourceProjectId,
+            projectLabel,
             model);
     }
 
