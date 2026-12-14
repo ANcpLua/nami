@@ -7,8 +7,8 @@ Usage: lake env lean --run axiom_audit.lean <RootModule>... [--spec <Namespace>]
   native_decide (Lean.ofReduceBool / ofReduceNat) and project axioms.
 - With --spec N: every closed `Prop` definition under namespace N must be the
   exact type of at least one theorem (statements are frozen in N; proofs live elsewhere).
-This reads what the environment says. Also run `lake env leanchecker <Module>` per module:
-that replays declarations through the kernel and catches environment hacking this cannot see.
+This reads what the environment says. lean_audit.sh then replays every module through the kernel
+with leanchecker, which catches environment hacking this cannot see.
 Exit: 0 clean, 1 violations, 2 usage.
 -/
 import Lean

@@ -27,15 +27,23 @@ fi
 mods=$(find .lake/build/lib/lean -name '*.olean' 2>/dev/null | sed -E 's#^\.lake/build/lib/lean/##; s#\.olean$##; s#/#.#g' | grep -E "^${root}(\.|$)" | sort)
 [ -n "$mods" ] || { echo "AUDIT: no compiled modules under $root (not evidence)"; exit 3; }
 n=0; bad=0
-# A failure names its exit code (over 128: a signal, 137 a kill) and the kernel's first complaint, or else the output's
-# last lines: on 2026-12-13 a failure on CI with neither said nothing (nami run 49043949603).
+# `leanchecker M` replays every module whose name starts with M, all of them at once in one process (one task each,
+# src/LeanChecker.lean in Lean v4.36.0 and v4.37.0-rc2). Such a replay of several modules segfaults on Linux x86_64,
+# exit 139 with no output: 4 times on 4 branches of ANcpLua/nami on 2026-12-13 and 14, each time for a module with
+# submodules, never for one replayed alone, and leanprover/lean4 issue 17082 (closed: Lean master drops the .olean
+# modes). A module whose name prefixes another one is therefore replayed alone with --fresh, which matches one module
+# exactly and replays its whole import closure into an empty environment: 26 s and 550 MB on an M-series Mac for a
+# closure of Init and 14 modules, measured 2026-12-14; a closure with Mathlib takes far longer.
+# A failure names its exit code (over 128: a signal, 137 a kill, 139 a segfault) and the kernel's first complaint, or
+# else the output's last lines: on 2026-12-13 a failure on CI with neither said nothing (nami run 49043949603).
 for m in $mods; do
-  n=$((n+1))
-  out=$(lake env leanchecker "$m" 2>&1); code=$?
+  n=$((n+1)); mode=""
+  for other in $mods; do [[ $other == "$m".* ]] && { mode="--fresh"; break; }; done
+  out=$(lake env leanchecker $mode "$m" 2>&1); code=$?
   if [ "$code" -ne 0 ]; then
     bad=$((bad+1))
     why=$(echo "$out" | grep -m1 -i 'declaration\|error\|exception\|panic')
-    echo "leanchecker FAILED $m (exit $code): ${why:-$(echo "$out" | tail -n 5)}"
+    echo "leanchecker FAILED $m${mode:+ ($mode)} (exit $code): ${why:-$(echo "$out" | tail -n 5)}"
   fi
 done
 echo "leanchecker modules=$n failures=$bad"
