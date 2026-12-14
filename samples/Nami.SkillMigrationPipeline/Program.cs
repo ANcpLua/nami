@@ -18,7 +18,7 @@ using var host = builder.Build();
 await host.StartAsync();
 
 var loggerFactory = host.Services.GetRequiredService<ILoggerFactory>();
-var logger = loggerFactory.CreateLogger("Nami.SkillMigrationPipeline");
+var logger = loggerFactory.CreateLogger(SourceName);
 var meterFactory = host.Services.GetRequiredService<IMeterFactory>();
 
 using var activitySource = new ActivitySource(SourceName);
@@ -79,7 +79,7 @@ foreach (var target in targets)
 
     using var chatClient = NamiAnthropicFactory.CreateChatClient(
         anthropicClient,
-        sampleOptions.Model,
+        sampleOptions,
         $"migration-{target.PackageId}");
 
     var migrationAgent = new ChatClientAgent(chatClient, new ChatClientAgentOptions
@@ -99,6 +99,7 @@ foreach (var target in targets)
             AIContextProviders = [skills]
         })
         .AsBuilder()
+        .UseOpenTelemetry()
         .UseLogging(loggerFactory)
         .Use(stepTracker.TrackStepAsync)
         .Build();

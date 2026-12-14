@@ -165,10 +165,9 @@ public sealed class ChildProcessTests(TestContext context) : IAsyncDisposable
     public async Task ChildProcess_LeaderExitsBeforeDescendant_TerminatesTheDescendant(bool inheritOutput)
     {
         var marker = Path.Combine(context.TestTempDirectory!, "descendant-ready.txt");
-        var staging = marker + ".tmp";
         var redirect = inheritOutput ? "" : "</dev/null >/dev/null 2>&1 ";
-        var childScript = $"printf '%s' \"$$\" > '{Quote(staging)}' && mv '{Quote(staging)}' '{Quote(marker)}' && exec sleep 600";
-        var script = $"sh -c '{Quote(childScript)}' {redirect}& child=$!; "
+        var childScript = $": > '{Quote(marker)}' && exec sleep 600";
+        var script = $"/bin/sh -c '{Quote(childScript)}' {redirect}& child=$!; "
                      + $"while [ ! -f '{Quote(marker)}' ]; do sleep 0.01; done; "
                      + "printf 'descendant:%s\\n' \"$child\"; exit 0";
         var result = await ChildProcess.RunAsync(Shell(script), "descendant probe", context.CancellationToken,

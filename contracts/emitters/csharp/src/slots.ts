@@ -37,7 +37,7 @@ export async function emitSlotValue(program: Program, union: Union): Promise<voi
   const ctors = nonEmpty.map((v) =>
     v.scalar
       ? `    public ${name}(${v.cs} value) { Kind = ${name}Kind.${v.name}; _scalar = new(value); }`
-      : `    public ${name}(${v.cs} value) { Kind = ${name}Kind.${v.name}; _reference = value; }`).join("\n");
+      : `    public ${name}(${v.cs} value) { ArgumentNullException.ThrowIfNull(value); Kind = ${name}Kind.${v.name}; _reference = value; }`).join("\n");
 
   const tryGets = nonEmpty.map((v) =>
     v.scalar

@@ -5,11 +5,17 @@ namespace Nami.Samples.Common;
 
 internal sealed class NamiMcpSession : IAsyncDisposable
 {
+    private static readonly NamiMcpSession s_empty = new();
+
     private readonly HttpClientTransport? _transport;
     private McpClient? _client;
 
-    private NamiMcpSession(HttpClientTransportOptions? transportOptions) =>
-        _transport = transportOptions is null ? null : new HttpClientTransport(transportOptions);
+    private NamiMcpSession()
+    {
+    }
+
+    private NamiMcpSession(HttpClientTransportOptions transportOptions) =>
+        _transport = new HttpClientTransport(transportOptions);
 
     public IList<AITool> Tools { get; private set; } = [];
 
@@ -20,7 +26,7 @@ internal sealed class NamiMcpSession : IAsyncDisposable
     {
         if (options.McpEndpoint is null)
         {
-            return new NamiMcpSession(null);
+            return s_empty;
         }
 
         var transportOptions = new HttpClientTransportOptions { Endpoint = options.McpEndpoint, Name = clientName };
@@ -36,7 +42,8 @@ internal sealed class NamiMcpSession : IAsyncDisposable
         var session = new NamiMcpSession(transportOptions);
         try
         {
-            await session.InitializeAsync(cancellationToken);
+            session._client = await McpClient.CreateAsync(session._transport!, cancellationToken: cancellationToken);
+            session.Tools = [.. await session._client.ListToolsAsync(cancellationToken: cancellationToken)];
             return session;
         }
         catch
@@ -57,16 +64,5 @@ internal sealed class NamiMcpSession : IAsyncDisposable
         {
             await _transport.DisposeAsync();
         }
-    }
-
-    private async Task InitializeAsync(CancellationToken cancellationToken)
-    {
-        if (_transport is null)
-        {
-            return;
-        }
-
-        _client = await McpClient.CreateAsync(_transport, cancellationToken: cancellationToken);
-        Tools = [.. await _client.ListToolsAsync(cancellationToken: cancellationToken)];
     }
 }

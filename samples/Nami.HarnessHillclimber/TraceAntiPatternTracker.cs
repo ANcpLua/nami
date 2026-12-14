@@ -1,6 +1,9 @@
+using System.Collections;
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
+using System.Globalization;
 using System.Text;
+using System.Text.Json;
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
 using Nami.SemanticConventions;
@@ -71,10 +74,123 @@ internal sealed class TraceAntiPatternTracker(ActivitySource activitySource, Cou
             first = false;
             builder.Append(pair.Key);
             builder.Append('=');
-            builder.Append(pair.Value?.ToString() ?? "<null>");
+            AppendCanonicalValue(builder, pair.Value);
         }
 
         builder.Append(')');
         return builder.ToString();
+    }
+
+    private static void AppendCanonicalValue(StringBuilder builder, object? value)
+    {
+        switch (value)
+        {
+            case null:
+                builder.Append("<null>");
+                return;
+            case string text:
+                builder.Append(text);
+                return;
+            case JsonElement json:
+                AppendCanonicalJson(builder, json);
+                return;
+            case IDictionary dictionary:
+            {
+                builder.Append('{');
+                var entries = new List<(string Key, object? Value)>(dictionary.Count);
+                foreach (DictionaryEntry entry in dictionary)
+                {
+                    entries.Add((entry.Key.ToString() ?? "<null>", entry.Value));
+                }
+
+                entries.Sort(static (left, right) => StringComparer.Ordinal.Compare(left.Key, right.Key));
+                for (var i = 0; i < entries.Count; i++)
+                {
+                    if (i > 0)
+                    {
+                        builder.Append(',');
+                    }
+
+                    builder.Append(entries[i].Key);
+                    builder.Append('=');
+                    AppendCanonicalValue(builder, entries[i].Value);
+                }
+
+                builder.Append('}');
+                return;
+            }
+            case IEnumerable sequence:
+            {
+                builder.Append('[');
+                var first = true;
+                foreach (var item in sequence)
+                {
+                    if (!first)
+                    {
+                        builder.Append(',');
+                    }
+
+                    first = false;
+                    AppendCanonicalValue(builder, item);
+                }
+
+                builder.Append(']');
+                return;
+            }
+            case IFormattable formattable:
+                builder.Append(formattable.ToString(null, CultureInfo.InvariantCulture));
+                return;
+            default:
+                builder.Append(value.ToString() ?? "<null>");
+                return;
+        }
+    }
+
+    private static void AppendCanonicalJson(StringBuilder builder, JsonElement element)
+    {
+        switch (element.ValueKind)
+        {
+            case JsonValueKind.Object:
+            {
+                builder.Append('{');
+                var first = true;
+                foreach (var property in element.EnumerateObject().OrderBy(static p => p.Name, StringComparer.Ordinal))
+                {
+                    if (!first)
+                    {
+                        builder.Append(',');
+                    }
+
+                    first = false;
+                    builder.Append(property.Name);
+                    builder.Append(':');
+                    AppendCanonicalJson(builder, property.Value);
+                }
+
+                builder.Append('}');
+                return;
+            }
+            case JsonValueKind.Array:
+            {
+                builder.Append('[');
+                var first = true;
+                foreach (var item in element.EnumerateArray())
+                {
+                    if (!first)
+                    {
+                        builder.Append(',');
+                    }
+
+                    first = false;
+                    AppendCanonicalJson(builder, item);
+                }
+
+                builder.Append(']');
+                return;
+            }
+            default:
+                builder.Append(element.GetRawText());
+                return;
+        }
     }
 }

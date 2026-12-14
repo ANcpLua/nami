@@ -1,6 +1,5 @@
-// The five rules that existed before this library grew. Their code is unchanged;
-// these tests pin what they report so that later work on the shared policy
-// cannot change it unnoticed.
+// Regression tests for the five core lint rules. They pin diagnostic codes,
+// messages, targets and suppressions so shared policy changes cannot shift them unnoticed.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { getSourceLocation } from "@typespec/compiler";
@@ -161,6 +160,11 @@ test("confusable-identity-documented: a suppression on the scalar holds wherever
         ${declaration}
       }
     `);
+    assert.deepEqual(
+      diagnostics.filter((diagnostic) => diagnostic.severity === "error"),
+      [],
+      "suppressed fixture must compile without errors",
+    );
     return diagnostics.some((diagnostic) => diagnostic.code === code(confusableIdentityDocumentedRule));
   };
   assert.equal(await reported(`@doc("A runner session.") scalar RunnerSessionId extends string;`), false);

@@ -29,7 +29,7 @@ internal sealed partial class DuckDbStore
                     if (!rows.Read()) throw new SnapshotUnavailableException();
                     storedCapturedAt = DuckDbValueReader.Read<ulong>(rows, 0, 0);
                     watermarksJson = DuckDbValueReader.ReadString(rows, 1) ?? "[]";
-                    payload = rows.IsDBNull(2) ? null : DuckDbValueReader.ReadBytes(rows, 2);
+                    payload = DuckDbValueReader.ReadBytes(rows, 2);
                 }
 
                 TelemetrySnapshot restored;
@@ -119,12 +119,15 @@ internal sealed partial class DuckDbStore
     ///     Freezes any unexpired <c>payload IS NULL</c> snapshots for affected projects into compressed payloads
     ///     within the same ACID transaction so MVCC readers either observe the pre-mutation live tables or the
     ///     frozen payload, never a torn view.
+    ///     Returns <c>true</c> when no unexpired unfrozen snapshots remain after this transaction commits; callers
+    ///     must pass that flag to <see cref="CommitSnapshotFreeze" /> only AFTER <c>CommitAsync</c> succeeds so a
+    ///     rolled-back write never clears <see cref="_hasUnfrozenSnapshots" />.
     /// </summary>
-    private void FreezeLiveSnapshotsIfNeeded(DuckDBConnection connection, DbTransaction transaction,
+    private bool FreezeLiveSnapshotsIfNeeded(DuckDBConnection connection, DbTransaction transaction,
         IEnumerable<string>? projectIds, CancellationToken ct)
     {
         if (Read(ref _hasUnfrozenSnapshots) is 0)
-            return;
+            return false;
 
         var now = NamiTimeConversions.ToUnixNanoUnsigned(_timeProvider.GetUtcNow());
         HashSet<string>? filter = null;
@@ -134,7 +137,7 @@ internal sealed partial class DuckDbStore
             foreach (var id in projectIds)
                 filter.Add(id);
             if (filter.Count is 0)
-                return;
+                return false;
         }
 
         var pending = new Dictionary<string, List<(string SnapshotId, ulong CapturedAt, string WatermarksJson)>>(
@@ -169,11 +172,7 @@ internal sealed partial class DuckDbStore
         }
 
         if (pending.Count is 0)
-        {
-            if (unfrozenOtherProjects is 0)
-                Write(ref _hasUnfrozenSnapshots, 0);
-            return;
-        }
+            return unfrozenOtherProjects is 0;
 
         using var update = connection.CreateCommand();
         update.Transaction = transaction;
@@ -205,7 +204,12 @@ internal sealed partial class DuckDbStore
             }
         }
 
-        if (unfrozenOtherProjects is 0)
+        return unfrozenOtherProjects is 0;
+    }
+
+    private void CommitSnapshotFreeze(bool allSnapshotsFrozen)
+    {
+        if (allSnapshotsFrozen)
             Write(ref _hasUnfrozenSnapshots, 0);
     }
 

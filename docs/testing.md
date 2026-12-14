@@ -524,8 +524,8 @@ accepted with that reason, and the run passes: `PASS build-Check in 7m02s; 2 acc
 error lines, listed above`. The file accepts IL2104 and IL3053 for
 DuckDB.NET.Data 2.0.1 (upgraded from 1.5.6.1 on 2026-12-14), whose trim and AOT warnings no change to nami removes. Under another
 version of the package the line counts again, and `test_gate.py` fails while an entry names a
-version that `Directory.Packages.props` or `Version.props` no longer pins. On a Mac the link printed five more lines until that
-day (`xcodebuild` missing, four of `dsymutil`); `Directory.Build.props` now sets
+version that `Directory.Packages.props` or `Version.props` no longer pins. On a Mac the link printed five more lines until
+2026-12-10 (`xcodebuild` missing, four of `dsymutil`); `Directory.Build.props` now sets
 `UseLdClassicXCodeLinker` and `StripSymbols` to `false` there and says why.
 
 The verdict counts nothing else. A lane the gate does not run, such

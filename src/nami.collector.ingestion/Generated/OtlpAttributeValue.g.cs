@@ -29,13 +29,13 @@ internal readonly partial struct OtlpAttributeValue : System.Runtime.CompilerSer
         OtlpAttributeValueKind.Double => _scalar.Double,
         _ => _reference
     };
-    public OtlpAttributeValue(string value) { Kind = OtlpAttributeValueKind.String; _reference = value; }
+    public OtlpAttributeValue(string value) { ArgumentNullException.ThrowIfNull(value); Kind = OtlpAttributeValueKind.String; _reference = value; }
     public OtlpAttributeValue(bool value) { Kind = OtlpAttributeValueKind.Bool; _scalar = new(value); }
     public OtlpAttributeValue(long value) { Kind = OtlpAttributeValueKind.Int; _scalar = new(value); }
     public OtlpAttributeValue(double value) { Kind = OtlpAttributeValueKind.Double; _scalar = new(value); }
-    public OtlpAttributeValue(byte[] value) { Kind = OtlpAttributeValueKind.Bytes; _reference = value; }
-    public OtlpAttributeValue(IReadOnlyList<Nami.Collector.Ingestion.OtlpAttributeValue> value) { Kind = OtlpAttributeValueKind.Array; _reference = value; }
-    public OtlpAttributeValue(IReadOnlyDictionary<string, Nami.Collector.Ingestion.OtlpAttributeValue> value) { Kind = OtlpAttributeValueKind.KeyValueList; _reference = value; }
+    public OtlpAttributeValue(byte[] value) { ArgumentNullException.ThrowIfNull(value); Kind = OtlpAttributeValueKind.Bytes; _reference = value; }
+    public OtlpAttributeValue(IReadOnlyList<Nami.Collector.Ingestion.OtlpAttributeValue> value) { ArgumentNullException.ThrowIfNull(value); Kind = OtlpAttributeValueKind.Array; _reference = value; }
+    public OtlpAttributeValue(IReadOnlyDictionary<string, Nami.Collector.Ingestion.OtlpAttributeValue> value) { ArgumentNullException.ThrowIfNull(value); Kind = OtlpAttributeValueKind.KeyValueList; _reference = value; }
     public bool TryGetValue([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out string? value) { if (Kind == OtlpAttributeValueKind.String) { value = (string)_reference!; return true; } value = default; return false; }
     public bool TryGetValue(out bool value) { if (Kind == OtlpAttributeValueKind.Bool) { value = _scalar.Bool; return true; } value = default; return false; }
     public bool TryGetValue(out long value) { if (Kind == OtlpAttributeValueKind.Int) { value = _scalar.Int; return true; } value = default; return false; }

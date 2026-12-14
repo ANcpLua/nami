@@ -5,7 +5,6 @@ namespace Nami.ChaosBenchmark;
 
 internal sealed record ChaosScenario(
     string Id,
-    string Description,
     string ExpectedRootCauseKeyword,
     Func<ActivitySource, CancellationToken, Task> InjectAsync);
 
@@ -13,26 +12,10 @@ internal static class ChaosScenarios
 {
     public static IReadOnlyList<ChaosScenario> All { get; } =
     [
-        new(
-            "n-plus-one-queries",
-            "Order listing endpoint issues 1 parent query + 25 sequential per-item DB spans.",
-            "N+1",
-            InjectNPlusOneAsync),
-        new(
-            "hanging-lock",
-            "Checkout handler blocks on a contended lock for 250ms before timing out.",
-            "lock",
-            InjectHangingLockAsync),
-        new(
-            "tool-loop",
-            "Agent repeatedly invokes the same failing tool 6 times without backoff.",
-            "loop",
-            InjectToolLoopAsync),
-        new(
-            "pii-leak",
-            "Payment span emits an unredacted email/token attribute to test nami scrubbing.",
-            "PII",
-            InjectPiiLeakAsync)
+        new("n-plus-one-queries", "order_items", InjectNPlusOneAsync),
+        new("hanging-lock", "sku:42", InjectHangingLockAsync),
+        new("tool-loop", "search_docs", InjectToolLoopAsync),
+        new("pii-leak", "billing/invoice", InjectPiiLeakAsync)
     ];
 
     private static async Task InjectNPlusOneAsync(ActivitySource source, CancellationToken ct)

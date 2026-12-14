@@ -29,7 +29,7 @@ internal sealed partial class DuckDbStore
         {
             await using var tx = await con.BeginTransactionAsync(token).ConfigureAwait(false);
             using var rollbackUninterrupted = WriterInterrupt.EndBeforeTheTransactionDoes();
-            FreezeLiveSnapshotsIfNeeded(con, tx,
+            var allSnapshotsFrozen = FreezeLiveSnapshotsIfNeeded(con, tx,
                 series.Select(static row => row.ProjectId).Concat(observations.Select(static row => row.ProjectId)),
                 token);
             // Series first: a point is only reachable through its series row, so writing the
@@ -46,6 +46,7 @@ internal sealed partial class DuckDbStore
                 series.Select(static row => new ArrivingResource(row.ProjectId, row.ServiceName,
                     row.ResourceJson, row.AttributesJson, row.ScopeAttributesJson, row.AttributeRenames)), token);
             await tx.CommitAsync(token).ConfigureAwait(false);
+            CommitSnapshotFreeze(allSnapshotsFrozen);
             CommitRecordedStabilityKeys(recordedKeys);
         }, ct).ConfigureAwait(false);
     }
@@ -62,7 +63,7 @@ internal sealed partial class DuckDbStore
         {
             await using var transaction = await con.BeginTransactionAsync(token).ConfigureAwait(false);
             using var rollbackUninterrupted = WriterInterrupt.EndBeforeTheTransactionDoes();
-            FreezeLiveSnapshotsIfNeeded(con, transaction, projectIds: null, token);
+            var allSnapshotsFrozen = FreezeLiveSnapshotsIfNeeded(con, transaction, projectIds: null, token);
 
             var deletedPoints = 0;
             var affected = new HashSet<MetricObservationKey>();
@@ -122,6 +123,7 @@ internal sealed partial class DuckDbStore
             }
 
             await transaction.CommitAsync(token).ConfigureAwait(false);
+            CommitSnapshotFreeze(allSnapshotsFrozen);
             return new MetricRetentionResult(deletedPoints, deletedSeries);
         }, ct);
     }

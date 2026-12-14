@@ -20,7 +20,7 @@ using var host = builder.Build();
 await host.StartAsync();
 
 var loggerFactory = host.Services.GetRequiredService<ILoggerFactory>();
-var logger = loggerFactory.CreateLogger("Nami.ChaosBenchmark");
+var logger = loggerFactory.CreateLogger(SourceName);
 var meterFactory = host.Services.GetRequiredService<IMeterFactory>();
 
 using var activitySource = new ActivitySource(SourceName);
@@ -43,7 +43,7 @@ foreach (var scenario in ChaosScenarios.All)
 
     using var chatClient = NamiAnthropicFactory.CreateChatClient(
         anthropicClient,
-        sampleOptions.Model,
+        sampleOptions,
         $"chaos-{scenario.Id}");
 
     var agent = new ChatClientAgent(chatClient, new ChatClientAgentOptions
@@ -61,12 +61,13 @@ foreach (var scenario in ChaosScenarios.All)
             }
         })
         .AsBuilder()
+        .UseOpenTelemetry()
         .UseLogging(loggerFactory)
         .Use(toolLoopTracker.TrackToolCallAsync)
         .Build();
 
     var prompt =
-        $"Investigate chaos scenario '{scenario.Id}' in project '{sampleOptions.ResourceProjectId}' and state the root cause.";
+        "Investigate the most recently ingested chaos telemetry trace in nami and identify the exact failing operation, affected resource/attribute, and root cause using concrete span evidence.";
     var response = await agent.RunAsync(prompt);
 
     var totalTokens = response.Usage?.TotalTokenCount ?? 0;

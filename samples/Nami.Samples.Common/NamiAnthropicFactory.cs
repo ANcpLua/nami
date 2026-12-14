@@ -14,25 +14,26 @@ internal static class NamiAnthropicFactory
                 Traces = new OpenTelemetryTraces
                 {
                     ContentMode = OpenTelemetryContentMode.Content,
-                    MaxContentBytes = NamiSampleOptions.DefaultMaxAttributeBytes
+                    MaxContentBytes = NamiSampleOptions.DefaultMaxSpanContentBytes
                 }
             }
         };
 
     public static IChatClient CreateChatClient(
         AnthropicClient rootClient,
-        string model,
+        NamiSampleOptions options,
         string conversationId)
     {
-        var scopedClient = rootClient.WithOptions(options => options with
+        var scopedClient = rootClient.WithOptions(clientOptions => clientOptions with
         {
             OpenTelemetryRequest = new OpenTelemetryRequestOptions { ConversationId = conversationId }
         });
 
         return scopedClient
-            .AsIChatClient(model, thinkingMode: AnthropicThinkingMode.Adaptive)
+            .AsIChatClient(options.Model)
             .AsBuilder()
-            .ConfigureOptions(options => options.Reasoning = new ReasoningOptions { Effort = ReasoningEffort.Medium })
+            .ConfigureOptions(chatOptions =>
+                chatOptions.Reasoning ??= new ReasoningOptions { Effort = ReasoningEffort.Medium })
             .Build();
     }
 }

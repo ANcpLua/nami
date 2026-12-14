@@ -21,10 +21,11 @@ import {
 // The documentation's place is only inside the scalar's own declaration; text added
 // with @@doc(Scalar, "...") sits elsewhere and is not under the scalar's #suppress.
 function writtenOn(scalar: Scalar, target: DiagnosticTarget): boolean {
+  if (!scalar.node) return false;
   let node = target as { parent?: unknown } | undefined;
   while (node && typeof node === "object") {
     if (node === scalar.node) return true;
-    node = (node as { parent?: unknown }).parent as { parent?: unknown } | undefined;
+    node = node.parent as { parent?: unknown } | undefined;
   }
   return false;
 }

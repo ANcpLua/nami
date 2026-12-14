@@ -37,13 +37,13 @@ n=0; bad=0
 # A failure names its exit code (over 128: a signal, 137 a kill, 139 a segfault) and the kernel's first complaint, or
 # else the output's last lines: on 2026-12-13 a failure on CI with neither said nothing (nami run 49043949603).
 for m in $mods; do
-  n=$((n+1)); mode=""
-  for other in $mods; do [[ $other == "$m".* ]] && { mode="--fresh"; break; }; done
-  out=$(lake env leanchecker $mode "$m" 2>&1); code=$?
+  n=$((n+1)); mode_args=()
+  for other in $mods; do [[ $other == "$m".* ]] && { mode_args=("--fresh"); break; }; done
+  out=$(lake env leanchecker "${mode_args[@]}" "$m" 2>&1); code=$?
   if [ "$code" -ne 0 ]; then
     bad=$((bad+1))
     why=$(echo "$out" | grep -m1 -i 'declaration\|error\|exception\|panic')
-    echo "leanchecker FAILED $m${mode:+ ($mode)} (exit $code): ${why:-$(echo "$out" | tail -n 5)}"
+    echo "leanchecker FAILED $m${mode_args[*]:+ (${mode_args[*]})} (exit $code): ${why:-$(echo "$out" | tail -n 5)}"
   fi
 done
 echo "leanchecker modules=$n failures=$bad"

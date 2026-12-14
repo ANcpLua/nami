@@ -96,7 +96,7 @@ internal sealed partial class DuckDbStore
         {
             await using var transaction = await con.BeginTransactionAsync(token).ConfigureAwait(false);
             using var rollbackUninterrupted = WriterInterrupt.EndBeforeTheTransactionDoes();
-            FreezeLiveSnapshotsIfNeeded(con, transaction, projectIds: null, token);
+            var allSnapshotsFrozen = FreezeLiveSnapshotsIfNeeded(con, transaction, projectIds: null, token);
             await using var command = con.CreateCommand();
             command.Transaction = transaction;
             // Keep one pre-window resource per service: changes in the retained window need their predecessor.
@@ -115,6 +115,7 @@ internal sealed partial class DuckDbStore
             AddParameters(command, NamiTimeConversions.ToUnixNanoUnsigned(_timeProvider.GetUtcNow()));
             deleted += await command.ExecuteNonQueryAsync(token).ConfigureAwait(false);
             await transaction.CommitAsync(token).ConfigureAwait(false);
+            CommitSnapshotFreeze(allSnapshotsFrozen);
             return deleted;
         }, ct);
 
@@ -156,7 +157,7 @@ internal sealed partial class DuckDbStore
     {
         await using var transaction = await con.BeginTransactionAsync(ct).ConfigureAwait(false);
         using var rollbackUninterrupted = WriterInterrupt.EndBeforeTheTransactionDoes();
-        FreezeLiveSnapshotsIfNeeded(con, transaction, projectIds: null, ct);
+        var allSnapshotsFrozen = FreezeLiveSnapshotsIfNeeded(con, transaction, projectIds: null, ct);
         await using var command = con.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = """
@@ -181,6 +182,7 @@ internal sealed partial class DuckDbStore
         }
 
         await transaction.CommitAsync(ct).ConfigureAwait(false);
+        CommitSnapshotFreeze(allSnapshotsFrozen);
         return deleted;
     }
 
@@ -199,7 +201,7 @@ internal sealed partial class DuckDbStore
     {
         await using var transaction = await con.BeginTransactionAsync(ct).ConfigureAwait(false);
         using var rollbackUninterrupted = WriterInterrupt.EndBeforeTheTransactionDoes();
-        FreezeLiveSnapshotsIfNeeded(con, transaction, projectIds: null, ct);
+        var allSnapshotsFrozen = FreezeLiveSnapshotsIfNeeded(con, transaction, projectIds: null, ct);
         await using var command = con.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = """
@@ -272,6 +274,7 @@ internal sealed partial class DuckDbStore
         }
 
         await transaction.CommitAsync(ct).ConfigureAwait(false);
+        CommitSnapshotFreeze(allSnapshotsFrozen);
         return deleted;
     }
 }

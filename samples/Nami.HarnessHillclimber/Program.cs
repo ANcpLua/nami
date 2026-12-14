@@ -22,7 +22,7 @@ using var host = builder.Build();
 await host.StartAsync();
 
 var loggerFactory = host.Services.GetRequiredService<ILoggerFactory>();
-var logger = loggerFactory.CreateLogger("Nami.HarnessHillclimber");
+var logger = loggerFactory.CreateLogger(SourceName);
 var meterFactory = host.Services.GetRequiredService<IMeterFactory>();
 
 using var activitySource = new ActivitySource(SourceName);
@@ -36,7 +36,7 @@ using var anthropicClient = NamiAnthropicFactory.CreateClient();
 // Progressive-disclosure skills modeled on AgentFrameworkBook's HandoffMigratedToSkills.
 var traceAnalyzerSkill = new AgentInlineSkill(
     "trace-analyzer",
-    "Inspect com.anthropic.sdk.csharp* and MAF spans in nami for cache misses, duplicate tool calls, and unnecessary handoffs.",
+    $"Inspect {NamiSampleOptions.AnthropicSdkSource} and MAF spans in nami for cache misses, duplicate tool calls, and unnecessary handoffs.",
     """
     Query nami for recent GenAI traces.
     Identify concrete anti-patterns: cache misses, repeated identical tool calls, or redundant handoffs.
@@ -63,7 +63,7 @@ var evaluator = new HillclimbEvaluator();
 var evalCases = new (string CaseId, string Prompt, string ExpectedSignal)[]
 {
     ("cache-miss-audit",
-        "Analyze recent com.anthropic.sdk.csharp* traces for cache misses and propose one prompt fix inside <instructions>...</instructions>.",
+        $"Analyze recent {NamiSampleOptions.AnthropicSdkSource} traces for cache misses and propose one prompt fix inside <instructions>...</instructions>.",
         "cache"),
     ("duplicate-tool-audit",
         "Analyze recent MAF traces for duplicate tool calls and propose one skill tightening inside <instructions>...</instructions>.",
@@ -77,7 +77,7 @@ async Task<(List<HillclimbCaseRecord> Rows, HillclimbRoundSummary Summary)> RunE
 {
     using var chatClient = NamiAnthropicFactory.CreateChatClient(
         anthropicClient,
-        sampleOptions.Model,
+        sampleOptions,
         $"hillclimb-v{version}");
 
     var agent = new ChatClientAgent(chatClient,
@@ -91,6 +91,7 @@ async Task<(List<HillclimbCaseRecord> Rows, HillclimbRoundSummary Summary)> RunE
                 AIContextProviders = [skills]
             })
         .AsBuilder()
+        .UseOpenTelemetry()
         .UseLogging(loggerFactory)
         .Use(antiPatternTracker.TrackAntiPatternAsync)
         .Build();
@@ -124,7 +125,9 @@ async Task<(List<HillclimbCaseRecord> Rows, HillclimbRoundSummary Summary)> RunE
     }
 
     var totalCacheReads = rows.Sum(static row => row.CacheReadTokens);
-    var totalPromptTokens = rows.Sum(static row => row.InputTokens + row.CacheReadTokens);
+    // In Anthropic 13.20.0 (AnthropicClientExtensions.ToUsageDetails), InputTokenCount already includes
+    // cache_read_input_tokens and cache_creation_input_tokens; do not add CacheReadTokens a second time.
+    var totalPromptTokens = rows.Sum(static row => row.InputTokens);
     var cacheHitRate = totalPromptTokens > 0 ? (double)totalCacheReads / totalPromptTokens : 0.0;
 
     var summary = new HillclimbRoundSummary(

@@ -79,8 +79,8 @@ internal static class MigrationScripts
         CancellationToken cancellationToken = default) =>
         RunProcessAsync(
             "dotnet",
-            ["build", target, "--nologo"],
-            repoPath,
+            ["build", ValidateRelativeTarget(repoPath, target), "--nologo"],
+            Path.GetFullPath(repoPath),
             cancellationToken);
 
     [Description("Run dotnet test on a target test project or solution to verify tests.")]
@@ -92,9 +92,22 @@ internal static class MigrationScripts
         CancellationToken cancellationToken = default) =>
         RunProcessAsync(
             "dotnet",
-            ["test", target, "--no-build", "--nologo"],
-            repoPath,
+            ["test", ValidateRelativeTarget(repoPath, target), "--no-build", "--nologo"],
+            Path.GetFullPath(repoPath),
             cancellationToken);
+
+    private static string ValidateRelativeTarget(string repoPath, string target)
+    {
+        if (string.IsNullOrWhiteSpace(target) || target.TrimStart().StartsWith('-'))
+        {
+            throw new UnauthorizedAccessException(
+                $"Target '{target}' must be a relative path inside '{repoPath}' and must not start with '-'.");
+        }
+
+        var fullRoot = Path.GetFullPath(repoPath);
+        var fullTarget = ResolveScopedPath(fullRoot, target);
+        return Path.GetRelativePath(fullRoot, fullTarget);
+    }
 
     private static string ResolveScopedPath(string repoPath, string relativePath)
     {

@@ -10,7 +10,7 @@
     "strict": true,
     "resolveJsonModule": true,
     "esModuleInterop": true,
-    "declaration": true,
+    "sourceMap": true,
     "skipLibCheck": true,
     "types": ["node"]
   },

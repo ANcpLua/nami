@@ -32,7 +32,7 @@ internal sealed class HillclimbEvaluator : IEvaluator
         CancellationToken cancellationToken = default)
     {
         var ctx = additionalContext?.OfType<HillclimbEvalContext>().FirstOrDefault();
-        var text = modelResponse.Text ?? string.Empty;
+        var text = modelResponse.Text;
         var score = ctx is not null && text.Contains(ctx.ExpectedSignal, StringComparison.OrdinalIgnoreCase)
             ? 1.0
             : 0.0;

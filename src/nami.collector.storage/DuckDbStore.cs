@@ -414,12 +414,13 @@ internal sealed partial class DuckDbStore : INamiStore
         {
             await using var tx = await con.BeginTransactionAsync(token).ConfigureAwait(false);
             using var rollbackUninterrupted = WriterInterrupt.EndBeforeTheTransactionDoes();
-            FreezeLiveSnapshotsIfNeeded(con, tx, knownTimes.Select(static row => row.ProjectId), token);
+            var allSnapshotsFrozen = FreezeLiveSnapshotsIfNeeded(con, tx, knownTimes.Select(static row => row.ProjectId), token);
             InsertRowsStaged(con, tx, knownTimes, s_logStage, token);
             var recordedKeys = RecordIngestion(con, tx, "logs",
                 knownTimes.Select(static row => new ArrivingResource(row.ProjectId, row.ServiceName, row.ResourceJson,
                     row.AttributesJson, row.ScopeAttributesJson, row.AttributeRenames)), token);
             await tx.CommitAsync(token).ConfigureAwait(false);
+            CommitSnapshotFreeze(allSnapshotsFrozen);
             CommitRecordedStabilityKeys(recordedKeys);
         }, ct).ConfigureAwait(false);
     }
@@ -744,12 +745,13 @@ internal sealed partial class DuckDbStore : INamiStore
         await using var tx = await con.BeginTransactionAsync(ct).ConfigureAwait(false);
         using var rollbackUninterrupted = WriterInterrupt.EndBeforeTheTransactionDoes();
 
-        FreezeLiveSnapshotsIfNeeded(con, tx, batch.Spans.Select(static row => row.ProjectId), ct);
+        var allSnapshotsFrozen = FreezeLiveSnapshotsIfNeeded(con, tx, batch.Spans.Select(static row => row.ProjectId), ct);
         InsertRowsStaged(con, tx, FoldRepeatedSpans(batch.Spans), s_spanStage, ct, keysUniqueInBatch: true);
         var recordedKeys = RecordIngestion(con, tx, "traces",
             batch.Spans.Select(static row => new ArrivingResource(row.ProjectId, row.ServiceName, row.ResourceJson,
                 row.AttributesJson, row.ScopeAttributesJson, row.AttributeRenames)), ct);
         await tx.CommitAsync(ct).ConfigureAwait(false);
+        CommitSnapshotFreeze(allSnapshotsFrozen);
         CommitRecordedStabilityKeys(recordedKeys);
     }
 

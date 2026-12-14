@@ -132,22 +132,15 @@ internal sealed class EngineProtocol(
             return;
         }
 
-        if (parsed is EngineCancel cancel)
+        var pending = parsed switch
         {
-            if (cancel.Revision != ContractRevision.Value)
-                Drop("a cancel frame for another contract revision");
-            else if (_pending.TryGetValue(cancel.Id, out var active) &&
-                     _pending.TryRemove(KeyValuePair.Create(cancel.Id, active)))
-                active.Cancel();
-            return;
-        }
-
-        var (id, revision) = parsed switch
-        {
+            EngineCancel cancel => CancelPending(cancel),
             EngineCall request => (request.Id, request.Revision),
             EngineHealth health => (health.Id, health.Revision),
-            _ => throw new UnreachableException()
+            null => throw new UnreachableException()
         };
+        if (pending is not var (id, revision))
+            return;
 
         if (revision != ContractRevision.Value)
         {
@@ -176,6 +169,16 @@ internal sealed class EngineProtocol(
         _tasks.Add(Execute(parsed, id, call));
     }
 
+    private (string Id, string Revision)? CancelPending(EngineCancel cancel)
+    {
+        if (cancel.Revision != ContractRevision.Value)
+            Drop("a cancel frame for another contract revision");
+        else if (_pending.TryGetValue(cancel.Id, out var active) &&
+                 _pending.TryRemove(KeyValuePair.Create(cancel.Id, active)))
+            active.Cancel();
+        return null;
+    }
+
     /// <summary>One line on the diagnostics stream for a frame that names no request to refuse.</summary>
     private void Drop(string what)
     {
@@ -191,14 +194,18 @@ internal sealed class EngineProtocol(
         {
             await _execution.WaitAsync(cancellation.Token);
             entered = true;
-            if (command is EngineHealth)
+            var request = command switch
+            {
+                EngineHealth => (EngineCall?)null,
+                EngineCall call => call,
+                EngineCancel => throw new UnreachableException(),
+                null => throw new UnreachableException()
+            };
+            if (request is null)
             {
                 await Reply(id, cancellation, await HealthAsync(services, cancellation.Token), false);
                 return;
             }
-
-            if (command is not EngineCall request)
-                throw new UnreachableException();
 
             var options = services.GetRequiredService<IOptions<OtlpApiKeyOptions>>().Value;
             var credential = OtlpApiKeyValidator.Resolve(request.Credential, options);
@@ -311,7 +318,7 @@ internal sealed class EngineProtocol(
             if (ContractJson.Validate("Engine.EngineCommand", document.RootElement) is { } issue)
                 throw new InvalidDataException("Invalid engine command: " + issue.Field);
             var command = document.RootElement.Deserialize(ContractTypes.TypeInfo<EngineCommand>());
-            if (command.Value is null)
+            if (command is null)
                 throw new InvalidDataException("Missing engine command.");
             return command;
         }

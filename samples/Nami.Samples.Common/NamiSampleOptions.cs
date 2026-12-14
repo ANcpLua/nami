@@ -9,16 +9,22 @@ internal sealed record NamiSampleOptions(
     string ResourceProjectId,
     string Model)
 {
-    public const string OtlpApiKeyHeader = "x-otlp-api-key";
-    public const string ProjectHeader = "x-nami-project";
-    public const string AnthropicSdkSource = "com.anthropic.sdk.csharp*";
-    public const string DefaultModel = "claude-sonnet-5-5";
-    public const long DefaultMaxAttributeBytes = 256 * 1024;
+    internal const string OtlpApiKeyHeader = "x-otlp-api-key";
+    internal const string ProjectHeader = "x-nami-project";
+    internal const string AnthropicSdkSource = "com.anthropic.sdk.csharp*";
+    internal const string AgentFrameworkSource = "Experimental.Microsoft.Agents.AI";
+
+    // Matches nami's 256 KiB per-attribute value bound (IngestLimits.DefaultMaxValueUtf8Bytes) as a per-span
+    // Anthropic content cap so no single gen_ai.input.messages attribute exceeds nami's cap.
+    internal const long DefaultMaxSpanContentBytes = 256 * 1024;
+
+    private const string DefaultModel = "claude-sonnet-5-5";
 
     public static NamiSampleOptions FromEnvironment(string defaultResourceProjectId)
     {
-        var otlpEndpoint = Environment.GetEnvironmentVariable("NAMI_OTLP_ENDPOINT");
-        var otlpBaseUri = new Uri(string.IsNullOrWhiteSpace(otlpEndpoint) ? "http://127.0.0.1:4318" : otlpEndpoint);
+        var otlpEndpoint = NormalizeOptional(Environment.GetEnvironmentVariable("NAMI_OTLP_ENDPOINT"))
+                           ?? "http://127.0.0.1:4318";
+        var otlpBaseUri = new Uri(otlpEndpoint);
         var otlpApiKey = NormalizeOptional(Environment.GetEnvironmentVariable("NAMI_OTLP_API_KEY"));
 
         var mcpEndpointText = NormalizeOptional(Environment.GetEnvironmentVariable("NAMI_MCP_ENDPOINT"));
@@ -27,8 +33,9 @@ internal sealed record NamiSampleOptions(
         // Do not fall back to NAMI_OTLP_API_KEY: an ingest-only key returns 403 Forbidden on /mcp.
         var mcpApiKey = NormalizeOptional(Environment.GetEnvironmentVariable("NAMI_MCP_API_KEY"));
 
-        // Only send x-nami-project as an HTTP header when explicitly configured; otherwise CollectorApiKeyMiddleware
-        // returns 400 if a hardcoded fallback disagrees with the API key's bound project.
+        // Only send x-nami-project (HTTP header) and nami.project_id (OTel resource) when explicitly configured;
+        // otherwise CollectorApiKeyMiddleware / ProjectScope.ForIngest reject a hardcoded fallback that disagrees
+        // with the API key's bound project.
         var explicitProjectId = NormalizeOptional(Environment.GetEnvironmentVariable("NAMI_PROJECT_ID"));
         var resourceProjectId = explicitProjectId ?? defaultResourceProjectId;
 

@@ -229,17 +229,10 @@ internal static class DuckDbEmitter
         sb.BeginBlock();
 
         foreach (var col in columns)
-            sb.AppendLine($"cmd.Parameters.Add(new DuckDBParameter {{ Value = {BuildParameterValueExpr(col)} }});");
+            sb.AppendLine($"cmd.Parameters.Add(new DuckDBParameter {{ Value = {BuildParameterValueExpr(col, $"row.{col.PropertyName}")} }});");
 
         sb.EndBlock();
         sb.AppendLine();
-    }
-
-    private static string BuildParameterValueExpr(DuckDbColumnInfo col)
-    {
-        var value = $"row.{col.PropertyName}";
-
-        return BuildParameterValueExpr(col, value);
     }
 
     private static string BuildParameterValueExpr(DuckDbColumnInfo col, string value) =>
@@ -344,8 +337,7 @@ internal static class DuckDbEmitter
                 "int" or "System.Int32" => $"DuckDbValueReader.Read<int>(reader, {ordinal})",
                 "uint" or "System.UInt32" => $"DuckDbValueReader.Read<uint>(reader, {ordinal})",
                 "byte" or "System.Byte" => $"DuckDbValueReader.Read<byte>(reader, {ordinal})",
-                "byte[]" or "System.Byte[]" =>
-                    $"reader.IsDBNull({ordinal}) ? null : DuckDbValueReader.ReadBytes(reader, {ordinal})",
+                "byte[]" or "System.Byte[]" => $"DuckDbValueReader.ReadBytes(reader, {ordinal})",
                 "System.DateTimeOffset" or "DateTimeOffset" =>
                     $"DuckDbValueReader.Read<DateTimeOffset>(reader, {ordinal})",
                 _ => $"reader.IsDBNull({ordinal}) ? default : reader.GetValue({ordinal})"
@@ -365,8 +357,7 @@ internal static class DuckDbEmitter
             "int" or "System.Int32" => $"DuckDbValueReader.Read<int>(reader, {ordinal}) ?? {missing}",
             "uint" or "System.UInt32" => $"DuckDbValueReader.Read<uint>(reader, {ordinal}) ?? {missing}",
             "byte" or "System.Byte" => $"DuckDbValueReader.Read<byte>(reader, {ordinal}) ?? {missing}",
-            "byte[]" or "System.Byte[]" =>
-                $"reader.IsDBNull({ordinal}) ? {missing} : DuckDbValueReader.ReadBytes(reader, {ordinal})",
+            "byte[]" or "System.Byte[]" => $"DuckDbValueReader.ReadBytes(reader, {ordinal}) ?? {missing}",
             "System.DateTimeOffset" or "DateTimeOffset" =>
                 $"DuckDbValueReader.Read<DateTimeOffset>(reader, {ordinal}) ?? {missing}",
             _ => $"reader.IsDBNull({ordinal}) ? {missing} : reader.GetValue({ordinal})"
@@ -509,12 +500,6 @@ internal static class DuckDbEmitter
     {
         var prop = $"row.{column.PropertyName}";
         var baseType = column.PropertyType.TrimEnd('?');
-        if (baseType is "string" or "System.String")
-        {
-            return column.IsNullable
-                ? $"if ({prop} is {{ }} v_{builder}) {builder}.Append(v_{builder}); else {builder}.AppendNull();"
-                : $"{builder}.Append({prop});";
-        }
         if (baseType is "byte[]" or "System.Byte[]")
         {
             return column.IsNullable

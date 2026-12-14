@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
+using System.Globalization;
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
 using Nami.SemanticConventions;
@@ -64,33 +65,6 @@ internal sealed class MigrationStepTracker(ActivitySource activitySource, Counte
         var rest = span[Prefix.Length..];
         var lineEnd = rest.IndexOfAny('\r', '\n');
         var token = lineEnd >= 0 ? rest[..lineEnd] : rest;
-        if (token.IsEmpty)
-        {
-            exitCode = 0;
-            return false;
-        }
-
-        var negative = token[0] == '-';
-        var digits = negative ? token[1..] : token;
-        if (digits.IsEmpty)
-        {
-            exitCode = 0;
-            return false;
-        }
-
-        var value = 0;
-        foreach (var ch in digits)
-        {
-            if (ch is < '0' or > '9')
-            {
-                exitCode = 0;
-                return false;
-            }
-
-            value = (value * 10) + (ch - '0');
-        }
-
-        exitCode = negative ? -value : value;
-        return true;
+        return int.TryParse(token, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out exitCode);
     }
 }

@@ -30,11 +30,8 @@ internal static class ToolDispatcher
         try
         {
             // The immutable snapshot carries the clock; a replay must ignore elapsed wall time.
-            if (!Tools.Contains(name, StringComparer.Ordinal))
-                return Error("not_found", "Unknown tool.", "name", Tools);
-            var contracts = ContractTypes.Analysis(name);
-            if (ContractJson.Validate(contracts.Input, input) is { } issue)
-                return InvalidArgument(issue);
+            if (!TryValidateCall(name, input, out var outputSchema, out var refusal))
+                return refusal;
             // Relative inputs are interpreted against the captured clock, including after a restart.
             var end = snapshot.CapturedAt;
             var start = ParseSince(Text(input, "since") ?? ToolReadInput.SinceDefault, end);
@@ -44,17 +41,8 @@ internal static class ToolDispatcher
                 .GroupBy(static s => s.Signal).ToDictionary(static g => g.Key,
                     static g => g.Max(s => s.WatermarkUnixNano), StringComparer.Ordinal);
             var window = new ToolWindow(start, end, service) { Watermarks = watermarks };
-            var maxBytes = input.TryGetProperty("max_bytes", out var budget)
-                ? ContractJson.ReadInteger(budget)
-                : ToolReadInput.MaxBytesDefault;
-            var fields = input.TryGetProperty("fields", out var projection)
-                ? projection.EnumerateArray().Select(static f => f.GetString()!).ToArray()
-                : [];
-            if (fields.Any(static field => field is "profiles" or "baggage"))
-            {
-                return Error("data_unavailable", "Profiles and baggage are not recorded signals in this collector.",
-                    "fields");
-            }
+            if (!TryReadProjectionAndBudget(input, out var fields, out var maxBytes, out refusal))
+                return refusal;
 
             int? matched = null;
             var result = name switch
@@ -70,36 +58,73 @@ internal static class ToolDispatcher
                 "traces_get" => TracesGetTool.Run(snapshot, window, Text(input, "trace_id")!),
                 _ => throw new InvalidOperationException($"Tool '{name}' is in Tools but has no case in ToolDispatcher.Run.")
             };
-            return Page(name, contracts.Output, snapshot.Id, snapshot.Signals, input, result, fields, maxBytes, window,
+            return Page(name, outputSchema, snapshot.Id, snapshot.Signals, input, result, fields, maxBytes, window,
                 matched);
         }
-        catch (ToolInputException error)
+        catch (Exception error) when (TryMapException(error) is { } mapped)
         {
-            return Error("invalid_argument", error.Message, error.Field, error.Allowed);
-        }
-        catch (ToolNotFoundException error)
-        {
-            return Error("not_found", error.Message, error.Field, null, error.ResourceId);
-        }
-        catch (FormatException)
-        {
-            return Error("invalid_argument", "Malformed cursor or timestamp.", "cursor");
-        }
-        catch (OverflowException)
-        {
-            return Error("invalid_argument", "Timestamp or count is outside its supported range.", "since");
-        }
-        catch (ArgumentOutOfRangeException)
-        {
-            return Error("invalid_argument", "Timestamp is outside its supported range.", "since");
-        }
-        catch (JsonException)
-        {
-            // A retained value nested past the JSON readers' depth, stored before ingest bounded nesting, cannot be
-            // rendered; the read is refused instead of failing the engine call.
-            return Error("data_unavailable", "A retained record is nested too deeply to render.");
+            return mapped;
         }
     }
+
+    internal static bool TryValidateCall(string name, JsonElement input, out string outputSchema,
+        out ToolRunResult refusal)
+    {
+        if (!Tools.Contains(name, StringComparer.Ordinal))
+        {
+            outputSchema = string.Empty;
+            refusal = Error("not_found", "Unknown tool.", "name", Tools);
+            return false;
+        }
+
+        var contracts = ContractTypes.Analysis(name);
+        if (ContractJson.Validate(contracts.Input, input) is { } issue)
+        {
+            outputSchema = string.Empty;
+            refusal = InvalidArgument(issue);
+            return false;
+        }
+
+        outputSchema = contracts.Output;
+        refusal = default;
+        return true;
+    }
+
+    internal static bool TryReadProjectionAndBudget(JsonElement input, out string[] fields, out int maxBytes,
+        out ToolRunResult refusal)
+    {
+        fields = input.TryGetProperty("fields", out var projection)
+            ? projection.EnumerateArray().Select(static f => f.GetString()!).ToArray()
+            : [];
+        if (fields.Any(static field => field is "profiles" or "baggage"))
+        {
+            maxBytes = 0;
+            refusal = Error("data_unavailable", "Profiles and baggage are not recorded signals in this collector.",
+                "fields");
+            return false;
+        }
+
+        maxBytes = input.TryGetProperty("max_bytes", out var budget)
+            ? ContractJson.ReadInteger(budget)
+            : ToolReadInput.MaxBytesDefault;
+        refusal = default;
+        return true;
+    }
+
+    internal static ToolRunResult? TryMapException(Exception error) => error switch
+    {
+        ToolInputException inputError => Error("invalid_argument", inputError.Message, inputError.Field,
+            inputError.Allowed),
+        ToolNotFoundException notFound => Error("not_found", notFound.Message, notFound.Field, null,
+            notFound.ResourceId),
+        FormatException => Error("invalid_argument", "Malformed cursor or timestamp.", "cursor"),
+        OverflowException => Error("invalid_argument", "Timestamp or count is outside its supported range.", "since"),
+        ArgumentOutOfRangeException => Error("invalid_argument", "Timestamp is outside its supported range.", "since"),
+        // A retained value nested past the JSON readers' depth, stored before ingest bounded nesting, cannot be
+        // rendered; the read is refused instead of failing the engine call.
+        JsonException => Error("data_unavailable", "A retained record is nested too deeply to render."),
+        _ => null
+    };
 
     // The most recorded services a refusal names; a longer list is left to sources_status.
     private const int MaxServicesNamed = 20;
@@ -257,8 +282,10 @@ internal static class ToolDispatcher
             {
                 var source = spans.Select(static node => node?.DeepClone()).ToArray();
                 spans.Clear();
+                var maxCursorOverhead =
+                    Encoding.UTF8.GetByteCount(EncodeCursor(snapshotId, name, source.Length, queryHash)) + 24;
                 var baseBytes = Encoding.UTF8.GetByteCount(envelope.ToJsonString());
-                var estimatedBytes = baseBytes + 160;
+                var estimatedBytes = baseBytes + maxCursorOverhead;
                 for (var i = offset; i < source.Length; i++)
                 {
                     var spanNode = source[i];
@@ -273,7 +300,7 @@ internal static class ToolDispatcher
                     var actualBytes = Encoding.UTF8.GetByteCount(envelope.ToJsonString());
                     if (actualBytes <= maxBytes)
                     {
-                        estimatedBytes = actualBytes + 16;
+                        estimatedBytes = actualBytes + 8;
                         continue;
                     }
 
@@ -301,8 +328,10 @@ internal static class ToolDispatcher
         }
 
         envelope[result.Member] = page;
+        var pageMaxCursorOverhead =
+            Encoding.UTF8.GetByteCount(EncodeCursor(snapshotId, name, result.Items.Count, queryHash)) + 24;
         var pageBaseBytes = Encoding.UTF8.GetByteCount(envelope.ToJsonString());
-        var pageEstimatedBytes = pageBaseBytes + 160;
+        var pageEstimatedBytes = pageBaseBytes + pageMaxCursorOverhead;
         for (var i = offset; i < result.Items.Count; i++)
         {
             var projected = Project(result.Items[i], fields);
@@ -318,7 +347,7 @@ internal static class ToolDispatcher
             var actualBytes = Encoding.UTF8.GetByteCount(envelope.ToJsonString());
             if (actualBytes <= maxBytes)
             {
-                pageEstimatedBytes = actualBytes + 16;
+                pageEstimatedBytes = actualBytes + 8;
                 continue;
             }
 
@@ -584,28 +613,10 @@ internal static class ToolDispatcher
 
     internal static DateTimeOffset ParseSince(string value, DateTimeOffset now)
     {
-        if (value.StartsWith('-') && value.Length > 2 && double.TryParse(value.AsSpan(1, value.Length - 2),
-                NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var amount) &&
-            double.IsFinite(amount))
-        {
-            var duration = value[^1] switch
-            {
-                's' => TimeSpan.FromSeconds(amount),
-                'm' => TimeSpan.FromMinutes(amount),
-                'h' => TimeSpan.FromHours(amount),
-                'd' => TimeSpan.FromDays(amount),
-                _ => throw new ToolInputException("since",
-                    "Relative time must use seconds (s), minutes (m), hours (h), or days (d).")
-            };
-            var relative = now - duration;
-            return relative < DateTimeOffset.UnixEpoch ? DateTimeOffset.UnixEpoch : relative;
-        }
-
-        if (ContractJson.Validate("Common.Timestamp", ContractJson.ToElement(JsonValue.Create(value))) is not null ||
-            !DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind,
-                out var absolute) || absolute > now)
+        var spec = ParseWindowSpec(value, null);
+        if (spec.IsAbsoluteAfter(now))
             throw new ToolInputException("since", "Expected a past RFC 3339 timestamp or relative time such as -15m.");
-        return absolute < DateTimeOffset.UnixEpoch ? DateTimeOffset.UnixEpoch : absolute;
+        return spec.ResolveStart(now);
     }
 }
 
@@ -651,25 +662,12 @@ internal sealed class NamiToolService(INamiStore store)
         string? snapshotId = null;
         try
         {
-            if (!ToolDispatcher.Names.Contains(name, StringComparer.Ordinal))
-                return ToolDispatcher.Error("not_found", "Unknown tool.", "name", ToolDispatcher.Names);
-            var contracts = ContractTypes.Analysis(name);
-            if (ContractJson.Validate(contracts.Input, input) is { } issue)
-                return ToolDispatcher.InvalidArgument(issue);
+            if (!ToolDispatcher.TryValidateCall(name, input, out var outputSchema, out var refusal))
+                return refusal;
             snapshotId = ToolDispatcher.SnapshotId(input);
 
-            var fields = input.TryGetProperty("fields", out var projection)
-                ? projection.EnumerateArray().Select(static f => f.GetString()!).ToArray()
-                : [];
-            if (fields.Any(static field => field is "profiles" or "baggage"))
-            {
-                return ToolDispatcher.Error("data_unavailable",
-                    "Profiles and baggage are not recorded signals in this collector.", "fields");
-            }
-
-            var maxBytes = input.TryGetProperty("max_bytes", out var budget)
-                ? ContractJson.ReadInteger(budget)
-                : ToolReadInput.MaxBytesDefault;
+            if (!ToolDispatcher.TryReadProjectionAndBudget(input, out var fields, out var maxBytes, out refusal))
+                return refusal;
             var service = ToolDispatcher.Text(input, "service");
             var windowSpec = ToolDispatcher.ParseWindowSpec(
                 ToolDispatcher.Text(input, "since") ?? ToolReadInput.SinceDefault, service);
@@ -692,90 +690,46 @@ internal sealed class NamiToolService(INamiStore store)
             var outcome = await store.QueryAnalyticsAsync(projectId, snapshotId, query, cancellationToken)
                 .ConfigureAwait(false);
 
-            switch (outcome)
+            ToolRunResult PageResult(SnapshotHandle snapshot, ToolRows rows, ToolWindow window, int? matched = null) =>
+                ToolDispatcher.Page(name, outputSchema, snapshot.Id, snapshot.Signals, input, rows, fields, maxBytes,
+                    window, matched);
+
+            ToolRunResult PageWithWindow(SnapshotHandle snapshot, Func<ToolWindow, ToolRows> run)
             {
-                case FrozenSnapshotResult frozen:
-                    return ToolDispatcher.Run(name, frozen.Snapshot, input);
-                case UnknownServiceResult unknown:
-                    return ToolDispatcher.UnknownServiceError(unknown.Service, unknown.KnownServices);
-                case InvalidSinceResult invalid:
-                    return ToolDispatcher.Error("invalid_argument", invalid.Message, "since");
-                case SourcesStatusQueryResult sources:
-                {
-                    var window = ToolDispatcher.BuildWindow(sources.Snapshot, windowSpec);
-                    var rows = SourcesStatusTool.RunFromQuery(sources, window);
-                    return ToolDispatcher.Page(name, contracts.Output, sources.Snapshot.Id, sources.Snapshot.Signals,
-                        input, rows, fields, maxBytes, window);
-                }
-                case ErrorsRecentQueryResult errors:
-                {
-                    var window = ToolDispatcher.BuildWindow(errors.Snapshot, windowSpec);
-                    var rows = ErrorsRecentTool.RunFromQuery(errors, window);
-                    return ToolDispatcher.Page(name, contracts.Output, errors.Snapshot.Id, errors.Snapshot.Signals,
-                        input, rows, fields, maxBytes, window);
-                }
-                case TracesSlowestQueryResult slowest:
-                {
-                    var window = ToolDispatcher.BuildWindow(slowest.Snapshot, windowSpec);
-                    var rows = TracesSlowestTool.RunFromQuery(slowest, out var matched);
-                    return ToolDispatcher.Page(name, contracts.Output, slowest.Snapshot.Id, slowest.Snapshot.Signals,
-                        input, rows, fields, maxBytes, window, matched);
-                }
-                case LogsSearchQueryResult logs:
-                {
-                    var window = ToolDispatcher.BuildWindow(logs.Snapshot, windowSpec);
-                    var rows = LogsSearchTool.RunFromQuery(logs, ToolDispatcher.Text(input, "query")!);
-                    return ToolDispatcher.Page(name, contracts.Output, logs.Snapshot.Id, logs.Snapshot.Signals,
-                        input, rows, fields, maxBytes, window);
-                }
-                case ChangesRecentQueryResult changes:
-                {
-                    var window = ToolDispatcher.BuildWindow(changes.Snapshot, windowSpec);
-                    var rows = ChangesRecentTool.RunFromQuery(changes, window);
-                    return ToolDispatcher.Page(name, contracts.Output, changes.Snapshot.Id, changes.Snapshot.Signals,
-                        input, rows, fields, maxBytes, window);
-                }
-                case TracesGetQueryResult trace:
-                {
-                    var window = ToolDispatcher.BuildWindow(trace.Snapshot, windowSpec);
-                    var rows = TracesGetTool.RunFromQuery(trace, window, ToolDispatcher.Text(input, "trace_id")!);
-                    return ToolDispatcher.Page(name, contracts.Output, trace.Snapshot.Id, trace.Snapshot.Signals,
-                        input, rows, fields, maxBytes, window);
-                }
-                default:
-                    throw new InvalidOperationException("Unexpected empty analytical result.");
+                var window = ToolDispatcher.BuildWindow(snapshot, windowSpec);
+                return PageResult(snapshot, run(window), window);
             }
+
+            return outcome switch
+            {
+                FrozenSnapshotResult frozen => ToolDispatcher.Run(name, frozen.Snapshot, input),
+                UnknownServiceResult unknown => ToolDispatcher.UnknownServiceError(unknown.Service,
+                    unknown.KnownServices),
+                InvalidSinceResult invalid => ToolDispatcher.Error("invalid_argument", invalid.Message, "since"),
+                SourcesStatusQueryResult sources => PageWithWindow(sources.Snapshot,
+                    window => SourcesStatusTool.RunFromQuery(sources, window)),
+                ErrorsRecentQueryResult errors => PageWithWindow(errors.Snapshot,
+                    window => ErrorsRecentTool.RunFromQuery(errors, window)),
+                TracesSlowestQueryResult slowest => PageResult(slowest.Snapshot,
+                    TracesSlowestTool.RunFromQuery(slowest, out var matched),
+                    ToolDispatcher.BuildWindow(slowest.Snapshot, windowSpec), matched),
+                LogsSearchQueryResult logs => PageResult(logs.Snapshot,
+                    LogsSearchTool.RunFromQuery(logs, ToolDispatcher.Text(input, "query")!),
+                    ToolDispatcher.BuildWindow(logs.Snapshot, windowSpec)),
+                ChangesRecentQueryResult changes => PageWithWindow(changes.Snapshot,
+                    window => ChangesRecentTool.RunFromQuery(changes, window)),
+                TracesGetQueryResult trace => PageWithWindow(trace.Snapshot,
+                    window => TracesGetTool.RunFromQuery(trace, window, ToolDispatcher.Text(input, "trace_id")!)),
+                null => throw new InvalidOperationException("Unexpected empty analytical result.")
+            };
         }
         catch (SnapshotUnavailableException error)
         {
             return ToolDispatcher.Error("not_found", error.Message, "snapshot_id", resourceId: snapshotId);
         }
-        catch (ToolInputException error)
+        catch (Exception error) when (ToolDispatcher.TryMapException(error) is { } mapped)
         {
-            return ToolDispatcher.Error("invalid_argument", error.Message, error.Field, error.Allowed);
-        }
-        catch (ToolNotFoundException error)
-        {
-            return ToolDispatcher.Error("not_found", error.Message, error.Field, null, error.ResourceId);
-        }
-        catch (FormatException)
-        {
-            return ToolDispatcher.Error("invalid_argument", "Malformed cursor or timestamp.", "cursor");
-        }
-        catch (OverflowException)
-        {
-            return ToolDispatcher.Error("invalid_argument", "Timestamp or count is outside its supported range.",
-                "since");
-        }
-        catch (ArgumentOutOfRangeException)
-        {
-            return ToolDispatcher.Error("invalid_argument", "Timestamp is outside its supported range.", "since");
-        }
-        catch (JsonException)
-        {
-            // A retained value nested past the JSON readers' depth, stored before ingest bounded nesting, cannot be
-            // rendered; the read is refused instead of failing the engine call.
-            return ToolDispatcher.Error("data_unavailable", "A retained record is nested too deeply to render.");
+            return mapped;
         }
     }
 }

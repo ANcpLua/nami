@@ -373,4 +373,137 @@ public sealed class AnalyticalEngineTests(TestContext context)
         Assert.IsNull(oddSpan.GenAiInputTokens);
         Assert.IsNull(oddSpan.ServiceName);
     }
+
+    [TestMethod]
+    public async Task CopyOnWriteSnapshot_RolledBackWrite_PreservesUnfrozenFlagAndFreezesOnNextCommit()
+    {
+        var path = Path.Combine(
+            context.TestTempDirectory ?? throw new InvalidOperationException("Missing test temp directory"),
+            "cow-rollback.duckdb");
+        var clock = new FakeTimeProvider(s_now);
+        var baseNs = TestData.Nanos(s_now.AddMinutes(-5));
+
+        await using var store = new DuckDbStore(path, timeProvider: clock);
+        var trace1 = 301.ToString("x32", CultureInfo.InvariantCulture);
+        await store.EnqueueAsync(new SpanBatch([
+            new SpanStorageRow
+            {
+                ProjectId = "default",
+                TraceId = trace1,
+                SpanId = 1.ToString("x16", CultureInfo.InvariantCulture),
+                Name = "before_rollback",
+                Kind = 2,
+                StartTimeUnixNano = baseNs,
+                EndTimeUnixNano = baseNs + 10_000_000,
+                DurationNs = 10_000_000,
+                StatusCode = 1,
+                ServiceName = "svc-a",
+                ResourceJson = """{"service.name":"svc-a"}"""
+            }
+        ]), context.CancellationToken);
+
+        var tools = new NamiToolService(store);
+        using var slowestArgs = JsonDocument.Parse("{}");
+        var before = await tools.InvokeAsync("traces_slowest", slowestArgs.RootElement, "default",
+            context.CancellationToken);
+        Assert.IsFalse(before.IsError);
+        var snapshotId = before.Content.GetProperty("snapshot_id").GetString()!;
+
+        // Trigger a write whose transaction rolls back AFTER FreezeLiveSnapshotsIfNeeded runs
+        // (LogId is NOT NULL, so staging/merge throws before CommitAsync).
+        await Assert.ThrowsAsync<DuckDBException>(() => store.InsertLogsAsync([
+            new LogStorageRow
+            {
+                ProjectId = "default",
+                LogId = null!,
+                TimeUnixNano = baseNs + 1_000_000,
+                ObservedTimeUnixNano = baseNs + 1_000_000,
+                SeverityNumber = 9,
+                ServiceName = "svc-a"
+            }
+        ], context.CancellationToken));
+
+        // The rolled-back transaction must have left payload NULL in read_snapshots.
+        await using (var probe = new DuckDBConnection($"DataSource={path}"))
+        {
+            probe.Open();
+            await using var cmd = probe.CreateCommand();
+            cmd.CommandText = "SELECT payload IS NULL FROM read_snapshots WHERE snapshot_id = $1";
+            cmd.Parameters.Add(new DuckDBParameter { Value = snapshotId });
+            Assert.IsTrue((bool)cmd.ExecuteScalar()!, "Rolled-back write must not leave a frozen payload behind.");
+        }
+
+        // A subsequent valid mutation must STILL see _hasUnfrozenSnapshots == 1 and freeze the live snapshot.
+        clock.Advance(TimeSpan.FromSeconds(10));
+        var trace2 = 302.ToString("x32", CultureInfo.InvariantCulture);
+        await store.EnqueueAsync(new SpanBatch([
+            new SpanStorageRow
+            {
+                ProjectId = "default",
+                TraceId = trace2,
+                SpanId = 2.ToString("x16", CultureInfo.InvariantCulture),
+                Name = "after_rollback",
+                Kind = 2,
+                StartTimeUnixNano = baseNs + 20_000_000,
+                EndTimeUnixNano = baseNs + 80_000_000,
+                DurationNs = 60_000_000,
+                StatusCode = 1,
+                ServiceName = "svc-a",
+                ResourceJson = """{"service.name":"svc-a"}"""
+            }
+        ]), context.CancellationToken);
+
+        using var replayArgs = JsonDocument.Parse($$$"""{"snapshot_id":"{{{snapshotId}}}"}""");
+        var replayed = await tools.InvokeAsync("traces_slowest", replayArgs.RootElement, "default",
+            context.CancellationToken);
+        Assert.IsFalse(replayed.IsError);
+        Assert.AreEqual(before.Content.GetRawText(), replayed.Content.GetRawText(),
+            "Snapshot must still be frozen and immutable after an earlier rolled-back write.");
+    }
+
+    [TestMethod]
+    public async Task ToolDispatcher_Page_TightMaxBytesAcrossCursorBoundary_PaginatesWithoutEnvelopeError()
+    {
+        var path = Path.Combine(
+            context.TestTempDirectory ?? throw new InvalidOperationException("Missing test temp directory"),
+            "cursor-margin.duckdb");
+        var clock = new FakeTimeProvider(s_now);
+        var baseNs = TestData.Nanos(s_now.AddMinutes(-5));
+
+        await using var store = new DuckDbStore(path, timeProvider: clock);
+        var spans = new List<SpanStorageRow>(6);
+        for (var i = 1; i <= 6; i++)
+        {
+            spans.Add(new SpanStorageRow
+            {
+                ProjectId = "default",
+                TraceId = i.ToString("x32", CultureInfo.InvariantCulture),
+                SpanId = i.ToString("x16", CultureInfo.InvariantCulture),
+                Name = $"operation-name-{i:D2}-padding-for-realistic-envelope",
+                Kind = 2,
+                StartTimeUnixNano = baseNs + (ulong)i * 1_000_000,
+                EndTimeUnixNano = baseNs + (ulong)i * 1_000_000 + (ulong)(10_000_000 * i),
+                DurationNs = (ulong)(10_000_000 * i),
+                StatusCode = 1,
+                ServiceName = "checkout",
+                ResourceJson = """{"service.name":"checkout"}"""
+            });
+        }
+
+        await store.EnqueueAsync(new SpanBatch(spans), context.CancellationToken);
+        var tools = new NamiToolService(store);
+
+        // Sweep tight max_bytes budgets across every byte offset from the minimum valid budget (1024)
+        // through 2 items so any cursor-margin underestimate (previously 160 vs 164-174 bytes) fails loudly.
+        for (var maxBytes = 1024; maxBytes <= 1280; maxBytes++)
+        {
+            using var args = JsonDocument.Parse($$$"""{"max_bytes":{{{maxBytes}}}}""");
+            var page = await tools.InvokeAsync("traces_slowest", args.RootElement, "default",
+                context.CancellationToken);
+            Assert.IsFalse(page.IsError,
+                $"max_bytes={maxBytes} should return a valid truncated page, got: {page.Content.GetRawText()}");
+            Assert.IsLessThanOrEqualTo(maxBytes, System.Text.Encoding.UTF8.GetByteCount(page.Content.GetRawText()));
+            Assert.IsGreaterThan(0, page.Content.GetProperty("traces").GetArrayLength());
+        }
+    }
 }

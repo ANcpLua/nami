@@ -47,7 +47,7 @@ internal sealed partial class DuckDbStore
                 throw new SnapshotUnavailableException();
             capturedAtNano = DuckDbValueReader.Read<ulong>(reader, 0, 0);
             watermarksJson = DuckDbValueReader.ReadString(reader, 1) ?? "[]";
-            payload = reader.IsDBNull(2) ? null : DuckDbValueReader.ReadBytes(reader, 2);
+            payload = DuckDbValueReader.ReadBytes(reader, 2);
         }
 
         // If a later write triggered Copy-on-Write before this MVCC transaction began, replay the frozen snapshot.

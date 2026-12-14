@@ -33,8 +33,10 @@ internal sealed class RootCauseEvaluator : IEvaluator
         CancellationToken cancellationToken = default)
     {
         var ctx = additionalContext?.OfType<ChaosEvalContext>().FirstOrDefault();
-        var text = modelResponse.Text ?? string.Empty;
-        var hit = ctx is not null && text.Contains(ctx.ExpectedKeyword, StringComparison.OrdinalIgnoreCase);
+        var text = modelResponse.Text;
+        var hit = ctx is not null
+                  && ctx.ToolCalls > 0
+                  && text.Contains(ctx.ExpectedKeyword, StringComparison.OrdinalIgnoreCase);
 
         var result = new EvaluationResult(
             new BooleanMetric(RootCauseHitMetric, hit, ctx is null

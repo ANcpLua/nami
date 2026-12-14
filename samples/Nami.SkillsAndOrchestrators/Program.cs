@@ -19,18 +19,19 @@ using var host = builder.Build();
 await host.StartAsync();
 
 var loggerFactory = host.Services.GetRequiredService<ILoggerFactory>();
-var logger = loggerFactory.CreateLogger("Nami.SkillsAndOrchestrators");
+var logger = loggerFactory.CreateLogger(SourceName);
 var meterFactory = host.Services.GetRequiredService<IMeterFactory>();
 
 using var activitySource = new ActivitySource(SourceName);
 using var meter = meterFactory.Create(SourceName);
-var orchestratorCounter = meter.CreateCounter<int>("nami.orchestrator.operations");
+var handoffCounter = meter.CreateCounter<int>("nami.orchestrator.handoffs");
+var fanOutCounter = meter.CreateCounter<int>("nami.orchestrator.fanout_workers");
 
 await using var mcp = await NamiMcpSession.ConnectAsync(sampleOptions, "nami-skills-and-orchestrators");
 using var anthropicClient = NamiAnthropicFactory.CreateClient();
 using var chatClient = NamiAnthropicFactory.CreateChatClient(
     anthropicClient,
-    sampleOptions.Model,
+    sampleOptions,
     $"orchestrators-{sampleOptions.ResourceProjectId}");
 
 var skillOptions = new AgentSkillsProviderOptions
@@ -55,6 +56,7 @@ AIAgent CreateAgent(
                 AIContextProviders = provider is null ? [] : [provider]
             })
         .AsBuilder()
+        .UseOpenTelemetry()
         .UseLogging(loggerFactory)
         .Build();
 
@@ -73,13 +75,13 @@ var handoff = new TriageHandoffOrchestrator(
         ["scrub-leak"] = scrubAuditor, ["latency-regression"] = latencyAuditor
     },
     activitySource,
-    orchestratorCounter);
+    handoffCounter);
 
 var parallelAudit = new ParallelAuditOrchestrator(
     [scrubAuditor, latencyAuditor],
     synthesizer,
     activitySource,
-    orchestratorCounter);
+    fanOutCounter);
 
 var handoffReport = await handoff.RunAsync("Checkout P95 jumped from 120ms to 2500ms after deploy.");
 OrchestratorLog.ReportCompleted(logger, "handoff", handoffReport);

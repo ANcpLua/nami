@@ -476,7 +476,8 @@ internal static class ToolValues
             {
                 AttributeIntValue number => number.Value.ToString(CultureInfo.InvariantCulture),
                 AttributeDoubleValue => CanonicalNumber(structured),
-                _ => structured.ToStableString()
+                AttributeBytesValue or AttributeKeyValueListValue => structured.ToStableString(),
+                null => throw new UnreachableException()
             },
             AttributeValue.ArrayValue array => array.ToStableString()
         };
