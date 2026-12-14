@@ -24,7 +24,7 @@
 
   <PropertyGroup Label="Telemetry and wire">
     <!-- renovate: datasource=nuget depName=OpenTelemetry -->
-    <OpenTelemetryVersion>1.21.0</OpenTelemetryVersion>
+    <OpenTelemetryVersion>1.22.0</OpenTelemetryVersion>
     <!-- renovate: datasource=nuget depName=Microsoft.Extensions.AI -->
     <MicrosoftExtensionsAiVersion>11.1.0</MicrosoftExtensionsAiVersion>
     <!-- renovate: datasource=nuget depName=Grpc.AspNetCore.Server -->
