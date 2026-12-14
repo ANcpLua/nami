@@ -67,7 +67,8 @@ public sealed partial class CredentialGateTests(TestContext context)
         ["resource_observations.project_id"] = null, ["resource_observations.observation_id"] = null,
         ["resource_observations.service_name"] = "traces.service",
         ["resource_observations.attributes_json"] = "traces.resource.string",
-        ["read_snapshots.project_id"] = null, ["read_snapshots.snapshot_id"] = null, ["read_snapshots.payload"] = "span.name",
+        ["read_snapshots.project_id"] = null, ["read_snapshots.snapshot_id"] = null,
+        ["read_snapshots.watermarks_json"] = "traces.service", ["read_snapshots.payload"] = "span.name",
         ["attribute_stability.project_id"] = null, ["attribute_stability.attribute_key"] = "span.key",
         ["attribute_stability.stability"] = null,
         // Written by no code since ingest renames nothing (F1); scanned all the same.
@@ -227,6 +228,10 @@ public sealed partial class CredentialGateTests(TestContext context)
                     } while (cursor is not null);
                 }
             }
+
+            // Trigger Copy-on-Write snapshot freezing so the gate also verifies read_snapshots.payload holds no credentials.
+            await SendAsync(host, transport, Signals.Logs,
+                Logs(time + 1, static place => "ordinary " + place, static place => "ordinary " + place, null));
         }
 
         return answers;

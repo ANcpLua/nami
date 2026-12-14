@@ -217,16 +217,31 @@ public sealed class AttributeObjectValueJsonConverter : JsonConverter<AttributeO
 {
     public override AttributeObjectValue Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
-        using var document = JsonDocument.ParseValue(ref reader);
-        var root = document.RootElement;
-        if (root.ValueKind != JsonValueKind.Object) throw new JsonException("AttributeObjectValue must be a JSON object.");
-        if (!root.TryGetProperty("kind", out var tagProperty) || tagProperty.ValueKind != JsonValueKind.String) throw new JsonException("AttributeObjectValue requires kind.");
-        var tag = tagProperty.GetString();
-        if (tag == "int") return root.Deserialize(options.GetTypeInfo<AttributeIntValue>()) ?? throw new JsonException("Missing AttributeIntValue case.");
-        if (tag == "double") return root.Deserialize(options.GetTypeInfo<AttributeDoubleValue>()) ?? throw new JsonException("Missing AttributeDoubleValue case.");
-        if (tag == "bytes") return root.Deserialize(options.GetTypeInfo<AttributeBytesValue>()) ?? throw new JsonException("Missing AttributeBytesValue case.");
-        if (tag == "kvlist") return root.Deserialize(options.GetTypeInfo<AttributeKeyValueListValue>()) ?? throw new JsonException("Missing AttributeKeyValueListValue case.");
-        throw new JsonException("Unknown AttributeObjectValue case.");
+        if (reader.TokenType != JsonTokenType.StartObject) throw new JsonException("AttributeObjectValue must be a JSON object.");
+        var scan = reader;
+        string? tag = null;
+        while (scan.Read() && scan.TokenType != JsonTokenType.EndObject)
+        {
+            if (scan.TokenType != JsonTokenType.PropertyName) throw new JsonException("AttributeObjectValue must be a JSON object.");
+            var isTag = scan.ValueTextEquals("kind"u8);
+            if (!scan.Read()) throw new JsonException("AttributeObjectValue requires kind.");
+            if (isTag)
+            {
+                if (scan.TokenType != JsonTokenType.String) throw new JsonException("AttributeObjectValue requires kind.");
+                tag = scan.GetString();
+                break;
+            }
+            if (!scan.TrySkip()) throw new JsonException("AttributeObjectValue must be a JSON object.");
+        }
+        if (tag is null) throw new JsonException("AttributeObjectValue requires kind.");
+        return tag switch
+        {
+            "int" => JsonSerializer.Deserialize(ref reader, options.GetTypeInfo<AttributeIntValue>()) ?? throw new JsonException("Missing AttributeIntValue case."),
+            "double" => JsonSerializer.Deserialize(ref reader, options.GetTypeInfo<AttributeDoubleValue>()) ?? throw new JsonException("Missing AttributeDoubleValue case."),
+            "bytes" => JsonSerializer.Deserialize(ref reader, options.GetTypeInfo<AttributeBytesValue>()) ?? throw new JsonException("Missing AttributeBytesValue case."),
+            "kvlist" => JsonSerializer.Deserialize(ref reader, options.GetTypeInfo<AttributeKeyValueListValue>()) ?? throw new JsonException("Missing AttributeKeyValueListValue case."),
+            _ => throw new JsonException("Unknown AttributeObjectValue case.")
+        };
     }
 
     public override void Write(Utf8JsonWriter writer, AttributeObjectValue value, JsonSerializerOptions options)

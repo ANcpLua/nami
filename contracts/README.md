@@ -120,7 +120,7 @@ compiles TypeSpec with warnings as errors, and emits these committed artifacts:
   by MCP, tool catalog, shared protocol limits, configuration names and contract revision.
 - `json-schema/<tool>.input.json` and `<tool>.result.json`: the twelve self-contained wire schemas
   consumed by the MCP host and by downstream type generators.
-- `json-schema/raw/nami-tools`: the official `@typespec/json-schema` declaration bundle.
+- `json-schema/raw/<Type>.schema.json`: the official `@typespec/json-schema` declaration files (TypeSpec 1.19 `file-name: "{name}.schema.{ext}"`).
 - `openapi/nami.openapi.json`: the common TypeSpec program's wire projection and `/health` contract.
 
 The official JSON Schema emitter currently uses source member names and does not apply

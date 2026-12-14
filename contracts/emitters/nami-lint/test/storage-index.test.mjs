@@ -53,7 +53,7 @@ test("storage-index-composite: non-unique indexes over more than one column", as
   const tester = await testRule(composite);
   await tester.expect(spans(`indexes: "SessionId;ProjectId,SessionId;ProjectId,ServiceName"`)).toEmitDiagnostics({
     code: code(composite),
-    message: /^Table 'spans' declares 2 non-unique indexes over more than one column: 'ProjectId,SessionId', 'ProjectId,ServiceName'\. DuckDB documents that only single-column indexes are eligible for index scans \(https:\/\/duckdb\.org\/docs\/1\.5\/guides\/performance\/indexing#art-index-scans\)/,
+    message: /^Table 'spans' declares 2 non-unique indexes over more than one column: 'ProjectId,SessionId', 'ProjectId,ServiceName'\. DuckDB documents that only single-column indexes are eligible for index scans \(https:\/\/duckdb\.org\/docs\/2\.0\/guides\/performance\/indexing#art-index-scans\)/,
   });
 });
 

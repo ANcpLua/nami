@@ -15,14 +15,29 @@ public sealed class MetricNumberValueJsonConverter : JsonConverter<MetricNumberV
 {
     public override MetricNumberValue Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
-        using var document = JsonDocument.ParseValue(ref reader);
-        var root = document.RootElement;
-        if (root.ValueKind != JsonValueKind.Object) throw new JsonException("MetricNumberValue must be a JSON object.");
-        if (!root.TryGetProperty("kind", out var tagProperty) || tagProperty.ValueKind != JsonValueKind.String) throw new JsonException("MetricNumberValue requires kind.");
-        var tag = tagProperty.GetString();
-        if (tag == "int") return root.Deserialize(options.GetTypeInfo<Nami.Api.Contracts.Common.AttributeIntValue>()) ?? throw new JsonException("Missing Nami.Api.Contracts.Common.AttributeIntValue case.");
-        if (tag == "double") return root.Deserialize(options.GetTypeInfo<Nami.Api.Contracts.Common.AttributeDoubleValue>()) ?? throw new JsonException("Missing Nami.Api.Contracts.Common.AttributeDoubleValue case.");
-        throw new JsonException("Unknown MetricNumberValue case.");
+        if (reader.TokenType != JsonTokenType.StartObject) throw new JsonException("MetricNumberValue must be a JSON object.");
+        var scan = reader;
+        string? tag = null;
+        while (scan.Read() && scan.TokenType != JsonTokenType.EndObject)
+        {
+            if (scan.TokenType != JsonTokenType.PropertyName) throw new JsonException("MetricNumberValue must be a JSON object.");
+            var isTag = scan.ValueTextEquals("kind"u8);
+            if (!scan.Read()) throw new JsonException("MetricNumberValue requires kind.");
+            if (isTag)
+            {
+                if (scan.TokenType != JsonTokenType.String) throw new JsonException("MetricNumberValue requires kind.");
+                tag = scan.GetString();
+                break;
+            }
+            if (!scan.TrySkip()) throw new JsonException("MetricNumberValue must be a JSON object.");
+        }
+        if (tag is null) throw new JsonException("MetricNumberValue requires kind.");
+        return tag switch
+        {
+            "int" => JsonSerializer.Deserialize(ref reader, options.GetTypeInfo<Nami.Api.Contracts.Common.AttributeIntValue>()) ?? throw new JsonException("Missing Nami.Api.Contracts.Common.AttributeIntValue case."),
+            "double" => JsonSerializer.Deserialize(ref reader, options.GetTypeInfo<Nami.Api.Contracts.Common.AttributeDoubleValue>()) ?? throw new JsonException("Missing Nami.Api.Contracts.Common.AttributeDoubleValue case."),
+            _ => throw new JsonException("Unknown MetricNumberValue case.")
+        };
     }
 
     public override void Write(Utf8JsonWriter writer, MetricNumberValue value, JsonSerializerOptions options)
@@ -44,16 +59,31 @@ public sealed class MetricPointDataJsonConverter : JsonConverter<MetricPointData
 {
     public override MetricPointData Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
-        using var document = JsonDocument.ParseValue(ref reader);
-        var root = document.RootElement;
-        if (root.ValueKind != JsonValueKind.Object) throw new JsonException("MetricPointData must be a JSON object.");
-        if (!root.TryGetProperty("kind", out var tagProperty) || tagProperty.ValueKind != JsonValueKind.String) throw new JsonException("MetricPointData requires kind.");
-        var tag = tagProperty.GetString();
-        if (tag == "number") return root.Deserialize(options.GetTypeInfo<MetricNumberPointData>()) ?? throw new JsonException("Missing MetricNumberPointData case.");
-        if (tag == "histogram") return root.Deserialize(options.GetTypeInfo<MetricHistogramPointData>()) ?? throw new JsonException("Missing MetricHistogramPointData case.");
-        if (tag == "exponential_histogram") return root.Deserialize(options.GetTypeInfo<MetricExponentialHistogramPointData>()) ?? throw new JsonException("Missing MetricExponentialHistogramPointData case.");
-        if (tag == "summary") return root.Deserialize(options.GetTypeInfo<MetricSummaryPointData>()) ?? throw new JsonException("Missing MetricSummaryPointData case.");
-        throw new JsonException("Unknown MetricPointData case.");
+        if (reader.TokenType != JsonTokenType.StartObject) throw new JsonException("MetricPointData must be a JSON object.");
+        var scan = reader;
+        string? tag = null;
+        while (scan.Read() && scan.TokenType != JsonTokenType.EndObject)
+        {
+            if (scan.TokenType != JsonTokenType.PropertyName) throw new JsonException("MetricPointData must be a JSON object.");
+            var isTag = scan.ValueTextEquals("kind"u8);
+            if (!scan.Read()) throw new JsonException("MetricPointData requires kind.");
+            if (isTag)
+            {
+                if (scan.TokenType != JsonTokenType.String) throw new JsonException("MetricPointData requires kind.");
+                tag = scan.GetString();
+                break;
+            }
+            if (!scan.TrySkip()) throw new JsonException("MetricPointData must be a JSON object.");
+        }
+        if (tag is null) throw new JsonException("MetricPointData requires kind.");
+        return tag switch
+        {
+            "number" => JsonSerializer.Deserialize(ref reader, options.GetTypeInfo<MetricNumberPointData>()) ?? throw new JsonException("Missing MetricNumberPointData case."),
+            "histogram" => JsonSerializer.Deserialize(ref reader, options.GetTypeInfo<MetricHistogramPointData>()) ?? throw new JsonException("Missing MetricHistogramPointData case."),
+            "exponential_histogram" => JsonSerializer.Deserialize(ref reader, options.GetTypeInfo<MetricExponentialHistogramPointData>()) ?? throw new JsonException("Missing MetricExponentialHistogramPointData case."),
+            "summary" => JsonSerializer.Deserialize(ref reader, options.GetTypeInfo<MetricSummaryPointData>()) ?? throw new JsonException("Missing MetricSummaryPointData case."),
+            _ => throw new JsonException("Unknown MetricPointData case.")
+        };
     }
 
     public override void Write(Utf8JsonWriter writer, MetricPointData value, JsonSerializerOptions options)

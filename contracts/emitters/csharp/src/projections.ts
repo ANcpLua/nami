@@ -11,9 +11,8 @@ function appendProjection(program: Program, files: Map<string, ProjectionFile>, 
   const output = outputFor(program, target);
   if (!output) throw new Error(`${target.name} requires an output profile`);
   const key = `${output.directory}:${output.namespace}`;
-  const file = files.get(key) ?? {directory: output.directory, namespace: output.namespace, methods: []};
+  const file = files.getOrInsertComputed(key, () => ({ directory: output.directory, namespace: output.namespace, methods: [] }));
   file.methods.push(method);
-  files.set(key, file);
 }
 async function writeProjections(program: Program, files: Map<string, ProjectionFile>, filename: string, className?: string): Promise<void> {
   for (const file of files.values()) {
@@ -38,7 +37,7 @@ export async function emitCatalogProjections(program: Program): Promise<void> {
       const method = ({string:"AsString",long:"AsInt64",double:"AsDouble",bool:"AsBool"} as Record<string,string>)[type];
       if (!method) throw new Error(`Unsupported catalog projection type ${type}`);
       const name = pascal(property.name);
-      return `        ${name} = Nami.SemanticConventions.CollectorSemanticAttributeCatalog.${symbol} is { } key${index} ? attributes.GetValueOrDefault(key${index})?.${method}() : null,`;
+      return `        ${name} = Nami.SemanticConventions.CollectorSemanticAttributeCatalog.${symbol} is { } key${index} ? attributes.GetValueOrDefault(key${index}).${method}() : null,`;
     });
     appendProjection(program,files,target,`internal static class ${target.name}Factory\n{\n    internal static ${mapType(program,target)} FromAttributes(IReadOnlyDictionary<string, ${mapType(program,valueType)}> attributes) => new()\n    {\n${assignments.join("\n")}\n    };\n}`);
   }

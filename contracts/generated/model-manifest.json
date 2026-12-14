@@ -923,8 +923,8 @@
         }
       },
       {
-        "code": "expiresUnixNano",
-        "json": "expiresUnixNano",
+        "code": "capturedAtUnixNano",
+        "json": "capturedAtUnixNano",
         "optional": false,
         "nullable": false,
         "column": {
@@ -932,12 +932,31 @@
         }
       },
       {
-        "code": "payload",
-        "json": "payload",
+        "code": "expiresUnixNano",
+        "json": "expiresUnixNano",
         "optional": false,
         "nullable": false,
         "column": {
-          "order": 3,
+          "order": 3
+        }
+      },
+      {
+        "code": "watermarksJson",
+        "json": "watermarksJson",
+        "optional": false,
+        "nullable": false,
+        "column": {
+          "order": 4,
+          "sqlType": "JSON"
+        }
+      },
+      {
+        "code": "payload",
+        "json": "payload",
+        "optional": true,
+        "nullable": true,
+        "column": {
+          "order": 5,
           "sqlType": "BLOB"
         }
       }
@@ -1555,7 +1574,7 @@
         "optional": true,
         "nullable": true,
         "column": {
-          "order": 12
+          "order": 10
         }
       },
       {
@@ -1564,7 +1583,7 @@
         "optional": true,
         "nullable": true,
         "column": {
-          "order": 13
+          "order": 11
         }
       }
     ]

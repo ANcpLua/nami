@@ -19,7 +19,7 @@ options:
     emitter-output-dir: "{project-root}/json-schema/raw"
     file-type: json
     seal-object-schemas: true
-    bundleId: "nami-tools"
+    file-name: "{name}.schema.{ext}"
 linter:
   extends:
     - "@typespec/http/all"

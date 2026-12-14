@@ -128,7 +128,7 @@ public sealed class ChildProcessTests(TestContext context) : IAsyncDisposable
         var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var output = new StringBuilder();
         var execution = ChildProcess.RunAsync(Shell(
-                "printf 'process-error\\n' >&2; printf 'process-ready\\n'; sleep 600"),
+                "printf 'process-error\\n' >&2; printf 'process-ready\\n'; exec sleep 600"),
             "cancellation probe", cancellation.Token, new ChildProcessOptions
             {
                 StandardOutputReceived = chunk =>
@@ -150,7 +150,7 @@ public sealed class ChildProcessTests(TestContext context) : IAsyncDisposable
     public async Task ChildProcess_ExecutionDeadlineExpires_TerminatesAndRetainsOutput()
     {
         var failure = await Assert.ThrowsExactlyAsync<TimeoutException>(() => ChildProcess.RunAsync(Shell(
-                "printf 'deadline-output\\n'; printf 'deadline-error\\n' >&2; sleep 600"),
+                "printf 'deadline-output\\n'; printf 'deadline-error\\n' >&2; exec sleep 600"),
             "deadline probe", context.CancellationToken,
             new ChildProcessOptions { ExecutionTimeout = TimeSpan.FromSeconds(5) }));
         Assert.Contains("execution deadline", failure.Message);

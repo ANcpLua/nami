@@ -19,13 +19,22 @@ internal static class SourcesStatusTool
             .Concat(snapshot.Resources.Select(static r => r.ServiceName)).Distinct(StringComparer.Ordinal)
             .Where(window.Matches).Order(StringComparer.Ordinal).ToArray();
         if (services.Length == 0) services = [window.Service ?? "unknown"];
-        var rows = new List<JsonObject>();
+        return BuildRows(services, snapshot.Signals, window, snapshot.Signals.Count);
+    }
+
+    public static ToolRows RunFromQuery(SourcesStatusQueryResult query, ToolWindow window) =>
+        BuildRows(query.Services, query.Snapshot.Signals, window, query.EvidenceCount);
+
+    private static ToolRows BuildRows(string[] services, IReadOnlyList<SignalWatermarkRow> allSignals,
+        ToolWindow window, long evidenceCount)
+    {
+        var rows = new List<JsonObject>(services.Length);
         foreach (var service in services)
         {
-            var signals = new List<SignalStatus>();
+            var signals = new List<SignalStatus>(3);
             foreach (var signal in new[] { "traces", "metrics", "logs" })
             {
-                var lastSeen = snapshot.Signals.Where(s => s.ServiceName == service && s.Signal == signal)
+                var lastSeen = allSignals.Where(s => s.ServiceName == service && s.Signal == signal)
                     .Select(static s => s.LastSeenUnixNano).DefaultIfEmpty(0UL).Max();
                 var active = lastSeen != 0 && lastSeen >= NamiTimeConversions.ToUnixNanoUnsigned(window.Start);
                 SignalStatus status;
@@ -48,7 +57,7 @@ internal static class SourcesStatusTool
             rows.Add(ToolValues.Json(new SourceStatus { Service = service, Signals = signals }));
         }
 
-        return new ToolRows("services", rows, snapshot.Signals.Count, ["traces", "metrics", "logs"],
+        return new ToolRows("services", rows, evidenceCount, ["traces", "metrics", "logs"],
             ContractFields.For<ProjectedSourceStatus>());
     }
 
@@ -105,6 +114,50 @@ internal static class ErrorsRecentTool
             }
         }
 
+        return GroupErrors(errors, snapshot.Spans.Count + snapshot.Logs.Count);
+    }
+
+    public static ToolRows RunFromQuery(ErrorsRecentQueryResult query, ToolWindow window)
+    {
+        var errors = new List<Occurrence>();
+        var correlatedLogs = new HashSet<(string?, string?)>();
+        foreach (var log in query.Logs)
+        {
+            var time = (log.TimeUnixNano is > 0 ? log.TimeUnixNano : log.ObservedTimeUnixNano is > 0 ? log.ObservedTimeUnixNano : null)
+                       ?? log.ReceivedTimeUnixNano ?? 0;
+            if (!window.Contains(time, "logs") ||
+                ToolValues.EventName(log.EventName, log.AttributesJson) != "exception") continue;
+            var type = ToolValues.Attribute(log.AttributesJson, "exception.type") ??
+                       ToolValues.Attribute(log.AttributesJson, "error.type") ?? "exception";
+            var operation = log.SpanName ?? "log";
+            errors.Add(new Occurrence(type, operation, time, log.TraceId, "log_event"));
+            correlatedLogs.Add((log.TraceId, log.SpanId));
+        }
+
+        foreach (var span in query.Spans)
+        {
+            var events = SpanChildStorage.DeserializeEvents(span.EventsJson) ?? [];
+            var exceptions = events.Where(static e => e.Name == "exception").ToArray();
+            errors.AddRange(from error in exceptions
+                let time = error.TimeUnixNano == 0 ? span.StartTimeUnixNano : error.TimeUnixNano
+                where window.Contains(time, "traces")
+                select new Occurrence(
+                    ToolValues.Attribute(error.AttributesJson, "exception.type") ?? "exception", span.Name, time,
+                    span.TraceId, "span_event"));
+
+            if (span.StatusCode == 2 && window.Contains(span.StartTimeUnixNano, "traces") && exceptions.Length == 0 &&
+                !correlatedLogs.Contains((span.TraceId, span.SpanId)))
+            {
+                errors.Add(new Occurrence(ToolValues.Attribute(span.AttributesJson, "error.type") ?? "error", span.Name,
+                    span.StartTimeUnixNano, span.TraceId, "span_status"));
+            }
+        }
+
+        return GroupErrors(errors, query.EvidenceCount);
+    }
+
+    private static ToolRows GroupErrors(List<Occurrence> errors, long evidenceCount)
+    {
         var groups = errors.GroupBy(static e => (e.Type, e.Operation)).OrderByDescending(static g => g.Count())
             .ThenBy(static g => g.Key.Type, StringComparer.Ordinal)
             .ThenBy(static g => g.Key.Operation, StringComparer.Ordinal)
@@ -124,7 +177,7 @@ internal static class ErrorsRecentTool
                         .Order(StringComparer.Ordinal).FirstOrDefault()
                 });
             }).ToArray();
-        return new ToolRows("groups", groups, snapshot.Spans.Count + snapshot.Logs.Count, ["traces", "logs"],
+        return new ToolRows("groups", groups, evidenceCount, ["traces", "logs"],
             ContractFields.For<ProjectedErrorGroup>());
     }
 
@@ -165,6 +218,21 @@ internal static class TracesSlowestTool
         return new ToolRows("traces", traces, snapshot.Spans.Count, ["traces"],
             ContractFields.For<ProjectedSlowTrace>());
     }
+
+    public static ToolRows RunFromQuery(TracesSlowestQueryResult query, out int? matched)
+    {
+        matched = query.MatchedCount;
+        var traces = query.Traces.Select(static t => ToolValues.Json(new SlowTrace
+        {
+            TraceId = t.TraceId,
+            Operation = t.Operation,
+            DurationMs = t.ElapsedNs / 1_000_000d,
+            StartedAt = ToolDispatcher.Timestamp(t.StartTimeUnixNano),
+            Status = t.Status
+        })).ToArray();
+        return new ToolRows("traces", traces, query.EvidenceCount, ["traces"],
+            ContractFields.For<ProjectedSlowTrace>());
+    }
 }
 
 internal static class LogsSearchTool
@@ -191,14 +259,47 @@ internal static class LogsSearchTool
         return new ToolRows("records", logs, snapshot.Logs.Count, ["logs"],
             ContractFields.For<ProjectedLogHit>());
     }
+
+    public static ToolRows RunFromQuery(LogsSearchQueryResult result, string query)
+    {
+        var hits = new List<JsonObject>(result.Logs.Count);
+        for (var i = 0; i < result.Logs.Count; i++)
+        {
+            var l = result.Logs[i];
+            var body = ToolValues.Body(l.Body);
+            if (!body.Contains(query, StringComparison.Ordinal))
+                continue;
+            var effective = l.TimeUnixNano is > 0 ? l.TimeUnixNano
+                : l.ObservedTimeUnixNano is > 0 ? l.ObservedTimeUnixNano : null;
+            hits.Add(ToolValues.Json(new LogHit
+            {
+                Timestamp = ToolDispatcher.Timestamp(effective ?? l.ReceivedTimeUnixNano ?? 0),
+                Severity = l.SeverityText ?? ToolValues.Severity(l.SeverityNumber),
+                Body = body,
+                Service = l.ServiceName ?? "unknown",
+                TraceId = l.TraceId,
+                SpanId = l.SpanId
+            }));
+        }
+
+        return new ToolRows("records", hits, result.EvidenceCount, ["logs"],
+            ContractFields.For<ProjectedLogHit>());
+    }
 }
 
 internal static class ChangesRecentTool
 {
-    public static ToolRows Run(TelemetrySnapshot snapshot, ToolWindow window)
+    public static ToolRows Run(TelemetrySnapshot snapshot, ToolWindow window) =>
+        ComputeChanges(snapshot.Resources, snapshot.Resources.Count, window);
+
+    public static ToolRows RunFromQuery(ChangesRecentQueryResult query, ToolWindow window) =>
+        ComputeChanges(query.Resources, query.TotalResources, window);
+
+    private static ToolRows ComputeChanges(IReadOnlyList<ResourceObservationRow> resources, long totalResources,
+        ToolWindow window)
     {
         var changes = new List<JsonObject>();
-        foreach (var service in snapshot.Resources.Where(r => window.Matches(r.ServiceName))
+        foreach (var service in resources.Where(r => window.Matches(r.ServiceName))
                      .GroupBy(static r => r.ServiceName).OrderBy(static g => g.Key, StringComparer.Ordinal))
         {
             var prior = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -237,7 +338,7 @@ internal static class ChangesRecentTool
         var rows = changes.OrderByDescending(static r => r["observed_at"]!.GetValue<string>(), StringComparer.Ordinal)
             .ThenBy(static r => r["service"]!.GetValue<string>(), StringComparer.Ordinal)
             .ThenBy(static r => r["source_key"]!.GetValue<string>(), StringComparer.Ordinal).ToArray();
-        return new ToolRows("changes", rows, snapshot.Resources.Count, ["traces", "metrics", "logs"],
+        return new ToolRows("changes", rows, totalResources, ["traces", "metrics", "logs"],
             ContractFields.For<ProjectedChange>());
     }
 
@@ -262,7 +363,15 @@ internal static class TracesGetTool
         var whole = window with { Start = DateTimeOffset.UnixEpoch };
         var spans = snapshot.Spans.Where(s => s.TraceId == traceId && whole.Contains(s.StartTimeUnixNano, "traces"))
             .OrderBy(static s => s.StartTimeUnixNano).ThenBy(static s => s.SpanId, StringComparer.Ordinal).ToArray();
-        if (spans.Length == 0 || !spans.Any(s => window.Matches(s.ServiceName)))
+        return BuildTrace(spans, window, traceId);
+    }
+
+    public static ToolRows RunFromQuery(TracesGetQueryResult query, ToolWindow window, string traceId) =>
+        BuildTrace(query.Spans, window, traceId);
+
+    private static ToolRows BuildTrace(IReadOnlyList<SpanStorageRow> spans, ToolWindow window, string traceId)
+    {
+        if (spans.Count == 0 || !spans.Any(s => window.Matches(s.ServiceName)))
             throw new ToolNotFoundException("trace_id", traceId);
         var ids = spans.Select(static s => s.SpanId).ToHashSet(StringComparer.Ordinal);
         var root = spans.FirstOrDefault(s => s.ParentSpanId is null || !ids.Contains(s.ParentSpanId)) ?? spans[0];
@@ -272,7 +381,7 @@ internal static class TracesGetTool
         {
             TraceId = traceId,
             RootSpan = ToolValues.SpanModel(root),
-            SpanCount = spans.Length,
+            SpanCount = spans.Count,
             DurationNs = ToolValues.Elapsed(start, end),
             StartTime = ToolDispatcher.Timestamp(start),
             EndTime = ToolDispatcher.Timestamp(end),
@@ -281,7 +390,7 @@ internal static class TracesGetTool
             HasError = spans.Any(static span => span.StatusCode == 2),
             Spans = [.. spans.Select(ToolValues.SpanModel)]
         });
-        return new ToolRows("trace", [result], spans.Length, ["traces"],
+        return new ToolRows("trace", [result], spans.Count, ["traces"],
             ContractFields.For<ProjectedTrace>(), true);
     }
 }
@@ -337,10 +446,12 @@ internal static class ToolValues
     ///     The event name of a log record, derived at read time: the record's event-name field, or, for a sender that
     ///     names its events in the deprecated <c>event.name</c> attribute only, that attribute as it was sent.
     /// </summary>
-    internal static string? EventName(LogStorageRow log)
+    internal static string? EventName(LogStorageRow log) => EventName(log.EventName, log.AttributesJson);
+
+    internal static string? EventName(string? eventName, string? attributesJson)
     {
-        if (log.EventName is not null) return log.EventName;
-        return log.AttributesJson is { } json && json.Contains("\"event.name\"", StringComparison.Ordinal)
+        if (eventName is not null) return eventName;
+        return attributesJson is { } json && json.Contains("\"event.name\"", StringComparison.Ordinal)
             ? Text(StoredAttributeJson.Attribute(json, "event.name"))
             : null;
     }
@@ -367,7 +478,7 @@ internal static class ToolValues
                 AttributeDoubleValue => CanonicalNumber(structured),
                 _ => structured.ToStableString()
             },
-            _ => value.ToStableString()
+            AttributeValue.ArrayValue array => array.ToStableString()
         };
     }
 

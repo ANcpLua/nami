@@ -86,11 +86,6 @@ scalar IsoDuration extends string;
 // Size & Count Scalars
 // =============================================================================
 
-#suppress "@ancplua/typespec-nami-lint/unreachable-declaration" "unused at 48bdb08: nothing in the contract references it, no type is generated from it and no hand-written C# or TypeScript names its schema; removing it changes three generated schema files and no generated type"
-@doc("Token count (for LLM operations)")
-@minValue(0)
-scalar TokenCount extends JsonInteger;
-
 @doc("A JSON integer exactly representable in both JavaScript and C#. Larger integers use decimal string encoding.")
 @minValue(-9007199254740991)
 @maxValue(9007199254740991)

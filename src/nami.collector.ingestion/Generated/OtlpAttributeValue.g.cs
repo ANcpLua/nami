@@ -3,35 +3,59 @@
 using System;
 using System.Collections.Generic;
 namespace Nami.Collector.Ingestion;
-internal enum OtlpAttributeValueKind { Empty, String, Bool, Int, Double, Bytes, Array, KeyValueList }
-internal sealed partial class OtlpAttributeValue
+internal enum OtlpAttributeValueKind : byte { Empty, String, Bool, Int, Double, Bytes, Array, KeyValueList }
+[System.Runtime.CompilerServices.Union]
+internal readonly partial struct OtlpAttributeValue : System.Runtime.CompilerServices.IUnion
 {
-    private readonly bool _bool;
-    private readonly long _int;
-    private readonly double _double;
-    private readonly object? _reference;
-    private OtlpAttributeValue(OtlpAttributeValueKind kind, bool @bool = default, long @int = default, double @double = default, object? reference = null)
+    [System.Runtime.InteropServices.ExtendedLayout(System.Runtime.InteropServices.ExtendedLayoutKind.CUnion)]
+    private readonly struct ScalarSlot
     {
-        Kind = kind;
-        _bool = @bool;
-        _int = @int;
-        _double = @double;
-        _reference = reference;
+        public readonly bool Bool;
+        public readonly long Int;
+        public readonly double Double;
+        public ScalarSlot(bool value) { this = default; Bool = value; }
+        public ScalarSlot(long value) { this = default; Int = value; }
+        public ScalarSlot(double value) { this = default; Double = value; }
     }
+    private readonly ScalarSlot _scalar;
+    private readonly object? _reference;
     public OtlpAttributeValueKind Kind { get; }
-    public static OtlpAttributeValue Empty { get; } = new(OtlpAttributeValueKind.Empty);
-    public static OtlpAttributeValue FromString(string value) => new(OtlpAttributeValueKind.String, reference: value);
+    public bool HasValue => Kind != OtlpAttributeValueKind.Empty;
+    public object? Value => Kind switch
+    {
+        OtlpAttributeValueKind.Empty => null,
+        OtlpAttributeValueKind.Bool => _scalar.Bool,
+        OtlpAttributeValueKind.Int => _scalar.Int,
+        OtlpAttributeValueKind.Double => _scalar.Double,
+        _ => _reference
+    };
+    public OtlpAttributeValue(string value) { Kind = OtlpAttributeValueKind.String; _reference = value; }
+    public OtlpAttributeValue(bool value) { Kind = OtlpAttributeValueKind.Bool; _scalar = new(value); }
+    public OtlpAttributeValue(long value) { Kind = OtlpAttributeValueKind.Int; _scalar = new(value); }
+    public OtlpAttributeValue(double value) { Kind = OtlpAttributeValueKind.Double; _scalar = new(value); }
+    public OtlpAttributeValue(byte[] value) { Kind = OtlpAttributeValueKind.Bytes; _reference = value; }
+    public OtlpAttributeValue(IReadOnlyList<Nami.Collector.Ingestion.OtlpAttributeValue> value) { Kind = OtlpAttributeValueKind.Array; _reference = value; }
+    public OtlpAttributeValue(IReadOnlyDictionary<string, Nami.Collector.Ingestion.OtlpAttributeValue> value) { Kind = OtlpAttributeValueKind.KeyValueList; _reference = value; }
+    public bool TryGetValue([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out string? value) { if (Kind == OtlpAttributeValueKind.String) { value = (string)_reference!; return true; } value = default; return false; }
+    public bool TryGetValue(out bool value) { if (Kind == OtlpAttributeValueKind.Bool) { value = _scalar.Bool; return true; } value = default; return false; }
+    public bool TryGetValue(out long value) { if (Kind == OtlpAttributeValueKind.Int) { value = _scalar.Int; return true; } value = default; return false; }
+    public bool TryGetValue(out double value) { if (Kind == OtlpAttributeValueKind.Double) { value = _scalar.Double; return true; } value = default; return false; }
+    public bool TryGetValue([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out byte[]? value) { if (Kind == OtlpAttributeValueKind.Bytes) { value = (byte[])_reference!; return true; } value = default; return false; }
+    public bool TryGetValue([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out IReadOnlyList<Nami.Collector.Ingestion.OtlpAttributeValue>? value) { if (Kind == OtlpAttributeValueKind.Array) { value = (IReadOnlyList<Nami.Collector.Ingestion.OtlpAttributeValue>)_reference!; return true; } value = default; return false; }
+    public bool TryGetValue([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out IReadOnlyDictionary<string, Nami.Collector.Ingestion.OtlpAttributeValue>? value) { if (Kind == OtlpAttributeValueKind.KeyValueList) { value = (IReadOnlyDictionary<string, Nami.Collector.Ingestion.OtlpAttributeValue>)_reference!; return true; } value = default; return false; }
+    public static OtlpAttributeValue Empty => default;
+    public static OtlpAttributeValue FromString(string value) => new(value);
     public string? AsString() => Kind == OtlpAttributeValueKind.String ? (string)_reference! : null;
-    public static OtlpAttributeValue FromBool(bool value) => new(OtlpAttributeValueKind.Bool, @bool: value);
-    public bool? AsBool() => Kind == OtlpAttributeValueKind.Bool ? _bool : null;
-    public static OtlpAttributeValue FromInt(long value) => new(OtlpAttributeValueKind.Int, @int: value);
-    public long? AsInt64() => Kind == OtlpAttributeValueKind.Int ? _int : null;
-    public static OtlpAttributeValue FromDouble(double value) => new(OtlpAttributeValueKind.Double, @double: value);
-    public double? AsDouble() => Kind == OtlpAttributeValueKind.Double ? _double : null;
-    public static OtlpAttributeValue FromBytes(byte[] value) => new(OtlpAttributeValueKind.Bytes, reference: value);
+    public static OtlpAttributeValue FromBool(bool value) => new(value);
+    public bool? AsBool() => Kind == OtlpAttributeValueKind.Bool ? _scalar.Bool : null;
+    public static OtlpAttributeValue FromInt(long value) => new(value);
+    public long? AsInt64() => Kind == OtlpAttributeValueKind.Int ? _scalar.Int : null;
+    public static OtlpAttributeValue FromDouble(double value) => new(value);
+    public double? AsDouble() => Kind == OtlpAttributeValueKind.Double ? _scalar.Double : null;
+    public static OtlpAttributeValue FromBytes(byte[] value) => new(value);
     public byte[]? AsBytes() => Kind == OtlpAttributeValueKind.Bytes ? (byte[])_reference! : null;
-    public static OtlpAttributeValue FromArray(IReadOnlyList<Nami.Collector.Ingestion.OtlpAttributeValue> value) => new(OtlpAttributeValueKind.Array, reference: value);
+    public static OtlpAttributeValue FromArray(IReadOnlyList<Nami.Collector.Ingestion.OtlpAttributeValue> value) => new(value);
     public IReadOnlyList<Nami.Collector.Ingestion.OtlpAttributeValue>? AsArray() => Kind == OtlpAttributeValueKind.Array ? (IReadOnlyList<Nami.Collector.Ingestion.OtlpAttributeValue>)_reference! : null;
-    public static OtlpAttributeValue FromKeyValueList(IReadOnlyDictionary<string, Nami.Collector.Ingestion.OtlpAttributeValue> value) => new(OtlpAttributeValueKind.KeyValueList, reference: value);
+    public static OtlpAttributeValue FromKeyValueList(IReadOnlyDictionary<string, Nami.Collector.Ingestion.OtlpAttributeValue> value) => new(value);
     public IReadOnlyDictionary<string, Nami.Collector.Ingestion.OtlpAttributeValue>? AsKeyValueList() => Kind == OtlpAttributeValueKind.KeyValueList ? (IReadOnlyDictionary<string, Nami.Collector.Ingestion.OtlpAttributeValue>)_reference! : null;
 }

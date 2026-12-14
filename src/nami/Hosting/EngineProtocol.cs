@@ -121,8 +121,8 @@ internal sealed class EngineProtocol(
     /// </summary>
     private async ValueTask Accept(ReadOnlySequence<byte> frame)
     {
-        var request = Decode(frame, out var refused);
-        if (request is null)
+        var command = Decode(frame, out var refused);
+        if (command is not { } parsed)
         {
             if (refused is null)
                 Drop("a frame that is not an engine request");
@@ -132,41 +132,48 @@ internal sealed class EngineProtocol(
             return;
         }
 
-        if (request.Method == "cancel")
+        if (parsed is EngineCancel cancel)
         {
-            if (request.Revision != ContractRevision.Value)
+            if (cancel.Revision != ContractRevision.Value)
                 Drop("a cancel frame for another contract revision");
-            else if (_pending.TryGetValue(request.Id, out var active) &&
-                     _pending.TryRemove(KeyValuePair.Create(request.Id, active)))
+            else if (_pending.TryGetValue(cancel.Id, out var active) &&
+                     _pending.TryRemove(KeyValuePair.Create(cancel.Id, active)))
                 active.Cancel();
             return;
         }
 
-        if (request.Revision != ContractRevision.Value)
+        var (id, revision) = parsed switch
         {
-            await Respond(request.Id, ToolDispatcher.Error("collector_contract_mismatch",
+            EngineCall request => (request.Id, request.Revision),
+            EngineHealth health => (health.Id, health.Revision),
+            _ => throw new UnreachableException()
+        };
+
+        if (revision != ContractRevision.Value)
+        {
+            await Respond(id, ToolDispatcher.Error("collector_contract_mismatch",
                 "The request names a different contract revision than this engine serves.").Content, true);
             return;
         }
 
         if (_pending.Count >= EngineLimits.MaxPendingDefault)
         {
-            await Respond(request.Id, ToolDispatcher.Error("collector_unavailable",
+            await Respond(id, ToolDispatcher.Error("collector_unavailable",
                 "The engine already serves its limit of pending requests.", retryable: true).Content, true);
             return;
         }
 
         var call = new PendingCall(_lifetime.Token);
-        if (!_pending.TryAdd(request.Id, call))
+        if (!_pending.TryAdd(id, call))
         {
             call.Dispose();
-            await Respond(request.Id, ToolDispatcher.Error("invalid_argument",
+            await Respond(id, ToolDispatcher.Error("invalid_argument",
                 "The engine already serves a request with this id.", "id").Content, true);
             return;
         }
 
         _tasks.RemoveAll(static task => task.IsCompletedSuccessfully);
-        _tasks.Add(Execute(request, call));
+        _tasks.Add(Execute(parsed, id, call));
     }
 
     /// <summary>One line on the diagnostics stream for a frame that names no request to refuse.</summary>
@@ -175,7 +182,7 @@ internal sealed class EngineProtocol(
         _diagnostics.WriteLine("nami engine: dropped " + what + ".");
     }
 
-    private async Task Execute(EngineRequest request, PendingCall cancellation)
+    private async Task Execute(EngineCommand command, string id, PendingCall cancellation)
     {
         var entered = false;
         var previous = Activity.Current;
@@ -184,27 +191,30 @@ internal sealed class EngineProtocol(
         {
             await _execution.WaitAsync(cancellation.Token);
             entered = true;
-            if (request.Method == "health")
+            if (command is EngineHealth)
             {
-                await Reply(request.Id, cancellation, await HealthAsync(services, cancellation.Token), false);
+                await Reply(id, cancellation, await HealthAsync(services, cancellation.Token), false);
                 return;
             }
 
+            if (command is not EngineCall request)
+                throw new UnreachableException();
+
             var options = services.GetRequiredService<IOptions<OtlpApiKeyOptions>>().Value;
-            var credential = OtlpApiKeyValidator.Resolve(request.Credential.Value, options);
+            var credential = OtlpApiKeyValidator.Resolve(request.Credential, options);
             if (options.IsApiKeyMode && (credential is null || !credential.Roles.HasFlag(ApiKeyRoles.Read)))
             {
                 var denied = ToolDispatcher.Error("unauthorized", "A project-bound read credential is required.");
-                await Reply(request.Id, cancellation, denied.Content, true);
+                await Reply(id, cancellation, denied.Content, true);
                 return;
             }
 
-            if (!ActivityContext.TryParse(request.Traceparent.Value, request.Tracestate.Value, out var parent))
+            if (!ActivityContext.TryParse(request.Traceparent, request.Tracestate, out var parent))
                 Activity.Current = null;
             // The name a caller sends is the caller's text. nami's own span and metric carry it only when it is the
             // name of one of nami's tools, taken from nami's own list; any other name is "_OTHER" and the span is
             // named by the method alone.
-            var tool = ToolDispatcher.Names.FirstOrDefault(name => string.Equals(name, request.Name.Value, StringComparison.Ordinal));
+            var tool = ToolDispatcher.Names.FirstOrDefault(name => string.Equals(name, request.Name, StringComparison.Ordinal));
             activity = NamiTelemetry.Source.StartActivity(tool is null ? "tools/call" : "tools/call " + tool,
                 ActivityKind.Server, parent);
             activity?.SetTag("mcp.method.name", "tools/call");
@@ -213,7 +223,7 @@ internal sealed class EngineProtocol(
             try
             {
                 var result = await services.GetRequiredService<NamiToolService>().InvokeAsync(
-                    request.Name.Value ?? "", request.Input.GetValueOrDefault(),
+                    request.Name, request.Input,
                     credential?.ProjectId ?? ProjectScope.DefaultProjectId,
                     cancellation.Token);
                 if (result.IsError)
@@ -223,7 +233,7 @@ internal sealed class EngineProtocol(
                         activity?.SetTag(ErrorAttributes.Type, code.GetString());
                 }
 
-                await Reply(request.Id, cancellation, result.Content, result.IsError);
+                await Reply(id, cancellation, result.Content, result.IsError);
             }
             finally
             {
@@ -240,7 +250,7 @@ internal sealed class EngineProtocol(
             activity?.SetStatus(ActivityStatusCode.Error);
             NamiTelemetry.RecordException(error, services.GetRequiredService<ILoggerFactory>().CreateLogger("nami"));
             var failure = ToolDispatcher.Error("internal_error", "The engine could not complete the request.");
-            await Reply(request.Id, cancellation, failure.Content, true);
+            await Reply(id, cancellation, failure.Content, true);
         }
         finally
         {
@@ -248,7 +258,7 @@ internal sealed class EngineProtocol(
             Activity.Current = previous;
             if (entered) _execution.Release();
             // By value: after a cancel freed this id, the same id may name a newer call.
-            _pending.TryRemove(KeyValuePair.Create(request.Id, cancellation));
+            _pending.TryRemove(KeyValuePair.Create(id, cancellation));
             cancellation.Dispose();
         }
     }
@@ -292,16 +302,18 @@ internal sealed class EngineProtocol(
     ///     unpaired UTF-16 surrogate. That request is refused alone, by the id in <paramref name="refused" />; a frame
     ///     whose id cannot be read leaves it null.
     /// </summary>
-    private static EngineRequest? Decode(ReadOnlySequence<byte> frame, out string? refused)
+    private static EngineCommand? Decode(ReadOnlySequence<byte> frame, out string? refused)
     {
         refused = null;
         try
         {
             using var document = JsonDocument.Parse(frame);
-            if (ContractJson.Validate("Engine.EngineRequest", document.RootElement) is { } issue)
-                throw new InvalidDataException("Invalid engine request: " + issue.Field);
-            return document.RootElement.Deserialize(ContractTypes.TypeInfo<EngineRequest>())
-                   ?? throw new InvalidDataException("Missing engine request.");
+            if (ContractJson.Validate("Engine.EngineCommand", document.RootElement) is { } issue)
+                throw new InvalidDataException("Invalid engine command: " + issue.Field);
+            var command = document.RootElement.Deserialize(ContractTypes.TypeInfo<EngineCommand>());
+            if (command.Value is null)
+                throw new InvalidDataException("Missing engine command.");
+            return command;
         }
         catch (Exception error) when (error is JsonException or InvalidDataException or InvalidOperationException)
         {

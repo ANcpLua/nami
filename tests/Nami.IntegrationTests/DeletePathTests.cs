@@ -49,7 +49,7 @@ public sealed partial class DeletePathTests(TestContext context)
         Storage + "DuckDbStore.MetricObservations.cs RefreshMetricProjections: DROP TABLE",
         Storage + "DuckDbStore.MetricObservations.cs RebuildMetricProjections: DELETE FROM metric_points",
         Storage + "DuckDbStore.MetricObservations.cs RebuildMetricProjections: DELETE FROM metric_exemplars",
-        Storage + "DuckDbStore.Snapshots.cs ReadSnapshotAsync: DELETE FROM read_snapshots",
+        Storage + "DuckDbStore.Snapshots.cs PurgeExpiredSnapshots: DELETE FROM read_snapshots",
         Storage + "DuckDbStore.cs DropTables: DROP TABLE",
         "internal/nami.collector.storage.generators/DuckDbEmitter.cs EmitStagedInsert: DROP TABLE"
     ];

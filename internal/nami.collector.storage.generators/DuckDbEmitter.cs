@@ -13,9 +13,11 @@ internal static class DuckDbEmitter
         sb.AppendLine();
         sb.AppendLine("using System;");
         sb.AppendLine("using System.Collections.Concurrent;");
+        sb.AppendLine("using System.Collections.Generic;");
         sb.AppendLine("using System.Data.Common;");
         sb.AppendLine("using System.Runtime.CompilerServices;");
         sb.AppendLine("using System.Text;");
+        sb.AppendLine("using System.Threading;");
         sb.AppendLine("using DuckDB.NET.Data;");
         sb.AppendLine($"namespace {table.Namespace};");
         sb.AppendLine();
@@ -402,8 +404,10 @@ internal static class DuckDbEmitter
             : $"SELECT coalesce(max(occurrences), 0) FROM (SELECT count(*) AS occurrences FROM {stage} GROUP BY {keyList})") + ";");
         var target = SqlIdentifier.Quote(table.TableName);
         sb.AppendLine("/// <summary>Moves the whole batch, in the order it was appended.</summary>");
+        var hasSequence = table.Columns.Any(static column => !string.IsNullOrEmpty(column.SequenceName));
+        var orderClause = hasSequence ? $" ORDER BY {sequenceColumn}" : "";
         sb.AppendLine(Constant("MergeStageSql",
-            $"INSERT INTO {target} ({columnList}) SELECT {columnList} FROM {stage} ORDER BY {sequenceColumn}") +
+            $"INSERT INTO {target} ({columnList}) SELECT {columnList} FROM {stage}{orderClause}") +
             " + InsertConflictSql;");
         sb.AppendLine("/// <summary>Moves the $1-th occurrence of every key: a batch that repeats a key is applied one occurrence after the other.</summary>");
         sb.AppendLine(keyList.Length is 0
@@ -421,6 +425,105 @@ internal static class DuckDbEmitter
         sb.AppendLine("appender.EndRow();");
         sb.EndBlock();
         sb.AppendLine();
+
+        if (table.ArrowEligible)
+            EmitArrowStageBatch(sb, table, insertColumns, sequenceColumn);
+    }
+
+    private static void EmitArrowStageBatch(
+        IndentedStringBuilder sb,
+        DuckDbTableInfo table,
+        DuckDbColumnInfo[] insertColumns,
+        string sequenceColumn)
+    {
+        sb.AppendLine("private static readonly global::Apache.Arrow.Schema s_stageArrowSchema = new(");
+        sb.AppendLine("new global::Apache.Arrow.Field[]");
+        sb.BeginBlock();
+        foreach (var column in insertColumns)
+        {
+            var arrowType = ResolveArrowDataType(column);
+            var nullable = column.IsNullable ? "true" : "false";
+            sb.AppendLine($"new(\"{SourceString.EscapeCSharpString(column.ColumnName)}\", {arrowType}, {nullable}),");
+        }
+        sb.AppendLine($"new(\"{sequenceColumn}\", global::Apache.Arrow.Types.Int64Type.Default, false)");
+        sb.EndBlock("}, null);");
+        sb.AppendLine();
+
+        sb.AppendLine("/// <summary>Appends a batch to the stage via DuckDBArrowAppender (zero-reflection columnar Arrow IPC).</summary>");
+        sb.AppendLine($"public static void AppendStageBatchArrow(DuckDBConnection connection, IReadOnlyList<{table.TypeName}> rows, CancellationToken ct)");
+        sb.BeginBlock();
+        sb.AppendLine("var count = rows.Count;");
+        for (var i = 0; i < insertColumns.Length; i++)
+            sb.AppendLine($"var b{i} = {ResolveArrowBuilderInit(insertColumns[i])};");
+        sb.AppendLine("var bSeq = new global::Apache.Arrow.Int64Array.Builder().Reserve(count);");
+        sb.AppendLine("for (var i = 0; i < count; i++)");
+        sb.BeginBlock();
+        sb.AppendLine("if ((i & 0xFF) is 0) ct.ThrowIfCancellationRequested();");
+        sb.AppendLine("var row = rows[i];");
+        for (var i = 0; i < insertColumns.Length; i++)
+            sb.AppendLine(BuildArrowAppendStatement(insertColumns[i], $"b{i}"));
+        sb.AppendLine("bSeq.Append((long)i);");
+        sb.EndBlock();
+        sb.AppendLine("var arrays = new global::Apache.Arrow.IArrowArray[]");
+        sb.BeginBlock();
+        for (var i = 0; i < insertColumns.Length; i++)
+            sb.AppendLine($"b{i}.Build(),");
+        sb.AppendLine("bSeq.Build()");
+        sb.EndBlock("};");
+        sb.AppendLine("using var batch = new global::Apache.Arrow.RecordBatch(s_stageArrowSchema, arrays, count);");
+        sb.AppendLine("using var appender = connection.CreateArrowAppender(\"temp\", \"main\", StageTableName);");
+        sb.AppendLine("appender.AppendBatch(batch);");
+        sb.EndBlock();
+        sb.AppendLine();
+    }
+
+    private static string ResolveArrowDataType(DuckDbColumnInfo column) => column.PropertyType.TrimEnd('?') switch
+    {
+        "string" or "System.String" => "global::Apache.Arrow.Types.StringType.Default",
+        "byte" or "System.Byte" => "global::Apache.Arrow.Types.UInt8Type.Default",
+        "int" or "System.Int32" => "global::Apache.Arrow.Types.Int32Type.Default",
+        "uint" or "System.UInt32" => "global::Apache.Arrow.Types.UInt32Type.Default",
+        "long" or "System.Int64" => "global::Apache.Arrow.Types.Int64Type.Default",
+        "ulong" or "System.UInt64" => "global::Apache.Arrow.Types.UInt64Type.Default",
+        "double" or "System.Double" => "global::Apache.Arrow.Types.DoubleType.Default",
+        "byte[]" or "System.Byte[]" => "global::Apache.Arrow.Types.BinaryType.Default",
+        _ => throw new InvalidOperationException(
+            $"No Apache Arrow type mapping for {column.PropertyType} on {column.PropertyName}.")
+    };
+
+    private static string ResolveArrowBuilderInit(DuckDbColumnInfo column) => column.PropertyType.TrimEnd('?') switch
+    {
+        "string" or "System.String" => "new global::Apache.Arrow.StringArray.Builder()",
+        "byte" or "System.Byte" => "new global::Apache.Arrow.UInt8Array.Builder().Reserve(count)",
+        "int" or "System.Int32" => "new global::Apache.Arrow.Int32Array.Builder().Reserve(count)",
+        "uint" or "System.UInt32" => "new global::Apache.Arrow.UInt32Array.Builder().Reserve(count)",
+        "long" or "System.Int64" => "new global::Apache.Arrow.Int64Array.Builder().Reserve(count)",
+        "ulong" or "System.UInt64" => "new global::Apache.Arrow.UInt64Array.Builder().Reserve(count)",
+        "double" or "System.Double" => "new global::Apache.Arrow.DoubleArray.Builder().Reserve(count)",
+        "byte[]" or "System.Byte[]" => "new global::Apache.Arrow.BinaryArray.Builder()",
+        _ => throw new InvalidOperationException(
+            $"No Apache Arrow builder mapping for {column.PropertyType} on {column.PropertyName}.")
+    };
+
+    private static string BuildArrowAppendStatement(DuckDbColumnInfo column, string builder)
+    {
+        var prop = $"row.{column.PropertyName}";
+        var baseType = column.PropertyType.TrimEnd('?');
+        if (baseType is "string" or "System.String")
+        {
+            return column.IsNullable
+                ? $"if ({prop} is {{ }} v_{builder}) {builder}.Append(v_{builder}); else {builder}.AppendNull();"
+                : $"{builder}.Append({prop});";
+        }
+        if (baseType is "byte[]" or "System.Byte[]")
+        {
+            return column.IsNullable
+                ? $"if ({prop} is {{ }} v_{builder}) {builder}.Append((ReadOnlySpan<byte>)v_{builder}); else {builder}.AppendNull();"
+                : $"{builder}.Append((ReadOnlySpan<byte>){prop});";
+        }
+        return column.IsNullable
+            ? $"if ({prop} is {{ }} v_{builder}) {builder}.Append(v_{builder}); else {builder}.AppendNull();"
+            : $"{builder}.Append({prop});";
     }
 
     private static string ResolveStageSqlType(DuckDbColumnInfo column) => column.PropertyType.TrimEnd('?') switch

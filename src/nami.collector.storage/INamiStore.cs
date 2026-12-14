@@ -15,6 +15,13 @@ internal sealed class NamiSchemaMismatchException(string? message, Exception? in
 internal interface INamiStore : IAsyncDisposable
 {
     Task<TelemetrySnapshot> ReadSnapshotAsync(string projectId, string? snapshotId = null, CancellationToken ct = default);
+
+    async Task<AnalyticalResult> QueryAnalyticsAsync(
+        string projectId,
+        string? snapshotId,
+        AnalyticalQuery query,
+        CancellationToken ct = default) =>
+        new FrozenSnapshotResult(await ReadSnapshotAsync(projectId, snapshotId, ct).ConfigureAwait(false));
     ValueTask EnqueueAsync(SpanBatch batch, CancellationToken ct = default);
     Task InsertLogsAsync(IReadOnlyList<LogStorageRow> logs, CancellationToken ct = default);
 

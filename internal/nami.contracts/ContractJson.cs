@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
@@ -79,6 +80,18 @@ public static class ContractJson
         var result = JsonSerializer.SerializeToElement(typed, type);
         Require(name, result);
         return result;
+    }
+
+    /// <summary>Validates an already-projected contract <see cref="JsonObject" /> once without a redundant model roundtrip.</summary>
+    public static JsonElement ValidateAndSerialize(string name, JsonObject value)
+    {
+        var buffer = new ArrayBufferWriter<byte>(4096);
+        using (var writer = new Utf8JsonWriter(buffer))
+            value.WriteTo(writer);
+        using var document = JsonDocument.Parse(buffer.WrittenMemory, new JsonDocumentOptions { MaxDepth = 63 });
+        var element = document.RootElement;
+        Require(name, element);
+        return element.Clone();
     }
 
     public static JsonElement ToElement(JsonNode? value)

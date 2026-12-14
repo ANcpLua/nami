@@ -392,22 +392,21 @@ export const COLUMN_DECORATOR = "duckDbColumn";
 
 /**
  * Secondary indexes one table may declare before `storage-index-budget` asks
- * for a review. Set between the second largest table at 48bdb08 (`logs`, 5)
- * and the largest (`spans`, 19), so the gate reports today's outlier and any
- * table that grows towards it. Override for one run with
+ * for a review. DuckDB 2.0 maintains free min/max zone maps per row group on
+ * every column, so only selective point-lookup columns (e.g. `TraceId`,
+ * `ExpiresUnixNano`) justify an ART index. Override for one run with
  * `--linter-rule '@ancplua/typespec-nami-lint/storage-index-budget={"maxIndexes":N}'`.
  */
-export const STORAGE_INDEX_BUDGET = 8;
+export const STORAGE_INDEX_BUDGET = 4;
 
 /**
  * The page the composite-index rule rests on: "Indexes are only eligible for
  * index scans if they index a single column without expressions." This is the
- * documentation of DuckDB 1.5, the line nami runs through DuckDB.NET 1.5.6.1;
- * the 1.3, 1.4 and 2.0 pages carry the same sentence (read on 12 Nov 2026).
- * Move the link with the engine. The rule repeats the sentence and checks
- * structure only; it makes no claim about measured performance.
+ * documentation of DuckDB 2.0, the line nami runs through DuckDB.NET 2.0.1
+ * (verified 2026-12-14). Move the link with the engine. The rule repeats the
+ * sentence and checks structure only; it makes no claim about measured performance.
  */
-export const DUCKDB_INDEX_SCAN_URL = "https://duckdb.org/docs/1.5/guides/performance/indexing#art-index-scans";
+export const DUCKDB_INDEX_SCAN_URL = "https://duckdb.org/docs/2.0/guides/performance/indexing#art-index-scans";
 
 // =============================================================================
 // Duplicate-shape policy

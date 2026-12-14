@@ -14,7 +14,6 @@ function applyExact(node, metadata) {
   if (variants) { for (const variant of variants) if (variant.type !== "null") applyExact(variant, metadata); return; }
   node.pattern = encodedIntegerPattern({format: metadata.kind, minimum:metadata.minimum, maximum:metadata.maximum}, "TypeSpec exact numeric metadata");
   for (const key of ["minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum"]) delete node[key];
-  if (metadata.default !== undefined) node.default=metadata.default;
 }
 for (const [name,metadata] of Object.entries(exact.scalars)) applyExact(schemas[name], metadata);
 for (const [name,fields] of Object.entries(exact.properties))
@@ -164,12 +163,25 @@ const definitions = new Map();
 
 /** A component schema, normalized once and shared by every place that inlines it. */
 function definition(name) {
-  let normalized = definitions.get(name);
-  if (normalized === undefined) {
-    normalized = normalize(schemas[name], name);
-    definitions.set(name, normalized);
-  }
-  return normalized;
+  return definitions.getOrInsertComputed(name, () => normalize(schemas[name], name));
+}
+
+/**
+ * TypeSpec 1.19 compact nullable union: collapse `anyOf: [primary, { type: "null" }]` into
+ * `{ ...primary, type: [primary.type, "null"] }` when `primary` is a single primitive type without
+ * `enum`, `const`, `$ref` or nested combinators (so null never trips an untyped assertion).
+ */
+const nonCompactKeywords = new Set(["enum", "const", "$ref", "allOf", "anyOf", "oneOf"]);
+function compactNullable(node) {
+  if (!Array.isArray(node.anyOf) || node.anyOf.length !== 2) return node;
+  if (Object.keys(node).some((key) => key !== "anyOf" && (key === "type" || nonCompactKeywords.has(key)))) return node;
+  const nullIndex = node.anyOf.findIndex((branch) => isObject(branch) && Object.keys(branch).length === 1 && branch.type === "null");
+  if (nullIndex < 0) return node;
+  const primary = node.anyOf[1 - nullIndex];
+  if (!isObject(primary) || typeof primary.type !== "string" || primary.type === "null") return node;
+  if (Object.keys(primary).some((key) => nonCompactKeywords.has(key))) return node;
+  const { anyOf: _, ...outer } = node;
+  return { ...primary, ...outer, type: [primary.type, "null"] };
 }
 
 function normalize(node, context) {
@@ -250,7 +262,7 @@ function normalizeKeywords(node, context) {
     // the C# bytes converter can silently normalize a non-canonical spelling.
     result.pattern = "^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/][AQgw]==|[A-Za-z0-9+/]{2}[AEIMQUYcgkosw048]=)?$";
   }
-  return normalizeFormat(result, context);
+  return compactNullable(normalizeFormat(result, context));
 }
 
 /** The recursive definitions a document references, directly or through one another. */
@@ -296,18 +308,22 @@ Object.values(allDocuments).forEach(checkSupported);
 await mkdir(`${csharpGeneratedDirectory}/Api/Contracts`, { recursive: true });
 await writeFile(contractSchemasPath, `${JSON.stringify(allDocuments)}\n`);
 
-// The official JSON-Schema emitter supplies the explicitly exported declaration set.
+// The official JSON-Schema emitter supplies the explicitly exported declaration set
+// (TypeSpec 1.19 `file-name: "{name}.schema.{ext}"` emits one file per `@jsonSchema` model).
 // Its current emitter does not honor @encodedName(application/json) or @encode(string),
 // so publish the wire-normalized OpenAPI projection for runtime validation. Both emitters
 // consume the same TypeSpec program; no schema or constraint is hand-maintained here.
-const exported = JSON.parse(await readFile(`${jsonSchemaDirectory}/raw/nami-tools`, "utf8")).$defs;
 const manifest = JSON.parse(await readFile(new URL("../generated/wire-manifest.json", import.meta.url), "utf8"));
 const operations = manifest.tools.map(tool => tool.input.slice("Tools.".length, -"Input".length));
 const snake = value => value.replace(/([a-z0-9])([A-Z])/g, "$1_$2").toLowerCase();
 for (const operation of operations) {
   for (const [suffix, kind] of [["Input", "input"], ["Result", "result"]]) {
     const name = `${operation}${suffix}`;
-    if (!(name in exported)) throw new Error(`JSON-Schema emitter did not export ${name}`);
+    try {
+      JSON.parse(await readFile(`${jsonSchemaDirectory}/raw/${name}.schema.json`, "utf8"));
+    } catch {
+      throw new Error(`JSON-Schema emitter did not export ${name}.schema.json`);
+    }
     const schema = allDocuments[`Tools.${name}`];
     if (!schema) throw new Error(`Wire schema missing for ${name}`);
     await writeFile(`${jsonSchemaDirectory}/${snake(operation)}.${kind}.json`, `${JSON.stringify(schema, null, 2)}\n`);

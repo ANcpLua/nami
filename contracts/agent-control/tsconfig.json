@@ -1,8 +1,12 @@
 {
   "compilerOptions": {
-    "target": "ES2022",
+    "target": "ES2026",
+    "lib": [
+      "ES2026"
+    ],
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
+    "composite": true,
     "strict": true,
     "noEmit": false,
     "types": [
@@ -13,6 +17,9 @@
     "rootDir": "src",
     "declaration": true
   },
+  "references": [
+    { "path": "../emitters/nami-lint" }
+  ],
   "include": [
     "src/**/*.ts"
   ]

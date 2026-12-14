@@ -44,7 +44,7 @@ internal sealed partial class DuckDbStore
     private static readonly StagedInsert<MetricPointRow> s_metricPointStage = new(MetricPointRow.StageTableName,
         MetricPointRow.CreateStageSql, MetricPointRow.StageKeyOccurrencesSql, MetricPointRow.MergeStageSql,
         MetricPointRow.MergeStageOccurrenceSql, MetricPointRow.DropStageSql, MetricPointRow.AppendStageRow,
-        MetricPointRow.InsertSql, MetricPointRow.AddParameters);
+        MetricPointRow.InsertSql, MetricPointRow.AddParameters, MetricPointRow.AppendStageBatchArrow);
 
     /// <summary>The temporary table of the writer's connection that names the measurements a set of statements projects.</summary>
     private const string ProjectionKeys = "temp.main.metric_projection_keys";

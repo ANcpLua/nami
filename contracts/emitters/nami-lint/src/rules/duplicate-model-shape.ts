@@ -82,9 +82,7 @@ export const duplicateModelShapeRule = createRule({
           const own = [...declaration.properties.values()].filter((property) => property.sourceProperty === undefined);
           if (own.length < MIN_DUPLICATE_SHAPE_PROPERTIES) continue;
           const shape = shapeOf(program, declaration);
-          const group = groups.get(shape.signature);
-          if (group) group.models.push(declaration);
-          else groups.set(shape.signature, { size: shape.size, models: [declaration] });
+          groups.getOrInsertComputed(shape.signature, () => ({ size: shape.size, models: [] })).models.push(declaration);
         }
 
         const duplicates = [...groups.values()].filter((group) => group.models.length > 1);

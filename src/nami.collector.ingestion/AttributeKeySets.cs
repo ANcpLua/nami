@@ -9,7 +9,7 @@ internal static class AttributeLookupExtensions
 {
     internal static string? GetSessionId(this IReadOnlyDictionary<string, OtlpAttributeValue> attributes)
     {
-        return attributes.GetValueOrDefault(CollectorSemanticAttributeCatalog.SessionId)?.AsString() is
+        return attributes.GetValueOrDefault(CollectorSemanticAttributeCatalog.SessionId).AsString() is
             { Length: > 0 } value
             ? value
             : null;

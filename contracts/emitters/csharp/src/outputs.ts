@@ -86,18 +86,17 @@ export async function emitOutputs(program: Program): Promise<void> {
     const output = outputFor(program, model);
     if (!output || !model.name || isApplied(program,"csharpType",model) || seen.has(model) || model.namespace?.name === "TypeSpec") return;
     seen.add(model);
-    const values = groups.get(output) ?? [];
-    values.push(model); groups.set(output, values);
+    groups.getOrInsertComputed(output, () => []).push(model);
   }, enum(type) {
     const output = outputFor(program,type);
     if (!output) return;
-    const values = enums.get(output) ?? []; values.push(type); enums.set(output, values);
-    if (!groups.has(output)) groups.set(output,[]);
+    enums.getOrInsertComputed(output, () => []).push(type);
+    groups.getOrInsertComputed(output, () => []);
   }, union(type) {
     const output = outputFor(program, type);
     if (!output || !type.name || isApplied(program,"csharpType",type) || !mixedUnionShape(program, type)) return;
-    const values = mixedUnions.get(output) ?? []; values.push(type); mixedUnions.set(output, values);
-    if (!groups.has(output)) groups.set(output, []);
+    mixedUnions.getOrInsertComputed(output, () => []).push(type);
+    groups.getOrInsertComputed(output, () => []);
   } });
   const slotUnions: Union[] = [];
   navigateProgram(program, { union(union) { if (isApplied(program,"slotValue",union)) slotUnions.push(union); } });

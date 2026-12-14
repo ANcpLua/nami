@@ -7,13 +7,14 @@ internal sealed partial class DuckDbStore
     private static readonly StagedInsert<MetricSeriesRow> s_metricSeriesStage = new(MetricSeriesRow.StageTableName,
         MetricSeriesRow.CreateStageSql, MetricSeriesRow.StageKeyOccurrencesSql, MetricSeriesRow.MergeStageSql,
         MetricSeriesRow.MergeStageOccurrenceSql, MetricSeriesRow.DropStageSql, MetricSeriesRow.AppendStageRow,
-        MetricSeriesRow.InsertSql, MetricSeriesRow.AddParameters);
+        MetricSeriesRow.InsertSql, MetricSeriesRow.AddParameters, MetricSeriesRow.AppendStageBatchArrow);
 
     private static readonly StagedInsert<MetricObservationRow> s_metricObservationStage = new(
         MetricObservationRow.StageTableName, MetricObservationRow.CreateStageSql,
         MetricObservationRow.StageKeyOccurrencesSql, MetricObservationRow.MergeStageSql,
         MetricObservationRow.MergeStageOccurrenceSql, MetricObservationRow.DropStageSql,
-        MetricObservationRow.AppendStageRow, MetricObservationRow.InsertSql, MetricObservationRow.AddParameters);
+        MetricObservationRow.AppendStageRow, MetricObservationRow.InsertSql, MetricObservationRow.AddParameters,
+        MetricObservationRow.AppendStageBatchArrow);
 
     public async Task InsertMetricsAsync(
         IReadOnlyList<MetricSeriesRow> series,
@@ -28,6 +29,9 @@ internal sealed partial class DuckDbStore
         {
             await using var tx = await con.BeginTransactionAsync(token).ConfigureAwait(false);
             using var rollbackUninterrupted = WriterInterrupt.EndBeforeTheTransactionDoes();
+            FreezeLiveSnapshotsIfNeeded(con, tx,
+                series.Select(static row => row.ProjectId).Concat(observations.Select(static row => row.ProjectId)),
+                token);
             // Series first: a point is only reachable through its series row, so writing the
             // point first would expose an unjoinable sample to a concurrent reader.
             InsertRowsStaged(con, tx, series, s_metricSeriesStage, token);
@@ -38,10 +42,11 @@ internal sealed partial class DuckDbStore
                 arriving.TryAdd(new MetricObservationKey(row.ProjectId, row.SeriesId, row.TimeUnixNano), row);
             RefreshMetricProjections(con, tx, [.. arriving.Keys], arriving, token);
 
-            RecordIngestion(con, tx, "metrics",
+            var recordedKeys = RecordIngestion(con, tx, "metrics",
                 series.Select(static row => new ArrivingResource(row.ProjectId, row.ServiceName,
                     row.ResourceJson, row.AttributesJson, row.ScopeAttributesJson, row.AttributeRenames)), token);
             await tx.CommitAsync(token).ConfigureAwait(false);
+            CommitRecordedStabilityKeys(recordedKeys);
         }, ct).ConfigureAwait(false);
     }
 
@@ -57,6 +62,7 @@ internal sealed partial class DuckDbStore
         {
             await using var transaction = await con.BeginTransactionAsync(token).ConfigureAwait(false);
             using var rollbackUninterrupted = WriterInterrupt.EndBeforeTheTransactionDoes();
+            FreezeLiveSnapshotsIfNeeded(con, transaction, projectIds: null, token);
 
             var deletedPoints = 0;
             var affected = new HashSet<MetricObservationKey>();

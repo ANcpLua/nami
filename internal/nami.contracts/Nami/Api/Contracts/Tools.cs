@@ -15,14 +15,29 @@ public sealed class SignalStatusJsonConverter : JsonConverter<SignalStatus>
 {
     public override SignalStatus Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
-        using var document = JsonDocument.ParseValue(ref reader);
-        var root = document.RootElement;
-        if (root.ValueKind != JsonValueKind.Object) throw new JsonException("SignalStatus must be a JSON object.");
-        if (!root.TryGetProperty("kind", out var tagProperty) || tagProperty.ValueKind != JsonValueKind.String) throw new JsonException("SignalStatus requires kind.");
-        var tag = tagProperty.GetString();
-        if (tag == "active") return root.Deserialize(options.GetTypeInfo<ActiveSignalStatus>()) ?? throw new JsonException("Missing ActiveSignalStatus case.");
-        if (tag == "silent") return root.Deserialize(options.GetTypeInfo<SilentSignalStatus>()) ?? throw new JsonException("Missing SilentSignalStatus case.");
-        throw new JsonException("Unknown SignalStatus case.");
+        if (reader.TokenType != JsonTokenType.StartObject) throw new JsonException("SignalStatus must be a JSON object.");
+        var scan = reader;
+        string? tag = null;
+        while (scan.Read() && scan.TokenType != JsonTokenType.EndObject)
+        {
+            if (scan.TokenType != JsonTokenType.PropertyName) throw new JsonException("SignalStatus must be a JSON object.");
+            var isTag = scan.ValueTextEquals("kind"u8);
+            if (!scan.Read()) throw new JsonException("SignalStatus requires kind.");
+            if (isTag)
+            {
+                if (scan.TokenType != JsonTokenType.String) throw new JsonException("SignalStatus requires kind.");
+                tag = scan.GetString();
+                break;
+            }
+            if (!scan.TrySkip()) throw new JsonException("SignalStatus must be a JSON object.");
+        }
+        if (tag is null) throw new JsonException("SignalStatus requires kind.");
+        return tag switch
+        {
+            "active" => JsonSerializer.Deserialize(ref reader, options.GetTypeInfo<ActiveSignalStatus>()) ?? throw new JsonException("Missing ActiveSignalStatus case."),
+            "silent" => JsonSerializer.Deserialize(ref reader, options.GetTypeInfo<SilentSignalStatus>()) ?? throw new JsonException("Missing SilentSignalStatus case."),
+            _ => throw new JsonException("Unknown SignalStatus case.")
+        };
     }
 
     public override void Write(Utf8JsonWriter writer, SignalStatus value, JsonSerializerOptions options)

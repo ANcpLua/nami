@@ -96,6 +96,7 @@ internal sealed partial class DuckDbStore
         {
             await using var transaction = await con.BeginTransactionAsync(token).ConfigureAwait(false);
             using var rollbackUninterrupted = WriterInterrupt.EndBeforeTheTransactionDoes();
+            FreezeLiveSnapshotsIfNeeded(con, transaction, projectIds: null, token);
             await using var command = con.CreateCommand();
             command.Transaction = transaction;
             // Keep one pre-window resource per service: changes in the retained window need their predecessor.
@@ -147,7 +148,7 @@ internal sealed partial class DuckDbStore
             new DriveInfo(databaseDirectory).AvailableFreeSpace);
     }
 
-    private static async ValueTask<int> DeleteExpiredLogsBatchInternalAsync(
+    private async ValueTask<int> DeleteExpiredLogsBatchInternalAsync(
         DuckDBConnection con,
         ulong cutoffUnixNano,
         int batchSize,
@@ -155,6 +156,7 @@ internal sealed partial class DuckDbStore
     {
         await using var transaction = await con.BeginTransactionAsync(ct).ConfigureAwait(false);
         using var rollbackUninterrupted = WriterInterrupt.EndBeforeTheTransactionDoes();
+        FreezeLiveSnapshotsIfNeeded(con, transaction, projectIds: null, ct);
         await using var command = con.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = """
@@ -189,7 +191,7 @@ internal sealed partial class DuckDbStore
     ///     span it has already seen. A span that names itself as its parent, and spans that name each other in a
     ///     circle, hold nothing by that alone and go with the rest of their expired trace.
     /// </summary>
-    private static async ValueTask<int> DeleteExpiredSpansBatchInternalAsync(
+    private async ValueTask<int> DeleteExpiredSpansBatchInternalAsync(
         DuckDBConnection con,
         ulong cutoffUnixNano,
         int batchSize,
@@ -197,6 +199,7 @@ internal sealed partial class DuckDbStore
     {
         await using var transaction = await con.BeginTransactionAsync(ct).ConfigureAwait(false);
         using var rollbackUninterrupted = WriterInterrupt.EndBeforeTheTransactionDoes();
+        FreezeLiveSnapshotsIfNeeded(con, transaction, projectIds: null, ct);
         await using var command = con.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = """

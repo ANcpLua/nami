@@ -20,6 +20,7 @@ namespace Nami.Collector.Storage;
 [JsonSerializable(typeof(IReadOnlyList<StoredAttribute>), TypeInfoPropertyName = "StoredAttributes")]
 [JsonSerializable(typeof(IReadOnlyList<string>), TypeInfoPropertyName = "IReadOnlyListString")]
 [JsonSerializable(typeof(IReadOnlyList<ulong>), TypeInfoPropertyName = "Counts")]
+[JsonSerializable(typeof(List<SignalWatermarkRow>), TypeInfoPropertyName = "SignalWatermarkRowList")]
 internal partial class StorageJsonSerializerContext
 {
     internal static string? SerializeResourceEntityRefs(IReadOnlyList<ResourceEntityRefIngestionRecord> values) =>

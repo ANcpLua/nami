@@ -49,6 +49,11 @@ internal static class DuckDbAttributeSource
                                      /// </summary>
                                      public string ParameterSets { get; set; } = "";
 
+                                     /// <summary>
+                                     /// Enables Apache Arrow columnar bulk staging via DuckDBArrowAppender for large batches.
+                                     /// </summary>
+                                     public bool ArrowEligible { get; set; }
+
                                      public DuckDbTableAttribute(string tableName) => TableName = tableName;
                                  }
 

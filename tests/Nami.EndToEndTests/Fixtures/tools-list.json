@@ -73,45 +73,30 @@
                 "description": "True only when the requested window ends at or before the watermark."
               },
               "examined": {
-                "anyOf": [
-                  {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 9007199254740991,
-                    "description": "Generic non-negative counter"
-                  },
-                  {
-                    "type": "null"
-                  }
+                "type": [
+                  "integer",
+                  "null"
                 ],
+                "minimum": 0,
+                "maximum": 9007199254740991,
                 "description": "Records examined, or null when unknown."
               },
               "matched": {
-                "anyOf": [
-                  {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 9007199254740991,
-                    "description": "Generic non-negative counter"
-                  },
-                  {
-                    "type": "null"
-                  }
+                "type": [
+                  "integer",
+                  "null"
                 ],
+                "minimum": 0,
+                "maximum": 9007199254740991,
                 "description": "Matching records, or null when the read was cut short."
               },
               "returned": {
-                "anyOf": [
-                  {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 9007199254740991,
-                    "description": "Generic non-negative counter"
-                  },
-                  {
-                    "type": "null"
-                  }
+                "type": [
+                  "integer",
+                  "null"
                 ],
+                "minimum": 0,
+                "maximum": 9007199254740991,
                 "description": "Items returned, or null when unknown."
               },
               "truncated": {
@@ -257,45 +242,30 @@
                 "description": "True only when the requested window ends at or before the watermark."
               },
               "examined": {
-                "anyOf": [
-                  {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 9007199254740991,
-                    "description": "Generic non-negative counter"
-                  },
-                  {
-                    "type": "null"
-                  }
+                "type": [
+                  "integer",
+                  "null"
                 ],
+                "minimum": 0,
+                "maximum": 9007199254740991,
                 "description": "Records examined, or null when unknown."
               },
               "matched": {
-                "anyOf": [
-                  {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 9007199254740991,
-                    "description": "Generic non-negative counter"
-                  },
-                  {
-                    "type": "null"
-                  }
+                "type": [
+                  "integer",
+                  "null"
                 ],
+                "minimum": 0,
+                "maximum": 9007199254740991,
                 "description": "Matching records, or null when the read was cut short."
               },
               "returned": {
-                "anyOf": [
-                  {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 9007199254740991,
-                    "description": "Generic non-negative counter"
-                  },
-                  {
-                    "type": "null"
-                  }
+                "type": [
+                  "integer",
+                  "null"
                 ],
+                "minimum": 0,
+                "maximum": 9007199254740991,
                 "description": "Items returned, or null when unknown."
               },
               "truncated": {
@@ -464,45 +434,30 @@
                 "description": "True only when the requested window ends at or before the watermark."
               },
               "examined": {
-                "anyOf": [
-                  {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 9007199254740991,
-                    "description": "Generic non-negative counter"
-                  },
-                  {
-                    "type": "null"
-                  }
+                "type": [
+                  "integer",
+                  "null"
                 ],
+                "minimum": 0,
+                "maximum": 9007199254740991,
                 "description": "Records examined, or null when unknown."
               },
               "matched": {
-                "anyOf": [
-                  {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 9007199254740991,
-                    "description": "Generic non-negative counter"
-                  },
-                  {
-                    "type": "null"
-                  }
+                "type": [
+                  "integer",
+                  "null"
                 ],
+                "minimum": 0,
+                "maximum": 9007199254740991,
                 "description": "Matching records, or null when the read was cut short."
               },
               "returned": {
-                "anyOf": [
-                  {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 9007199254740991,
-                    "description": "Generic non-negative counter"
-                  },
-                  {
-                    "type": "null"
-                  }
+                "type": [
+                  "integer",
+                  "null"
                 ],
+                "minimum": 0,
+                "maximum": 9007199254740991,
                 "description": "Items returned, or null when unknown."
               },
               "truncated": {
@@ -655,45 +610,30 @@
                 "description": "True only when the requested window ends at or before the watermark."
               },
               "examined": {
-                "anyOf": [
-                  {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 9007199254740991,
-                    "description": "Generic non-negative counter"
-                  },
-                  {
-                    "type": "null"
-                  }
+                "type": [
+                  "integer",
+                  "null"
                 ],
+                "minimum": 0,
+                "maximum": 9007199254740991,
                 "description": "Records examined, or null when unknown."
               },
               "matched": {
-                "anyOf": [
-                  {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 9007199254740991,
-                    "description": "Generic non-negative counter"
-                  },
-                  {
-                    "type": "null"
-                  }
+                "type": [
+                  "integer",
+                  "null"
                 ],
+                "minimum": 0,
+                "maximum": 9007199254740991,
                 "description": "Matching records, or null when the read was cut short."
               },
               "returned": {
-                "anyOf": [
-                  {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 9007199254740991,
-                    "description": "Generic non-negative counter"
-                  },
-                  {
-                    "type": "null"
-                  }
+                "type": [
+                  "integer",
+                  "null"
                 ],
+                "minimum": 0,
+                "maximum": 9007199254740991,
                 "description": "Items returned, or null when unknown."
               },
               "truncated": {
@@ -902,45 +842,30 @@
                 "description": "True only when the requested window ends at or before the watermark."
               },
               "examined": {
-                "anyOf": [
-                  {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 9007199254740991,
-                    "description": "Generic non-negative counter"
-                  },
-                  {
-                    "type": "null"
-                  }
+                "type": [
+                  "integer",
+                  "null"
                 ],
+                "minimum": 0,
+                "maximum": 9007199254740991,
                 "description": "Records examined, or null when unknown."
               },
               "matched": {
-                "anyOf": [
-                  {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 9007199254740991,
-                    "description": "Generic non-negative counter"
-                  },
-                  {
-                    "type": "null"
-                  }
+                "type": [
+                  "integer",
+                  "null"
                 ],
+                "minimum": 0,
+                "maximum": 9007199254740991,
                 "description": "Matching records, or null when the read was cut short."
               },
               "returned": {
-                "anyOf": [
-                  {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 9007199254740991,
-                    "description": "Generic non-negative counter"
-                  },
-                  {
-                    "type": "null"
-                  }
+                "type": [
+                  "integer",
+                  "null"
                 ],
+                "minimum": 0,
+                "maximum": 9007199254740991,
                 "description": "Items returned, or null when unknown."
               },
               "truncated": {
@@ -2247,45 +2172,30 @@
                 "description": "True only when the requested window ends at or before the watermark."
               },
               "examined": {
-                "anyOf": [
-                  {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 9007199254740991,
-                    "description": "Generic non-negative counter"
-                  },
-                  {
-                    "type": "null"
-                  }
+                "type": [
+                  "integer",
+                  "null"
                 ],
+                "minimum": 0,
+                "maximum": 9007199254740991,
                 "description": "Records examined, or null when unknown."
               },
               "matched": {
-                "anyOf": [
-                  {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 9007199254740991,
-                    "description": "Generic non-negative counter"
-                  },
-                  {
-                    "type": "null"
-                  }
+                "type": [
+                  "integer",
+                  "null"
                 ],
+                "minimum": 0,
+                "maximum": 9007199254740991,
                 "description": "Matching records, or null when the read was cut short."
               },
               "returned": {
-                "anyOf": [
-                  {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 9007199254740991,
-                    "description": "Generic non-negative counter"
-                  },
-                  {
-                    "type": "null"
-                  }
+                "type": [
+                  "integer",
+                  "null"
                 ],
+                "minimum": 0,
+                "maximum": 9007199254740991,
                 "description": "Items returned, or null when unknown."
               },
               "truncated": {

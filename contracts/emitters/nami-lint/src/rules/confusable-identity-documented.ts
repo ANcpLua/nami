@@ -10,7 +10,7 @@
 // it is not, which turns the intent into something the compiler checks.
 
 import type { Scalar } from "@typespec/compiler";
-import { createRule, getDoc, paramMessage } from "@typespec/compiler";
+import { createRule, getDocData, paramMessage } from "@typespec/compiler";
 import {
   PRODUCT_NAMESPACE,
   confusableIdentityFor,
@@ -39,11 +39,11 @@ export const confusableIdentityDocumentedRule = createRule({
         if (!identity) return;
 
         const phrase = relationshipPhrase(identity);
-        const doc = getDoc(context.program, scalar) ?? "";
-        if (doc.includes(phrase)) return;
+        const docData = getDocData(context.program, scalar);
+        if (docData?.value.includes(phrase)) return;
 
         context.reportDiagnostic({
-          target: scalar,
+          target: docData?.sourceTarget ?? scalar,
           format: { scalar: scalar.name, identity: identity.scalar, phrase },
         });
       },

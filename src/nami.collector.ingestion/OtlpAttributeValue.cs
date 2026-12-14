@@ -3,7 +3,7 @@ using ContractValue = Nami.Api.Contracts.Common.AttributeValue;
 
 namespace Nami.Collector.Ingestion;
 
-internal sealed partial class OtlpAttributeValue
+internal readonly partial struct OtlpAttributeValue
 {
     /// <summary>
     ///     The contract's canonical text of this value, shared with TypeScript. Decoding orders and
@@ -16,25 +16,22 @@ internal sealed partial class OtlpAttributeValue
     ///     boundary; no contract serializer writes stored bytes.
     /// </summary>
     private ContractValue? ToContract() =>
-        Kind switch
+        this switch
         {
-            OtlpAttributeValueKind.Empty => null,
-            OtlpAttributeValueKind.String => new ContractValue.StringValue((string)_reference!),
-            OtlpAttributeValueKind.Bool => new ContractValue.BoolValue(_bool),
-            OtlpAttributeValueKind.Int => new ContractValue.ObjectValue(new AttributeIntValue { Value = _int }),
-            OtlpAttributeValueKind.Double => new ContractValue.ObjectValue(
-                new AttributeDoubleValue { Value = _double }),
-            OtlpAttributeValueKind.Bytes => new ContractValue.ObjectValue(
-                new AttributeBytesValue { Base64 = (byte[])_reference! }),
-            OtlpAttributeValueKind.Array => new ContractValue.ArrayValue(
-                ((IReadOnlyList<OtlpAttributeValue>)_reference!).Select(static item => item.ToContract()).ToArray()),
-            OtlpAttributeValueKind.KeyValueList => new ContractValue.ObjectValue(new AttributeKeyValueListValue
+            null => null,
+            string text => new ContractValue.StringValue(text),
+            bool flag => new ContractValue.BoolValue(flag),
+            long integer => new ContractValue.ObjectValue(new AttributeIntValue { Value = integer }),
+            double number => new ContractValue.ObjectValue(new AttributeDoubleValue { Value = number }),
+            byte[] bytes => new ContractValue.ObjectValue(new AttributeBytesValue { Base64 = bytes }),
+            IReadOnlyList<OtlpAttributeValue> items => new ContractValue.ArrayValue(
+                items.Select(static item => item.ToContract()).ToArray()),
+            IReadOnlyDictionary<string, OtlpAttributeValue> pairs => new ContractValue.ObjectValue(new AttributeKeyValueListValue
             {
-                Values = ((IReadOnlyDictionary<string, OtlpAttributeValue>)_reference!)
+                Values = pairs
                     .OrderBy(static item => item.Key, StringComparer.Ordinal)
                     .ToDictionary(static item => item.Key, static item => item.Value.ToContract(),
                         StringComparer.Ordinal)
-            }),
-            _ => throw new InvalidOperationException($"Unknown OTLP attribute value kind '{Kind}'.")
+            })
         };
 }

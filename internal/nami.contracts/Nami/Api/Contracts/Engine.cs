@@ -15,15 +15,30 @@ public sealed class EngineCommandJsonConverter : JsonConverter<EngineCommand>
 {
     public override EngineCommand Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
-        using var document = JsonDocument.ParseValue(ref reader);
-        var root = document.RootElement;
-        if (root.ValueKind != JsonValueKind.Object) throw new JsonException("EngineCommand must be a JSON object.");
-        if (!root.TryGetProperty("method", out var tagProperty) || tagProperty.ValueKind != JsonValueKind.String) throw new JsonException("EngineCommand requires method.");
-        var tag = tagProperty.GetString();
-        if (tag == "call") return root.Deserialize(options.GetTypeInfo<EngineCall>()) ?? throw new JsonException("Missing EngineCall case.");
-        if (tag == "health") return root.Deserialize(options.GetTypeInfo<EngineHealth>()) ?? throw new JsonException("Missing EngineHealth case.");
-        if (tag == "cancel") return root.Deserialize(options.GetTypeInfo<EngineCancel>()) ?? throw new JsonException("Missing EngineCancel case.");
-        throw new JsonException("Unknown EngineCommand case.");
+        if (reader.TokenType != JsonTokenType.StartObject) throw new JsonException("EngineCommand must be a JSON object.");
+        var scan = reader;
+        string? tag = null;
+        while (scan.Read() && scan.TokenType != JsonTokenType.EndObject)
+        {
+            if (scan.TokenType != JsonTokenType.PropertyName) throw new JsonException("EngineCommand must be a JSON object.");
+            var isTag = scan.ValueTextEquals("method"u8);
+            if (!scan.Read()) throw new JsonException("EngineCommand requires method.");
+            if (isTag)
+            {
+                if (scan.TokenType != JsonTokenType.String) throw new JsonException("EngineCommand requires method.");
+                tag = scan.GetString();
+                break;
+            }
+            if (!scan.TrySkip()) throw new JsonException("EngineCommand must be a JSON object.");
+        }
+        if (tag is null) throw new JsonException("EngineCommand requires method.");
+        return tag switch
+        {
+            "call" => JsonSerializer.Deserialize(ref reader, options.GetTypeInfo<EngineCall>()) ?? throw new JsonException("Missing EngineCall case."),
+            "health" => JsonSerializer.Deserialize(ref reader, options.GetTypeInfo<EngineHealth>()) ?? throw new JsonException("Missing EngineHealth case."),
+            "cancel" => JsonSerializer.Deserialize(ref reader, options.GetTypeInfo<EngineCancel>()) ?? throw new JsonException("Missing EngineCancel case."),
+            _ => throw new JsonException("Unknown EngineCommand case.")
+        };
     }
 
     public override void Write(Utf8JsonWriter writer, EngineCommand value, JsonSerializerOptions options)
@@ -37,35 +52,6 @@ public sealed class EngineCommandJsonConverter : JsonConverter<EngineCommand>
         };
         JsonSerializer.Serialize(writer, value.Value, typeInfo);
     }
-}
-
-public sealed class EngineRequest
-{
-    [JsonPropertyName("id")]
-    public required string Id { get; init; }
-    [JsonPropertyName("revision")]
-    public required string Revision { get; init; }
-    [JsonPropertyName("method")]
-    public required string Method { get; init; }
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    [JsonConverter(typeof(global::Nami.Api.Contracts.OptionalValueConverter<string?>))]
-    [JsonPropertyName("name")]
-    public global::Nami.Api.Contracts.OptionalValue<string?> Name { get; init; }
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    [JsonPropertyName("input")]
-    public JsonElement? Input { get; init; }
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    [JsonConverter(typeof(global::Nami.Api.Contracts.OptionalValueConverter<string?>))]
-    [JsonPropertyName("credential")]
-    public global::Nami.Api.Contracts.OptionalValue<string?> Credential { get; init; }
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    [JsonConverter(typeof(global::Nami.Api.Contracts.OptionalValueConverter<string?>))]
-    [JsonPropertyName("traceparent")]
-    public global::Nami.Api.Contracts.OptionalValue<string?> Traceparent { get; init; }
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    [JsonConverter(typeof(global::Nami.Api.Contracts.OptionalValueConverter<string?>))]
-    [JsonPropertyName("tracestate")]
-    public global::Nami.Api.Contracts.OptionalValue<string?> Tracestate { get; init; }
 }
 
 public sealed class EngineResponse

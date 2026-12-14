@@ -133,3 +133,13 @@ test("confusable-identity-documented: a look-alike scalar that names the identit
     }
   `).toBeValid();
 });
+
+test("confusable-identity-documented: a look-alike scalar with no @doc still reports on the scalar itself (TypeSpec 1.19 getDocData)", async () => {
+  await (await testRule(confusableIdentityDocumentedRule)).expect(`
+    ${common}
+    namespace Nami.Api.Contracts.Tools { scalar RunnerSessionId extends string; }
+  `).toEmitDiagnostics({
+    code: code(confusableIdentityDocumentedRule),
+    message: /^Scalar 'RunnerSessionId' reads as a variant of the shared identity 'SessionId' but never says how the two relate\./,
+  });
+});

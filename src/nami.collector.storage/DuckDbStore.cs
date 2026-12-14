@@ -9,12 +9,14 @@ internal sealed partial class DuckDbStore : INamiStore
     private static readonly StagedInsert<SpanStorageRow> s_spanStage = new(SpanStorageRow.StageTableName,
         SpanStorageRow.CreateStageSql, SpanStorageRow.StageKeyOccurrencesSql, SpanStorageRow.MergeStageSql,
         SpanStorageRow.MergeStageOccurrenceSql, SpanStorageRow.DropStageSql, SpanStorageRow.AppendStageRow,
-        SpanStorageRow.InsertSql, SpanStorageRow.AddParameters);
+        SpanStorageRow.InsertSql, SpanStorageRow.AddParameters, SpanStorageRow.AppendStageBatchArrow);
 
     private static readonly StagedInsert<LogStorageRow> s_logStage = new(LogStorageRow.StageTableName,
         LogStorageRow.CreateStageSql, LogStorageRow.StageKeyOccurrencesSql, LogStorageRow.MergeStageSql,
         LogStorageRow.MergeStageOccurrenceSql, LogStorageRow.DropStageSql, LogStorageRow.AppendStageRow,
-        LogStorageRow.InsertSql, LogStorageRow.AddParameters);
+        LogStorageRow.InsertSql, LogStorageRow.AddParameters, LogStorageRow.AppendStageBatchArrow);
+
+    private const int ArrowBatchThreshold = 64;
 
     private static readonly TimeSpan s_shutdownTimeout = TimeSpan.FromSeconds(5);
     private readonly Func<ValueTask>? _beforeQueue;
@@ -37,6 +39,9 @@ internal sealed partial class DuckDbStore : INamiStore
     private Task<List<Exception>?>? _shutdownTask;
     private Exception? _writerFailure;
     private int _disposed;
+    private int _hasUnfrozenSnapshots;
+    private ulong _earliestSnapshotExpiryUnixNano;
+    private readonly HashSet<(string Project, string Key)> _recordedStabilityKeys = [];
 
 
     public DuckDbStore(
@@ -157,6 +162,7 @@ internal sealed partial class DuckDbStore : INamiStore
             var resetDerived = InitializeSchema(Connection);
             if (resetDerived || MetricProjectionsNeedRebuild(Connection))
                 RebuildMetricProjections(Connection);
+            _hasUnfrozenSnapshots = HasUnfrozenSnapshots(Connection) ? 1 : 0;
 
             // Reader connections use the same connection string as the writer on purpose: DuckDB.NET
             // keys its native-instance cache by file path alone, so an ACCESS_MODE=READ_ONLY token
@@ -408,11 +414,13 @@ internal sealed partial class DuckDbStore : INamiStore
         {
             await using var tx = await con.BeginTransactionAsync(token).ConfigureAwait(false);
             using var rollbackUninterrupted = WriterInterrupt.EndBeforeTheTransactionDoes();
+            FreezeLiveSnapshotsIfNeeded(con, tx, knownTimes.Select(static row => row.ProjectId), token);
             InsertRowsStaged(con, tx, knownTimes, s_logStage, token);
-            RecordIngestion(con, tx, "logs",
+            var recordedKeys = RecordIngestion(con, tx, "logs",
                 knownTimes.Select(static row => new ArrivingResource(row.ProjectId, row.ServiceName, row.ResourceJson,
                     row.AttributesJson, row.ScopeAttributesJson, row.AttributeRenames)), token);
             await tx.CommitAsync(token).ConfigureAwait(false);
+            CommitRecordedStabilityKeys(recordedKeys);
         }, ct).ConfigureAwait(false);
     }
 
@@ -561,18 +569,19 @@ internal sealed partial class DuckDbStore : INamiStore
         string DropSql,
         Action<IDuckDBAppenderRow, T, long> Append,
         string InsertSql,
-        Action<DuckDBCommand, T> AddParameters);
+        Action<DuckDBCommand, T> AddParameters,
+        Action<DuckDBConnection, IReadOnlyList<T>, CancellationToken>? AppendArrow = null);
 
     /// <summary>
-    ///     Writes a batch in the caller's transaction: DuckDB's appender fills a temporary table of the writer's
-    ///     connection, and one statement moves the rows into the table, in the order of the batch and under the table's
-    ///     conflict rule. A batch that holds a key more than once is moved one occurrence after the other, so a later
-    ///     row meets the earlier one as it would in a later batch. When the transaction is rolled back, the temporary
-    ///     table goes with it. A batch of one row, what a sender without batching exports, is one INSERT of bound
-    ///     parameters: the temporary table costs a write of one row about 5 ms more than that statement.
+    ///     Writes a batch in the caller's transaction: DuckDB's Arrow appender (for batches &gt;= 64 on Arrow-eligible
+    ///     tables) or row appender fills a temporary table of the writer's connection, and one statement moves the rows
+    ///     into the table, in the order of the batch and under the table's conflict rule. A batch that holds a key more
+    ///     than once is moved one occurrence after the other, so a later row meets the earlier one as it would in a
+    ///     later batch. When the transaction is rolled back, the temporary table goes with it. A batch of one row, what
+    ///     a sender without batching exports, is one prepared INSERT of bound parameters.
     /// </summary>
     private static void InsertRowsStaged<T>(DuckDBConnection con, DbTransaction tx, IReadOnlyList<T> rows,
-        in StagedInsert<T> stage, CancellationToken ct)
+        in StagedInsert<T> stage, CancellationToken ct, bool keysUniqueInBatch = false)
     {
         if (rows.Count is 0) return;
         using var command = con.CreateCommand();
@@ -589,8 +598,13 @@ internal sealed partial class DuckDbStore : INamiStore
 
         command.CommandText = stage.CreateSql;
         command.ExecuteNonQuery();
-        using (var appender = con.CreateAppender("temp", "main", stage.StageTable))
+        if (rows.Count >= ArrowBatchThreshold && stage.AppendArrow is { } appendArrow)
         {
+            appendArrow(con, rows, ct);
+        }
+        else
+        {
+            using var appender = con.CreateAppender("temp", "main", stage.StageTable);
             for (var i = 0; i < rows.Count; i++)
             {
                 if ((i & 0xFF) is 0) ct.ThrowIfCancellationRequested();
@@ -599,7 +613,7 @@ internal sealed partial class DuckDbStore : INamiStore
         }
 
         long occurrences = 1;
-        if (stage.KeyOccurrencesSql.Length > 0)
+        if (!keysUniqueInBatch && stage.KeyOccurrencesSql.Length > 0)
         {
             command.CommandText = stage.KeyOccurrencesSql;
             occurrences = Convert.ToInt64(command.ExecuteScalar(), CultureInfo.InvariantCulture);
@@ -613,6 +627,7 @@ internal sealed partial class DuckDbStore : INamiStore
         else
         {
             command.CommandText = stage.MergeOccurrenceSql;
+            command.Prepare();
             var occurrence = new DuckDBParameter();
             command.Parameters.Add(occurrence);
             for (long current = 1; current <= occurrences; current++)
@@ -729,11 +744,13 @@ internal sealed partial class DuckDbStore : INamiStore
         await using var tx = await con.BeginTransactionAsync(ct).ConfigureAwait(false);
         using var rollbackUninterrupted = WriterInterrupt.EndBeforeTheTransactionDoes();
 
-        InsertRowsStaged(con, tx, FoldRepeatedSpans(batch.Spans), s_spanStage, ct);
-        RecordIngestion(con, tx, "traces",
+        FreezeLiveSnapshotsIfNeeded(con, tx, batch.Spans.Select(static row => row.ProjectId), ct);
+        InsertRowsStaged(con, tx, FoldRepeatedSpans(batch.Spans), s_spanStage, ct, keysUniqueInBatch: true);
+        var recordedKeys = RecordIngestion(con, tx, "traces",
             batch.Spans.Select(static row => new ArrivingResource(row.ProjectId, row.ServiceName, row.ResourceJson,
                 row.AttributesJson, row.ScopeAttributesJson, row.AttributeRenames)), ct);
         await tx.CommitAsync(ct).ConfigureAwait(false);
+        CommitRecordedStabilityKeys(recordedKeys);
     }
 
     /// <summary>

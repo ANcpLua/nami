@@ -7,7 +7,7 @@
     "bun": ">=1.4"
   },
   "scripts": {
-    "build:emitters": "tsc -p emitters/csharp && tsc -p emitters/ts-types && tsc -p emitters/nami-lint && tsc -p agent-control",
+    "build:emitters": "tsc -b",
     "compile": "bun run build:emitters && bun test ./scripts/lib/ ./emitters/nami-lint/test/ && bun scripts/check-suppressions.mjs && bun scripts/clean-generated.mjs && tsp compile main.tsp --warn-as-error && bun scripts/emit-schemas.mjs && bun scripts/emit-contract-revision.mjs",
     "build": "bun run compile",
     "format": "tsp format **/*.tsp",

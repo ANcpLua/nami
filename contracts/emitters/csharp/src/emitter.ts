@@ -180,12 +180,7 @@ function routeParameters(program: Program): { namespace: string | undefined; con
 }
 
 function getBucket(buckets: Map<string, Bucket>, namespace: string): Bucket {
-  let b = buckets.get(namespace);
-  if (!b) {
-    b = { namespace, scalars: [], models: [], enums: [], unions: [], mediaTypes: new Map() };
-    buckets.set(namespace, b);
-  }
-  return b;
+  return buckets.getOrInsertComputed(namespace, () => ({ namespace, scalars: [], models: [], enums: [], unions: [], mediaTypes: new Map() }));
 }
 
 function renderBucket(program: Program, bucket: Bucket, unions: Union[]): string {
@@ -476,18 +471,51 @@ function renderPolymorphicUnion(program: Program, union: Union): string {
   const converter = `${name}JsonConverter`;
   const tagged = taggedUnionInfo(program, union);
   const caseType = (model: Model) => localOrQualifiedType(program, union, model);
-  const reads = variants.map(model => {
-    const selector = tagged
-      ? `tag == "${escapeCsharpString(tagged.tagOf(model))}"`
-      : `root.TryGetProperty("${escapeCsharpString(resolveEncodedName(program, [...model.properties.values()].find(p => !p.optional)! , "application/json"))}", out _)`;
-    return `        if (${selector}) return root.Deserialize(options.GetTypeInfo<${caseType(model)}>()) ?? throw new JsonException("Missing ${caseType(model)} case.");`;
-  }).join("\n");
-  const tagRead = tagged
-    ? `        if (!root.TryGetProperty("${escapeCsharpString(tagged.property)}", out var tagProperty) || tagProperty.ValueKind != JsonValueKind.String) throw new JsonException("${name} requires ${escapeCsharpString(tagged.property)}.");\n        var tag = tagProperty.GetString();\n`
-    : "";
-  const writes = variants.map(model => `            ${caseType(model)} => options.GetTypeInfo<${caseType(model)}>(),`).join("\n");
-  return `[JsonConverter(typeof(${converter}))]\npublic readonly union ${name}(${variants.map(caseType).join(", ")});\n\npublic sealed class ${converter} : JsonConverter<${name}>\n{\n    public override ${name} Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)\n    {\n        using var document = JsonDocument.ParseValue(ref reader);\n        var root = document.RootElement;\n        if (root.ValueKind != JsonValueKind.Object) throw new JsonException("${name} must be a JSON object.");\n${tagRead}${reads}\n        throw new JsonException("Unknown ${name} case.");\n    }\n\n    public override void Write(Utf8JsonWriter writer, ${name} value, JsonSerializerOptions options)\n    {\n        System.Text.Json.Serialization.Metadata.JsonTypeInfo typeInfo = value switch\n        {\n${writes}\n            null => throw new InvalidOperationException("An empty ${name} cannot be serialized.")\n        };\n        JsonSerializer.Serialize(writer, value.Value, typeInfo);\n    }\n}\n`;
-
+  let readBody: string;
+  if (tagged) {
+    const tagProp = escapeCsharpString(tagged.property);
+    const arms = variants.map((model) =>
+      `            "${escapeCsharpString(tagged.tagOf(model))}" => JsonSerializer.Deserialize(ref reader, options.GetTypeInfo<${caseType(model)}>()) ?? throw new JsonException("Missing ${caseType(model)} case."),`).join("\n");
+    readBody =
+      `        if (reader.TokenType != JsonTokenType.StartObject) throw new JsonException("${name} must be a JSON object.");\n` +
+      `        var scan = reader;\n` +
+      `        string? tag = null;\n` +
+      `        while (scan.Read() && scan.TokenType != JsonTokenType.EndObject)\n` +
+      `        {\n` +
+      `            if (scan.TokenType != JsonTokenType.PropertyName) throw new JsonException("${name} must be a JSON object.");\n` +
+      `            var isTag = scan.ValueTextEquals("${tagProp}"u8);\n` +
+      `            if (!scan.Read()) throw new JsonException("${name} requires ${tagProp}.");\n` +
+      `            if (isTag)\n` +
+      `            {\n` +
+      `                if (scan.TokenType != JsonTokenType.String) throw new JsonException("${name} requires ${tagProp}.");\n` +
+      `                tag = scan.GetString();\n` +
+      `                break;\n` +
+      `            }\n` +
+      `            if (!scan.TrySkip()) throw new JsonException("${name} must be a JSON object.");\n` +
+      `        }\n` +
+      `        if (tag is null) throw new JsonException("${name} requires ${tagProp}.");\n` +
+      `        return tag switch\n` +
+      `        {\n${arms}\n` +
+      `            _ => throw new JsonException("Unknown ${name} case.")\n` +
+      `        };`;
+  } else {
+    const checks = variants.map((model) => {
+      const keyProp = escapeCsharpString(resolveEncodedName(program, [...model.properties.values()].find((p) => !p.optional)!, "application/json"));
+      return `            if (scan.ValueTextEquals("${keyProp}"u8)) return JsonSerializer.Deserialize(ref reader, options.GetTypeInfo<${caseType(model)}>()) ?? throw new JsonException("Missing ${caseType(model)} case.");`;
+    }).join("\n");
+    readBody =
+      `        if (reader.TokenType != JsonTokenType.StartObject) throw new JsonException("${name} must be a JSON object.");\n` +
+      `        var scan = reader;\n` +
+      `        while (scan.Read() && scan.TokenType != JsonTokenType.EndObject)\n` +
+      `        {\n` +
+      `            if (scan.TokenType != JsonTokenType.PropertyName) throw new JsonException("${name} must be a JSON object.");\n` +
+      `${checks}\n` +
+      `            if (!scan.Read() || !scan.TrySkip()) throw new JsonException("${name} must be a JSON object.");\n` +
+      `        }\n` +
+      `        throw new JsonException("Unknown ${name} case.");`;
+  }
+  const writes = variants.map((model) => `            ${caseType(model)} => options.GetTypeInfo<${caseType(model)}>(),`).join("\n");
+  return `[JsonConverter(typeof(${converter}))]\npublic readonly union ${name}(${variants.map(caseType).join(", ")});\n\npublic sealed class ${converter} : JsonConverter<${name}>\n{\n    public override ${name} Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)\n    {\n${readBody}\n    }\n\n    public override void Write(Utf8JsonWriter writer, ${name} value, JsonSerializerOptions options)\n    {\n        System.Text.Json.Serialization.Metadata.JsonTypeInfo typeInfo = value switch\n        {\n${writes}\n            null => throw new InvalidOperationException("An empty ${name} cannot be serialized.")\n        };\n        JsonSerializer.Serialize(writer, value.Value, typeInfo);\n    }\n}\n`;
 }
 
 function localOrQualifiedType(program: Program, owner: Model | Union, type: Model | Union): string {
