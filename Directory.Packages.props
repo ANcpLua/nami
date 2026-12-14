@@ -73,7 +73,7 @@
     <PackageVersion Include="Microsoft.Extensions.DependencyModel" Version="$(DotNetRuntimeVersion)" />
     <PackageVersion Include="Microsoft.Extensions.FileSystemGlobbing" Version="$(DotNetRuntimeVersion)" />
     <PackageVersion Include="Microsoft.NETCore.Platforms" Version="$(MicrosoftNetCorePlatformsVersion)" />
-    <PackageVersion Include="Microsoft.TestPlatform.ObjectModel" Version="18.11.0" />
+    <PackageVersion Include="Microsoft.TestPlatform.ObjectModel" Version="18.13.0" />
     <PackageVersion Include="Newtonsoft.Json" Version="$(NewtonsoftJsonVersion)" />
     <PackageVersion Include="System.CodeDom" Version="$(DotNetRuntimeVersion)" />
     <PackageVersion Include="System.Configuration.ConfigurationManager" Version="$(DotNetRuntimeVersion)" />
