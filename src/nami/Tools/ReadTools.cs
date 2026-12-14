@@ -31,9 +31,7 @@ internal static class SourcesStatusTool
         void RecordSignal(string svc, string signal, ulong lastSeen)
         {
             matchedServices.Add(svc);
-            var key = (svc, signal);
-            if (!signalMax.TryGetValue(key, out var current) || lastSeen > current)
-                signalMax[key] = lastSeen;
+            RecordMaxLastSeen(signalMax, svc, signal, lastSeen);
         }
 
         for (var i = 0; i < snapshot.Spans.Count; i++)
@@ -91,14 +89,20 @@ internal static class SourcesStatusTool
         for (var i = 0; i < filtered.Count; i++)
         {
             var item = filtered[i];
-            var key = (item.ServiceName, item.Signal);
-            if (!signalMax.TryGetValue(key, out var current) || item.LastSeenUnixNano > current)
-                signalMax[key] = item.LastSeenUnixNano;
+            RecordMaxLastSeen(signalMax, item.ServiceName, item.Signal, item.LastSeenUnixNano);
         }
 
         return BuildRowsFromLastSeen(query.Services,
             (svc, signal) => signalMax.TryGetValue((svc, signal), out var lastSeen) ? lastSeen : 0UL,
             window, query.EvidenceCount);
+    }
+
+    private static void RecordMaxLastSeen(Dictionary<(string Service, string Signal), ulong> signalMax,
+        string service, string signal, ulong lastSeen)
+    {
+        var key = (service, signal);
+        if (!signalMax.TryGetValue(key, out var current) || lastSeen > current)
+            signalMax[key] = lastSeen;
     }
 
     private static ToolRows BuildRows(string[] services, IReadOnlyList<SignalWatermarkRow> allSignals,
@@ -166,36 +170,20 @@ internal static class ErrorsRecentTool
             if (!window.Matches(log.ServiceName) || !window.Contains(time, "logs") ||
                 ToolValues.EventName(log) != "exception" ||
                 !window.MatchesAttributes(log.AttributesJson, log.ResourceJson, log.SessionId)) continue;
-            var type = ToolValues.Attribute(log.AttributesJson, "exception.type") ??
-                       ToolValues.Attribute(log.AttributesJson, "error.type") ?? "exception";
             var operation =
                 log.TraceId is not null && log.SpanId is not null &&
                 spans.TryGetValue((log.TraceId, log.SpanId), out var span)
                     ? span.Name
                     : "log";
-            errors.Add(new Occurrence(type, operation, time, log.TraceId, "log_event"));
-            correlatedLogs.Add((log.TraceId, log.SpanId));
+            RecordLogException(errors, correlatedLogs, log.AttributesJson, operation, time, log.TraceId, log.SpanId);
         }
 
         foreach (var span in snapshot.Spans)
         {
             if (!window.Matches(span.ServiceName) ||
                 !window.MatchesAttributes(span.AttributesJson, span.ResourceJson, span.SessionId)) continue;
-            var events = SpanChildStorage.DeserializeEvents(span.EventsJson) ?? [];
-            var exceptions = events.Where(static e => e.Name == "exception").ToArray();
-            errors.AddRange(from error in exceptions
-                let time = error.TimeUnixNano == 0 ? span.StartTimeUnixNano : error.TimeUnixNano
-                where window.Contains(time, "traces")
-                select new Occurrence(
-                    ToolValues.Attribute(error.AttributesJson, "exception.type") ?? "exception", span.Name, time,
-                    span.TraceId, "span_event"));
-
-            if (span.StatusCode == 2 && window.Contains(span.StartTimeUnixNano, "traces") && exceptions.Length == 0 &&
-                !correlatedLogs.Contains((span.TraceId, span.SpanId)))
-            {
-                errors.Add(new Occurrence(ToolValues.Attribute(span.AttributesJson, "error.type") ?? "error", span.Name,
-                    span.StartTimeUnixNano, span.TraceId, "span_status"));
-            }
+            AppendSpanErrors(errors, correlatedLogs, window, span.TraceId, span.SpanId, span.Name,
+                span.StartTimeUnixNano, span.StatusCode, span.EventsJson, span.AttributesJson);
         }
 
         return GroupErrors(errors, snapshot.Spans.Count + snapshot.Logs.Count);
@@ -207,41 +195,54 @@ internal static class ErrorsRecentTool
         var correlatedLogs = new HashSet<(string?, string?)>();
         foreach (var log in query.Logs)
         {
-            var time = (log.TimeUnixNano is > 0 ? log.TimeUnixNano : log.ObservedTimeUnixNano is > 0 ? log.ObservedTimeUnixNano : null)
-                       ?? log.ReceivedTimeUnixNano ?? 0;
+            var time = ToolValues.EffectiveLogTime(log.TimeUnixNano, log.ObservedTimeUnixNano, log.ReceivedTimeUnixNano);
             if (!window.Contains(time, "logs") ||
                 ToolValues.EventName(log.EventName, log.AttributesJson) != "exception" ||
                 (!log.VerifiedInSql && !window.MatchesAttributes(log.AttributesJson, log.ResourceJson, log.SessionId)))
                 continue;
-            var type = ToolValues.Attribute(log.AttributesJson, "exception.type") ??
-                       ToolValues.Attribute(log.AttributesJson, "error.type") ?? "exception";
-            var operation = log.SpanName ?? "log";
-            errors.Add(new Occurrence(type, operation, time, log.TraceId, "log_event"));
-            correlatedLogs.Add((log.TraceId, log.SpanId));
+            RecordLogException(errors, correlatedLogs, log.AttributesJson, log.SpanName ?? "log", time,
+                log.TraceId, log.SpanId);
         }
 
         foreach (var span in query.Spans)
         {
             if (!span.VerifiedInSql &&
                 !window.MatchesAttributes(span.AttributesJson, span.ResourceJson, span.SessionId)) continue;
-            var events = SpanChildStorage.DeserializeEvents(span.EventsJson) ?? [];
-            var exceptions = events.Where(static e => e.Name == "exception").ToArray();
-            errors.AddRange(from error in exceptions
-                let time = error.TimeUnixNano == 0 ? span.StartTimeUnixNano : error.TimeUnixNano
-                where window.Contains(time, "traces")
-                select new Occurrence(
-                    ToolValues.Attribute(error.AttributesJson, "exception.type") ?? "exception", span.Name, time,
-                    span.TraceId, "span_event"));
-
-            if (span.StatusCode == 2 && window.Contains(span.StartTimeUnixNano, "traces") && exceptions.Length == 0 &&
-                !correlatedLogs.Contains((span.TraceId, span.SpanId)))
-            {
-                errors.Add(new Occurrence(ToolValues.Attribute(span.AttributesJson, "error.type") ?? "error", span.Name,
-                    span.StartTimeUnixNano, span.TraceId, "span_status"));
-            }
+            AppendSpanErrors(errors, correlatedLogs, window, span.TraceId, span.SpanId, span.Name,
+                span.StartTimeUnixNano, span.StatusCode, span.EventsJson, span.AttributesJson);
         }
 
         return GroupErrors(errors, query.EvidenceCount);
+    }
+
+    private static void RecordLogException(List<Occurrence> errors, HashSet<(string?, string?)> correlatedLogs,
+        string? attributesJson, string operation, ulong time, string? traceId, string? spanId)
+    {
+        var type = ToolValues.Attribute(attributesJson, "exception.type") ??
+                   ToolValues.Attribute(attributesJson, "error.type") ?? "exception";
+        errors.Add(new Occurrence(type, operation, time, traceId, "log_event"));
+        correlatedLogs.Add((traceId, spanId));
+    }
+
+    private static void AppendSpanErrors(List<Occurrence> errors, HashSet<(string?, string?)> correlatedLogs,
+        ToolWindow window, string traceId, string spanId, string name, ulong startTimeUnixNano, int? statusCode,
+        string? eventsJson, string? attributesJson)
+    {
+        var events = SpanChildStorage.DeserializeEvents(eventsJson) ?? [];
+        var exceptions = events.Where(static e => e.Name == "exception").ToArray();
+        errors.AddRange(from error in exceptions
+            let time = error.TimeUnixNano == 0 ? startTimeUnixNano : error.TimeUnixNano
+            where window.Contains(time, "traces")
+            select new Occurrence(
+                ToolValues.Attribute(error.AttributesJson, "exception.type") ?? "exception", name, time,
+                traceId, "span_event"));
+
+        if (statusCode == 2 && window.Contains(startTimeUnixNano, "traces") && exceptions.Length == 0 &&
+            !correlatedLogs.Contains((traceId, spanId)))
+        {
+            errors.Add(new Occurrence(ToolValues.Attribute(attributesJson, "error.type") ?? "error", name,
+                startTimeUnixNano, traceId, "span_status"));
+        }
     }
 
     private static ToolRows GroupErrors(List<Occurrence> errors, long evidenceCount)
@@ -281,9 +282,7 @@ internal static class TracesSlowestTool
             {
                 var spans = g.OrderBy(static s => s.StartTimeUnixNano)
                     .ThenBy(static s => s.SpanId, StringComparer.Ordinal).ToArray();
-                var ids = spans.Select(static s => s.SpanId).ToHashSet(StringComparer.Ordinal);
-                var root = spans.FirstOrDefault(s => s.ParentSpanId is null || !ids.Contains(s.ParentSpanId)) ??
-                           spans[0];
+                var root = ToolValues.FindRootSpan(spans);
                 return (Spans: spans, Root: root, Start: spans.Min(static s => s.StartTimeUnixNano),
                     End: spans.Max(static s => s.EndTimeUnixNano));
             }).Where(t =>
@@ -338,16 +337,9 @@ internal static class LogsSearchTool
             .Where(l => l.Body.Contains(query, StringComparison.Ordinal))
             .OrderByDescending(static l => l.Row.EffectiveTimeUnixNano())
             .ThenBy(static l => l.Row.LogId, StringComparer.Ordinal)
-            .Select(static l => ToolValues.Json(new LogHit
-                {
-                    Timestamp = ToolDispatcher.Timestamp(l.Row.EffectiveTimeUnixNano() ??
-                                                         l.Row.ReceivedTimeUnixNano ?? 0),
-                    Severity = l.Row.SeverityText ?? ToolValues.Severity(l.Row.SeverityNumber),
-                    Body = l.Body,
-                    Service = l.Row.ServiceName ?? "unknown",
-                    TraceId = l.Row.TraceId,
-                    SpanId = l.Row.SpanId
-                })).ToArray();
+            .Select(static l => BuildLogHit(l.Row.EffectiveTimeUnixNano() ?? l.Row.ReceivedTimeUnixNano ?? 0,
+                l.Row.SeverityText, l.Row.SeverityNumber, l.Body, l.Row.ServiceName, l.Row.TraceId, l.Row.SpanId))
+            .ToArray();
         return new ToolRows("records", logs, snapshot.Logs.Count, ["logs"],
             ContractFields.For<ProjectedLogHit>());
     }
@@ -355,8 +347,20 @@ internal static class LogsSearchTool
     public static ToolRows RunFromQuery(LogsSearchQueryResult result) =>
         new("records", new StoredHits(result), result.EvidenceCount, ["logs"], ContractFields.For<ProjectedLogHit>());
 
+    private static JsonObject BuildLogHit(ulong timestamp, string? severityText, byte severityNumber, string body,
+        string? serviceName, string? traceId, string? spanId) =>
+        ToolValues.Json(new LogHit
+        {
+            Timestamp = ToolDispatcher.Timestamp(timestamp),
+            Severity = severityText ?? ToolValues.Severity(severityNumber),
+            Body = body,
+            Service = serviceName ?? "unknown",
+            TraceId = traceId,
+            SpanId = spanId
+        });
+
     /// <summary>
-    ///     All hits of a search as <see cref="ToolDispatcher.Page" /> reads them: <see cref="Count" /> is every hit, and
+    ///     All hits of a search as <see cref="ToolPaginator.Page" /> reads them: <see cref="Count" /> is every hit, and
     ///     the indexer serves the ones the store read, from the cursor's offset on, as many as one page can hold.
     /// </summary>
     private sealed class StoredHits(LogsSearchQueryResult result) : IReadOnlyList<JsonObject>
@@ -369,20 +373,15 @@ internal static class LogsSearchTool
 
         IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 
-        private static JsonObject Hit(LogSearchCandidate l)
-        {
-            var effective = l.TimeUnixNano is > 0 ? l.TimeUnixNano
-                : l.ObservedTimeUnixNano is > 0 ? l.ObservedTimeUnixNano : null;
-            return ToolValues.Json(new LogHit
-            {
-                Timestamp = ToolDispatcher.Timestamp(effective ?? l.ReceivedTimeUnixNano ?? 0),
-                Severity = l.SeverityText ?? ToolValues.Severity(l.SeverityNumber),
-                Body = ToolValues.Body(l.Body),
-                Service = l.ServiceName ?? "unknown",
-                TraceId = l.TraceId,
-                SpanId = l.SpanId
-            });
-        }
+        private static JsonObject Hit(LogSearchCandidate l) =>
+            BuildLogHit(
+                ToolValues.EffectiveLogTime(l.TimeUnixNano, l.ObservedTimeUnixNano, l.ReceivedTimeUnixNano),
+                l.SeverityText,
+                l.SeverityNumber,
+                ToolValues.Body(l.Body),
+                l.ServiceName,
+                l.TraceId,
+                l.SpanId);
     }
 }
 
@@ -397,7 +396,7 @@ internal static class ChangesRecentTool
     private static ToolRows ComputeChanges(IReadOnlyList<ResourceObservationRow> resources, long totalResources,
         ToolWindow window)
     {
-        var changes = new List<JsonObject>();
+        var changes = new List<Change>();
         foreach (var service in resources.Where(r =>
                          window.Matches(r.ServiceName) && window.MatchesResource(r.AttributesJson))
                      .GroupBy(static r => r.ServiceName).OrderBy(static g => g.Key, StringComparer.Ordinal))
@@ -419,7 +418,7 @@ internal static class ChangesRecentTool
                     prior.TryGetValue(name, out var previous);
                     if (value != previous && window.Contains(resource.ObservedUnixNano))
                     {
-                        changes.Add(ToolValues.Json(new Change
+                        changes.Add(new Change
                         {
                             ObservedAt = ToolDispatcher.Timestamp(resource.ObservedUnixNano),
                             Service = service.Key,
@@ -427,7 +426,7 @@ internal static class ChangesRecentTool
                             To = value,
                             SourceKey = key,
                             From = previous
-                        }));
+                        });
                     }
 
                     prior[name] = value;
@@ -435,9 +434,10 @@ internal static class ChangesRecentTool
             }
         }
 
-        var rows = changes.OrderByDescending(static r => r["observed_at"]!.GetValue<string>(), StringComparer.Ordinal)
-            .ThenBy(static r => r["service"]!.GetValue<string>(), StringComparer.Ordinal)
-            .ThenBy(static r => r["source_key"]!.GetValue<string>(), StringComparer.Ordinal).ToArray();
+        var rows = changes.OrderByDescending(static c => c.ObservedAt, StringComparer.Ordinal)
+            .ThenBy(static c => c.Service, StringComparer.Ordinal)
+            .ThenBy(static c => c.SourceKey, StringComparer.Ordinal)
+            .Select(ToolValues.Json).ToArray();
         return new ToolRows("changes", rows, totalResources, ["traces", "metrics", "logs"],
             ContractFields.For<ProjectedChange>());
     }
@@ -475,8 +475,7 @@ internal static class TracesGetTool
                 window.Matches(s.ServiceName) &&
                 window.MatchesAttributes(s.AttributesJson, s.ResourceJson, s.SessionId)))
             throw new ToolNotFoundException("trace_id", traceId);
-        var ids = spans.Select(static s => s.SpanId).ToHashSet(StringComparer.Ordinal);
-        var root = spans.FirstOrDefault(s => s.ParentSpanId is null || !ids.Contains(s.ParentSpanId)) ?? spans[0];
+        var root = ToolValues.FindRootSpan(spans);
         var start = spans.Min(static s => s.StartTimeUnixNano);
         var end = spans.Max(static s => s.EndTimeUnixNano);
         var result = ToolValues.Json(new Trace
@@ -503,9 +502,18 @@ internal static class ToolValues
     ///     The time from a stored start to a stored end, and zero when the end precedes the start: the bounds are
     ///     unsigned, and a database written before a repeated span id replaced the whole row can hold such a span.
     /// </summary>
-    internal static ulong Elapsed(ulong startUnixNano, ulong endUnixNano)
+    internal static ulong Elapsed(ulong startUnixNano, ulong endUnixNano) =>
+        endUnixNano > startUnixNano ? endUnixNano - startUnixNano : 0;
+
+    internal static ulong EffectiveLogTime(ulong? timeUnixNano, ulong? observedTimeUnixNano,
+        ulong? receivedTimeUnixNano) =>
+        (timeUnixNano is > 0 ? timeUnixNano : observedTimeUnixNano is > 0 ? observedTimeUnixNano : null)
+        ?? receivedTimeUnixNano ?? 0;
+
+    internal static SpanStorageRow FindRootSpan(IReadOnlyList<SpanStorageRow> spans)
     {
-        return endUnixNano > startUnixNano ? endUnixNano - startUnixNano : 0;
+        var ids = spans.Select(static s => s.SpanId).ToHashSet(StringComparer.Ordinal);
+        return spans.FirstOrDefault(s => s.ParentSpanId is null || !ids.Contains(s.ParentSpanId)) ?? spans[0];
     }
 
     internal static JsonObject Json<T>(T value)
