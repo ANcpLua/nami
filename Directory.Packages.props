@@ -37,7 +37,7 @@
          RetentionTests.Repeated_retention_cycles_bound_the_database_file_at_a_steady_state;
          run it after any DuckDB bump because the option is experimental and its trigger
          timing has shifted between patch releases before. -->
-    <PackageVersion Include="DuckDB.NET.Data.Full" Version="1.5.6.1" />
+    <PackageVersion Include="DuckDB.NET.Data.Full" Version="2.0.1" />
     <PackageVersion Include="Google.Protobuf" Version="3.37.0" />
     <PackageVersion Include="Grpc.AspNetCore.Server" Version="$(GrpcAspNetCoreVersion)" />
     <PackageVersion Include="Grpc.Net.Client" Version="$(GrpcAspNetCoreVersion)" />
