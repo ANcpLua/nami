@@ -7,7 +7,7 @@ import xml.etree.ElementTree as ElementTree
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-TYPESCRIPT = "7.1.0-beta"
+# The two TypeScript packages build with one compiler; Renovate moves both in one pull request (group typescript).
 TYPESCRIPT_PINS = ("src/nami.mcp/package.json", "contracts/package.json")
 
 
@@ -75,15 +75,16 @@ class ToolchainPinTests(unittest.TestCase):
             problems += [f"{name} is {pins[name]}, expected {value} for SDK {sdk}"
                          for name, value in expected.items() if pins[name] != value]
         problems += [f"src/nami/Dockerfile: {image} is not pinned by digest" for image in unpinned_base_images()]
-        if global_json["sdk"].get("rollForward") != "disable":
-            problems.append(f"global.json sdk.rollForward is {global_json['sdk'].get('rollForward')}, expected disable")
+        # latestPatch keeps a build in the pinned feature band and still builds after the Mac installs the next patch
+        # (every repository of the Renovate app since 2026-12-14; until then disable).
+        if global_json["sdk"].get("rollForward") != "latestPatch":
+            problems.append(f"global.json sdk.rollForward is {global_json['sdk'].get('rollForward')}, expected latestPatch")
         runner = global_json.get("test", {}).get("runner")
         if runner != "Microsoft.Testing.Platform":
             problems.append(f"global.json test.runner is {runner}, expected Microsoft.Testing.Platform")
-        for path in TYPESCRIPT_PINS:
-            actual = json.loads(read(path)).get("devDependencies", {}).get("typescript")
-            if actual != TYPESCRIPT:
-                problems.append(f"{path}: typescript is {actual}, expected {TYPESCRIPT}")
+        typescript = {path: json.loads(read(path)).get("devDependencies", {}).get("typescript") for path in TYPESCRIPT_PINS}
+        if not all(typescript.values()) or len(set(typescript.values())) != 1:
+            problems.append(f"the TypeScript packages declare different or missing typescript versions: {typescript}")
         self.assertEqual([], problems)
 
 

@@ -144,9 +144,11 @@ class GateTests(unittest.TestCase):
         versions = ElementTree.parse(ROOT / "Version.props").getroot()
         pinned = {}
         for package in ElementTree.parse(ROOT / "Directory.Packages.props").getroot().iter("PackageVersion"):
+            # A version several packages share or a script reads stays a property in Version.props; one that only
+            # this package uses is a literal here (since 2026-12-14).
             reference = re.fullmatch(r"\$\((\w+)\)", package.attrib["Version"])
-            if reference:
-                pinned[package.attrib["Include"]] = versions.findtext(f".//{reference.group(1)}")
+            pinned[package.attrib["Include"]] = (versions.findtext(f".//{reference.group(1)}") if reference
+                                                 else package.attrib["Version"])
         accepted = json.loads((ROOT / "eng/accepted-warnings.json").read_text(encoding="utf-8"))["accepted"]
         self.assertEqual([], [entry for entry in accepted
                               if set(entry) != {"code", "assembly", "package", "version", "reason"}
@@ -154,7 +156,7 @@ class GateTests(unittest.TestCase):
                          "An entry has a code, an assembly, a package, a version and a reason, each a text.")
         self.assertEqual({entry["package"]: entry["version"] for entry in accepted},
                          {entry["package"]: pinned.get(entry["package"]) for entry in accepted},
-                         "An accepted warning names the package version that Version.props pins.")
+                         "An accepted warning names the package version that Directory.Packages.props or Version.props pins.")
 
     def test_verdict_lists_a_rider_inspection_and_no_sentence(self):
         # `ref warnings --gate` prints a Rider inspection with its id, which has no digits and in some a dot.

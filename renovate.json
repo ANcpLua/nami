@@ -1,4 +1,51 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["github>ANcpLua/renovate-config"]
+  "extends": [
+    "github>ANcpLua/renovate-config"
+  ],
+  "packageRules": [
+    {
+      "description": "The .NET release train moves in one pull request with the preset's dotnet-sdk group (global.json, the Dockerfile's images): mise.toml's dotnet and Version.props' DotNetRuntimeVersion, read through Microsoft.Extensions.Hosting. test_toolchain_pins.py requires them to agree.",
+      "matchManagers": [
+        "mise"
+      ],
+      "matchPackageNames": [
+        "dotnet"
+      ],
+      "groupName": "dotnet-sdk",
+      "automerge": true,
+      "automergeType": "pr",
+      "prPriority": 9,
+      "prHourlyLimit": 0,
+      "prConcurrentLimit": 0
+    },
+    {
+      "description": "DotNetRuntimeVersion in Version.props, in the same dotnet-sdk group.",
+      "matchFileNames": [
+        "Version.props"
+      ],
+      "matchPackageNames": [
+        "Microsoft.Extensions.Hosting"
+      ],
+      "groupName": "dotnet-sdk",
+      "automerge": true,
+      "automergeType": "pr",
+      "prPriority": 9,
+      "prHourlyLimit": 0,
+      "prConcurrentLimit": 0
+    },
+    {
+      "description": "The two TypeScript packages build with one compiler: both move in one pull request (test_toolchain_pins.py checks they agree). The preset's prerelease filter keeps 7.1.0-beta until a stable 7.1.0.",
+      "matchPackageNames": [
+        "typescript"
+      ],
+      "matchFileNames": [
+        "src/nami.mcp/package.json",
+        "contracts/package.json"
+      ],
+      "groupName": "typescript",
+      "automerge": true,
+      "automergeType": "pr"
+    }
+  ]
 }
