@@ -43,7 +43,7 @@
   <PropertyGroup Label="Verified transitive compatibility">
     <!-- Package bytes/API compatibility reviewed in the 2026-10-30 modernization. -->
     <!-- renovate: datasource=nuget depName=Microsoft.DiaSymReader -->
-    <MicrosoftDiaSymReaderVersion>3.0.0</MicrosoftDiaSymReaderVersion>
+    <MicrosoftDiaSymReaderVersion>3.0.1</MicrosoftDiaSymReaderVersion>
     <!-- Pre-release kept: this preview is the last version the package got (newest stable 7.0.4). Checked 15 Nov 2026. -->
     <MicrosoftNetCorePlatformsVersion>8.0.0-preview.7.23375.6</MicrosoftNetCorePlatformsVersion>
     <!-- Pre-release kept: nuget.org has no stable 14.x (newest stable 13.0.4); reviewed at this version on 30 Oct. Checked 15 Nov 2026. -->
