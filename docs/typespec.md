@@ -130,13 +130,13 @@ In nami, 7 places use `@encode(string)` (`models/metric-points.tsp`, `ingestion-
 holds no `default` entry).
 
 nami's own default handling in `emitters/csharp/src/exact-schema.ts` and `scripts/emit-schemas.mjs`
-stays on `main` (`ce3b277`, measured 14 Dec 2026):
+stays on `main` (`ce3b277`, nullable outer-default fix in `db0f41e`, measured 14 Dec 2026):
 
 | Where `@encode(string)` sits | TypeSpec 1.19.0 writes | nami's code |
 |---|---|---|
 | on the property (`int64` above 2^53, negative, from a typed `const`) | the exact string | changes nothing |
 | on the property's own scalar (`DurationNs`) | the exact string | changes nothing |
-| on a nullable property (`int64 \| null = 7`) | the string, at the property | adds a second copy inside the non-null variant |
+| on a nullable property (`int64 \| null = 7`) | the string, at the property | rewrites on the outer union node only (no inner copy, `db0f41e`) |
 | on the base of the property's scalar (`scalar ProbeDerived extends DurationNs; x?: ProbeDerived = 5`) | `"default": 5`, a number, beside a schema of type `string` | corrects it to `"5"` |
 
 TypeSpec looks for `@encode(string)` on the property and on its scalar, not on the scalar's base,
