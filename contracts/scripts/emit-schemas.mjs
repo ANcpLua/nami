@@ -14,6 +14,10 @@ function applyExact(node, metadata) {
   if (variants) { for (const variant of variants) if (variant.type !== "null") applyExact(variant, metadata); return; }
   node.pattern = encodedIntegerPattern({format: metadata.kind, minimum:metadata.minimum, maximum:metadata.maximum}, "TypeSpec exact numeric metadata");
   for (const key of ["minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum"]) delete node[key];
+  // TypeSpec 1.19.0 writes this default as a string itself when @encode(string) sits on the property or on its own
+  // scalar. For a scalar that inherits the encoding from its base (`scalar B extends A`, A encoded) it still writes a
+  // JSON number beside a schema of type string (measured 2026-12-14), so the exact string comes from the emitter.
+  if (metadata.default !== undefined) node.default=metadata.default;
 }
 for (const [name,metadata] of Object.entries(exact.scalars)) applyExact(schemas[name], metadata);
 for (const [name,fields] of Object.entries(exact.properties))

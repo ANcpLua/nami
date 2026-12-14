@@ -24,7 +24,8 @@ export async function emitExactSchema(program: Program): Promise<void> {
       for(const property of model.properties.values()) {
         const resolved=resolveProperty(program,property), base=kind(property.type);
         if(resolved.encoding?.type.name!=="string" || !base) continue;
-        fields[resolved.jsonName]={kind:base,minimum:resolved.minimum,maximum:resolved.maximum};
+        fields[resolved.jsonName]={kind:base,minimum:resolved.minimum,maximum:resolved.maximum,
+          default:property.defaultValue?.valueKind==="NumericValue" ? property.defaultValue.value.toString() : undefined};
       }
       if(Object.keys(fields).length) properties[schemaName(model)]=fields;
     }
