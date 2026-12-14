@@ -1,13 +1,15 @@
 // The five rules that existed before this library grew. Their code is unchanged;
 // these tests pin what they report so that later work on the shared policy
 // cannot change it unnoticed.
+import assert from "node:assert/strict";
 import test from "node:test";
+import { getSourceLocation } from "@typespec/compiler";
 import { confusableIdentityDocumentedRule } from "../dist/rules/confusable-identity-documented.js";
 import { httpParamSnakeCaseRule } from "../dist/rules/http-param-snake-case.js";
 import { identityBindingRule } from "../dist/rules/identity-binding.js";
 import { identityEdgeTypedRule } from "../dist/rules/identity-edge-typed.js";
 import { wireNameFixId, wireNameSnakeCaseRule } from "../dist/rules/wire-name-snake-case.js";
-import { code, testRule } from "./harness.mjs";
+import { GateTester, code, testRule } from "./harness.mjs";
 
 const common = `namespace Nami.Api.Contracts.Common { scalar TraceId extends string; scalar SessionId extends string; }`;
 
@@ -122,6 +124,48 @@ test("confusable-identity-documented: a look-alike scalar that never says how it
     code: code(confusableIdentityDocumentedRule),
     message: /^Scalar 'RunnerSessionId' reads as a variant of the shared identity 'SessionId' but never says how the two relate\./,
   });
+});
+
+test("confusable-identity-documented: the diagnostic sits on the documentation that lacks the phrase", async () => {
+  // DocData.sourceTarget (TypeSpec 1.19) names the comment or decorator that supplied the text.
+  const reportedOn = async (declaration) => {
+    const [, diagnostics] = await GateTester.compileAndDiagnose(`
+      ${common}
+      namespace Nami.Api.Contracts.Tools { ${declaration} }
+    `);
+    const found = diagnostics.find((diagnostic) => diagnostic.code === code(confusableIdentityDocumentedRule));
+    assert.ok(found, "the rule reports the look-alike scalar");
+    const where = getSourceLocation(found.target);
+    return where.file.text.slice(where.pos, where.end);
+  };
+  assert.equal(await reportedOn(`@doc("A runner session.") scalar RunnerSessionId extends string;`), `@doc("A runner session.")`);
+  assert.equal(await reportedOn(`/** A runner session. */ scalar RunnerSessionId extends string;`), `/** A runner session. */`);
+  // `extends` does not pass documentation on: the scalar itself is reported.
+  assert.equal(
+    await reportedOn(`/** A base. */ scalar Base extends string; scalar RunnerSessionId extends Base;`),
+    `scalar RunnerSessionId extends Base;`,
+  );
+  // Text added from outside with an augment is not part of the declaration: the scalar is reported.
+  assert.equal(
+    await reportedOn(`scalar RunnerSessionId extends string; @@doc(RunnerSessionId, "A runner session.");`),
+    `scalar RunnerSessionId extends string;`,
+  );
+});
+
+test("confusable-identity-documented: a suppression on the scalar holds wherever its documentation is written", async () => {
+  const reported = async (declaration) => {
+    const [, diagnostics] = await GateTester.compileAndDiagnose(`
+      ${common}
+      namespace Nami.Api.Contracts.Tools {
+        #suppress "${code(confusableIdentityDocumentedRule)}" "a test fixture"
+        ${declaration}
+      }
+    `);
+    return diagnostics.some((diagnostic) => diagnostic.code === code(confusableIdentityDocumentedRule));
+  };
+  assert.equal(await reported(`@doc("A runner session.") scalar RunnerSessionId extends string;`), false);
+  assert.equal(await reported(`/** A runner session. */ scalar RunnerSessionId extends string;`), false);
+  assert.equal(await reported(`scalar RunnerSessionId extends string; @@doc(RunnerSessionId, "A runner session.");`), false);
 });
 
 test("confusable-identity-documented: a look-alike scalar that names the identity it is not", async () => {

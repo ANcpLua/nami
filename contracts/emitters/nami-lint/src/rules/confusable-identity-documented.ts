@@ -9,7 +9,7 @@
 // This rule requires the confusable scalar's own doc comment to name the type
 // it is not, which turns the intent into something the compiler checks.
 
-import type { Scalar } from "@typespec/compiler";
+import type { DiagnosticTarget, Scalar } from "@typespec/compiler";
 import { createRule, getDocData, paramMessage } from "@typespec/compiler";
 import {
   PRODUCT_NAMESPACE,
@@ -17,6 +17,17 @@ import {
   isInNamespace,
   relationshipPhrase,
 } from "../policy.js";
+
+// The documentation's place is only inside the scalar's own declaration; text added
+// with @@doc(Scalar, "...") sits elsewhere and is not under the scalar's #suppress.
+function writtenOn(scalar: Scalar, target: DiagnosticTarget): boolean {
+  let node = target as { parent?: unknown } | undefined;
+  while (node && typeof node === "object") {
+    if (node === scalar.node) return true;
+    node = (node as { parent?: unknown }).parent as { parent?: unknown } | undefined;
+  }
+  return false;
+}
 
 export const confusableIdentityDocumentedRule = createRule({
   name: "confusable-identity-documented",
@@ -43,7 +54,7 @@ export const confusableIdentityDocumentedRule = createRule({
         if (docData?.value.includes(phrase)) return;
 
         context.reportDiagnostic({
-          target: docData?.sourceTarget ?? scalar,
+          target: docData?.sourceTarget && writtenOn(scalar, docData.sourceTarget) ? docData.sourceTarget : scalar,
           format: { scalar: scalar.name, identity: identity.scalar, phrase },
         });
       },
