@@ -14,5 +14,6 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
+  "references": [{ "path": "../csharp" }],
   "include": ["src/**/*"]
 }
