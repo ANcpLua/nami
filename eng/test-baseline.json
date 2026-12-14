@@ -15,9 +15,9 @@
     }
   },
   "suites": {
-    "Unit": 262,
-    "Integration": 1103,
-    "EndToEnd": 105
+    "Unit": 272,
+    "Integration": 1108,
+    "EndToEnd": 107
   },
   "lanes": {
     "m2-acceptance": 30,
