@@ -100,7 +100,7 @@
     <PackageVersion Include="Serilog.Formatting.Compact.Reader" Version="$(SerilogCompactReaderVersion)" />
     <PackageVersion Include="Serilog.Sinks.File" Version="$(SerilogFileSinkVersion)" />
     <PackageVersion Include="SharpCompress" Version="$(SharpCompressVersion)" />
-    <PackageVersion Include="YamlDotNet" Version="18.1.0" />
+    <PackageVersion Include="YamlDotNet" Version="18.1.1" />
     <PackageVersion Include="System.Memory.Data" Version="$(DotNetRuntimeVersion)" />
   </ItemGroup>
 </Project>
