@@ -119,6 +119,7 @@ internal sealed partial class DuckDbStore
     private const string RecordMaybeP5 = "coalesce(list_bool_and(list_transform(from_json($5, " + FilterSchemaSql + "), lambda f: " + RecordMaybeMatchBody + ")), FALSE)";
     private const string RecordDefiniteP6 = "coalesce(list_bool_and(list_transform(from_json($6, " + FilterSchemaSql + "), lambda f: " + RecordDefiniteMatchBody + ")), FALSE)";
     private const string RecordMaybeP6 = "coalesce(list_bool_and(list_transform(from_json($6, " + FilterSchemaSql + "), lambda f: " + RecordMaybeMatchBody + ")), FALSE)";
+    private const string RecordMaybeP4 = "coalesce(list_bool_and(list_transform(from_json($4, " + FilterSchemaSql + "), lambda f: " + RecordMaybeMatchBody + ")), FALSE)";
     private const string RecordDefiniteP7 = "coalesce(list_bool_and(list_transform(from_json($7, " + FilterSchemaSql + "), lambda f: " + RecordDefiniteMatchBody + ")), FALSE)";
 
     private const string SourcesSpansDefiniteSql =
@@ -198,6 +199,10 @@ internal sealed partial class DuckDbStore
         "AND (l.event_name = 'exception' OR (l.event_name IS NULL AND l.attributes_json IS NOT NULL AND strpos(l.attributes_json, '\"event.name\"') > 0)) " +
         "AND " + LogAliasMaybeP5;
 
+    // Only spans that run during the window are read, not every span with an exception event since retention began.
+    // Its error status counts at its start; an exception event counts at its own time and is looked for only on a
+    // span that runs during the window, so an event stamped outside its span's run is not. The store refuses a span
+    // that ends before it starts since 1c9d135 (2026-11-16); such a span stored earlier is not read here.
     private const string ErrorsSpansUnfilteredSql = """
         SELECT
             trace_id,
@@ -210,8 +215,10 @@ internal sealed partial class DuckDbStore
         FROM spans
         WHERE project_id = $1
           AND ($2 IS NULL OR service_name = $2)
+          AND start_time_unix_nano < $4
+          AND end_time_unix_nano >= $3
           AND (
-              (status_code = 2 AND start_time_unix_nano >= $3 AND start_time_unix_nano < $4)
+              (status_code = 2 AND start_time_unix_nano >= $3)
               OR (events_json IS NOT NULL AND strpos(events_json, '"exception"') > 0)
           )
         """;
@@ -222,20 +229,37 @@ internal sealed partial class DuckDbStore
         "CASE WHEN " + RecordDefiniteP5 + " THEN NULL ELSE session_id END, " +
         "CASE WHEN " + RecordDefiniteP5 + " THEN NULL ELSE resource_json END " +
         "FROM spans WHERE project_id = $1 AND ($2 IS NULL OR service_name = $2) " +
-        "AND ((status_code = 2 AND start_time_unix_nano >= $3 AND start_time_unix_nano < $4) " +
+        "AND start_time_unix_nano < $4 AND end_time_unix_nano >= $3 " +
+        "AND ((status_code = 2 AND start_time_unix_nano >= $3) " +
         "OR (events_json IS NOT NULL AND strpos(events_json, '\"exception\"') > 0)) " +
         "AND " + RecordMaybeP5;
 
-    private const string TracesSlowestHasAmbiguousSql =
-        "SELECT EXISTS (SELECT 1 FROM spans WHERE project_id = $1 AND ($2 IS NULL OR service_name = $2) " +
-        "AND " + RecordMaybeP3 + " AND NOT " + RecordDefiniteP3 + ")";
+    // A trace starts with its earliest span, so every span of a trace that starts in the window starts there or later:
+    // the spans from the window's start ($3) on hold each such trace whole, and the per-trace work reads no earlier
+    // span. Only the check whether a trace also has a span before the window, and so started before it and stays out
+    // of the answer as it always did, reads the trace ids of earlier spans.
+    private const string WindowTracesSql =
+        "window_spans AS (" +
+        "  SELECT trace_id, span_id, parent_span_id, name, start_time_unix_nano, end_time_unix_nano, status_code, " +
+        "    service_name, session_id, attributes_json, resource_json " +
+        "  FROM spans WHERE project_id = $1 AND start_time_unix_nano >= $3" +
+        "), started_before AS (" +
+        "  SELECT DISTINCT trace_id FROM spans WHERE project_id = $1 AND start_time_unix_nano < $3 " +
+        "    AND trace_id IN (SELECT trace_id FROM spans WHERE project_id = $1 AND start_time_unix_nano >= $3)" +
+        "), window_traces AS (" +
+        "  SELECT * FROM window_spans w WHERE NOT EXISTS (SELECT 1 FROM started_before b WHERE b.trace_id = w.trace_id)" +
+        ")";
+
+    internal const string TracesSlowestHasAmbiguousSql =
+        "SELECT EXISTS (SELECT 1 FROM spans WHERE project_id = $1 AND start_time_unix_nano >= $4 " +
+        "AND ($2 IS NULL OR service_name = $2) AND " + RecordMaybeP3 + " AND NOT " + RecordDefiniteP3 + ")";
 
     private const string TracesSlowestFilteredSql =
-        "WITH matching_traces AS (" +
-        "  SELECT DISTINCT trace_id FROM spans WHERE project_id = $1 AND ($2 IS NULL OR service_name = $2) AND " + RecordDefiniteP7 +
+        "WITH " + WindowTracesSql + ", matching_traces AS (" +
+        "  SELECT DISTINCT trace_id FROM window_traces WHERE ($2 IS NULL OR service_name = $2) AND " + RecordDefiniteP7 +
         "), trace_spans AS (" +
         "  SELECT s.trace_id, s.span_id, s.parent_span_id, s.name, s.start_time_unix_nano, s.end_time_unix_nano, s.status_code " +
-        "  FROM spans s INNER JOIN matching_traces m ON m.trace_id = s.trace_id WHERE s.project_id = $1" +
+        "  FROM window_traces s INNER JOIN matching_traces m ON m.trace_id = s.trace_id" +
         "), roots AS (" +
         "  SELECT s.trace_id, s.span_id, s.name, s.start_time_unix_nano, s.end_time_unix_nano, s.status_code, " +
         "    CASE WHEN s.parent_span_id IS NULL THEN 0 " +
@@ -254,12 +278,82 @@ internal sealed partial class DuckDbStore
         ") SELECT trace_id, root_name, elapsed_ns, trace_start, status, count(*) OVER () AS matched_count " +
         "FROM filtered ORDER BY elapsed_ns DESC, trace_id ASC LIMIT $6";
 
-    private const string TracesSlowestCandidatesSql =
-        "WITH candidate_traces AS (" +
-        "  SELECT DISTINCT trace_id FROM spans WHERE project_id = $1 AND ($2 IS NULL OR service_name = $2) AND " + RecordMaybeP3 +
+    internal const string TracesSlowestCandidatesSql =
+        "WITH " + WindowTracesSql + ", candidate_traces AS (" +
+        "  SELECT DISTINCT trace_id FROM window_traces WHERE ($2 IS NULL OR service_name = $2) AND " + RecordMaybeP4 +
         ") SELECT s.trace_id, s.span_id, s.parent_span_id, s.name, s.start_time_unix_nano, s.end_time_unix_nano, " +
         "s.status_code, s.service_name, s.session_id, s.attributes_json, s.resource_json " +
-        "FROM spans s INNER JOIN candidate_traces c ON c.trace_id = s.trace_id WHERE s.project_id = $1";
+        "FROM window_traces s INNER JOIN candidate_traces c ON c.trace_id = s.trace_id";
+
+    /// <summary>traces_slowest without attribute filters; the window's traces as in <see cref="WindowTracesSql" />.</summary>
+    internal const string TracesSlowestSql = """
+        WITH window_spans AS (
+            SELECT trace_id, span_id, parent_span_id, name, start_time_unix_nano, end_time_unix_nano, status_code, service_name
+            FROM spans
+            WHERE project_id = $1 AND start_time_unix_nano >= $3
+        ),
+        started_before AS (
+            SELECT DISTINCT trace_id
+            FROM spans
+            WHERE project_id = $1 AND start_time_unix_nano < $3
+              AND trace_id IN (SELECT trace_id FROM spans WHERE project_id = $1 AND start_time_unix_nano >= $3)
+        ),
+        trace_spans AS (
+            SELECT * FROM window_spans w
+            WHERE NOT EXISTS (SELECT 1 FROM started_before b WHERE b.trace_id = w.trace_id)
+        ),
+        roots AS (
+            SELECT
+                s.trace_id,
+                s.span_id,
+                s.name,
+                s.start_time_unix_nano,
+                s.end_time_unix_nano,
+                s.status_code,
+                s.service_name,
+                CASE
+                    WHEN s.parent_span_id IS NULL THEN 0
+                    WHEN NOT EXISTS (
+                        SELECT 1 FROM trace_spans p
+                        WHERE p.trace_id = s.trace_id AND p.span_id = s.parent_span_id
+                    ) THEN 0
+                    ELSE 1
+                END AS root_rank
+            FROM trace_spans s
+        ),
+        per_trace AS (
+            SELECT
+                trace_id,
+                arg_min(name, (root_rank, start_time_unix_nano, span_id)) AS root_name,
+                min(start_time_unix_nano) AS trace_start,
+                CASE WHEN max(end_time_unix_nano) > min(start_time_unix_nano)
+                     THEN max(end_time_unix_nano) - min(start_time_unix_nano)
+                     ELSE 0::UBIGINT END AS elapsed_ns,
+                CASE WHEN bool_or(status_code = 2) THEN 'error'
+                     WHEN bool_or(status_code = 1) THEN 'ok'
+                     ELSE 'unset' END AS status,
+                coalesce(bool_or($2 IS NULL OR service_name = $2), false) AS matches_service
+            FROM roots
+            GROUP BY trace_id
+        ),
+        filtered AS (
+            SELECT trace_id, root_name, elapsed_ns, trace_start, status
+            FROM per_trace
+            WHERE trace_start >= $3 AND trace_start < $4
+              AND matches_service
+              AND ($5 IS NULL OR root_name = $5)
+        )
+        SELECT
+            trace_id,
+            root_name,
+            elapsed_ns,
+            trace_start,
+            status,
+            count(*) OVER () AS matched_count
+        FROM filtered
+        ORDER BY elapsed_ns DESC, trace_id ASC
+        LIMIT $6
+        """;
 
     private const string LogsSearchUnfilteredSql = """
         SELECT
@@ -272,7 +366,8 @@ internal sealed partial class DuckDbStore
             severity_number,
             severity_text,
             body,
-            service_name
+            service_name,
+            CASE WHEN json_valid(body) THEN json_type(body) = 'VARCHAR' ELSE false END AS body_is_text
         FROM logs
         WHERE project_id = $1
           AND ($2 IS NULL OR service_name = $2)
@@ -291,6 +386,7 @@ internal sealed partial class DuckDbStore
     private const string LogsSearchFilteredSql =
         "SELECT log_id, trace_id, span_id, time_unix_nano, observed_time_unix_nano, received_time_unix_nano, " +
         "severity_number, severity_text, body, service_name, " +
+        "CASE WHEN json_valid(body) THEN json_type(body) = 'VARCHAR' ELSE false END AS body_is_text, " +
         RecordDefiniteP6 + " AS verified_in_sql, " +
         "CASE WHEN " + RecordDefiniteP6 + " THEN NULL ELSE session_id END, " +
         "CASE WHEN " + RecordDefiniteP6 + " THEN NULL ELSE attributes_json END, " +
@@ -413,7 +509,7 @@ internal sealed partial class DuckDbStore
             TracesSlowestQuery q => RunTracesSlowestSql(connection, tx, handle, windowSpec.Service,
                 windowSpec.Attributes, q.Operation, q.Limit, startNano, tracesEnd, ct),
             LogsSearchQuery q => RunLogsSearchSql(connection, tx, handle, windowSpec.Service, windowSpec.Attributes,
-                q.Query, startNano, logsEnd, ct),
+                q, startNano, logsEnd, ct),
             ChangesRecentQuery => RunChangesRecentSql(connection, tx, handle, windowSpec.Service, windowSpec.Attributes,
                 endNano, ct),
             TracesGetQuery q => RunTracesGetSql(connection, tx, handle, q.TraceId, tracesEnd, ct),
@@ -793,6 +889,7 @@ internal sealed partial class DuckDbStore
             checkCmd.Parameters.Add(new DuckDBParameter { Value = snapshot.ProjectId });
             checkCmd.Parameters.Add(new DuckDBParameter { Value = (object?)service ?? DBNull.Value });
             checkCmd.Parameters.Add(new DuckDBParameter { Value = filtersJson });
+            checkCmd.Parameters.Add(new DuckDBParameter { Value = startNano });
             hasAmbiguous = checkCmd.ExecuteScalar() is true;
         }
 
@@ -818,64 +915,7 @@ internal sealed partial class DuckDbStore
             cmd.Transaction = tx;
             cmd.CommandText = hasFilter
                 ? TracesSlowestFilteredSql
-                : """
-                  WITH trace_spans AS (
-                      SELECT trace_id, span_id, parent_span_id, name, start_time_unix_nano, end_time_unix_nano, status_code, service_name
-                      FROM spans
-                      WHERE project_id = $1
-                  ),
-                  roots AS (
-                      SELECT
-                          s.trace_id,
-                          s.span_id,
-                          s.name,
-                          s.start_time_unix_nano,
-                          s.end_time_unix_nano,
-                          s.status_code,
-                          s.service_name,
-                          CASE
-                              WHEN s.parent_span_id IS NULL THEN 0
-                              WHEN NOT EXISTS (
-                                  SELECT 1 FROM trace_spans p
-                                  WHERE p.trace_id = s.trace_id AND p.span_id = s.parent_span_id
-                              ) THEN 0
-                              ELSE 1
-                          END AS root_rank
-                      FROM trace_spans s
-                  ),
-                  per_trace AS (
-                      SELECT
-                          trace_id,
-                          arg_min(name, (root_rank, start_time_unix_nano, span_id)) AS root_name,
-                          min(start_time_unix_nano) AS trace_start,
-                          CASE WHEN max(end_time_unix_nano) > min(start_time_unix_nano)
-                               THEN max(end_time_unix_nano) - min(start_time_unix_nano)
-                               ELSE 0::UBIGINT END AS elapsed_ns,
-                          CASE WHEN bool_or(status_code = 2) THEN 'error'
-                               WHEN bool_or(status_code = 1) THEN 'ok'
-                               ELSE 'unset' END AS status,
-                          coalesce(bool_or($2 IS NULL OR service_name = $2), false) AS matches_service
-                      FROM roots
-                      GROUP BY trace_id
-                  ),
-                  filtered AS (
-                      SELECT trace_id, root_name, elapsed_ns, trace_start, status
-                      FROM per_trace
-                      WHERE trace_start >= $3 AND trace_start < $4
-                        AND matches_service
-                        AND ($5 IS NULL OR root_name = $5)
-                  )
-                  SELECT
-                      trace_id,
-                      root_name,
-                      elapsed_ns,
-                      trace_start,
-                      status,
-                      count(*) OVER () AS matched_count
-                  FROM filtered
-                  ORDER BY elapsed_ns DESC, trace_id ASC
-                  LIMIT $6
-                  """;
+                : TracesSlowestSql;
             cmd.Parameters.Add(new DuckDBParameter { Value = snapshot.ProjectId });
             cmd.Parameters.Add(new DuckDBParameter { Value = (object?)service ?? DBNull.Value });
             cmd.Parameters.Add(new DuckDBParameter { Value = startNano });
@@ -923,6 +963,7 @@ internal sealed partial class DuckDbStore
             cmd.CommandText = TracesSlowestCandidatesSql;
             cmd.Parameters.Add(new DuckDBParameter { Value = snapshot.ProjectId });
             cmd.Parameters.Add(new DuckDBParameter { Value = (object?)service ?? DBNull.Value });
+            cmd.Parameters.Add(new DuckDBParameter { Value = startNano });
             cmd.Parameters.Add(new DuckDBParameter { Value = filtersJson });
             using var reader = cmd.ExecuteReader();
             while (reader.Read())
@@ -1042,14 +1083,17 @@ internal sealed partial class DuckDbStore
         SnapshotHandle snapshot,
         string? service,
         IReadOnlyList<AttributeFilter>? attributes,
-        string query,
+        LogsSearchQuery search,
         ulong startNano,
         ulong logsEnd,
         CancellationToken ct)
     {
         var hasFilter = attributes is { Count: > 0 };
         var filtersJson = hasFilter ? AttributeFilterMatcher.SerializeSqlFilters(attributes!) : null;
+        var query = search.Query;
+        // Every hit is counted, in the answer's order, and only those of the requested page are kept.
         var logs = new List<LogSearchCandidate>();
+        var matched = 0;
         using (var cmd = connection.CreateCommand())
         {
             cmd.Transaction = tx;
@@ -1066,6 +1110,17 @@ internal sealed partial class DuckDbStore
             while (reader.Read())
             {
                 ct.ThrowIfCancellationRequested();
+                if (hasFilter && !reader.GetBoolean(11) &&
+                    !AttributeFilterMatcher.MatchesRecord(attributes, DuckDbValueReader.ReadString(reader, 13),
+                        DuckDbValueReader.ReadString(reader, 14), DuckDbValueReader.ReadString(reader, 12)))
+                    continue;
+                // SQL matched a text body already; any other body matches on the text an answer shows of it.
+                if (!reader.GetBoolean(10) &&
+                    !(StoredAttributeJson.Text(StoredAttributeJson.Value(DuckDbValueReader.ReadString(reader, 8))) ?? "")
+                        .Contains(query, StringComparison.Ordinal))
+                    continue;
+                if (matched++ < search.Offset || logs.Count == search.Capacity)
+                    continue;
                 logs.Add(new LogSearchCandidate(
                     reader.GetString(0),
                     DuckDbValueReader.ReadString(reader, 1),
@@ -1076,11 +1131,7 @@ internal sealed partial class DuckDbStore
                     DuckDbValueReader.Read<byte>(reader, 6, 0),
                     DuckDbValueReader.ReadString(reader, 7),
                     DuckDbValueReader.ReadString(reader, 8),
-                    DuckDbValueReader.ReadString(reader, 9),
-                    hasFilter ? reader.GetBoolean(10) : true,
-                    hasFilter ? DuckDbValueReader.ReadString(reader, 11) : null,
-                    hasFilter ? DuckDbValueReader.ReadString(reader, 12) : null,
-                    hasFilter ? DuckDbValueReader.ReadString(reader, 13) : null));
+                    DuckDbValueReader.ReadString(reader, 9)));
             }
         }
 
@@ -1093,7 +1144,7 @@ internal sealed partial class DuckDbStore
             logCount = Convert.ToInt64(countCmd.ExecuteScalar(), CultureInfo.InvariantCulture);
         }
 
-        return new LogsSearchQueryResult(snapshot, logs, logCount);
+        return new LogsSearchQueryResult(snapshot, logs, search.Offset, matched, logCount);
     }
 
     private static ChangesRecentQueryResult RunChangesRecentSql(

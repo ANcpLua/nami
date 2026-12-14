@@ -26,6 +26,13 @@ internal static class ToolDispatcher
         return parts[0];
     }
 
+    /// <summary>The position among all items where the cursor's page starts; 0 without a cursor. Page checks the rest.</summary>
+    public static int CursorOffset(JsonElement input) =>
+        Text(input, "cursor") is { } cursor &&
+        int.TryParse(DecodeCursor(cursor)[2], NumberStyles.None, CultureInfo.InvariantCulture, out var offset)
+            ? offset
+            : 0;
+
     public static ToolRunResult Run(string name, TelemetrySnapshot snapshot, JsonElement input)
     {
         try
@@ -735,7 +742,9 @@ internal sealed class NamiToolService(INamiStore store)
                     input.TryGetProperty("limit", out var limit)
                         ? ContractJson.ReadInteger(limit)
                         : TracesSlowestInput.LimitDefault),
-                "logs_search" => new LogsSearchQuery(windowSpec, ToolDispatcher.Text(input, "query")!),
+                // A page item is at least "{}" and a comma, so max_bytes / 3 + 2 hits are more than any page holds.
+                "logs_search" => new LogsSearchQuery(windowSpec, ToolDispatcher.Text(input, "query")!,
+                    ToolDispatcher.CursorOffset(input), maxBytes / 3 + 2),
                 "changes_recent" => new ChangesRecentQuery(windowSpec),
                 "traces_get" => new TracesGetQuery(windowSpec, ToolDispatcher.Text(input, "trace_id")!),
                 _ => throw new InvalidOperationException(
@@ -768,8 +777,7 @@ internal sealed class NamiToolService(INamiStore store)
                 TracesSlowestQueryResult slowest => PageResult(slowest.Snapshot,
                     TracesSlowestTool.RunFromQuery(slowest, out var matched),
                     ToolDispatcher.BuildWindow(slowest.Snapshot, windowSpec), matched),
-                LogsSearchQueryResult logs => PageWithWindow(logs.Snapshot,
-                    window => LogsSearchTool.RunFromQuery(logs, window, ToolDispatcher.Text(input, "query")!)),
+                LogsSearchQueryResult logs => PageWithWindow(logs.Snapshot, _ => LogsSearchTool.RunFromQuery(logs)),
                 ChangesRecentQueryResult changes => PageWithWindow(changes.Snapshot,
                     window => ChangesRecentTool.RunFromQuery(changes, window)),
                 TracesGetQueryResult trace => PageWithWindow(trace.Snapshot,

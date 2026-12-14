@@ -40,7 +40,11 @@ internal sealed record ErrorsRecentQuery(WindowSpec Window);
 
 internal sealed record TracesSlowestQuery(WindowSpec Window, string? Operation, int Limit);
 
-internal sealed record LogsSearchQuery(WindowSpec Window, string Query);
+/// <summary>
+///     A text search that reads one page: the hits from <paramref name="Offset" /> (the cursor's position among all hits)
+///     on, at most <paramref name="Capacity" /> of them, and the number of all hits.
+/// </summary>
+internal sealed record LogsSearchQuery(WindowSpec Window, string Query, int Offset, int Capacity);
 
 internal sealed record ChangesRecentQuery(WindowSpec Window);
 
@@ -102,11 +106,7 @@ internal sealed record LogSearchCandidate(
     byte SeverityNumber,
     string? SeverityText,
     string? Body,
-    string? ServiceName,
-    bool VerifiedInSql = true,
-    string? SessionId = null,
-    string? AttributesJson = null,
-    string? ResourceJson = null);
+    string? ServiceName);
 
 internal sealed record SourcesStatusQueryResult(
     SnapshotHandle Snapshot,
@@ -126,9 +126,12 @@ internal sealed record TracesSlowestQueryResult(
     int MatchedCount,
     long EvidenceCount);
 
+/// <summary>The hits <see cref="LogsSearchQuery" /> asked for: <paramref name="Logs" /> start at hit <paramref name="Offset" /> of <paramref name="Matched" />.</summary>
 internal sealed record LogsSearchQueryResult(
     SnapshotHandle Snapshot,
     IReadOnlyList<LogSearchCandidate> Logs,
+    int Offset,
+    int Matched,
     long EvidenceCount);
 
 internal sealed record ChangesRecentQueryResult(

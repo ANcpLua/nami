@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Text.Json.Nodes;
 using System.Xml;
 using Nami.Api.Contracts;
@@ -351,32 +352,37 @@ internal static class LogsSearchTool
             ContractFields.For<ProjectedLogHit>());
     }
 
-    public static ToolRows RunFromQuery(LogsSearchQueryResult result, ToolWindow window, string query)
+    public static ToolRows RunFromQuery(LogsSearchQueryResult result) =>
+        new("records", new StoredHits(result), result.EvidenceCount, ["logs"], ContractFields.For<ProjectedLogHit>());
+
+    /// <summary>
+    ///     All hits of a search as <see cref="ToolDispatcher.Page" /> reads them: <see cref="Count" /> is every hit, and
+    ///     the indexer serves the ones the store read, from the cursor's offset on, as many as one page can hold.
+    /// </summary>
+    private sealed class StoredHits(LogsSearchQueryResult result) : IReadOnlyList<JsonObject>
     {
-        var hits = new List<JsonObject>(result.Logs.Count);
-        for (var i = 0; i < result.Logs.Count; i++)
+        public int Count => result.Matched;
+
+        public JsonObject this[int index] => Hit(result.Logs[index - result.Offset]);
+
+        public IEnumerator<JsonObject> GetEnumerator() => result.Logs.Select(Hit).GetEnumerator();
+
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+
+        private static JsonObject Hit(LogSearchCandidate l)
         {
-            var l = result.Logs[i];
-            if (!l.VerifiedInSql && !window.MatchesAttributes(l.AttributesJson, l.ResourceJson, l.SessionId))
-                continue;
-            var body = ToolValues.Body(l.Body);
-            if (!body.Contains(query, StringComparison.Ordinal))
-                continue;
             var effective = l.TimeUnixNano is > 0 ? l.TimeUnixNano
                 : l.ObservedTimeUnixNano is > 0 ? l.ObservedTimeUnixNano : null;
-            hits.Add(ToolValues.Json(new LogHit
+            return ToolValues.Json(new LogHit
             {
                 Timestamp = ToolDispatcher.Timestamp(effective ?? l.ReceivedTimeUnixNano ?? 0),
                 Severity = l.SeverityText ?? ToolValues.Severity(l.SeverityNumber),
-                Body = body,
+                Body = ToolValues.Body(l.Body),
                 Service = l.ServiceName ?? "unknown",
                 TraceId = l.TraceId,
                 SpanId = l.SpanId
-            }));
+            });
         }
-
-        return new ToolRows("records", hits, result.EvidenceCount, ["logs"],
-            ContractFields.For<ProjectedLogHit>());
     }
 }
 
