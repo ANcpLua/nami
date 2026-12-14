@@ -240,19 +240,10 @@ internal static class DuckDbEmitter
         return BuildParameterValueExpr(col, value);
     }
 
-    private static string BuildParameterValueExpr(DuckDbColumnInfo col, string value)
-    {
-        if (col.PropertyType.TrimEnd('?') is "ulong" or "System.UInt64")
-        {
-            return col.IsNullable
-                ? $"{value}.HasValue ? (object)(decimal){value}.Value : DBNull.Value"
-                : $"(decimal){value}";
-        }
-
-        return col.IsNullable
+    private static string BuildParameterValueExpr(DuckDbColumnInfo col, string value) =>
+        col.IsNullable
             ? $"{value} ?? (object)DBNull.Value"
             : value;
-    }
 
     private static void EmitParameterSets(
         IndentedStringBuilder sb,

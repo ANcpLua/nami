@@ -19,13 +19,11 @@ internal sealed partial class DuckDbStore
                 read.Transaction = transaction;
                 read.CommandText =
                     "SELECT payload FROM read_snapshots WHERE project_id = $1 AND snapshot_id = $2 AND expires_unix_nano > $3";
-                AddParameters(read, projectId, snapshotId, (decimal)now);
+                AddParameters(read, projectId, snapshotId, now);
                 byte[] payload;
                 await using (var rows = read.ExecuteReader())
                 {
                     if (!rows.Read()) throw new SnapshotUnavailableException();
-                    // DuckDB exposes BLOBs as provider-owned streams, not necessarily byte[].
-                    // Materialize while the reader is alive; its disposal releases native ownership.
                     payload = DuckDbValueReader.ReadBytes(rows, 0);
                 }
 
@@ -47,7 +45,7 @@ internal sealed partial class DuckDbStore
                 frontier.Transaction = transaction;
                 frontier.CommandText =
                     "UPDATE signal_watermarks SET watermark_unix_nano = greatest(watermark_unix_nano, $2) WHERE project_id = $1";
-                AddParameters(frontier, projectId, (decimal)now);
+                AddParameters(frontier, projectId, now);
                 frontier.ExecuteNonQuery();
             }
 
@@ -88,7 +86,7 @@ internal sealed partial class DuckDbStore
             {
                 sweep.Transaction = transaction;
                 sweep.CommandText = "DELETE FROM read_snapshots WHERE expires_unix_nano <= $1";
-                AddParameters(sweep, (decimal)now);
+                AddParameters(sweep, now);
                 sweep.ExecuteNonQuery();
             }
 

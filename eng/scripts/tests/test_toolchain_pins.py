@@ -52,12 +52,11 @@ class ToolchainPinTests(unittest.TestCase):
     def test_toolchain_pins_agree(self):
         global_json = json.loads(read("global.json"))
         sdk = global_json["sdk"]["version"]
-        # The six pins of the .NET release train, read by name.
+        # The five pins of the .NET release train, read by name.
         pins = {
             "global.json sdk.version": sdk,
             "mise.toml dotnet": tomllib.loads(read("mise.toml"))["tools"]["dotnet"],
             "Version.props DotNetRuntimeVersion": version_property("DotNetRuntimeVersion"),
-            "Version.props MicrosoftDiaSymReaderVersion": version_property("MicrosoftDiaSymReaderVersion"),
             "src/nami/Dockerfile dotnet/sdk": image_tag("sdk"),
             "src/nami/Dockerfile dotnet/runtime-deps": image_tag("runtime-deps"),
         }
@@ -75,10 +74,11 @@ class ToolchainPinTests(unittest.TestCase):
             problems += [f"{name} is {pins[name]}, expected {value} for SDK {sdk}"
                          for name, value in expected.items() if pins[name] != value]
         problems += [f"src/nami/Dockerfile: {image} is not pinned by digest" for image in unpinned_base_images()]
-        # latestPatch keeps a build in the pinned feature band and still builds after the Mac installs the next patch
+        # patch builds with the exact SDK while it is installed, on the Mac and on CI (setup-dotnet keeps the version for
+        # patch but turns latestPatch into 11.0.1xx), and rolls forward to the next patch once the old one is removed
         # (every repository of the Renovate app since 2026-12-14; until then disable).
-        if global_json["sdk"].get("rollForward") != "latestPatch":
-            problems.append(f"global.json sdk.rollForward is {global_json['sdk'].get('rollForward')}, expected latestPatch")
+        if global_json["sdk"].get("rollForward") != "patch":
+            problems.append(f"global.json sdk.rollForward is {global_json['sdk'].get('rollForward')}, expected patch")
         runner = global_json.get("test", {}).get("runner")
         if runner != "Microsoft.Testing.Platform":
             problems.append(f"global.json test.runner is {runner}, expected Microsoft.Testing.Platform")

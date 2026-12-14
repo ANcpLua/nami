@@ -164,7 +164,7 @@ pinned in more places, which move together with `mise.toml`:
 
 | Item | Version | Set in |
 | --- | --- | --- |
-| .NET SDK | 11.0.101 | `global.json` (`rollForward: latestPatch`) and `mise.toml`, which must agree; the container builds with `mcr.microsoft.com/dotnet/sdk:11.0.101` and runs on `runtime-deps:11.0.1-resolute-chiseled`, the chiseled Ubuntu 26.04 image of the runtime of `DotNetRuntimeVersion` in `Version.props` (the build and runtime stages of `src/nami/Dockerfile`); every base image is pinned by the digest of its multi-architecture index, which `test_toolchain_pins_agree` requires |
+| .NET SDK | 11.0.101 | `global.json` (`rollForward: patch`) and `mise.toml`, which must agree; the container builds with `mcr.microsoft.com/dotnet/sdk:11.0.101` and runs on `runtime-deps:11.0.1-resolute-chiseled`, the chiseled Ubuntu 26.04 image of the runtime of `DotNetRuntimeVersion` in `Version.props` (the build and runtime stages of `src/nami/Dockerfile`); every base image is pinned by the digest of its multi-architecture index, which `test_toolchain_pins_agree` requires |
 | C# language version | 15.0, the SDK's default for `net11.0`; the `netstandard2.0` DuckDB generator sets `latest`, because its target framework would otherwise default to 7.3 | no `LangVersion` in `Directory.Build.props`; `internal/nami.collector.storage.generators/nami.collector.storage.generators.csproj:5` |
 | Roslyn inside the SDK | 5.12.0-1.26569.104 | ships with SDK 11.0.101 (`csc -version`); it compiles every project and runs the DuckDB generator |
 | Roslyn the DuckDB generator compiles against | 5.12.0 | `RoslynVersion` in `Version.props`, the `Microsoft.CodeAnalysis.CSharp` reference of `internal/nami.collector.storage.generators` |
@@ -521,11 +521,10 @@ of the contract state.
 The one exception is a line that [`eng/accepted-warnings.json`](../eng/accepted-warnings.json)
 accepts: a code for an assembly of one version of a package, with the reason. It is listed as
 accepted with that reason, and the run passes: `PASS build-Check in 7m02s; 2 accepted warning or
-error lines, listed above`. Since 2026-12-10 the file accepts IL2104 and IL3053 for
-DuckDB.NET.Data 1.5.6.1, whose trim and AOT warnings no change to nami removes; 2.0.1 still produces
-both (NativeAOT probe, 2026-12-13). Under another
+error lines, listed above`. The file accepts IL2104 and IL3053 for
+DuckDB.NET.Data 2.0.1 (upgraded from 1.5.6.1 on 2026-12-14), whose trim and AOT warnings no change to nami removes. Under another
 version of the package the line counts again, and `test_gate.py` fails while an entry names a
-version that `Version.props` no longer pins. On a Mac the link printed five more lines until that
+version that `Directory.Packages.props` or `Version.props` no longer pins. On a Mac the link printed five more lines until that
 day (`xcodebuild` missing, four of `dsymutil`); `Directory.Build.props` now sets
 `UseLdClassicXCodeLinker` and `StripSymbols` to `false` there and says why.
 

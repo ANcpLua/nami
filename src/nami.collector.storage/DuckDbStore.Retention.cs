@@ -107,11 +107,11 @@ internal sealed partial class DuckDbStore
                                       AND previous.service_name = resource_observations.service_name
                                       AND previous.observed_unix_nano < $1)
                                   """;
-            AddParameters(command, (decimal)cutoffUnixNano);
+            AddParameters(command, cutoffUnixNano);
             long deleted = await command.ExecuteNonQueryAsync(token).ConfigureAwait(false);
             command.Parameters.Clear();
             command.CommandText = "DELETE FROM read_snapshots WHERE expires_unix_nano <= $1";
-            AddParameters(command, (decimal)NamiTimeConversions.ToUnixNanoUnsigned(_timeProvider.GetUtcNow()));
+            AddParameters(command, NamiTimeConversions.ToUnixNanoUnsigned(_timeProvider.GetUtcNow()));
             deleted += await command.ExecuteNonQueryAsync(token).ConfigureAwait(false);
             await transaction.CommitAsync(token).ConfigureAwait(false);
             return deleted;
@@ -168,7 +168,7 @@ internal sealed partial class DuckDbStore
                               )
                               RETURNING log_id
                               """;
-        command.Parameters.Add(new DuckDBParameter { Value = (decimal)cutoffUnixNano });
+        command.Parameters.Add(new DuckDBParameter { Value = cutoffUnixNano });
         command.Parameters.Add(new DuckDBParameter { Value = batchSize });
 
         var deleted = 0;
@@ -258,7 +258,7 @@ internal sealed partial class DuckDbStore
                               )
                               RETURNING span_id
                               """;
-        command.Parameters.Add(new DuckDBParameter { Value = (decimal)cutoffUnixNano });
+        command.Parameters.Add(new DuckDBParameter { Value = cutoffUnixNano });
         command.Parameters.Add(new DuckDBParameter { Value = batchSize });
 
         var deleted = 0;

@@ -5,15 +5,15 @@
       "code": "IL2104",
       "assembly": "DuckDB.NET.Data",
       "package": "DuckDB.NET.Data.Full",
-      "version": "1.5.6.1",
-      "reason": "ILC's summary of the trim warnings inside the package's assembly: Activator.CreateInstance(Type), Type.GetProperties and Type.GetInterface in its LIST, MAP and STRUCT readers and its parameter converter, and overrides of DbDataReader and DbConnectionStringBuilder annotated unlike their base (IL2067, IL2070, IL2075, IL2093, IL2046 with TrimmerSingleWarn=false, 2026-12-13). Any reader reaches them. 2.0.1, the newest stable version (nuget.org, 2026-12-11), still produces the line (NativeAOT probe, 2026-12-13). No change to nami's code removes the line."
+      "version": "2.0.1",
+      "reason": "ILC's summary of the trim warnings inside the package's assembly: Activator.CreateInstance(Type), Type.GetProperties and Type.GetInterface in its LIST, MAP and STRUCT readers and its parameter converter, and DuckDBDataReader.GetFieldType returning VectorDataReaderBase.ClrType without matching annotations (IL2067, IL2070, IL2073, IL2075 with TrimmerSingleWarn=false, 2026-12-14). Any reader reaches them. No change to nami's code removes the line."
     },
     {
       "code": "IL3053",
       "assembly": "DuckDB.NET.Data",
       "package": "DuckDB.NET.Data.Full",
-      "version": "1.5.6.1",
-      "reason": "ILC's summary of the AOT analysis warnings inside the package's assembly: Type.MakeGenericType in the column types of its LIST and MAP readers (IL3050 with TrimmerSingleWarn=false, 2026-12-13). Any reader reaches them. 2.0.1, the newest stable version (nuget.org, 2026-12-11), still produces the line (NativeAOT probe, 2026-12-13). No change to nami's code removes the line."
+      "version": "2.0.1",
+      "reason": "ILC's summary of the AOT analysis warnings inside the package's assembly: Type.MakeGenericType in the column types of its LIST and MAP readers (IL3050 with TrimmerSingleWarn=false, 2026-12-14). Any reader reaches them. No change to nami's code removes the line."
     }
   ]
 }

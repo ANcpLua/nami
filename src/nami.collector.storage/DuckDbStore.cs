@@ -107,8 +107,7 @@ internal sealed partial class DuckDbStore : INamiStore
         // The builder quotes a path that holds a separator of the connection string, such as ';' or '='.
         var connectionString = new DuckDBConnectionStringBuilder
         {
-            DataSource = _databasePath,
-            ["vacuum_rebuild_indexes"] = ulong.MaxValue.ToString(CultureInfo.InvariantCulture)
+            DataSource = _databasePath
         }.ConnectionString;
         _beforeWrite = beforeWrite;
         _beforeWriterLoop = beforeWriterLoop;
