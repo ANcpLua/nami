@@ -17,15 +17,15 @@ concurrency:
   group: check-${{ github.ref }}-${{ inputs.lane || 'gate' }}
   cancel-in-progress: true
 jobs:
-  check:
+  # The Lean proofs read eng/proofs, eng/agent-policy and the sources they cite, and nothing the gate builds; the
+  # gate runs no Lean. So they are a job of their own beside it. As steps at the start of check they held the gate
+  # back by 17 s and 105 s of that job's 13m42s (run 49430734361, 2026-12-15).
+  proofs:
     if: ${{ (inputs.lane || 'gate') == 'gate' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 45
-    env:
-      NAMI_DIAGNOSTICS_HOME: /tmp/nami-diagnostics
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca
       - name: Install pinned Lean policy checker
         run: |
           curl --fail --location https://github.com/leanprover/elan/releases/download/v4.5.0/elan-x86_64-unknown-linux-gnu.tar.gz --output "$RUNNER_TEMP/elan.tar.gz"
@@ -42,6 +42,15 @@ jobs:
         run: |
           python3 eng/proofs/anchor/anchor.py --expect eng/proofs/anchor/cited.json > /dev/null
           cd eng/proofs && bash audit/lean_audit.sh NamiProofs --spec NamiProofs.HostEngine.Verdict --min-specs 22
+  check:
+    if: ${{ (inputs.lane || 'gate') == 'gate' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      NAMI_DIAGNOSTICS_HOME: /tmp/nami-diagnostics
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca
       - name: NativeAOT prerequisites
         run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev
       - name: Verify
