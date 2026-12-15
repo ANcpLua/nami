@@ -303,7 +303,8 @@ Change model definitions or emitters, then regenerate before building consumers:
 ```bash
 ./eng/build.sh Contracts
 ./eng/contracts.sh verify
-./eng/test.sh
+./eng/test.sh --suite Unit
+./eng/test.sh --suite Integration
 ```
 
 `eng/test.sh` builds the .NET projects; it does not replace the contract-generation step.
@@ -314,7 +315,7 @@ compiler are pinned in [`contracts/package.json`](../contracts/package.json); th
 its own package manifest and lockfile.
 
 `mise run lint:tsp` runs the contract lint gate on its own. It compiles without emitting and with
-warnings as errors, then fails on any `#suppress` directive that no longer hides a finding. The push
+warnings as errors, then fails on any `#suppress` directive that no longer hides a finding. The
 gate enforces the same: `VerifyContracts` runs `eng/contracts.sh verify`, whose `bun run compile`
 runs that suppression check before it regenerates anything. The rules, the suppression policy and
 the commands are in [`contracts/README.md`](../contracts/README.md#contract-lint).
