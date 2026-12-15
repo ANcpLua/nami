@@ -23,11 +23,6 @@ internal static class ToolDispatcher
 
     public static IReadOnlyList<string> Names => Tools;
 
-    public static string? SnapshotId(JsonElement input) => ToolPaginator.SnapshotId(input);
-
-    /// <summary>The position among all items where the cursor's page starts; 0 without a cursor.</summary>
-    public static int CursorOffset(JsonElement input) => ToolPaginator.CursorOffset(input);
-
     internal static bool TryValidateCall(string name, JsonElement input, out string outputSchema,
         out ToolRunResult refusal)
     {
