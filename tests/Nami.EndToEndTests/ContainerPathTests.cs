@@ -44,7 +44,7 @@ public sealed class ContainerPathTests(TestContext context)
         // Nine listeners, none with a configured port: the operating system chooses each one while the three
         // hosts start at the same time, so no host can have probed for a port another one then took.
         var hosts = await Task.WhenAll(Enumerable.Range(0, 3).Select(index => McpHarness.StartAsync(TestData.HostBinary,
-            false, Path.Combine(Directory, $"host{index}"), context.CancellationToken, readyManifest: true)));
+            false, Path.Combine(Directory, $"host{index}"), context.CancellationToken)));
         try
         {
             var ports = hosts.SelectMany(static host => (int[])[host.HttpPort, host.OtlpPort, host.GrpcPort]).ToArray();
@@ -281,7 +281,7 @@ public sealed class ContainerPathTests(TestContext context)
         // The probe has the container's environment, so it sees the port as the host does: a system-chosen one,
         // however the zero is written, is in the ready manifest and nowhere else.
         await using var host = await McpHarness.StartAsync(TestData.HostBinary, false, Directory, context.CancellationToken,
-            environment: new Dictionary<string, string?> { ["NAMI_PORT"] = port }, readyManifest: true);
+            environment: new Dictionary<string, string?> { ["NAMI_PORT"] = port });
         var probe = await RunHealthProbeAsync(new Dictionary<string, string?>
         {
             ["NAMI_PORT"] = port, ["PORT"] = null, ["NAMI_BIND_ADDRESS"] = null, ["NAMI_READY_FILE"] = host.ReadyFile
@@ -326,7 +326,7 @@ public sealed class ContainerPathTests(TestContext context)
         var failure = await Assert.ThrowsExactlyAsync<InvalidOperationException>(async () =>
         {
             await using var host = await McpHarness.StartAsync(TestData.HostBinary, false, Directory,
-                context.CancellationToken, environment: new Dictionary<string, string?> { ["NAMI_PORT"] = "0" });
+                context.CancellationToken, readyManifest: false);
         });
         Assert.Contains("NAMI_PORT=0 leaves the port to the operating system; name a ready manifest", failure.Message);
     }
@@ -373,7 +373,7 @@ public sealed class ContainerPathTests(TestContext context)
     public async Task Stop_ReadyManifestThatCannotBeRemoved_StillStopsTheEngine()
     {
         await using var host = await McpHarness.StartAsync(TestData.HostBinary, false, Directory,
-            context.CancellationToken, readyManifest: true);
+            context.CancellationToken);
         var owner = LinuxProcess.ParentOf(host.HostProcessId);
         // A directory where the manifest was: removing it as a file fails, also for root.
         File.Delete(host.ReadyFile!);
@@ -489,7 +489,7 @@ public sealed class ContainerPathTests(TestContext context)
         var stopping = new Stopwatch();
         int unansweredAtStop;
         await using (var host = await McpHarness.StartAsync(TestData.HostBinary, false, Directory, context.CancellationToken,
-                         environment: StopBudget(BudgetSeconds.ToString(CultureInfo.InvariantCulture)), readyManifest: true))
+                         environment: StopBudget(BudgetSeconds.ToString(CultureInfo.InvariantCulture))))
         {
             dataPath = host.ReadyManifest.GetProperty("data_path").GetString()!;
             var owner = LinuxProcess.ParentOf(host.HostProcessId);

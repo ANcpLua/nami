@@ -21,9 +21,8 @@ internal sealed class McpHarness : IAsyncDisposable
     private Task<string>? _stdout;
     private HttpClientTransport? _transport;
 
-    private McpHarness(int httpPort, int otlpPort, int grpcPort)
+    private McpHarness()
     {
-        (HttpPort, OtlpPort, GrpcPort) = (httpPort, otlpPort, grpcPort);
     }
 
     internal McpClient Client => _client ?? throw new InvalidOperationException("MCP startup has not completed.");
@@ -96,35 +95,54 @@ internal sealed class McpHarness : IAsyncDisposable
         Http.Dispose();
     }
 
-    private static int FreePort()
+    /// <summary>
+    ///     A host that exports its own telemetry to itself, which nami does only on an OTLP port it was given
+    ///     (NamiSelfTelemetry.cs). Another process can take the port between the probe and the engine's bind; then
+    ///     the host ends with "address already in use", and the next attempt takes another port.
+    /// </summary>
+    internal static async Task<McpHarness> StartSelfObservedAsync(string binary, string directory,
+        CancellationToken cancellationToken, string keys, string readKey)
     {
-        using var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
-        listener.Stop();
-        return port;
+        for (var attempt = 1;; attempt++)
+        {
+            int port;
+            using (var probe = new TcpListener(IPAddress.Loopback, 0))
+            {
+                probe.Start();
+                port = ((IPEndPoint)probe.LocalEndpoint).Port;
+            }
+
+            try
+            {
+                return await StartAsync(binary, false, Path.Combine(directory, "attempt-" + attempt.ToString(CultureInfo.InvariantCulture)),
+                    cancellationToken, keys, readKey, new Dictionary<string, string?>
+                    {
+                        ["NAMI_OTLP_PORT"] = port.ToString(CultureInfo.InvariantCulture)
+                    }).ConfigureAwait(false);
+            }
+            catch (InvalidOperationException error) when (attempt < 5 &&
+                error.Message.Contains("address already in use", StringComparison.OrdinalIgnoreCase))
+            {
+            }
+        }
     }
 
     /// <param name="environment">Further engine settings, such as <c>NAMI_RETENTION_DAYS</c>; they override the defaults.</param>
     /// <param name="readyManifest">
-    ///     All three listeners on port 0: the host is told to write its ready manifest, and the harness takes the
-    ///     ports from that file instead of probing for free ones. HTTP only.
+    ///     The three listeners get port 0, the host writes its ready manifest and the harness takes the ports from that
+    ///     file. A harness that picked free ports itself lost one to another test's host before its own had started:
+    ///     "address already in use" in run 49620063298, 2026-12-15. False only for a test of a host without the file.
     /// </param>
     internal static async Task<McpHarness> StartAsync(string binary, bool stdio, string directory,
         CancellationToken cancellationToken, string? keys = null, string? readKey = null,
-        IReadOnlyDictionary<string, string?>? environment = null, bool readyManifest = false)
+        IReadOnlyDictionary<string, string?>? environment = null, bool readyManifest = true)
     {
         Directory.CreateDirectory(directory);
-        var httpPort = readyManifest ? 0 : FreePort();
-        var otlpPort = readyManifest ? 0 : FreePort();
-        var grpcPort = readyManifest ? 0 : FreePort();
-        while (!readyManifest && otlpPort == httpPort) otlpPort = FreePort();
-        while (!readyManifest && (grpcPort == httpPort || grpcPort == otlpPort)) grpcPort = FreePort();
         var env = new Dictionary<string, string?>
         {
-            ["NAMI_PORT"] = httpPort.ToString(CultureInfo.InvariantCulture),
-            ["NAMI_OTLP_PORT"] = otlpPort.ToString(CultureInfo.InvariantCulture),
-            ["NAMI_GRPC_PORT"] = grpcPort.ToString(CultureInfo.InvariantCulture),
+            ["NAMI_PORT"] = "0",
+            ["NAMI_OTLP_PORT"] = "0",
+            ["NAMI_GRPC_PORT"] = "0",
             ["NAMI_DATA_PATH"] = Path.Combine(directory, "nami.duckdb"),
             ["NAMI_OTLP_AUTH_MODE"] = keys is null ? "Unsecured" : "ApiKey",
             ["NAMI_OTLP_PROJECT_KEYS"] = keys,
@@ -149,12 +167,13 @@ internal sealed class McpHarness : IAsyncDisposable
                 Command = Command, Arguments = args, WorkingDirectory = directory,
                 EnvironmentVariables = env, ShutdownTimeout = TimeSpan.FromSeconds(5)
             });
-            var fixture = new McpHarness(httpPort, otlpPort, grpcPort);
+            var fixture = new McpHarness();
             try
             {
                 fixture._client = await McpClient.CreateAsync(transport, options, cancellationToken: cancellationToken)
                     .ConfigureAwait(false);
                 // MCP startup follows the engine-ready handshake; stdio has no HTTP health listener.
+                if (readyManifest) await fixture.ReadManifestAsync(env["NAMI_READY_FILE"]!, cancellationToken).ConfigureAwait(false);
                 return fixture;
             }
             catch
@@ -171,7 +190,7 @@ internal sealed class McpHarness : IAsyncDisposable
         };
         foreach (var arg in args) start.ArgumentList.Add(arg);
         foreach (var pair in env) start.Environment[pair.Key] = pair.Value;
-        var host = new McpHarness(httpPort, otlpPort, grpcPort);
+        var host = new McpHarness();
         try
         {
             host._process = await OwnedProcess.StartAsync(start, cancellationToken).ConfigureAwait(false);
@@ -226,7 +245,8 @@ internal sealed class McpHarness : IAsyncDisposable
         // The host renames the finished file into place, so the first read sees all of it.
         using var document = JsonDocument.Parse(await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false));
         ReadyManifest = document.RootElement.Clone();
-        HttpPort = new Uri(ReadyManifest.GetProperty("mcp").GetString()!).Port;
+        // With --stdio the host has no MCP listener, and the manifest says null.
+        if (ReadyManifest.GetProperty("mcp").GetString() is { } mcp) HttpPort = new Uri(mcp).Port;
         OtlpPort = new Uri(ReadyManifest.GetProperty("otlp_http").GetString()!).Port;
         GrpcPort = new Uri(ReadyManifest.GetProperty("otlp_grpc").GetString()!).Port;
     }

@@ -487,7 +487,7 @@ public sealed class HostTransportTests(TestContext context)
         const string TraceId = "0123456789abcdef0123456789abcdef";
         const string ParentId = "fedcba9876543210";
         const string Keys = "{\"nami\":[{\"key\":\"self-read\",\"roles\":[\"read\"]}]}";
-        await using var host = await McpHarness.StartAsync(TestData.HostBinary, false,
+        await using var host = await McpHarness.StartSelfObservedAsync(TestData.HostBinary,
             context.TestTempDirectory ?? throw new InvalidOperationException("Missing test temp directory"),
             context.CancellationToken, Keys, "self-read");
         await host.Client.CallToolAsync(
@@ -554,7 +554,7 @@ public sealed class HostTransportTests(TestContext context)
     public async Task IncomingMeta_AbsentOrInvalid_StartsRoot(bool invalid)
     {
         const string Keys = "{\"nami\":[{\"key\":\"self-read\",\"roles\":[\"read\"]}]}";
-        await using var host = await McpHarness.StartAsync(TestData.HostBinary, false,
+        await using var host = await McpHarness.StartSelfObservedAsync(TestData.HostBinary,
             context.TestTempDirectory ?? throw new InvalidOperationException("Missing test temp directory"),
             context.CancellationToken, Keys, "self-read");
         var call = new CallToolRequestParams { Name = "sources_status" };
