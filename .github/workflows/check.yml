@@ -17,9 +17,11 @@ concurrency:
   group: check-${{ github.ref }}-${{ inputs.lane || 'gate' }}
   cancel-in-progress: true
 jobs:
-  # The Lean proofs read eng/proofs, eng/agent-policy and the sources they cite, and nothing the gate builds; the
-  # gate runs no Lean. So they are a job of their own beside it. As steps at the start of check they held the gate
-  # back by 17 s and 105 s of that job's 13m42s (run 49430734361, 2026-12-15).
+  # The audit of the Lean proofs (anchor.py, lean_audit.sh) reads eng/proofs and the sources the proofs cite, and
+  # nothing the gate builds, so it is a job of its own beside the gate. As a step at the start of check it held
+  # the gate back by 105 s of that job's 13m42s (run 49430734361, 2026-12-15).
+  # Both jobs install the pinned toolchain. The gate needs it as well: AgentControlTests start elan through
+  # contracts/agent-control/src/control.ts, and without it 11 of them failed (run 49439661348, 2026-12-15).
   proofs:
     if: ${{ (inputs.lane || 'gate') == 'gate' }}
     runs-on: ubuntu-latest
@@ -51,6 +53,18 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca
+      - name: Install pinned Lean policy checker
+        run: |
+          curl --fail --location https://github.com/leanprover/elan/releases/download/v4.5.0/elan-x86_64-unknown-linux-gnu.tar.gz --output "$RUNNER_TEMP/elan.tar.gz"
+          echo "797beeb1244d07a6887942f85b32b5c03339c5a69adbb24ffa6ca747eb6bd5e4  $RUNNER_TEMP/elan.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/elan.tar.gz" -C "$RUNNER_TEMP"
+          lean_toolchain="$(cat lean-toolchain)"
+          "$RUNNER_TEMP/elan-init" -y --no-modify-path --default-toolchain "$lean_toolchain"
+          # elan-init records the default without installing it; validation never downloads tools.
+          "$HOME/.elan/bin/elan" toolchain install "$lean_toolchain"
+          "$HOME/.elan/bin/elan" run "$lean_toolchain" lean --version
+          "$HOME/.elan/bin/elan" run "$lean_toolchain" lean -j2 --run eng/agent-policy/Policy.lean proof
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
       - name: NativeAOT prerequisites
         run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev
       - name: Verify
