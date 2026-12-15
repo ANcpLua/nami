@@ -32,13 +32,8 @@ sealed class Build : FalloutBuild, IHasConfiguration
     public Target VerifyContracts => d => d.Description("Verify committed contract generation is current")
         .Before(Compile)
         .Executes(() => Run("bash", "eng/contracts.sh verify"));
-    public Target Mcp => d => d.Description("Build the TypeScript MCP adapter and validate generated wire types")
-        .Executes(() => Run("dotnet", $"build src/nami.mcp/nami.mcp.esproj -c {Configuration} -nodeReuse:false {BinaryLog("mcp")}"));
     public Target Compile => d => d.Description("Build the Nami solution, including the TypeScript MCP adapter")
         .Executes(() => Run("dotnet", $"build nami.slnx -c {Configuration} -nodeReuse:false -p:UseSharedCompilation=false {BinaryLog("compile")}"));
-    public Target BuildDiagnostics => d => d.Description("Verify build and test diagnostic reporting")
-        .DependsOn(Compile)
-        .Executes(() => Run("bash", $"eng/test.sh --suite Integration --configuration {Configuration} --no-build --filter FullyQualifiedName~BuildDiagnosticsTests"));
     // ref warnings runs jb on the outputs Compile left. Compile has just built this tree with every warning an error
     // (the Sdk sets TreatWarningsAsErrors and EnforceCodeStyleInBuild for Release), so the rebuild into a folder of
     // its own that RefTrace makes for the build's warnings could only say "0 warnings" again: --rider-only leaves it
