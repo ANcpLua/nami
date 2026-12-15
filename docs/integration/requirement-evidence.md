@@ -104,8 +104,8 @@ Nachtrag zur Build-Integration vom 27. Oktober: [nami.slnx](../../nami.slnx) umf
 .NET-Projekte einschließlich Build-Orchestrator und [nami.mcp.esproj](../../src/nami.mcp/nami.mcp.esproj).
 Das gepinnte JavaScript-SDK führt den bestehenden [Bun-Build](../../src/nami.mcp/package.json) aus;
 der projektbezogene Restore verwendet den eingefrorenen Bun-Lockfile. [Build.Compile][build]
-baut diese Solution, ohne MCP zuvor ein zweites Mal aufzurufen. Der separate `Mcp`-Einstieg
-delegiert an dieselbe `.esproj`. Das ergänzt die ursprüngliche lesende Bestandsaufnahme;
+baut diese Solution, ohne MCP zuvor ein zweites Mal aufzurufen. Den separaten `Mcp`-Einstieg gibt es
+seit dem 15. Dezember nicht mehr. Das ergänzt die ursprüngliche lesende Bestandsaufnahme;
 Riders aktueller Indexzustand bleibt von der CLI-/Solution-Integration zu unterscheiden.
 
 [registry]: ../../registry/generate.sh
