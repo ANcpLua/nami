@@ -88,7 +88,9 @@ public sealed class StorageBatchWriteTests(TestContext context)
     /// <summary>
     ///     A batch that holds spans several times stores what the same rows store one batch each: the last
     ///     occurrence in every column, and for the service name the last occurrence that names one. An occurrence
-    ///     that leaves any other column empty empties it.
+    ///     that leaves any other column empty empties it. The number of the write that stored a row
+    ///     (<c>ingest_seq</c>, VersionedTable.cs) is left out: one batch is one write and a batch a row is a write a
+    ///     row, so the two stores differ there by design.
     /// </summary>
     [TestMethod]
     public async Task Enqueue_BatchRepeatingSpans_StoresWhatOneBatchARowStores()
@@ -116,9 +118,9 @@ public sealed class StorageBatchWriteTests(TestContext context)
                 await store.EnqueueAsync(new SpanBatch([row]), context.CancellationToken);
         }
 
-        const string everyColumn = "SELECT string_agg(s::VARCHAR, chr(10) ORDER BY span_id) FROM spans s";
         Assert.AreEqual(4L, Scalar(batched, "SELECT count(*) FROM spans"));
-        Assert.AreEqual(Scalar(single, everyColumn), Scalar(batched, everyColumn));
+        CollectionAssert.AreEqual(StoreDump.Read(single, "spans.ingest_seq")["spans"],
+            StoreDump.Read(batched, "spans.ingest_seq")["spans"]);
         Assert.AreEqual("last|service b|<null>|7|<null>", Scalar(batched,
             "SELECT concat_ws('|', name, service_name, coalesce(session_id, '<null>'), gen_ai_input_tokens, " +
             $"coalesce(status_message, '<null>')) FROM spans WHERE span_id = '{distinct[0].SpanId}'"));
@@ -209,7 +211,9 @@ public sealed class StorageBatchWriteTests(TestContext context)
     ///     A batch of points stores what the same points store one request each, whatever the batch holds: points
     ///     that repeat a timestamp with the same or another measurement, exemplars, points of a stored series, and
     ///     the whole batch once more. A batch names its points in a temporary table and one point is bound as
-    ///     parameters; the statements are the same.
+    ///     parameters; the statements are the same. The number of the write that stored a series
+    ///     (<c>ingest_seq</c>, VersionedTable.cs) is left out: a request is one write, so a point a request takes
+    ///     more numbers than a batch, by design.
     /// </summary>
     [TestMethod]
     public async Task InsertMetrics_Batch_StoresWhatItsPointsStoreOneByOne()
@@ -264,8 +268,8 @@ public sealed class StorageBatchWriteTests(TestContext context)
         }
 
         string[] tables = ["metric_series", "metric_observations", "metric_points", "metric_exemplars"];
-        var expected = StoreDump.Read(single);
-        var actual = StoreDump.Read(batched);
+        var expected = StoreDump.Read(single, "metric_series.ingest_seq");
+        var actual = StoreDump.Read(batched, "metric_series.ingest_seq");
         foreach (var table in tables)
         {
             Assert.IsNotEmpty(expected[table], table);

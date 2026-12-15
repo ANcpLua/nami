@@ -29,7 +29,9 @@ namespace Nami.IntegrationTests;
 ///     of credential shapes goes through each transport into every carrier and text field of a trace, a log and a
 ///     metric export; then every text column of every table (read from the store's own catalog) and every answer of
 ///     the six tools is scanned, and no credential may appear. A text column this test does not know fails it, so a
-///     new column cannot go uncovered. A second corpus of ordinary telemetry must arrive byte-identical.
+///     new column cannot go uncovered. A history table holds its table's columns (VersionedTable.cs), so each of its
+///     columns is known as that column is, and the span a snapshot still reads is in it when the store is scanned.
+///     A second corpus of ordinary telemetry must arrive byte-identical.
 ///     Every credential is made up here from a marker that names its transport, shape and place; a failure names
 ///     those, never the credential.
 /// </summary>
@@ -68,7 +70,7 @@ public sealed partial class CredentialGateTests(TestContext context)
         ["resource_observations.service_name"] = "traces.service",
         ["resource_observations.attributes_json"] = "traces.resource.string",
         ["read_snapshots.project_id"] = null, ["read_snapshots.snapshot_id"] = null,
-        ["read_snapshots.watermarks_json"] = "traces.service", ["read_snapshots.payload"] = "span.name",
+        ["read_snapshots.watermarks_json"] = "traces.service",
         ["attribute_stability.project_id"] = null, ["attribute_stability.attribute_key"] = "span.key",
         ["attribute_stability.stability"] = null,
         // Written by no code since ingest renames nothing (F1); scanned all the same.
@@ -91,6 +93,11 @@ public sealed partial class CredentialGateTests(TestContext context)
         ["metric_observations.instrument_metadata_json"] = "metric.metadata.string",
         ["metric_exemplars.project_id"] = null, ["metric_exemplars.series_id"] = null, ["metric_exemplars.trace_id"] = null
     };
+
+    // A history table holds the columns of its table and ended_seq, a number (SnapshotVersionTests): what
+    // s_columns says of a column holds for the same column of the history.
+    private static readonly Dictionary<string, string> s_historyOf = VersionedTable.All.ToDictionary(
+        static table => table.History, static table => table.Table, StringComparer.Ordinal);
 
     private static readonly string[] s_ordinary =
     [
@@ -123,8 +130,8 @@ public sealed partial class CredentialGateTests(TestContext context)
         var answers = await IngestAndAskAsync(path, transport, corpus.Full, corpus.Short);
 
         var cells = Cells(path);
-        var unknown = cells.Select(static cell => cell.Column).Distinct().Where(static column => !s_columns.ContainsKey(column))
-            .ToArray();
+        var unknown = cells.Select(static cell => cell.Column).Distinct()
+            .Where(static column => !s_columns.ContainsKey(StoredColumn(column))).ToArray();
         Assert.IsEmpty(unknown, "Text columns this gate does not know; give each a place of the corpus or say why it " +
                                 "holds no sender's text: " + string.Join(", ", unknown));
         Assert.IsEmpty(s_columns.Keys.Except(cells.Select(static cell => cell.Column).Distinct()).ToArray(),
@@ -141,8 +148,14 @@ public sealed partial class CredentialGateTests(TestContext context)
         Assert.IsEmpty(leaks, "secret stored=True: " + string.Join("; ", leaks.Take(40)));
         Assert.IsGreaterThan(0, corpus.Planted, "the corpus planted nothing");
 
-        foreach (var (column, place) in s_columns.Where(static pair => pair.Value is not null))
+        var covered = s_columns.Where(static pair => pair.Value is not null).Select(static pair => pair.Key).ToList();
+        // The span that came again after the tool calls left the version their snapshots read in span_history, so
+        // the scan above read a snapshot's text there, in every column the corpus reaches in spans.
+        covered.AddRange(covered.Where(static column => column.StartsWith(VersionedTable.Spans.Table + ".", StringComparison.Ordinal))
+            .Select(static column => VersionedTable.Spans.History + column[VersionedTable.Spans.Table.Length..]).ToArray());
+        foreach (var column in covered)
         {
+            var place = s_columns[StoredColumn(column)];
             Assert.IsTrue(cells.Any(cell => cell.Column == column && cell.Text.Contains("(" + place + ")", StringComparison.Ordinal)),
                 $"{column} does not hold the text of {place}: the corpus did not reach it, so the gate proves nothing there");
         }
@@ -185,7 +198,17 @@ public sealed partial class CredentialGateTests(TestContext context)
         }
     }
 
-    /// <summary>Sends the three exports and the project export over the transport, then asks every tool everything.</summary>
+    /// <summary>A column of the store as <see cref="s_columns" /> names it: a history table's column is its table's.</summary>
+    private static string StoredColumn(string column)
+    {
+        var dot = column.IndexOf('.', StringComparison.Ordinal);
+        return s_historyOf.TryGetValue(column[..dot], out var table) ? table + column[dot..] : column;
+    }
+
+    /// <summary>
+    ///     Sends the three exports and the project export over the transport, then asks every tool everything, and
+    ///     last sends the span once more with another end.
+    /// </summary>
     private async Task<List<(string Tool, string Text)>> IngestAndAskAsync(string path, string transport,
         Func<string, string> full, Func<string, string> brief)
     {
@@ -195,7 +218,8 @@ public sealed partial class CredentialGateTests(TestContext context)
         var answers = new List<(string Tool, string Text)>();
         await using (var host = await CollectorHost.StartAsync(path, context.CancellationToken, clock: clock))
         {
-            await SendAsync(host, transport, Signals.Traces, Traces(time, full, brief));
+            var traces = Traces(time, full, brief);
+            await SendAsync(host, transport, Signals.Traces, traces);
             await SendAsync(host, transport, Signals.Logs, Logs(time, full, brief, null));
             await SendAsync(host, transport, Signals.Metrics, Metrics(time, full, brief));
             await SendAsync(host, transport, Signals.Logs, Logs(time, static place => "ordinary " + place,
@@ -229,9 +253,11 @@ public sealed partial class CredentialGateTests(TestContext context)
                 }
             }
 
-            // Trigger Copy-on-Write snapshot freezing so the gate also verifies read_snapshots.payload holds no credentials.
-            await SendAsync(host, transport, Signals.Logs,
-                Logs(time + 1, static place => "ordinary " + place, static place => "ordinary " + place, null));
+            // What a snapshot keeps is stored text too. The tool calls took snapshots, and they still live: the span
+            // that comes again with another end leaves the version they read in span_history, text unchanged, for
+            // the scan of the closed store.
+            traces.ResourceSpans[0].ScopeSpans[0].Spans[0].EndTimeUnixNano++;
+            await SendAsync(host, transport, Signals.Traces, traces);
         }
 
         return answers;
