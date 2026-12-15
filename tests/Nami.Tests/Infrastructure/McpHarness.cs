@@ -1,6 +1,4 @@
 using System.Globalization;
-using System.Net;
-using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 using ModelContextProtocol.Client;
@@ -105,13 +103,7 @@ internal sealed class McpHarness : IAsyncDisposable
     {
         for (var attempt = 1;; attempt++)
         {
-            int port;
-            using (var probe = new TcpListener(IPAddress.Loopback, 0))
-            {
-                probe.Start();
-                port = ((IPEndPoint)probe.LocalEndpoint).Port;
-            }
-
+            var port = LoopbackPort.Next();
             try
             {
                 return await StartAsync(binary, false, Path.Combine(directory, "attempt-" + attempt.ToString(CultureInfo.InvariantCulture)),
