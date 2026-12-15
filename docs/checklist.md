@@ -77,8 +77,8 @@ them. Its count is no claim of full instrumentation coverage.
       sides of the engine.
 
 `src/nami.mcp/nami.mcp.esproj` integrates the existing Bun/package.json build into `nami.slnx`.
-The JavaScript SDK is pinned, npm install is disabled and the standalone `Mcp` target delegates
-to the same project. CLI build verification does not by itself prove Rider's live indexing state.
+The JavaScript SDK is pinned and npm install is disabled. CLI build verification does not by itself
+prove Rider's live indexing state.
 
 ## 4. Application instrumentation and observation lifetime
 

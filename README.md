@@ -378,8 +378,8 @@ pinned in `global.json` too), Weaver `0.29.0` and Bun. The build is Fallout, and
 
 `nami.slnx` builds eleven .NET projects and `src/nami.mcp/nami.mcp.esproj`. The JavaScript SDK
 is pinned in `global.json`; the MCP project restores with `bun install --frozen-lockfile`
-when its inputs change and invokes the existing `bun run build`. `Compile` builds MCP through
-the solution once; the separate `Mcp` target delegates to the same `.esproj`.
+when its inputs change and invokes the existing `bun run build`. `Compile` builds MCP once, through
+the solution.
 
 | Command | Does |
 | --- | --- |
