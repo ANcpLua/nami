@@ -275,7 +275,7 @@ public sealed class PreScanBypassTests(TestContext context)
         Assert.AreEqual(tooLarge ? HttpStatusCode.RequestEntityTooLarge : HttpStatusCode.BadRequest,
             response.StatusCode);
         Assert.IsNull(response.Headers.RetryAfter, "Neither answer asks for the request to be sent again.");
-        var error = await Assert.That.HasOtlpErrorAsync(response, context.CancellationToken, OtlpReceiver.ProtobufMediaType);
+        var error = await Assert.That.HasOtlpErrorAsync(response, context.CancellationToken, OtlpMedia.Protobuf);
         if (tooLarge) Assert.AreEqual(message, error.Message);
     }
 

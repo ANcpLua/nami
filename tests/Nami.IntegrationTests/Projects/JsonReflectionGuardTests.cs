@@ -19,7 +19,6 @@ public sealed class JsonReflectionGuardTests(TestContext context)
 
     [TestMethod]
     [DataRow("process-host/Nami.ProcessHost.runtimeconfig.json")]
-    [DataRow("fixtures/InvocationProbe/InvocationProbe.runtimeconfig.json")]
     public async Task RuntimeConfiguration_GeneratedExecutable_DisablesDefaultJsonReflection(string relativePath)
     {
         using var json =

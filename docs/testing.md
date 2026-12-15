@@ -10,7 +10,7 @@ root as shown below. The scripts resolve `nami.slnx`, the SDK in `global.json`, 
 | `./eng/test.sh --suite EndToEnd` | Publish the NativeAOT host and exercise its OTLP, HTTP and stdio boundaries; all test results and captured output. |
 | `./eng/test.sh` | Build once, prepare the native host, then run Unit → Integration → EndToEnd. |
 | `./eng/test.sh --status current` | Show which test is still running, using the MTP diagnostic events. |
-| `./eng/build.sh Check --Configuration Release` | Required push gate: registry, contracts, warnings, all suites and the native host proof. |
+| `./eng/build.sh Check --Configuration Release` | The gate: registry, contracts, warnings, all suites and the native host proof. GitHub runs it on every pull request ([Landing a change](#landing-a-change)). |
 | `./eng/build.sh Warnings --Configuration Release` | The gate's warnings step alone, after `Compile`: the build fails on its own warnings, then every warning or error of Rider's inspections. |
 | `./eng/inspect.sh` | Build and inspect the full solution; bounded findings and a recorded workspace fingerprint. |
 | `./eng/inspect.sh --project nami.collector.storage` | Inspect one project with the full solution reference graph. |
@@ -42,6 +42,25 @@ IL3053, ILC's NativeAOT summaries of DuckDB.NET.Data's trim and AOT warnings. IL
 codes, never an assembly, so the gate's verdict gives the package scope: it accepts the two summaries
 for one version of that package and fails on any other assembly's (below, "Current diagnostics").
 Local Debug builds keep warnings as warnings and still audit.
+
+### Landing a change
+
+A change lands through a pull request that merges itself:
+
+```bash
+git push -u origin <branch>
+gh pr create --fill && gh pr merge --auto --rebase
+```
+
+GitHub runs the gate and the proofs, both required by the ruleset `ci-required-checks`, and puts the commits on
+`main` when they are green. Nobody clicks. On the Mac, compile and run the tests the change can affect; the whole
+gate there repeats what GitHub does for nothing, on a machine where several agents share ten cores. Run it there
+for what only macOS shows, such as paths, process handling and the published Mac binary.
+
+Until 2026-12-15 agents ran the whole gate on the Mac and pushed to `main`, where GitHub ran it again. Both catches
+missed at times: e00d5bd went to `main` with a part of the tests and broke five, and c1adb52 passed on the Mac and
+broke 11 on Linux. A red branch holds up nobody. The first change to land this way took 8m42s from opening the pull
+request to `main`. `gh pr checks <number>` shows a failing check; the fix is another push to the branch.
 
 ### Warnings: the shared rule set and the gate's step
 
@@ -118,10 +137,8 @@ therefore keeps no cache for it. With 0.16.0 the step took 3m29s on an empty cac
 on a CI runner.
 
 The shared `Nami.Tests` project uses ingestion's upstream OTLP types but does not reference storage.
-Database seeding belongs to `Nami.IntegrationTests/StorageTestData.cs`. Generated BuildEvidence and
-Invocation probes reference the support project through ordinary `ProjectReference` items; they
-do not copy its complete output directory. Their actual runtime outputs and declared fixture inputs
-are collected by `GeneratedFixtures.targets` after the support graph has been built.
+Database seeding belongs to `Nami.IntegrationTests/StorageTestData.cs`. The outputs of the generated
+probes are collected by `GeneratedFixtures.targets` after the support project has been built.
 
 `nami.slnx` lists the shared build files as solution items and includes `eng/build/build.csproj`.
 Analyzer configurations remain compiler inputs, with explicit virtual links in the project tree.
@@ -222,7 +239,7 @@ The four .NET test projects have different responsibilities:
 
 | Project | Responsibility |
 | --- | --- |
-| `Nami.Tests` | Shared assertions, telemetry capture, process ownership, in-memory compilation and project/fixture infrastructure. It supplies the other projects with helpers. |
+| `Nami.Tests` | Process ownership, OTLP payloads and captures for nami's tests, in-memory compilation and project/fixture infrastructure. It supplies the other projects with helpers. |
 | `Nami.UnitTests` | Fast in-process behavior, contract and codec checks, including absent/null values and exact integer representations. |
 | `Nami.IntegrationTests` | Real DuckDB, OTLP conversion, identity rules, registry/compiler checks, package consumption and isolated SDK builds. It also exercises static PE inspection. |
 | `Nami.EndToEndTests` | The published native engine and the actual TypeScript/Bun MCP adapter, including HTTP/stdio, authentication, snapshots and restarts. |
@@ -242,12 +259,9 @@ runner settings are cleared. A failed build is judged by its exit code and its o
 [`FixtureProjectDefinition`](../tests/Nami.Tests/FixtureProjectDefinition.cs) holds the sources, references and
 properties in memory, and the in-process compiler takes the same definition.
 
-Until 2026-12-15 the library also had a NuGet feed, build evidence archives, a capture consumer, shared fixtures
-and a fixture attribute. Only their own tests used them, so they were removed with those tests.
-
-Intentionally failing invocation probes attach their entire child result directory as a ZIP.
-Their parent assertions parse the TRX from that archive; child failures remain observable without
-being merged into the host suite as additional test results.
+Until 2026-12-15 the library also had a NuGet feed, build evidence archives, shared fixtures, and a telemetry
+receiver of its own with assertions and policies on it. Only their own tests used them, 161 of the 267 unit tests
+among them, so they were removed with those tests. A helper here earns its place by a test of nami that needs it.
 
 The in-process compiler requires an explicit reference set. Nami's compiler tests use the
 framework references resolved by the actual SDK build and recorded in `fixture-defaults.xml`.
