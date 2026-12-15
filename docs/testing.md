@@ -239,9 +239,9 @@ The four .NET test projects have different responsibilities:
 
 | Project | Responsibility |
 | --- | --- |
-| `Nami.Tests` | Process ownership, OTLP payloads and captures for nami's tests, in-memory compilation and project/fixture infrastructure. It supplies the other projects with helpers. |
+| `Nami.Tests` | Process ownership, OTLP payloads and captures for nami's tests, and the projects a test builds. It supplies the other projects with helpers. |
 | `Nami.UnitTests` | Fast in-process behavior, contract and codec checks, including absent/null values and exact integer representations. |
-| `Nami.IntegrationTests` | Real DuckDB, OTLP conversion, identity rules, registry/compiler checks, package consumption and isolated SDK builds. It also exercises static PE inspection. |
+| `Nami.IntegrationTests` | Real DuckDB, OTLP conversion, identity rules, registry/compiler checks, package consumption and isolated SDK builds. |
 | `Nami.EndToEndTests` | The published native engine and the actual TypeScript/Bun MCP adapter, including HTTP/stdio, authentication, snapshots and restarts. |
 
 Nami's MCP implementation is TypeScript under `src/nami.mcp`; the C# executable implements the
@@ -257,17 +257,14 @@ nami's sources: `UnionCompilerTests`, `RegistryGateTests`, `JsonReflectionGuardT
 Each project has a directory and a package cache of its own and is removed with `await using`; inherited CI and
 runner settings are cleared. A failed build is judged by its exit code and its output, which the assertions print.
 [`FixtureProjectDefinition`](../tests/Nami.Tests/FixtureProjectDefinition.cs) holds the sources, references and
-properties in memory, and the in-process compiler takes the same definition.
+properties in memory until the project is built.
 
 Until 2026-12-15 the library also had a NuGet feed, build evidence archives, shared fixtures, and a telemetry
 receiver of its own with assertions and policies on it. Only their own tests used them, 161 of the 267 unit tests
-among them, so they were removed with those tests. A helper here earns its place by a test of nami that needs it.
-
-The in-process compiler requires an explicit reference set. Nami's compiler tests use the
-framework references resolved by the actual SDK build and recorded in `fixture-defaults.xml`.
-Test support, compiler tests and compiler probes use Roslyn from the pinned SDK. They do not
-load a bundled .NET 10 reference package or silently add framework references to a compilation.
-Create one compilation and reference set per target framework.
+among them, so they were removed with those tests. The same day an in-process compiler, a reader of PE files and a
+second copy of the OTLP protos went for the same reason; the tests decode OTLP with the product's types, whose
+protos `test_gate.py` compares with their upstream hashes. A helper here earns its place by a test of nami that
+needs it.
 
 Repository test runs own these files through
 [`artifact_lifetime.py`](../eng/scripts/artifact_lifetime.py). A passing run removes

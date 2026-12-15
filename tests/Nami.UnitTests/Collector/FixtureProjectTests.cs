@@ -5,19 +5,6 @@ namespace Nami.UnitTests.Collector;
 public sealed class FixtureProjectTests
 {
     [TestMethod]
-    public void Should_KeepFrameworkModesExclusive_When_SwitchingBackToOneFramework()
-    {
-        var definition = new FixtureProjectDefinition("Consumer", "net10.0")
-            .WithTargetFrameworks("net9.0", "net10.0");
-        Assert.IsFalse(definition.Properties.ContainsKey("TargetFramework"));
-
-        definition.WithProperty("TargetFramework", "net10.0");
-
-        Assert.AreEqual("net10.0", definition.Properties["TargetFramework"]);
-        Assert.IsFalse(definition.Properties.ContainsKey("TargetFrameworks"));
-    }
-
-    [TestMethod]
     public void Should_DeduplicatePropertyRequests_When_ANameIsRecordedTwice()
     {
         var definition = new FixtureProjectDefinition("Consumer", "net10.0")

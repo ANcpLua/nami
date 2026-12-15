@@ -1,6 +1,6 @@
-using Nami.Tests.Wire.OpenTelemetry.Proto.Collector.Logs.V1;
-using Nami.Tests.Wire.OpenTelemetry.Proto.Collector.Metrics.V1;
-using Nami.Tests.Wire.OpenTelemetry.Proto.Collector.Trace.V1;
+using OpenTelemetry.Proto.Collector.Logs.V1;
+using OpenTelemetry.Proto.Collector.Metrics.V1;
+using OpenTelemetry.Proto.Collector.Trace.V1;
 
 namespace Nami.IntegrationTests;
 

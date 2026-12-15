@@ -1,5 +1,7 @@
 using System.Collections.Immutable;
+using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
 using System.Text;
 using System.Xml.Linq;
 using JetBrains.Annotations;
@@ -20,10 +22,9 @@ public sealed class FixtureProject : IAsyncDisposable
 
     public FixtureProject(string name)
     {
-        var defaults = XElement.Load(Path.Combine(AppContext.BaseDirectory, "fixture-defaults.xml"));
-        var targetFramework = (string?)defaults.Attribute("TargetFramework")
-                              ?? throw new InvalidDataException("The fixture target framework was not staged.");
-        Definition = new FixtureProjectDefinition(name, targetFramework);
+        // The framework this library is built for: a fixture judges nami's sources as nami's own build does.
+        var built = typeof(FixtureProject).Assembly.GetCustomAttribute<TargetFrameworkAttribute>()!.FrameworkName;
+        Definition = new FixtureProjectDefinition(name, "net" + new FrameworkName(built).Version.ToString(2));
         DirectoryPath = Path.Combine(Environment.GetEnvironmentVariable("NAMI_FIXTURE_WORK_ROOT")
                                      ?? Path.GetTempPath(), "nami-fixture-" + Guid.NewGuid().ToString("N"));
         ProjectPath = Path.Combine(DirectoryPath, name + ".csproj");

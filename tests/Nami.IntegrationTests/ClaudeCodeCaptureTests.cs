@@ -1,9 +1,9 @@
 using System.Text.Json;
 using Google.Protobuf.Collections;
 using Nami.Tests.Infrastructure;
-using Nami.Tests.Wire.OpenTelemetry.Proto.Collector.Logs.V1;
-using Nami.Tests.Wire.OpenTelemetry.Proto.Collector.Trace.V1;
-using Nami.Tests.Wire.OpenTelemetry.Proto.Common.V1;
+using OpenTelemetry.Proto.Collector.Logs.V1;
+using OpenTelemetry.Proto.Collector.Trace.V1;
+using OpenTelemetry.Proto.Common.V1;
 
 namespace Nami.IntegrationTests;
 
@@ -98,7 +98,7 @@ public sealed class ClaudeCodeCaptureTests
             .Where(static pair => !pair.First.Equals(pair.Second)).Select(static pair => pair.First.Key);
         Assert.AreEqual("tool_input", string.Join(' ', differing));
 
-        static RepeatedField<Nami.Tests.Wire.OpenTelemetry.Proto.Logs.V1.LogRecord> Records(OtlpBody planted) =>
+        static RepeatedField<OpenTelemetry.Proto.Logs.V1.LogRecord> Records(OtlpBody planted) =>
             ExportLogsServiceRequest.Parser.ParseFrom(planted.Payload).ResourceLogs.Single().ScopeLogs.Single().LogRecords;
     }
 

@@ -6,8 +6,6 @@
   </PropertyGroup>
 
   <ItemGroup Label="OpenTelemetry">
-    <!-- Referenced by generated test fixtures via fixture-defaults.xml (FixtureProject.AddCaptureSources). -->
-    <PackageVersion Include="OpenTelemetry" Version="$(OpenTelemetryVersion)" />
     <PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="$(OpenTelemetryVersion)" />
     <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="$(OpenTelemetryVersion)" />
   </ItemGroup>
