@@ -4,12 +4,12 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Google.Protobuf;
 using Google.Protobuf.Collections;
-using Nami.Tests.Wire.OpenTelemetry.Proto.Collector.Logs.V1;
-using Nami.Tests.Wire.OpenTelemetry.Proto.Collector.Trace.V1;
-using Nami.Tests.Wire.OpenTelemetry.Proto.Common.V1;
-using Nami.Tests.Wire.OpenTelemetry.Proto.Logs.V1;
-using WireLogRecord = Nami.Tests.Wire.OpenTelemetry.Proto.Logs.V1.LogRecord;
-using Nami.Tests.Wire.OpenTelemetry.Proto.Trace.V1;
+using OpenTelemetry.Proto.Collector.Logs.V1;
+using OpenTelemetry.Proto.Collector.Trace.V1;
+using OpenTelemetry.Proto.Common.V1;
+using OpenTelemetry.Proto.Logs.V1;
+using OpenTelemetry.Proto.Trace.V1;
+using WireLogRecord = OpenTelemetry.Proto.Logs.V1.LogRecord;
 
 namespace Nami.Tests.Infrastructure;
 

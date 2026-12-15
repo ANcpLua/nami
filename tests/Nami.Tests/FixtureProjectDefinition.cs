@@ -51,25 +51,7 @@ public sealed class FixtureProjectDefinition
     public FixtureProjectDefinition WithProperty(string name, string value)
     {
         ArgumentNullException.ThrowIfNull(value);
-        switch (name)
-        {
-            case "TargetFramework": _properties.Remove("TargetFrameworks"); break;
-            case "TargetFrameworks": _properties.Remove("TargetFramework"); break;
-        }
-
         _properties[XmlConvert.VerifyNCName(name)] = value;
-        return this;
-    }
-
-    public FixtureProjectDefinition WithTargetFrameworks(params string[] targetFrameworks)
-    {
-        ArgumentNullException.ThrowIfNull(targetFrameworks);
-        if (targetFrameworks.Length == 0 || targetFrameworks.Any(string.IsNullOrWhiteSpace)
-                                         || targetFrameworks.Distinct(StringComparer.Ordinal).Count() !=
-                                         targetFrameworks.Length)
-            throw new ArgumentException("Supply distinct non-empty target frameworks.", nameof(targetFrameworks));
-        _properties.Remove("TargetFramework");
-        _properties["TargetFrameworks"] = string.Join(';', targetFrameworks);
         return this;
     }
 

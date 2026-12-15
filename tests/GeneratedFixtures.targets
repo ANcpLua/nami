@@ -6,7 +6,6 @@
 
   <Target Name="GenerateFixtureProjects" Condition="'@(GeneratedFixture)' != ''">
     <ItemGroup>
-      <_FixtureSupportReference Include="@(_ResolvedProjectReferencePaths)" Condition="'%(_ResolvedProjectReferencePaths.Filename)' == 'Nami.Tests'" />
       <_GeneratedFixture Include="@(GeneratedFixture)">
         <ProjectDirectory>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'generated-fixtures', '%(GeneratedFixture.Name)'))</ProjectDirectory>
         <SourceDirectory>%(GeneratedFixture.RootDir)%(GeneratedFixture.Directory)</SourceDirectory>
@@ -16,8 +15,6 @@
         <OutputDirectory>%(_GeneratedFixture.ProjectDirectory)output/</OutputDirectory>
       </_GeneratedFixture>
     </ItemGroup>
-    <Error Condition="'@(_GeneratedFixture->WithMetadataValue('RequiresSupport', 'true'))' != '' and '@(_FixtureSupportReference)' == ''"
-           Text="The support project must be resolved before materializing this fixture." />
     <MakeDir Directories="%(_GeneratedFixture.ProjectDirectory)" />
     <Copy SourceFiles="%(_GeneratedFixture.FullPath)" DestinationFiles="%(_GeneratedFixture.ProjectPath)" SkipUnchangedFiles="true" />
     <WriteLinesToFile File="%(_GeneratedFixture.ProjectDirectory)Directory.Build.props"

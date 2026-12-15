@@ -4,8 +4,8 @@ using System.Text.Json;
 using Google.Protobuf;
 using Nami.Api.Contracts.Common;
 using Nami.Collector.Storage;
-using Nami.Tests.Wire.OpenTelemetry.Proto.Collector.Logs.V1;
-using Nami.Tests.Wire.OpenTelemetry.Proto.Collector.Trace.V1;
+using OpenTelemetry.Proto.Collector.Logs.V1;
+using OpenTelemetry.Proto.Collector.Trace.V1;
 using WireCapture = Nami.Tests.Infrastructure.ClaudeCodeCapture;
 
 namespace Nami.IntegrationTests.ClaudeCode;
@@ -54,7 +54,7 @@ public sealed class ClaudeCodeIngestTests(TestContext context)
             .SelectMany(static export => ExportTraceServiceRequest.Parser.ParseFrom(export.Payload).ResourceSpans)
             .SelectMany(static resource => resource.ScopeSpans).SelectMany(static scope => scope.Spans).ToArray();
         Assert.HasCount(failed, spans.Where(static span =>
-                span.Status is { Code: Nami.Tests.Wire.OpenTelemetry.Proto.Trace.V1.Status.Types.StatusCode.Error }),
+                span.Status is { Code: OpenTelemetry.Proto.Trace.V1.Status.Types.StatusCode.Error }),
             "the capture's spans with STATUS_CODE_ERROR");
         var sent = spans.Where(static span => span.Status is { Message.Length: > 0 }).Select(static span => span.Status.Message)
             .Order(StringComparer.Ordinal).ToArray();
@@ -265,25 +265,25 @@ public sealed class ClaudeCodeIngestTests(TestContext context)
             : null;
 
     /// <summary>One line per attribute as Claude Code sent it: key, type and value, in key order.</summary>
-    private static string Sent(IEnumerable<Nami.Tests.Wire.OpenTelemetry.Proto.Common.V1.KeyValue> attributes) =>
+    private static string Sent(IEnumerable<OpenTelemetry.Proto.Common.V1.KeyValue> attributes) =>
         string.Join('\n', attributes.OrderBy(static attribute => attribute.Key, StringComparer.Ordinal)
             .Select(static attribute => attribute.Key + "=" + Sent(attribute.Value)));
 
-    private static string Sent(Nami.Tests.Wire.OpenTelemetry.Proto.Common.V1.AnyValue? value)
+    private static string Sent(OpenTelemetry.Proto.Common.V1.AnyValue? value)
     {
         return value?.ValueCase switch
         {
-            Nami.Tests.Wire.OpenTelemetry.Proto.Common.V1.AnyValue.ValueOneofCase.StringValue => "string:" + value.StringValue,
-            Nami.Tests.Wire.OpenTelemetry.Proto.Common.V1.AnyValue.ValueOneofCase.BoolValue => "bool:" + value.BoolValue,
-            Nami.Tests.Wire.OpenTelemetry.Proto.Common.V1.AnyValue.ValueOneofCase.IntValue =>
+            OpenTelemetry.Proto.Common.V1.AnyValue.ValueOneofCase.StringValue => "string:" + value.StringValue,
+            OpenTelemetry.Proto.Common.V1.AnyValue.ValueOneofCase.BoolValue => "bool:" + value.BoolValue,
+            OpenTelemetry.Proto.Common.V1.AnyValue.ValueOneofCase.IntValue =>
                 "int:" + value.IntValue.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            Nami.Tests.Wire.OpenTelemetry.Proto.Common.V1.AnyValue.ValueOneofCase.DoubleValue =>
+            OpenTelemetry.Proto.Common.V1.AnyValue.ValueOneofCase.DoubleValue =>
                 "double:" + value.DoubleValue.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
-            Nami.Tests.Wire.OpenTelemetry.Proto.Common.V1.AnyValue.ValueOneofCase.BytesValue =>
+            OpenTelemetry.Proto.Common.V1.AnyValue.ValueOneofCase.BytesValue =>
                 "bytes:" + value.BytesValue.ToBase64(),
-            Nami.Tests.Wire.OpenTelemetry.Proto.Common.V1.AnyValue.ValueOneofCase.ArrayValue =>
+            OpenTelemetry.Proto.Common.V1.AnyValue.ValueOneofCase.ArrayValue =>
                 "[" + string.Join(",", value.ArrayValue.Values.Select(Sent)) + "]",
-            Nami.Tests.Wire.OpenTelemetry.Proto.Common.V1.AnyValue.ValueOneofCase.KvlistValue =>
+            OpenTelemetry.Proto.Common.V1.AnyValue.ValueOneofCase.KvlistValue =>
                 "{" + Sent(value.KvlistValue.Values).Replace('\n', ',') + "}",
             _ => "empty"
         };

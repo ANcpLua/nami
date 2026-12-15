@@ -1,11 +1,11 @@
 using Google.Protobuf;
 using Google.Protobuf.Collections;
 using Nami.SemanticConventions;
-using Nami.Tests.Wire.OpenTelemetry.Proto.Collector.Logs.V1;
-using Nami.Tests.Wire.OpenTelemetry.Proto.Collector.Trace.V1;
-using Nami.Tests.Wire.OpenTelemetry.Proto.Common.V1;
-using Nami.Tests.Wire.OpenTelemetry.Proto.Trace.V1;
-using ProtoLog = Nami.Tests.Wire.OpenTelemetry.Proto.Logs.V1.LogRecord;
+using OpenTelemetry.Proto.Collector.Logs.V1;
+using OpenTelemetry.Proto.Collector.Trace.V1;
+using OpenTelemetry.Proto.Common.V1;
+using OpenTelemetry.Proto.Trace.V1;
+using ProtoLog = OpenTelemetry.Proto.Logs.V1.LogRecord;
 
 namespace Nami.IntegrationTests.ClaudeCode;
 

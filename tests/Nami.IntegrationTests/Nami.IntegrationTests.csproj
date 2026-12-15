@@ -10,11 +10,7 @@
     <None Update="testconfig.json" CopyToOutputDirectory="PreserveNewest"/>
   </ItemGroup>
   <ItemGroup>
-    <Compile Remove="Fixtures/CompilerProbes/**/*.cs;Fixtures/InterceptorProbe/**/*.cs"/>
-    <GeneratedFixture Include="Fixtures/CompilerProbes/CompilerProbes.csproj.template" Name="CompilerProbes" TargetPath="fixtures/CompilerProbes/"/>
-    <Reference Include="CompilerProbes">
-      <HintPath>$(IntermediateOutputPath)generated-fixtures/CompilerProbes/output/CompilerProbes.dll</HintPath>
-    </Reference>
+    <Compile Remove="Fixtures/InterceptorProbe/**/*.cs"/>
     <GeneratedFixture Include="Fixtures/InterceptorProbe/InterceptorProbe.csproj.template" Name="InterceptorProbe" TargetPath="fixtures/InterceptorProbe/"/>
     <PackageReference Include="Grpc.Net.Client"/>
   </ItemGroup>
