@@ -29,8 +29,7 @@ Paths without a leading `~` are relative to `contracts/`, for example `emit-conf
 | Compile, lint and regenerate | In `contracts/`: `bun run compile`. It builds the emitters (`tsc -b`), runs the lint tests, compiles with `--warn-as-error` and regenerates the schemas. |
 | Lint without emitting | `bun run lint` (0 suppressions on `main` as of 14 Dec 2026) |
 | Format | `bun run format` (two passes of `tsp format "**/*.tsp"`); `bun run lint` and `bun run compile` start with `bun run format:check` and fail on a file the formatter would change (since 14 Dec 2026) |
-| Ask the compiler about one type | From the repository root: `mise agent -- type-info Nami.Api.Contracts.Common.ToolReadInput.maxBytes` |
-| List the code fixes TypeSpec offers | From the repository root: `mise agent -- codefixes` |
+| Look up a property's wire name | The generated schema, for example `json-schema/sources_status.input.json`: it holds the names, types and bounds the compiler computed. |
 | Look for a newer TypeSpec | `../eng/typespec.sh --check`, then `--apply` (from `contracts/`) |
 | Check that a function exists | `grep -rn "export declare function getDocData" node_modules/@typespec/compiler/dist --include='*.d.ts'` shows its file and signature. `typespec-api-reference.json` lists which import paths each package offers. |
 | Try something outside the contract | A scratch folder (see below) or the living playground on `ANcpLua/typespec` branch `playground/neon` (`BIS.md`). |
@@ -41,17 +40,11 @@ Things that hold on this Mac and are easy to get wrong:
   scripts work anyway: `bun run lint` exits 0 (`Suppressions: 0 total, 0 used, 0 unused, 0 undecidable.`).
   Only when calling the compiler directly, as in a scratch folder, start it with bun:
   `bun --bun node_modules/@typespec/compiler/cmd/tsp.js compile main.tsp`.
-- **`mise agent`.** A task in nami's `mise.toml` that runs `eng/agent.sh`, the CLI of
-  `contracts/agent-control` (`src/cli.ts`, run with bun). What follows `--` goes to that program.
-  The script asks for `mise agent -- prepare` once before the other commands.
 - **Warnings are errors.** `--warn-as-error` is on, so an experimental feature without its flag, or
   a second inline application of an `auto` decorator, fails the compile.
 - **Upgrades.** `typespec-packages.json` is the policy a person edits; `--apply` installs exact
   versions and rewrites `typespec-api-reference.json`.
 - **Verified on 14 Dec 2026** (each exit 0):
-  - `mise agent -- type-info Nami.Api.Contracts.Common.ToolReadInput.maxBytes` printed
-    ``Nami contract: ToolReadInput.maxBytes``, ``JSON key: `max_bytes` `` and `Required: false`.
-  - `mise agent -- codefixes` printed nothing (the contract has no diagnostic with a fix).
   - `./eng/typespec.sh --check` listed the six packages as `1.19.0 -> 1.19.0` (versioning
     `0.89.0 -> 0.89.0`) and ended with `CURRENT`. It also prints `PACKAGE EXPORT MISSING:
     @typespec/compiler ./module-resolver:types` (already missing in 1.18.0).
@@ -73,7 +66,7 @@ features:
 | Feature | Flag | Since | In nami |
 |---|---|---|---|
 | `auto dec` | `auto-decorators` | 1.14 | in use since `f186830` (`emitters/csharp/tspconfig.yaml`) |
-| Type info provider | `type-info-provider` | 1.17 or earlier | in use in `contracts/agent-control` |
+| Type info provider | `type-info-provider` | 1.17 or earlier | not used since 15 Dec 2026, when `contracts/agent-control` was removed |
 | `union … extends` | `union-extends` | 1.16 | not used; does not fit today |
 | Declaration expressions | `declaration-expressions` | 1.17 | not used; does not fit |
 | `typeref` | `typeref` | 1.18 | not used; a candidate (N114) |
@@ -231,12 +224,6 @@ Declared with `auto dec` (requires `features: [auto-decorators]` in `tspconfig.y
 - `tspd gen-extern-signature` generates typed accessors for auto decorators. It belongs to the package
   `@typespec/tspd`, which nami does not install (14 Dec 2026); nami types the stored records by hand in
   `contracts/emitters/csharp/src/decorators.ts` (`DecoratorArguments`).
-
-## Type info provider: what `mise agent -- type-info` runs on
-
-`contracts/agent-control` exports `$provideTypeInfo = defineTypeInfoProvider(…)` (flag
-`type-info-provider` in its `tspconfig.yaml`). `mise agent -- type-info <QualifiedName>` prints the
-contract metadata via `program.getTypeInfo`.
 
 ## Unused experimental features in nami
 

@@ -42,7 +42,7 @@ def source_files(root=ROOT):
     # Git ignore rules do not control Compile's implicit globs. An ignored .cs file
     # still affects a build, so include build inputs inside every solution project.
     folders = [(root / project.attrib["Path"]).parent for project in ET.parse(root / "nami.slnx").iter("Project")]
-    folders += [root / "contracts", root / "src/nami.mcp", root / "eng/agent-policy"]
+    folders += [root / "contracts", root / "src/nami.mcp"]
     generated = {root / "contracts/json-schema", root / "contracts/openapi", root / "src/nami.mcp/src/contracts/generated"}
     for folder in folders:
         for directory, children, files in os.walk(folder):

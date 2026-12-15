@@ -689,13 +689,3 @@ The one exception holds on a machine that is not Linux: a test skipped with a re
 `Linux only` (it reads `/proc`, or needs `/dev/shm`) counts there as run, for the skip rule and for
 the suite floor. On Linux every skip fails the run.
 Build success, inspection findings and analysis validity are distinct facts in every summary.
-
-## Agent control verification
-
-`mise agent -- proof` checks the Lean transition policy. `AgentControlTests` in the existing
-Integration suite verifies the actual filesystem and TypeSpec adapters. The policy is pinned by
-`lean-toolchain`; install that exact toolchain explicitly through elan when absent. The CI job
-installs it before the gate. The user-facing workflow and proof boundary are documented in
-`contracts/agent-control/README.md`. Compiler/assembler/linker tools retain their own semantics;
-the controller coordinates them and never treats a successful state transition as a proof of
-arbitrary generated machine code.
