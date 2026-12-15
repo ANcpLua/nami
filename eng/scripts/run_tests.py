@@ -16,7 +16,7 @@ from collections import Counter
 from pathlib import Path
 from diagnostics import begin, state_root
 from toolchain import resolve
-from inspect_code import sources
+from fingerprint import sources
 from artifact_lifetime import store_for
 
 

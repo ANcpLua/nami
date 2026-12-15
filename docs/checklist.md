@@ -53,9 +53,8 @@ the two must agree. The baseline's `measured` block records the last gate measur
 - [x] Regenerate through `./eng/build.sh Contracts`; verify deterministic outputs, schemas and
       source-generated JSON metadata through the contract gate.
 
-The [migration inventory](../contracts/model-migration.csv) and the
-[consumer manifest](../contracts/generated/model-manifest.json) count different things. Entries
-retained as algorithms or test/tooling infrastructure are not all missing product models. Neither count is a full instrumentation coverage claim.
+The [consumer manifest](../contracts/generated/model-manifest.json) lists the generated models and who uses
+them. Its count is no claim of full instrumentation coverage.
 
 ## 3. TypeScript MCP and engine — `src/nami.mcp/`, `src/nami/`
 
@@ -117,13 +116,12 @@ the order of work in [decision 0001](decisions/0001-remote-connector-and-who-pay
       listing: skills and metadata for agents to build, run, inspect and query the stack within
       their authorized scope.
 - [ ] Prove six-tool schemas, errors, freshness, bounds and annotations from those Claude
-      clients (D1). Local MCP fixtures and inspection are existing evidence, not hosted acceptance.
+      clients (D1). Local MCP fixtures are existing evidence, not hosted acceptance.
 - [ ] Record unavailable credentials, deployment and host review as remaining external proof.
 
 ## 6. Verification and handover
 
-- [x] Provide pinned, fingerprinted .NET, TypeScript/contract and MCP inspection lanes with
-      separate compiler/schema/protocol findings and bounded current-result queries.
+- [x] Fail the gate on every warning or error of the build and of Rider's inspections (`ref warnings`).
 - [x] Maintain Unit/Integration/EndToEnd evidence for existing contracts, registry, storage,
       compiler, clock, transport and published-stack behavior; see [testing.md](testing.md).
 - [x] Provide isolated fixture/capture/process ownership, observed readiness, deadline-bound
@@ -141,10 +139,9 @@ the order of work in [decision 0001](decisions/0001-remote-connector-and-who-pay
 - Keep the pinned .NET 11 toolchain, MSTest 4.5.3 and native MTP. `Nami.Tests` is shared support;
   `Nami.UnitTests`, `Nami.IntegrationTests` and `Nami.EndToEndTests` are executable suites.
 - No custom test `Main`, VSTest fallback or ignored MTP exit code. Reject empty/skipped runs.
-- Use the repository build/test/inspection entry points and preserve their exit codes. Do not
+- Use the repository build and test entry points and preserve their exit codes. Do not
   edit sources during verification or reuse changed source fingerprints as passing evidence.
-- Do not overlap full IDE analysis, InspectCode and the full gate; narrow inspections support
-  only their declared scope. Earlier workstream plans do not instruct parallel agent work.
+- Do not overlap full IDE analysis and the full gate. Earlier workstream plans do not instruct parallel agent work.
 - TypeSpec owns configuration structures/defaults/environment metadata. Generated constants live in
   `src/nami.collector.ingestion/Generated/CollectorConfigurationKeys.g.cs`; authored partial
   option types retain semantic validation. Change the TypeSpec definition/emitter and regenerate.

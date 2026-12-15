@@ -11,8 +11,7 @@ from pathlib import Path
 
 def pin(root, name):
     tools = tomllib.loads((Path(root) / "mise.toml").read_text())["tools"]
-    value = tools[name]
-    return value if isinstance(value, str) else value["version"]
+    return tools[name]
 
 
 def resolve(root, name, command=None, override=None):
@@ -27,17 +26,6 @@ def resolve(root, name, command=None, override=None):
         raise ValueError(f"Pinned {name}@{pin(root, name)} is not installed. Run mise install explicitly.")
     # Keep executable aliases: argv[0] can be part of their behavior.
     return str(Path(result.stdout.strip()).absolute())
-
-
-def installation(root, name):
-    mise = shutil.which("mise")
-    if not mise:
-        raise ValueError("mise is required")
-    result = subprocess.run([mise, "-C", str(root), "where", name], text=True, capture_output=True,
-                            env=dict(os.environ, MISE_EXEC_AUTO_INSTALL="false", MISE_AUTO_INSTALL="false"), timeout=30)
-    if result.returncode:
-        raise ValueError(f"Pinned {name}@{pin(root, name)} is not installed. Run mise install explicitly.")
-    return Path(result.stdout.strip()).resolve()
 
 
 if __name__ == "__main__":

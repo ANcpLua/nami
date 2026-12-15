@@ -35,7 +35,6 @@
     <Folder Name="/eng/">
         <File Path="eng/build.sh"/>
         <File Path="eng/test.sh"/>
-        <File Path="eng/inspect.sh"/>
         <Project Path="eng/build/build.csproj"/>
     </Folder>
     <Folder Name="/samples/">

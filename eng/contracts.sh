@@ -12,7 +12,7 @@ fingerprint=$(python3 - "$root" "$script_dir/scripts" <<'PY'
 import sys
 from pathlib import Path
 sys.path.insert(0, sys.argv[2])
-from inspect_code import sources
+from fingerprint import sources
 print(sources(Path(sys.argv[1])))
 PY
 )

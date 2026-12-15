@@ -12,7 +12,7 @@ tools. TypeSpec owns application contracts; Weaver owns semantic conventions.
 | The public "Ways to run nami" page and what a directory listing needs | [Distribution](../distribution.md) |
 | Product scope and acceptance requirements | [PRD](../prd/nami.md) and [request/response requirements](../prd/nami-request-response-review.md) |
 | Implemented scope and remaining work | [Checklist](../checklist.md) and [requirement evidence](requirement-evidence.md) |
-| Build, tests and inspection | [Testing](../testing.md) and [verification map](../verification.md) |
+| Build and tests | [Testing](../testing.md) and [verification map](../verification.md) |
 | Generated contracts and model changes | [Contracts](../../contracts/README.md) |
 | Registry generation and semantic APIs | [Registry](../../registry/README.md) and [semantic-convention library](../../internal/nami.semconv/README.md) |
 | Compiler facts the instrumentation generator rests on | [Instrumentation marker](instrumentation-marker.md) |

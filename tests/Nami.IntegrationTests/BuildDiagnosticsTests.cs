@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Nami.Tests.Infrastructure;
@@ -9,105 +8,12 @@ namespace Nami.IntegrationTests;
 [TestCategory("Integration")]
 public sealed class BuildDiagnosticsTests(TestContext context)
 {
-    private const string ValidReport =
-        """{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"InspectCode"}},"invocations":[{"executionSuccessful":true}],"results":[]}]}""";
-
-    private string Temporary => InspectionFixture.Temporary(context);
+    private string Temporary => TestScratch.Directory(context);
 
     [TestCleanup]
     public void Cleanup()
     {
-        InspectionFixture.Cleanup(context);
-    }
-
-    private async Task<ProcessResult> ReportAsync(string? report = ValidReport, string log = "", int exitCode = 0)
-    {
-        var reportPath = Path.Combine(Temporary, "report.sarif");
-        var logPath = Path.Combine(Temporary, "tool.log");
-        if (report is not null) await File.WriteAllTextAsync(reportPath, report, context.CancellationToken);
-        await File.WriteAllTextAsync(logPath, log, context.CancellationToken);
-        return await ProcessRunner.RunAsync("python3",
-            [
-                Path.Combine(ProcessRunner.RepositoryRoot, "eng/scripts/inspect_report.py"), reportPath, logPath,
-                exitCode.ToString(CultureInfo.InvariantCulture)
-            ],
-            Temporary, context.CancellationToken);
-    }
-
-    [TestMethod]
-    public async Task InspectReport_EmptySuccessfulInvocation_IsClean()
-    {
-        var result = await ReportAsync();
-        Assert.AreEqual(0, result.ExitCode, result.Error);
-        Assert.Contains("INSPECTCODE CLEAN: total=0", result.Output);
-    }
-
-    [TestMethod]
-    public async Task InspectReport_Warning_ShowsRuleLocationAndFails()
-    {
-        var document = JsonNode.Parse(ValidReport)!;
-        document["runs"]![0]!["results"] = JsonNode.Parse(
-            """[{"ruleId":"MSTEST0052","level":"warning","message":{"text":"Remove DynamicDataSourceType"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"tests/HostTransportTests.cs"},"region":{"startLine":97,"startColumn":6}}}]}]""");
-        var result = await ReportAsync(document.ToJsonString());
-        Assert.AreEqual(1, result.ExitCode);
-        Assert.Contains("WARNING MSTEST0052 x1 tests/HostTransportTests.cs:97:6: Remove DynamicDataSourceType",
-            result.Output);
-        Assert.Contains("total=1 errors=0 warnings=1 notes=0", result.Output);
-    }
-
-    [TestMethod]
-    public async Task InspectReport_Note_IsAVisibleFinding()
-    {
-        var document = JsonNode.Parse(ValidReport)!;
-        document["runs"]![0]!["results"] =
-            JsonNode.Parse("""[{"ruleId":"UnusedMember.Global","level":"note","message":{"text":"Unused member"}}]""");
-        var result = await ReportAsync(document.ToJsonString());
-        Assert.AreEqual(1, result.ExitCode);
-        Assert.Contains("INSPECTCODE FINDINGS", result.Output);
-        Assert.Contains("notes=1", result.Output);
-    }
-
-    [TestMethod]
-    public async Task InspectReport_RoslynLoadFailure_RejectsSuccessfulReport()
-    {
-        var result =
-            await ReportAsync(
-                log: "Roslyn error AssemblyLoading: missing Microsoft.CodeAnalysis.Features.ExternalAccess\n");
-        Assert.AreEqual(2, result.ExitCode);
-        Assert.Contains("TOOL ERROR: Roslyn error AssemblyLoading", result.Output);
-        Assert.Contains("INSPECTCODE FAILED", result.Output);
-    }
-
-    [TestMethod]
-    public async Task InspectReport_SourceGeneratorFailure_IsIncomplete()
-    {
-        var result = await ReportAsync(log: "Warning: Roslyn Source Generator error from RegexGenerator\n");
-        Assert.AreEqual(2, result.ExitCode);
-        Assert.Contains("TOOL ERROR: Warning: Roslyn Source Generator error", result.Output);
-    }
-
-    [TestMethod]
-    public async Task InspectReport_FailedInvocation_IsNotClean()
-    {
-        var result = await ReportAsync(ValidReport.Replace("true", "false", StringComparison.Ordinal));
-        Assert.AreEqual(2, result.ExitCode);
-        Assert.Contains("successful analysis invocation", result.Output);
-    }
-
-    [TestMethod]
-    public async Task InspectReport_MissingReport_IsNotSuccessful()
-    {
-        var result = await ReportAsync(null);
-        Assert.AreEqual(2, result.ExitCode);
-        Assert.Contains("Invalid or missing report", result.Output);
-    }
-
-    [TestMethod]
-    public async Task InspectReport_NonzeroToolExit_IsPreserved()
-    {
-        var result = await ReportAsync(exitCode: 37);
-        Assert.AreEqual(37, result.ExitCode);
-        Assert.Contains("TOOL EXIT: 37", result.Output);
+        TestScratch.Cleanup(context);
     }
 
     private async Task<ProcessResult> QuietAsync(string command)
@@ -218,21 +124,6 @@ public sealed class BuildDiagnosticsTests(TestContext context)
         // The step's header in the log repeats this command, with the words "error:" in it; it is not counted.
         AssertFailListing(await QuietAsync("printf '12:34:56 [DBG]   xcode-select: error: tool requires Xcode\\n'"),
             "xcode-select: error: tool requires Xcode");
-    }
-
-    [TestMethod]
-    public async Task InspectWrapper_ForeignDirectory_DoesNotReusePreviousReport()
-    {
-        var fixture = await InspectionFixture.CreateAsync(context);
-        var first = await fixture.RunAsync([]);
-        Assert.AreEqual(0, first.ExitCode, first.Output + first.Error);
-        var firstRun = fixture.LatestRun();
-        fixture.Environment["FAKE_OMIT_REPORT"] = "1";
-        var second = await fixture.RunAsync(["--no-build"]);
-        Assert.AreEqual(2, second.ExitCode, second.Output + second.Error);
-        Assert.Contains("INSPECT ANALYSIS_FAILED", second.Output);
-        Assert.AreEqual(firstRun, fixture.LatestRun());
-        Assert.IsFalse(File.Exists(Path.Combine(firstRun, "inspectcode.sarif")));
     }
 
     [TestMethod]

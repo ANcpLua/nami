@@ -10,12 +10,12 @@ public sealed class ContractStatusTests(TestContext context)
     [TestCleanup]
     public void Cleanup()
     {
-        InspectionFixture.Cleanup(context);
+        TestScratch.Cleanup(context);
     }
 
     private async Task<(JsonDocument Data, string Root, string State)> RunAsync(string scenario)
     {
-        var temporary = InspectionFixture.Temporary(context);
+        var temporary = TestScratch.Directory(context);
         var root = Path.Combine(temporary, "checkout");
         var state = Path.Combine(temporary, "state");
         var result = await ProcessRunner.RunAsync("bun",

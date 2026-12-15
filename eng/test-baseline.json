@@ -16,7 +16,7 @@
   },
   "suites": {
     "Unit": 105,
-    "Integration": 936,
+    "Integration": 908,
     "EndToEnd": 145
   },
   "lanes": {
@@ -32,9 +32,7 @@
   },
   "pythonTests": {
     "eng/scripts/tests/test_artifact_lifetime.py": 16,
-    "eng/scripts/tests/test_branch_housekeeping.py": 11,
     "eng/scripts/tests/test_gate.py": 7,
-    "eng/scripts/tests/test_inspection_packages.py": 6,
     "eng/scripts/tests/test_run_tests.py": 15,
     "eng/scripts/tests/test_toolchain_pins.py": 1,
     "eng/scripts/tests/test_update_typespec.py": 20
