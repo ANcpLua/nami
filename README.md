@@ -2,7 +2,7 @@
 
 nami is an agent-operated application debugging stack: compile-time instrumentation,
 configured observation lifetimes, its own OpenTelemetry collector, DuckDB-backed analysis
-and six read-only MCP tools. The product is a remote Claude connector
+and eight read-only MCP tools. The product is a remote Claude connector
 ([decision 0001](docs/decisions/0001-remote-connector-and-who-pays.md)). The sign-in that Claude on
 the web and in the desktop app needs
 ([decision 0002](docs/decisions/0002-sign-in-is-built-into-nami.md)) is not built yet: today nami
@@ -34,7 +34,7 @@ summarizes progress, including the outstanding evidence for the Claude connector
 | Surface | Used by | What it is |
 | --- | --- | --- |
 | OTLP | Instrumented OpenTelemetry producers | Standard OTLP/HTTP (protobuf or JSON) and OTLP/gRPC; ingestion requires no Nami-specific producer SDK. |
-| MCP | Agents | Six read-only tools over stdio or Streamable HTTP; MCP `2026-07-28`, stateless, no protocol session. |
+| MCP | Agents | Eight read-only tools over stdio or Streamable HTTP; MCP `2026-07-28`, stateless, no protocol session. |
 
 The TypeScript supervisor starts the native engine and owns its private, bounded JSONL streams.
 MCP uses stdio or Streamable HTTP; the engine exposes OTLP. No internal REST analysis endpoint is needed.
@@ -292,7 +292,7 @@ projects to keys, and a resource whose `nami.project.id` names another project i
 
 ## Tools
 
-Six read-only tools for agents investigating supported applications:
+Eight read-only tools for agents investigating supported applications and Claude Code sessions:
 
 | Tool | Answers | Extra arguments |
 | --- | --- | --- |
@@ -302,6 +302,8 @@ Six read-only tools for agents investigating supported applications:
 | `traces_slowest` | The slow tail, not the average: the slowest traces, optionally of one operation. | `operation`, `limit` (default 10, at most 100) |
 | `logs_search` | Log records that contain `query` exactly as typed: no regex, no case folding. | `query` |
 | `changes_recent` | Revisions, versions, environments and pipeline runs that changed in the window. | |
+| `sessions_search` | Claude Code sessions (`session.id`, subagents included) with models, effort, token totals, `cost_usd_micros`, tool call/failure counts and duration. | `agent_name` |
+| `sessions_get` | One Claude Code session with ordered `tool_calls`, Bash `commands`, git `commits` and test-gate `test_claims` (`verified` / `contradicted` / `unverified` with `evidence`). | `session_id` |
 
 Every tool also takes `service`, `since` (`-15m` or RFC 3339, default `-60m`), `fields` and
 `max_bytes` (default 32768, at most 262144). The window is `[since, now)`. An unknown field is

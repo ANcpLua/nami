@@ -1,6 +1,6 @@
 # Target approved in docs/prd/nami.md; migration status lives in docs/checklist.md.
 kind: target-architecture
-product: Agent-operated debugging through instrumentation, OpenTelemetry and six read-only MCP tools.
+product: Agent-operated debugging through instrumentation, OpenTelemetry and eight read-only MCP tools.
 audience:
   callers: agents
   developer_example: Tomo, a developer whose application an agent investigates
