@@ -18,6 +18,17 @@ namespace Nami.Collector.Storage;
 ///         stored and with the calls.
 ///     </para>
 ///     <para>
+///         What a tool pays for it is planning, not reading: a statement plans about 1.5 ms longer for each
+///         <see cref="ReadMacro" /> it names than for the table itself, 1.2 ms of that for the history, whether or
+///         not the history holds a row. Measured on 15 Dec 2026 with DuckDB 2.0.1 on a store of 120,000 spans
+///         and a machine that ran other builds: <c>count(*)</c> took 0.3 ms on <c>spans</c> and 1.9 ms through
+///         <c>spans_at</c>, and traces_slowest planned for 18 of its 76 ms. A macro of named columns and plain
+///         UNION ALL planned no faster, and a statement prepared once ran no faster than one planned at every
+///         call (2.2 and 1.8 ms for the count, 80 and 76 ms for traces_slowest), so neither saves it. Leaving
+///         the history out while it is empty would: at the price of two texts of every tool statement, of which
+///         the tests of an ordinary day would run one. eng/scripts/tool_latency.py measures a tool end to end.
+///     </para>
+///     <para>
 ///         A table takes part by three things: a column <c>ingest_seq</c> and a history table (the row with
 ///         <c>ended_seq</c>) in <c>contracts/models/storage-rows.tsp</c>, and a line here. The store derives the
 ///         rest from <see cref="All" />, and SnapshotVersionTests fails when the three disagree or when a statement

@@ -470,6 +470,49 @@ python3 eng/scripts/ingest_bounds_rss.py --engine artifacts/bin/nami/release/nam
     --messages 50000 --compositions "3000 spans filling the messages" --runs 3 --clients 3
 ```
 
+[`tool_latency.py`](../eng/scripts/tool_latency.py) measures wall time instead of memory: what an export and
+a tool call cost a published nami as the stored spans grow. It times the six tools that read any sender's
+telemetry; `sessions_search` and `sessions_get` need the telemetry of Claude Code sessions and are not in it.
+It starts the published host and engine
+with an empty store, sends spans in batches of 2,000 (one in a hundred failed, with an exception event) and
+200 log records with each batch, and at 20,000, 60,000 and 120,000 spans times a one-span export, a
+2,000-span export, each of those tools without `snapshot_id` and on the snapshot of an earlier call, and a
+one-span export directly after a tool call. To compare two builds, run them in turn into one file for several rounds
+and read `--compare`; it prints each round's median and the smallest value, the one least touched by other
+work on the machine:
+
+```bash
+./eng/build.sh PublishNative --Configuration Release
+python3 eng/scripts/tool_latency.py --publish artifacts/publish --label after --rounds 2 --jsonl latency.jsonl
+python3 eng/scripts/tool_latency.py --publish ../other-checkout/artifacts/publish --label before --rounds 2 --jsonl latency.jsonl
+python3 eng/scripts/tool_latency.py --compare latency.jsonl
+```
+
+Its first version found on 2026-12-14 that the first export after a tool call copied the whole project into
+the snapshot, and checked on 2026-12-15 what e00d5bd changed (`VersionedTable.cs`). Two interleaved rounds
+that night, the engine of f4af8a8 against that of a139931, spans only, smallest value of each, at 20,000,
+60,000 and 120,000 spans:
+
+| Measurement | Before e00d5bd | After |
+| --- | --- | --- |
+| One-span export, no snapshot ever taken | 6.9, 7.3, 9.3 ms | 7.6, 8.7, 9.6 ms |
+| 2,000-span export | 60, 61, 59 ms | 63, 62, 74 ms |
+| One-span export directly after a tool call | 123, 386, 754 ms | 5.2, 6.1, 7.4 ms |
+| `sources_status` on an earlier snapshot | 95, 304, 695 ms | 1.3, 1.3, 1.5 ms |
+| `traces_slowest` on an earlier snapshot | 106, 380, 797 ms | 11.7, 20.3, 35.1 ms |
+| `traces_slowest` without `snapshot_id` | 15, 18, 41 ms | 13, 22, 36 ms |
+| `errors_recent` without `snapshot_id` | 6.1, 4.0, 5.9 ms | 8.0, 7.9, 9.6 ms |
+| Store file after the tools pass | 69, 539, 1,422 MB | 16, 30, 47 MB |
+
+The 2 to 4 ms `errors_recent` gained are planning: its three statements name a read macro five times
+(`VersionedTable.cs` has the measurement). With the script as it is now, errors and logs included, the engine
+of 4a2d4b0 measured the same night, while other builds ran on the machine (load average 19 to 35), as
+smallest values at the three sizes: `traces_slowest` 29, 36 and 56 ms; `errors_recent` 21, 21 and 26 ms;
+`logs_search` 14 ms at each; `traces_get` 9, 8 and 7 ms; `changes_recent` 7, 6 and 5 ms; `sources_status`
+6, 5 and 7 ms; a one-span export 13, 12 and 16 ms and a 2,000-span export 98, 109 and 96 ms. Other work on
+the machine raises every number (the same exports took 7.6 to 9.6 ms and 62 to 74 ms in the quieter rounds of
+the table), so compare builds within one run of the script and not with this paragraph.
+
 What the gate holds instead is the cause, counted in allocated bytes on the test's own thread:
 `ValueBoundsTests.AnAttributeOfAMillionEmptyValues_IsNeverBuilt` and the allocation tests of `IngressLimitTests`;
 and the bounds themselves: `RequestMessageBoundTests` and `IngestGateTests`.
