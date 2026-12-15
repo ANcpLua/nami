@@ -137,6 +137,39 @@ since 2026-12-13; until then a cap of two workers, `NAMI_BUILD_WORKERS`). The te
 three suites one after another. The two registry checks that write shared generated outputs are
 explicitly serialized.
 
+Within a suite MSTest runs the test methods side by side, one worker a core. Two things take a test out of
+that, and both cost wall time during which one core works and the others wait:
+
+- `[DoNotParallelize]`: such tests run after all others, one at a time (MSTest 4.5.3, as the reports of
+  2026-12-15 show). A test carries it only when it changes what other tests see: the checkout (the two
+  registry checks that generate or rebuild in place), the environment of the test process
+  (`BuildAsync_InheritedCiSettings_AreBlankUnlessExplicitlyRequested`, whose variables every child process
+  started meanwhile would inherit), `DOTNET_HOST_PATH`, or a counter or listener that belongs to the whole
+  process. A test that builds a `FixtureProject` works in a directory of its own and needs none.
+- `[DependsOn]` on a class: in those reports the 17 classes that depend on another class's test started after
+  every other parallel class. A long test in such a class starts last, and the suite waits for it alone.
+
+Measured on 2026-12-15 on this Mac with the suite's own report (`--report-trx`), 1,133 tests on ten workers:
+221 s for 1,026 s of test time. Ten tests ran side by side for 91 s; then one test of 33 s ran alone, the last
+of the dependent classes (`ErrorsRecent_FiveHundredThousandSpans_UnderMaxBytes`); then 34 serial tests took
+101 s, 73 s of them the 15 fixture builds of `UnionCompilerTests`, which had been serial since the first commit
+without a reason. With those builds and four other fixture builds among the parallel tests and the long test
+in a class of its own without `DependsOn` (`ByteBudgetAtScaleTests`), a run the same night took 165 s for
+1,494 s of test time on a busier machine: ten tests side by side for 145 s, and 13 s of serial tests. To see
+where a run's time goes, keep its report and read each test's `startTime` and `endTime`:
+
+```bash
+dotnet test --project tests/Nami.IntegrationTests/Nami.IntegrationTests.csproj -c Release --no-build \
+    --report-trx --results-directory /tmp/nami-trx --config-file tests/Nami.IntegrationTests/testconfig.json
+```
+
+Run that way, outside `eng/test.sh`, two tests fail on this Mac, and the timings of the others hold.
+`TestEntry_EmptySelection_PreservesMinimumFailure` starts `eng/test.sh` and finds the lock held by another test
+that did the same, where a gate run holds it for all of them. `Inspection_PinsToolAndLoadsSolutionForProject`
+compares a path under the temporary folder, which on macOS is a link (`/var` to `/private/var`) that
+`inspect_code.py` resolves; `eng/test.sh` gives the tests a scratch folder that is no link
+(`NAMI_FIXTURE_WORK_ROOT`).
+
 In Rider, open `nami.slnx` and explicitly index the `contracts` web project for TypeSpec/emitter
 editing. IDE project unloading only changes the editor's working set; the CLI still uses the
 complete solution. Deleting `.idea` or running `dotnet clean` does not enable web-project indexing.

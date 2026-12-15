@@ -342,9 +342,10 @@ public sealed partial class RegistryGateTests(TestContext context)
         }
     }
 
+    // Two fixture builds, each in a directory of its own: nothing of the checkout or of the test process changes,
+    // so it runs beside the other tests. The two tests of this class that write into the checkout do not.
     [TestMethod]
     [Timeout(240000, CooperativeCancellation = true)]
-    [DoNotParallelize]
     public async Task Build_UseOfDeprecatedRegistryConstant_FailsUnderProductionPolicy()
     {
         await using var current = new FixtureProject("CurrentKeyConsumer", context: context);

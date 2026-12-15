@@ -3,7 +3,6 @@ using Nami.Tests.Metadata;
 namespace Nami.IntegrationTests.Projects;
 
 [TestClass]
-[DoNotParallelize]
 public sealed class BuildContractTests(TestContext context)
 {
     [TestMethod]
@@ -67,7 +66,11 @@ public sealed class BuildContractTests(TestContext context)
         Assert.AreEqual("first", first.GetRecordedProperty("State"));
     }
 
+    // Sets CI, GITHUB_ACTIONS and DOTNET_ENVIRONMENT for the whole test process, and every child process another
+    // test starts meanwhile would inherit them: it runs after the parallel tests, alone. The other tests of the
+    // class build in their own fixture directory and change nothing of the process.
     [TestMethod]
+    [DoNotParallelize]
     [ResourceLock(WellKnownResources.EnvironmentVariables)]
     public async Task BuildAsync_InheritedCiSettings_AreBlankUnlessExplicitlyRequested()
     {

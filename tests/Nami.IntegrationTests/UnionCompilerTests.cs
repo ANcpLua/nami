@@ -7,9 +7,14 @@ using Nami.SemanticConventions;
 
 namespace Nami.IntegrationTests;
 
+/// <summary>
+///     Builds the generated models and their consumers with the pinned SDK, as they are and with one case added.
+///     Every test builds in a fixture directory of its own (FixtureProject) and changes nothing of the test
+///     process, so the tests run beside the others. Until 15 Dec 2026 the class ran after them, one build at a
+///     time: 73 s of the suite's 221 s on that day.
+/// </summary>
 [TestClass]
 [TestCategory("Integration")]
-[DoNotParallelize]
 public sealed partial class UnionCompilerTests(TestContext context)
 {
     private const string ContractDirectory = "internal/nami.contracts";

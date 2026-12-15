@@ -1,6 +1,5 @@
 using StorageSnapshot = Nami.Collector.Storage.TelemetrySnapshot;
 using System.Globalization;
-using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.Time.Testing;
@@ -295,50 +294,5 @@ public sealed class ToolContractTests(TestContext context)
         Assert.AreEqual("invalid_argument", result.Content.GetProperty("code").GetString());
         Assert.AreEqual("max_bytes", result.Content.GetProperty("field").GetString());
         Assert.IsNull(ContractJson.Validate("Common.ToolError", result.Content));
-    }
-
-    [TestMethod]
-    [Timeout(600000, CooperativeCancellation = true)]
-    public async Task ErrorsRecent_FiveHundredThousandSpans_UnderMaxBytes()
-    {
-        var clock = new FakeTimeProvider(TestData.s_now);
-        await using var store = new DuckDbStore(":memory:", 2, timeProvider: clock);
-        const int BatchSize = 5000;
-        const int Total = 500000;
-        for (var offset = 0; offset < Total; offset += BatchSize)
-        {
-            var attrs = new JsonArray(OtlpData.Attribute("error.type",
-                "Failure-" + (offset / BatchSize).ToString("D3", CultureInfo.InvariantCulture)));
-            await StorageTestData.SeedTraces(store,
-                OtlpData.Traces(TestData.Nanos(TestData.s_now.AddSeconds(-2)), BatchSize, offset, attributes: attrs,
-                    error: true), context.CancellationToken);
-            if ((offset + BatchSize) % 100000 == 0)
-                context.WriteLine($"Accepted {offset + BatchSize} OTLP spans for the byte-budget proof.");
-        }
-
-        var snapshot = await store.ReadSnapshotAsync("default", ct: context.CancellationToken);
-        Assert.HasCount(Total, snapshot.Spans);
-        var result = await RunAsync(store, "errors_recent", snapshot, "{\"max_bytes\":4096}");
-        Assert.IsFalse(result.IsError);
-        Assert.IsLessThanOrEqualTo(4096, Encoding.UTF8.GetByteCount(result.Content.GetRawText()));
-        Assert.IsTrue(result.Content.GetProperty("freshness").GetProperty("truncated").GetBoolean());
-        var cursor = result.Content.GetProperty("next_cursor").GetString();
-        Assert.IsNotNull(cursor);
-        var all = new HashSet<string>(StringComparer.Ordinal);
-        while (true)
-        {
-            foreach (var item in result.Content.GetProperty("groups").EnumerateArray())
-            {
-                Assert.IsTrue(all.Add(item.GetProperty("error_type").GetString()!));
-                Assert.AreEqual(BatchSize, item.GetProperty("count").GetInt32());
-            }
-
-            if (!result.Content.TryGetProperty("next_cursor", out var next)) break;
-            result = await RunAsync(store, "errors_recent", snapshot,
-                new JsonObject { ["max_bytes"] = 4096, ["cursor"] = next.GetString() }.ToJsonString());
-            Assert.IsFalse(result.IsError);
-        }
-
-        Assert.HasCount(Total / BatchSize, all);
     }
 }
