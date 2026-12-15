@@ -47,8 +47,12 @@ internal sealed class CollectorHost : IAsyncDisposable
         _channel = GrpcChannel.ForAddress($"http://127.0.0.1:{grpcPort}");
     }
 
-    /// <summary>The store the endpoints write to; a read through it waits for every accepted export to be committed.</summary>
-    internal INamiStore Store => _application.Services.GetRequiredService<INamiStore>();
+    /// <summary>
+    ///     The store the endpoints write to; a read through it waits for every accepted export to be committed. The
+    ///     product registers a <see cref="DuckDbStore" />, and reading a snapshot's rows is its method, not the
+    ///     interface's.
+    /// </summary>
+    internal DuckDbStore Store => (DuckDbStore)_application.Services.GetRequiredService<INamiStore>();
 
     public async ValueTask DisposeAsync()
     {

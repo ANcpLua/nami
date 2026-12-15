@@ -11,7 +11,7 @@ namespace Nami.IntegrationTests;
 
 /// <summary>
 ///     The eight tools computed in memory over every stored row of a snapshot
-///     (<see cref="INamiStore.ReadSnapshotAsync" />): the oracle the product's answers are compared with, byte for
+///     (<see cref="DuckDbStore.ReadSnapshotAsync" />): the oracle the product's answers are compared with, byte for
 ///     byte. The product answers a call with statements that read what the answer needs (NamiToolService,
 ///     DuckDbStore.Analytics.cs, DuckDbStore.Sessions.cs); the oracle chooses the records with loops over all rows.
 ///     Both hand what they chose to the same builders of an answer (ReadTools.cs, SessionsTools.cs, ToolPaginator),

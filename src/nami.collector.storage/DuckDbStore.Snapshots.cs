@@ -9,6 +9,11 @@ internal sealed partial class DuckDbStore
     ///     snapshot taken now does. Nothing is copied into the snapshot; what keeps its answer the same is
     ///     <see cref="VersionedTable" />. The two attribute tables are the stored ones at the time of the call: no tool
     ///     reads them through a snapshot.
+    ///     <para>
+    ///         No product code calls this since 4a2d4b0, so it is no part of <see cref="INamiStore" />: a tool reads
+    ///         through <see cref="QueryAnalyticsAsync" />. The tests read the rows a store holds through it and hand
+    ///         them to their oracle (tests/Nami.IntegrationTests/ToolOracle.cs).
+    ///     </para>
     /// </summary>
     public Task<TelemetrySnapshot> ReadSnapshotAsync(string projectId, string? snapshotId = null,
         CancellationToken ct = default) =>

@@ -302,9 +302,6 @@ public sealed class WindowPushdownTests(TestContext context)
             return result;
         }
 
-        public Task<Nami.Collector.Storage.TelemetrySnapshot> ReadSnapshotAsync(string projectId, string? snapshotId = null,
-            CancellationToken ct = default) => inner.ReadSnapshotAsync(projectId, snapshotId, ct);
-
         public ValueTask EnqueueAsync(SpanBatch batch, CancellationToken ct = default) => inner.EnqueueAsync(batch, ct);
 
         public Task InsertLogsAsync(IReadOnlyList<LogStorageRow> logs, CancellationToken ct = default) =>

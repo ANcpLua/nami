@@ -14,8 +14,6 @@ internal sealed class NamiSchemaMismatchException(string? message, Exception? in
 
 internal interface INamiStore : IAsyncDisposable
 {
-    Task<TelemetrySnapshot> ReadSnapshotAsync(string projectId, string? snapshotId = null, CancellationToken ct = default);
-
     /// <summary>
     ///     What one tool reads on a snapshot: the one named, or a new one when <paramref name="snapshotId" /> is
     ///     null. Every tool answer comes from here.

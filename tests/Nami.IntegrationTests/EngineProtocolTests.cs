@@ -370,9 +370,6 @@ public sealed class EngineProtocolTests(TestContext context)
             return await inner.QueryAnalyticsAsync(projectId, snapshotId, query, CancellationToken.None);
         }
 
-        public Task<Nami.Collector.Storage.TelemetrySnapshot> ReadSnapshotAsync(string projectId, string? snapshotId = null,
-            CancellationToken ct = default) => inner.ReadSnapshotAsync(projectId, snapshotId, ct);
-
         public ValueTask EnqueueAsync(SpanBatch batch, CancellationToken ct = default) => inner.EnqueueAsync(batch, ct);
 
         public Task InsertLogsAsync(IReadOnlyList<LogStorageRow> logs, CancellationToken ct = default) =>
