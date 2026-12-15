@@ -87,7 +87,8 @@ public sealed class ContractTests
         Assert.AreEqual(stamp,
             ContractJson.Serialize(ContractJson.Deserialize<Freshness>(json.ToJsonString())).GetProperty("watermark")
                 .GetString());
-        Assert.AreEqual(TestData.s_now.AddMinutes(-15), ToolDispatcher.ParseSince("-15m", TestData.s_now));
+        Assert.AreEqual(TestData.s_now.AddMinutes(-15),
+            ToolDispatcher.ParseWindowSpec("-15m", null).ResolveStart(TestData.s_now));
     }
 
     [TestMethod]

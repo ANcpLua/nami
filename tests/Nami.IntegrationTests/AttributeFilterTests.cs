@@ -16,7 +16,7 @@ namespace Nami.IntegrationTests;
 /// <summary>
 ///     Verifies <c>session_id</c> and <c>attributes</c> filtering across all six read tools (T14):
 ///     <list type="bullet">
-///         <item>Live DuckDB 2.0 MVCC SQL pushdown matches the frozen snapshot path byte-for-byte.</item>
+///         <item>The product's SQL answers match the in-memory oracle (ToolOracle) byte-for-byte.</item>
 ///         <item>Matches both record attributes and resource attributes, plus typed <c>session_id</c> columns.</item>
 ///         <item>Handles strings, empty strings, booleans, 64-bit ints, doubles, NaN, arrays, kvlists, nulls, and special keys.</item>
 ///         <item>Isolates individual Claude Code sessions in the recorded multi-session OTLP capture.</item>
@@ -304,10 +304,10 @@ public sealed class AttributeFilterTests(TestContext context)
             var snapshotId = live.Content.GetProperty("snapshot_id").GetString();
 
             var snapshot = await store.ReadSnapshotAsync("default", snapshotId, context.CancellationToken);
-            var frozen = ToolDispatcher.Run(tool, snapshot, doc.RootElement);
+            var frozen = ToolOracle.Run(tool, snapshot, doc.RootElement);
             Assert.IsFalse(frozen.IsError, $"{tool} {args} frozen failed: {frozen.Content.GetRawText()}");
             Assert.AreEqual(frozen.Content.GetRawText(), live.Content.GetRawText(),
-                $"Mismatch between frozen snapshot and live DuckDB 2.0 SQL for {tool} {args}");
+                $"Mismatch between the in-memory oracle and the product's SQL for {tool} {args}");
         }
 
         // Spot-check exact semantic results on key queries:

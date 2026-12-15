@@ -145,13 +145,11 @@ internal sealed record TracesGetQueryResult(
     SnapshotHandle Snapshot,
     IReadOnlyList<SpanStorageRow> Spans);
 
-internal sealed record FrozenSnapshotResult(TelemetrySnapshot Snapshot);
-
 internal sealed record UnknownServiceResult(string Service, IReadOnlyList<string> KnownServices);
 
 internal sealed record InvalidSinceResult(string Message);
 
-/// <summary>C# 15 union for analytical query outcomes (SQL pushdown, frozen CoW fallback, or refusal).</summary>
+/// <summary>C# 15 union for analytical query outcomes: what one tool's statements read, or a refusal.</summary>
 internal readonly union AnalyticalResult(
     SourcesStatusQueryResult,
     ErrorsRecentQueryResult,
@@ -159,6 +157,5 @@ internal readonly union AnalyticalResult(
     LogsSearchQueryResult,
     ChangesRecentQueryResult,
     TracesGetQueryResult,
-    FrozenSnapshotResult,
     UnknownServiceResult,
     InvalidSinceResult);

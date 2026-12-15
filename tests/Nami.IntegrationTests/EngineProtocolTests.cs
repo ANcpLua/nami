@@ -350,25 +350,28 @@ public sealed class EngineProtocolTests(TestContext context)
         }
     }
 
-    /// <summary>A store whose snapshot reads wait until the test opens it, and do not end early when cancelled.</summary>
+    /// <summary>A store whose reads for a tool wait until the test opens it, and do not end early when cancelled.</summary>
     private sealed class HeldStore(INamiStore inner) : INamiStore
     {
         private readonly TaskCompletionSource _open = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private int _arrived;
 
-        /// <summary>The snapshot reads that have started.</summary>
+        /// <summary>The reads for a tool that have started.</summary>
         internal int Arrived => Volatile.Read(ref _arrived);
 
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
-        public async Task<Nami.Collector.Storage.TelemetrySnapshot> ReadSnapshotAsync(string projectId, string? snapshotId = null,
+        public async Task<AnalyticalResult> QueryAnalyticsAsync(string projectId, string? snapshotId, AnalyticalQuery query,
             CancellationToken ct = default)
         {
             Interlocked.Increment(ref _arrived);
-            // A tool's work does not observe cancellation once it runs (ToolDispatcher.Run); this wait stands for it.
+            // This wait stands for a tool's work that goes on after its call was cancelled.
             await _open.Task;
-            return await inner.ReadSnapshotAsync(projectId, snapshotId, CancellationToken.None);
+            return await inner.QueryAnalyticsAsync(projectId, snapshotId, query, CancellationToken.None);
         }
+
+        public Task<Nami.Collector.Storage.TelemetrySnapshot> ReadSnapshotAsync(string projectId, string? snapshotId = null,
+            CancellationToken ct = default) => inner.ReadSnapshotAsync(projectId, snapshotId, ct);
 
         public ValueTask EnqueueAsync(SpanBatch batch, CancellationToken ct = default) => inner.EnqueueAsync(batch, ct);
 

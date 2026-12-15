@@ -18,16 +18,9 @@ public sealed class ToolContractTests(TestContext context)
 {
     private static readonly string[] s_signals = ["traces", "metrics", "logs"];
 
-    private static JsonElement Input(string value)
-    {
-        using var document = JsonDocument.Parse(value);
-        return document.RootElement.Clone();
-    }
-
-    private static ToolRunResult Run(string name, StorageSnapshot snapshot, string json = "{}")
-    {
-        return ToolDispatcher.Run(name, snapshot, Input(json));
-    }
+    /// <summary>The product's answer on the snapshot, after the oracle gave the same one (ToolOracle.cs).</summary>
+    private Task<ToolRunResult> RunAsync(DuckDbStore store, string name, StorageSnapshot snapshot, string json = "{}") =>
+        ToolOracle.AnswerAsync(store, name, snapshot, json, context.CancellationToken);
 
     private async Task<StorageSnapshot> SeedAll(DuckDbStore store, FakeTimeProvider clock)
     {
@@ -48,7 +41,7 @@ public sealed class ToolContractTests(TestContext context)
     public async Task SourcesStatus_NoRecords_ReportsSilentWithDuration()
     {
         await using var store = new DuckDbStore(":memory:", timeProvider: new FakeTimeProvider(TestData.s_now));
-        var result = Run("sources_status", await store.ReadSnapshotAsync("default", ct: context.CancellationToken));
+        var result = await RunAsync(store, "sources_status", await store.ReadSnapshotAsync("default", ct: context.CancellationToken));
         Assert.IsFalse(result.IsError);
         foreach (var signal in result.Content.GetProperty("services")[0].GetProperty("signals").EnumerateArray())
         {
@@ -71,7 +64,7 @@ public sealed class ToolContractTests(TestContext context)
         await StorageTestData.SeedTraces(store, OtlpData.Traces(TestData.Nanos(TestData.s_now)),
             context.CancellationToken);
         clock.Advance(TimeSpan.FromMilliseconds(2500));
-        var result = Run("sources_status", await store.ReadSnapshotAsync("default", ct: context.CancellationToken),
+        var result = await RunAsync(store, "sources_status", await store.ReadSnapshotAsync("default", ct: context.CancellationToken),
             "{\"since\":\"-1.5s\"}");
         Assert.IsFalse(result.IsError, result.Content.GetRawText());
         var silentFor = result.Content.GetProperty("services")[0].GetProperty("signals").EnumerateArray()
@@ -86,7 +79,7 @@ public sealed class ToolContractTests(TestContext context)
     public async Task SourcesStatus_NoRecords_ReportsEverySignalSilent()
     {
         await using var store = new DuckDbStore(":memory:", timeProvider: new FakeTimeProvider(TestData.s_now));
-        var result = Run("sources_status", await store.ReadSnapshotAsync("default", ct: context.CancellationToken));
+        var result = await RunAsync(store, "sources_status", await store.ReadSnapshotAsync("default", ct: context.CancellationToken));
         Assert.IsFalse(result.IsError, result.Content.GetRawText());
         var service = Assert.ContainsSingle(result.Content.GetProperty("services").EnumerateArray().ToArray());
         var signals = service.GetProperty("signals").EnumerateArray().ToArray();
@@ -103,7 +96,7 @@ public sealed class ToolContractTests(TestContext context)
         await StorageTestData.SeedLogs(store, OtlpData.Logs(TestData.Nanos(TestData.s_now.AddSeconds(-2))), clock,
             context.CancellationToken);
         clock.Advance(TimeSpan.FromSeconds(1));
-        var result = Run("sources_status", await store.ReadSnapshotAsync("default", ct: context.CancellationToken));
+        var result = await RunAsync(store, "sources_status", await store.ReadSnapshotAsync("default", ct: context.CancellationToken));
         Assert.IsFalse(result.IsError, result.Content.GetRawText());
         var service = Assert.ContainsSingle(result.Content.GetProperty("services").EnumerateArray().ToArray());
         Assert.AreEqual("checkout", service.GetProperty("service").GetString());
@@ -139,8 +132,8 @@ public sealed class ToolContractTests(TestContext context)
         await using var store = new DuckDbStore(":memory:", timeProvider: clock);
         var snapshot = await SeedAll(store, clock);
         var args = name switch { "traces_get" => "{\"trace_id\":\"" + 1.ToString("x32", CultureInfo.InvariantCulture) + "\"}", "logs_search" => "{\"query\":\"accepted\"}", _ => "{}" };
-        var first = Run(name, snapshot, args);
-        var second = Run(name, snapshot, args);
+        var first = await RunAsync(store, name, snapshot, args);
+        var second = await RunAsync(store, name, snapshot, args);
         Assert.IsFalse(first.IsError);
         Assert.AreEqual(first.Content.GetRawText(), second.Content.GetRawText());
     }
@@ -165,14 +158,14 @@ public sealed class ToolContractTests(TestContext context)
         {
             var snapshot = await SeedAll(store, clock);
             id = snapshot.Id;
-            before = Run(name, snapshot, args).Content.GetRawText();
+            before = (await RunAsync(store, name, snapshot, args)).Content.GetRawText();
         }
 
         clock.Advance(TimeSpan.FromMinutes(5));
         await using (var store = new DuckDbStore(path, timeProvider: clock))
         {
             var saved = await store.ReadSnapshotAsync("default", id, context.CancellationToken);
-            Assert.AreEqual(before, Run(name, saved, args).Content.GetRawText());
+            Assert.AreEqual(before, (await RunAsync(store, name, saved, args)).Content.GetRawText());
         }
     }
 
@@ -189,7 +182,7 @@ public sealed class ToolContractTests(TestContext context)
         var snapshot = await SeedAll(store, clock);
         var args = new JsonObject { ["fields"] = new JsonArray(field) };
         if (name == "logs_search") args["query"] = "accepted";
-        var result = Run(name, snapshot, args.ToJsonString());
+        var result = await RunAsync(store, name, snapshot, args.ToJsonString());
         Assert.IsFalse(result.IsError);
         Assert.IsGreaterThan(0, result.Content.GetProperty(member).GetArrayLength());
         foreach (var item in result.Content.GetProperty(member).EnumerateArray())
@@ -201,7 +194,7 @@ public sealed class ToolContractTests(TestContext context)
     {
         await using var store = new DuckDbStore(":memory:", timeProvider: new FakeTimeProvider(TestData.s_now));
         var snapshot = await store.ReadSnapshotAsync("default", ct: context.CancellationToken);
-        var result = Run("sources_status", snapshot, "{\"fields\":[\"does_not_exist\"]}");
+        var result = await RunAsync(store, "sources_status", snapshot, "{\"fields\":[\"does_not_exist\"]}");
         Assert.IsTrue(result.IsError);
         Assert.AreEqual("fields", result.Content.GetProperty("field").GetString());
         Assert.Contains("service",
@@ -214,7 +207,7 @@ public sealed class ToolContractTests(TestContext context)
     public async Task ProfilesOrBaggage_ReturnsDataUnavailable(string field)
     {
         await using var store = new DuckDbStore(":memory:", timeProvider: new FakeTimeProvider(TestData.s_now));
-        var result = Run("sources_status", await store.ReadSnapshotAsync("default", ct: context.CancellationToken),
+        var result = await RunAsync(store, "sources_status", await store.ReadSnapshotAsync("default", ct: context.CancellationToken),
             new JsonObject { ["fields"] = new JsonArray(field) }.ToJsonString());
         Assert.IsTrue(result.IsError);
         Assert.AreEqual("data_unavailable", result.Content.GetProperty("code").GetString());
@@ -234,11 +227,11 @@ public sealed class ToolContractTests(TestContext context)
             OtlpData.Logs(TestData.Nanos(TestData.s_now.AddSeconds(-2)), "prefix " + query + " suffix"), clock,
             context.CancellationToken);
         var snapshot = await store.ReadSnapshotAsync("default", ct: context.CancellationToken);
-        var result = Run("logs_search", snapshot, new JsonObject { ["query"] = query }.ToJsonString());
+        var result = await RunAsync(store, "logs_search", snapshot, new JsonObject { ["query"] = query }.ToJsonString());
         Assert.IsFalse(result.IsError);
         Assert.AreEqual("prefix " + query + " suffix",
             result.Content.GetProperty("records")[0].GetProperty("body").GetString());
-        var wrong = Run("logs_search", snapshot, "{\"query\":\"PREFIX\"}");
+        var wrong = await RunAsync(store, "logs_search", snapshot, "{\"query\":\"PREFIX\"}");
         Assert.AreEqual(0, wrong.Content.GetProperty("records").GetArrayLength());
     }
 
@@ -248,7 +241,7 @@ public sealed class ToolContractTests(TestContext context)
         var clock = new FakeTimeProvider(TestData.s_now);
         await using var store = new DuckDbStore(":memory:", timeProvider: clock);
         var snapshot = await SeedAll(store, clock);
-        var result = Run("errors_recent", snapshot);
+        var result = await RunAsync(store, "errors_recent", snapshot);
         var group = Assert.ContainsSingle(result.Content.GetProperty("groups").EnumerateArray().ToArray());
         Assert.AreEqual("OrderFailure", group.GetProperty("error_type").GetString());
         Assert.AreEqual(2, group.GetProperty("count").GetInt32());
@@ -264,10 +257,10 @@ public sealed class ToolContractTests(TestContext context)
         await StorageTestData.SeedLogs(store, OtlpData.Logs(TestData.Nanos(TestData.s_now.AddSeconds(-2)), "one"), clock,
             context.CancellationToken);
         var snapshot = await store.ReadSnapshotAsync("default", ct: context.CancellationToken);
-        var result = Run("logs_search", snapshot, "{\"query\":\"absent\"}");
+        var result = await RunAsync(store, "logs_search", snapshot, "{\"query\":\"absent\"}");
         Assert.AreEqual(0, result.Content.GetProperty("records").GetArrayLength());
         Assert.IsTrue(result.Content.GetProperty("freshness").GetProperty("complete").GetBoolean());
-        var missing = Run("errors_recent", snapshot);
+        var missing = await RunAsync(store, "errors_recent", snapshot);
         Assert.IsFalse(missing.Content.GetProperty("freshness").GetProperty("complete").GetBoolean());
     }
 
@@ -284,7 +277,7 @@ public sealed class ToolContractTests(TestContext context)
             context.CancellationToken);
         await StorageTestData.SeedTraces(store, OtlpData.Traces(TestData.Nanos(TestData.s_now) + 1, offset: 3),
             context.CancellationToken);
-        var result = Run("traces_slowest", await store.ReadSnapshotAsync("default", ct: context.CancellationToken),
+        var result = await RunAsync(store, "traces_slowest", await store.ReadSnapshotAsync("default", ct: context.CancellationToken),
             "{\"since\":\"-15m\"}");
         var item = Assert.ContainsSingle(result.Content.GetProperty("traces").EnumerateArray().ToArray());
         Assert.AreEqual(1.ToString("x32", CultureInfo.InvariantCulture), item.GetProperty("trace_id").GetString());
@@ -296,7 +289,7 @@ public sealed class ToolContractTests(TestContext context)
     public async Task ToolError_EachRefusalClass_HasOneShape(int budget)
     {
         await using var store = new DuckDbStore(":memory:", timeProvider: new FakeTimeProvider(TestData.s_now));
-        var result = Run("sources_status", await store.ReadSnapshotAsync("default", ct: context.CancellationToken),
+        var result = await RunAsync(store, "sources_status", await store.ReadSnapshotAsync("default", ct: context.CancellationToken),
             new JsonObject { ["max_bytes"] = budget }.ToJsonString());
         Assert.IsTrue(result.IsError);
         Assert.AreEqual("invalid_argument", result.Content.GetProperty("code").GetString());
@@ -325,7 +318,7 @@ public sealed class ToolContractTests(TestContext context)
 
         var snapshot = await store.ReadSnapshotAsync("default", ct: context.CancellationToken);
         Assert.HasCount(Total, snapshot.Spans);
-        var result = Run("errors_recent", snapshot, "{\"max_bytes\":4096}");
+        var result = await RunAsync(store, "errors_recent", snapshot, "{\"max_bytes\":4096}");
         Assert.IsFalse(result.IsError);
         Assert.IsLessThanOrEqualTo(4096, Encoding.UTF8.GetByteCount(result.Content.GetRawText()));
         Assert.IsTrue(result.Content.GetProperty("freshness").GetProperty("truncated").GetBoolean());
@@ -341,7 +334,7 @@ public sealed class ToolContractTests(TestContext context)
             }
 
             if (!result.Content.TryGetProperty("next_cursor", out var next)) break;
-            result = Run("errors_recent", snapshot,
+            result = await RunAsync(store, "errors_recent", snapshot,
                 new JsonObject { ["max_bytes"] = 4096, ["cursor"] = next.GetString() }.ToJsonString());
             Assert.IsFalse(result.IsError);
         }

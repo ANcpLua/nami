@@ -117,8 +117,8 @@ public sealed class AttributeDepthTests(TestContext context)
     private async Task<ToolRunResult> TraceAsync(DuckDbStore store, string traceId)
     {
         var snapshot = await store.ReadSnapshotAsync("default", ct: context.CancellationToken);
-        using var input = JsonDocument.Parse($$"""{"since":"{{Since}}","trace_id":"{{traceId}}","max_bytes":262144}""");
-        return ToolDispatcher.Run("traces_get", snapshot, input.RootElement);
+        return await ToolOracle.AnswerAsync(store, "traces_get", snapshot,
+            $$"""{"since":"{{Since}}","trace_id":"{{traceId}}","max_bytes":262144}""", context.CancellationToken);
     }
 
     /// <summary>An exporter's request: an ordinary span and one carrying <paramref name="value" />, decoded from protobuf.</summary>

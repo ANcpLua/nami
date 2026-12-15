@@ -276,22 +276,24 @@ internal sealed partial class OtlpOracle(TimeProvider clock)
             Rule(span.EndTimeUnixNano >= span.StartTimeUnixNano, "stored span ends before it starts", findings);
         }
 
-        const string Since = "\"since\":\"1970-01-01T00:00:00Z\"";
+        // Every call names the snapshot whose rows were checked above, so the tools read what the rules read.
+        var since = $"\"snapshot_id\":\"{snapshot.Id}\",\"since\":\"1970-01-01T00:00:00Z\"";
         var probes = new List<(string Tool, string Input)>
         {
-            ("sources_status", $"{{{Since}}}"),
-            ("errors_recent", $"{{{Since},\"max_bytes\":262144}}"),
-            ("traces_slowest", $"{{{Since},\"limit\":100,\"max_bytes\":262144}}"),
-            ("changes_recent", $"{{{Since},\"max_bytes\":262144}}"),
-            ("logs_search", $"{{{Since},\"query\":\"e\",\"max_bytes\":262144}}"),
-            ("errors_recent", "{\"max_bytes\":1024}")
+            ("sources_status", $"{{{since}}}"),
+            ("errors_recent", $"{{{since},\"max_bytes\":262144}}"),
+            ("traces_slowest", $"{{{since},\"limit\":100,\"max_bytes\":262144}}"),
+            ("changes_recent", $"{{{since},\"max_bytes\":262144}}"),
+            ("logs_search", $"{{{since},\"query\":\"e\",\"max_bytes\":262144}}"),
+            ("errors_recent", $"{{\"snapshot_id\":\"{snapshot.Id}\",\"max_bytes\":1024}}")
         };
         foreach (var traceId in snapshot.Spans.Select(static span => span.TraceId).Distinct(StringComparer.Ordinal).Take(2))
         {
             if (TraceIdPattern().IsMatch(traceId))
-                probes.Add(("traces_get", $"{{{Since},\"trace_id\":\"{traceId}\",\"max_bytes\":4096}}"));
+                probes.Add(("traces_get", $"{{{since},\"trace_id\":\"{traceId}\",\"max_bytes\":4096}}"));
         }
 
+        var tools = new NamiToolService(store);
         foreach (var (tool, text) in probes)
         {
             var input = text;
@@ -301,9 +303,9 @@ internal sealed partial class OtlpOracle(TimeProvider clock)
                 ToolRunResult result;
                 try
                 {
-                    result = ToolDispatcher.Run(tool, snapshot, document.RootElement);
+                    result = await tools.InvokeAsync(tool, document.RootElement, project, ct);
                 }
-                catch (Exception error)
+                catch (Exception error) when (!ct.IsCancellationRequested)
                 {
                     findings.Add(Finding("tool " + tool, error, "the tool threw over stored data; the engine answers internal_error"));
                     break;

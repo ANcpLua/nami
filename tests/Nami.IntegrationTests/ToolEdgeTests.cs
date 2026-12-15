@@ -19,11 +19,9 @@ public sealed class ToolEdgeTests(TestContext context)
 {
     private static readonly int[] s_descendingIds = [3, 2, 1];
 
-    private static ToolRunResult Run(StorageSnapshot snapshot, string name, string json)
-    {
-        using var input = JsonDocument.Parse(json);
-        return ToolDispatcher.Run(name, snapshot, input.RootElement);
-    }
+    /// <summary>The product's answer on the snapshot, after the oracle gave the same one (ToolOracle.cs).</summary>
+    private Task<ToolRunResult> RunAsync(DuckDbStore store, StorageSnapshot snapshot, string name, string json) =>
+        ToolOracle.AnswerAsync(store, name, snapshot, json, context.CancellationToken);
 
     [TestMethod]
     [DataRow("-1q", DisplayName = "Unsupported relative unit")]
@@ -34,7 +32,7 @@ public sealed class ToolEdgeTests(TestContext context)
     {
         await using var store = new DuckDbStore(":memory:", timeProvider: new FakeTimeProvider(TestData.s_now));
         var snapshot = await store.ReadSnapshotAsync("default", ct: context.CancellationToken);
-        var result = Run(snapshot, "sources_status", new JsonObject { ["since"] = since }.ToJsonString());
+        var result = await RunAsync(store, snapshot, "sources_status", new JsonObject { ["since"] = since }.ToJsonString());
         Assert.IsTrue(result.IsError);
         Assert.AreEqual("invalid_argument", result.Content.GetProperty("code").GetString());
         Assert.AreEqual("since", result.Content.GetProperty("field").GetString());
@@ -59,11 +57,11 @@ public sealed class ToolEdgeTests(TestContext context)
 
         // The service that sent the telemetry is answered as before.
         input["service"] = "checkout";
-        Assert.IsFalse(Run(snapshot, tool, input.ToJsonString()).IsError);
+        Assert.IsFalse((await RunAsync(store, snapshot, tool, input.ToJsonString())).IsError);
 
         // A name nothing was sent under is not a service that went silent, and not an empty page.
         input["service"] = "checkout-api";
-        var result = Run(snapshot, tool, input.ToJsonString());
+        var result = await RunAsync(store, snapshot, tool, input.ToJsonString());
         Assert.IsTrue(result.IsError, result.Content.GetRawText());
         Assert.AreEqual("not_found", result.Content.GetProperty("code").GetString());
         Assert.AreEqual("service", result.Content.GetProperty("field").GetString());
@@ -84,7 +82,7 @@ public sealed class ToolEdgeTests(TestContext context)
                     service: "service-" + index.ToString(CultureInfo.InvariantCulture)), context.CancellationToken);
         }
 
-        var result = Run(await store.ReadSnapshotAsync("default", ct: context.CancellationToken), "errors_recent",
+        var result = await RunAsync(store, await store.ReadSnapshotAsync("default", ct: context.CancellationToken), "errors_recent",
             "{\"service\":\"service-x\"}");
         Assert.IsTrue(result.IsError, result.Content.GetRawText());
         Assert.AreEqual("not_found", result.Content.GetProperty("code").GetString());
@@ -97,7 +95,7 @@ public sealed class ToolEdgeTests(TestContext context)
     public async Task Service_BeforeAnythingWasSent_RefusedWithoutNames()
     {
         await using var store = new DuckDbStore(":memory:", timeProvider: new FakeTimeProvider(TestData.s_now));
-        var result = Run(await store.ReadSnapshotAsync("default", ct: context.CancellationToken), "sources_status",
+        var result = await RunAsync(store, await store.ReadSnapshotAsync("default", ct: context.CancellationToken), "sources_status",
             "{\"service\":\"checkout\"}");
         Assert.IsTrue(result.IsError, result.Content.GetRawText());
         Assert.AreEqual("not_found", result.Content.GetProperty("code").GetString());
@@ -111,7 +109,7 @@ public sealed class ToolEdgeTests(TestContext context)
     public async Task ToolArguments_IntegralJsonNumbers_Accepted(string tool, string input)
     {
         await using var store = new DuckDbStore(":memory:", timeProvider: new FakeTimeProvider(TestData.s_now));
-        var result = Run(await store.ReadSnapshotAsync("default", ct: context.CancellationToken), tool, input);
+        var result = await RunAsync(store, await store.ReadSnapshotAsync("default", ct: context.CancellationToken), tool, input);
         Assert.IsFalse(result.IsError, result.Content.GetRawText());
         Assert.IsTrue(result.Content.TryGetProperty("freshness", out _));
     }
@@ -126,7 +124,7 @@ public sealed class ToolEdgeTests(TestContext context)
         var input = new JsonObject { ["max_bytes"] = 1024 };
         if (property) input[huge] = 1;
         else input["fields"] = new JsonArray(huge);
-        var result = Run(await store.ReadSnapshotAsync("default", ct: context.CancellationToken), "sources_status",
+        var result = await RunAsync(store, await store.ReadSnapshotAsync("default", ct: context.CancellationToken), "sources_status",
             input.ToJsonString());
         Assert.IsTrue(result.IsError);
         Assert.AreEqual("invalid_argument", result.Content.GetProperty("code").GetString());
@@ -247,7 +245,7 @@ public sealed class ToolEdgeTests(TestContext context)
     public async Task InvalidInputs_IdentifyRepairableField(string tool, string input, string field)
     {
         await using var store = new DuckDbStore(":memory:", timeProvider: new FakeTimeProvider(TestData.s_now));
-        var result = Run(await store.ReadSnapshotAsync("default", ct: context.CancellationToken), tool, input);
+        var result = await RunAsync(store, await store.ReadSnapshotAsync("default", ct: context.CancellationToken), tool, input);
         Assert.IsTrue(result.IsError);
         Assert.AreEqual("invalid_argument", result.Content.GetProperty("code").GetString());
         Assert.AreEqual(field, result.Content.GetProperty("field").GetString());
@@ -258,7 +256,7 @@ public sealed class ToolEdgeTests(TestContext context)
     {
         await using var store = new DuckDbStore(":memory:", timeProvider: new FakeTimeProvider(TestData.s_now));
         var snapshot = await store.ReadSnapshotAsync("default", ct: context.CancellationToken);
-        var result = Run(snapshot, "errors_recent", "{}");
+        var result = await RunAsync(store, snapshot, "errors_recent", "{}");
         Assert.IsFalse(result.IsError);
         Assert.AreEqual(0, result.Content.GetProperty("groups").GetArrayLength());
         Assert.IsFalse(result.Content.GetProperty("freshness").GetProperty("complete").GetBoolean());
@@ -272,7 +270,7 @@ public sealed class ToolEdgeTests(TestContext context)
         await StorageTestData.SeedTraces(store, OtlpData.Traces(TestData.Nanos(TestData.s_now.AddSeconds(-1))),
             context.CancellationToken);
         var snapshot = await store.ReadSnapshotAsync("default", ct: context.CancellationToken);
-        var result = Run(snapshot, "traces_get",
+        var result = await RunAsync(store, snapshot, "traces_get",
             new JsonObject
             {
                 ["trace_id"] = 1.ToString("x32", CultureInfo.InvariantCulture),
@@ -295,15 +293,15 @@ public sealed class ToolEdgeTests(TestContext context)
         var id = 1.ToString("x32", CultureInfo.InvariantCulture);
 
         // The default window starts an hour back and the trace started two hours back.
-        var result = Run(snapshot, "traces_get", new JsonObject { ["trace_id"] = id }.ToJsonString());
+        var result = await RunAsync(store, snapshot, "traces_get", new JsonObject { ["trace_id"] = id }.ToJsonString());
         Assert.IsFalse(result.IsError, result.Content.GetRawText());
         Assert.AreEqual(1, result.Content.GetProperty("trace").GetProperty("span_count").GetInt32());
 
-        var narrow = Run(snapshot, "traces_get", new JsonObject { ["trace_id"] = id, ["since"] = "-5m" }.ToJsonString());
+        var narrow = await RunAsync(store, snapshot, "traces_get", new JsonObject { ["trace_id"] = id, ["since"] = "-5m" }.ToJsonString());
         Assert.IsFalse(narrow.IsError, narrow.Content.GetRawText());
 
         // An id nothing was stored under is still refused.
-        var missing = Run(snapshot, "traces_get",
+        var missing = await RunAsync(store, snapshot, "traces_get",
             new JsonObject { ["trace_id"] = 2.ToString("x32", CultureInfo.InvariantCulture) }.ToJsonString());
         Assert.IsTrue(missing.IsError);
         Assert.AreEqual("not_found", missing.Content.GetProperty("code").GetString());
@@ -324,7 +322,7 @@ public sealed class ToolEdgeTests(TestContext context)
         sent[1]!["endTimeUnixNano"] = (late + 1000000).ToString(CultureInfo.InvariantCulture);
         await StorageTestData.SeedTraces(store, export.ToJsonString(), context.CancellationToken);
 
-        var result = Run(await store.ReadSnapshotAsync("default", ct: context.CancellationToken), "traces_get",
+        var result = await RunAsync(store, await store.ReadSnapshotAsync("default", ct: context.CancellationToken), "traces_get",
             new JsonObject { ["trace_id"] = 1.ToString("x32", CultureInfo.InvariantCulture) }.ToJsonString());
         Assert.IsFalse(result.IsError, result.Content.GetRawText());
         var trace = result.Content.GetProperty("trace");
@@ -349,7 +347,7 @@ public sealed class ToolEdgeTests(TestContext context)
         var pages = 0;
         while (true)
         {
-            var result = Run(snapshot, "traces_slowest", input.ToJsonString());
+            var result = await RunAsync(store, snapshot, "traces_slowest", input.ToJsonString());
             Assert.IsFalse(result.IsError);
             Assert.IsLessThanOrEqualTo(1024, Encoding.UTF8.GetByteCount(result.Content.GetRawText()));
             foreach (var row in result.Content.GetProperty("traces").EnumerateArray())
@@ -371,7 +369,7 @@ public sealed class ToolEdgeTests(TestContext context)
         await StorageTestData.SeedTraces(store, OtlpData.Traces(TestData.Nanos(TestData.s_now.AddSeconds(-1)), 30),
             context.CancellationToken);
         var snapshot = await store.ReadSnapshotAsync("default", ct: context.CancellationToken);
-        var first = Run(snapshot, "traces_slowest", "{\"limit\":100,\"max_bytes\":1024}");
+        var first = await RunAsync(store, snapshot, "traces_slowest", "{\"limit\":100,\"max_bytes\":1024}");
         var cursor = first.Content.GetProperty("next_cursor").GetString();
         foreach (var bad in new[]
                  {
@@ -379,7 +377,7 @@ public sealed class ToolEdgeTests(TestContext context)
                      new JsonObject { ["cursor"] = "not base64" }
                  })
         {
-            var result = Run(snapshot, "traces_slowest", bad.ToJsonString());
+            var result = await RunAsync(store, snapshot, "traces_slowest", bad.ToJsonString());
             Assert.IsTrue(result.IsError);
             Assert.AreEqual("cursor", result.Content.GetProperty("field").GetString());
         }
@@ -424,11 +422,11 @@ public sealed class ToolEdgeTests(TestContext context)
         var legacy = snapshot.Spans.Single(span => span.TraceId == reversed);
         Assert.IsLessThan(legacy.StartTimeUnixNano, legacy.EndTimeUnixNano);
 
-        var trace = Run(snapshot, "traces_get", new JsonObject { ["trace_id"] = reversed }.ToJsonString());
+        var trace = await RunAsync(store, snapshot, "traces_get", new JsonObject { ["trace_id"] = reversed }.ToJsonString());
         Assert.IsFalse(trace.IsError, trace.Content.GetRawText());
         Assert.AreEqual("0", trace.Content.GetProperty("trace").GetProperty("duration_ns").GetString());
 
-        var slowest = Run(snapshot, "traces_slowest", "{}");
+        var slowest = await RunAsync(store, snapshot, "traces_slowest", "{}");
         Assert.IsFalse(slowest.IsError, slowest.Content.GetRawText());
         var ranking = slowest.Content.GetProperty("traces").EnumerateArray().Select(static row =>
             (Trace: row.GetProperty("trace_id").GetString(), Ms: row.GetProperty("duration_ms").GetDouble())).ToArray();
@@ -442,7 +440,7 @@ public sealed class ToolEdgeTests(TestContext context)
         await using var store = new DuckDbStore(":memory:", timeProvider: clock);
         await StorageTestData.SeedTraces(store, OtlpData.Traces(TestData.Nanos(TestData.s_now.AddSeconds(-1)), 3),
             context.CancellationToken);
-        var result = Run(await store.ReadSnapshotAsync("default", ct: context.CancellationToken), "traces_slowest",
+        var result = await RunAsync(store, await store.ReadSnapshotAsync("default", ct: context.CancellationToken), "traces_slowest",
             "{}");
         Assert.AreSequenceEqual(
             [.. s_descendingIds.Select(static n => n.ToString("x32", CultureInfo.InvariantCulture))],
@@ -461,7 +459,7 @@ public sealed class ToolEdgeTests(TestContext context)
         other["resourceSpans"]![0]!["scopeSpans"]![0]!["spans"]![0]!["endTimeUnixNano"] =
             (start + 1000000000).ToString(CultureInfo.InvariantCulture);
         await StorageTestData.SeedTraces(store, other.ToJsonString(), context.CancellationToken);
-        var result = Run(await store.ReadSnapshotAsync("default", ct: context.CancellationToken), "traces_slowest",
+        var result = await RunAsync(store, await store.ReadSnapshotAsync("default", ct: context.CancellationToken), "traces_slowest",
             "{\"operation\":\"GET /orders\",\"limit\":2}");
         Assert.IsFalse(result.IsError);
         var rows = result.Content.GetProperty("traces").EnumerateArray().ToArray();
@@ -478,7 +476,7 @@ public sealed class ToolEdgeTests(TestContext context)
             context.CancellationToken);
         var snapshot = await store.ReadSnapshotAsync("default", ct: context.CancellationToken);
 
-        var cut = Run(snapshot, "traces_slowest", "{\"limit\":2}");
+        var cut = await RunAsync(store, snapshot, "traces_slowest", "{\"limit\":2}");
         Assert.IsFalse(cut.IsError, cut.Content.GetRawText());
         Assert.AreEqual(2, cut.Content.GetProperty("traces").GetArrayLength());
         var freshness = cut.Content.GetProperty("freshness");
@@ -488,7 +486,7 @@ public sealed class ToolEdgeTests(TestContext context)
         Assert.IsFalse(cut.Content.TryGetProperty("next_cursor", out _), "No page reaches past the limit.");
 
         // A limit that leaves nothing out is not a truncation.
-        var whole = Run(snapshot, "traces_slowest", "{\"limit\":5}").Content.GetProperty("freshness");
+        var whole = (await RunAsync(store, snapshot, "traces_slowest", "{\"limit\":5}")).Content.GetProperty("freshness");
         Assert.AreEqual(5, whole.GetProperty("matched").GetInt32());
         Assert.AreEqual(5, whole.GetProperty("returned").GetInt32());
         Assert.IsFalse(whole.GetProperty("truncated").GetBoolean());
@@ -506,7 +504,7 @@ public sealed class ToolEdgeTests(TestContext context)
         var pages = 0;
         while (true)
         {
-            var result = Run(snapshot, "traces_slowest", input.ToJsonString());
+            var result = await RunAsync(store, snapshot, "traces_slowest", input.ToJsonString());
             Assert.IsFalse(result.IsError, result.Content.GetRawText());
             foreach (var row in result.Content.GetProperty("traces").EnumerateArray())
                 Assert.IsTrue(seen.Add(row.GetProperty("trace_id").GetString()!));
@@ -533,7 +531,7 @@ public sealed class ToolEdgeTests(TestContext context)
         await AddVersion(store, "2.0.0", 1);
         await AddVersion(store, "2.0.0", 2);
         clock.Advance(TimeSpan.FromSeconds(1));
-        var result = Run(await store.ReadSnapshotAsync("default", ct: context.CancellationToken), "changes_recent",
+        var result = await RunAsync(store, await store.ReadSnapshotAsync("default", ct: context.CancellationToken), "changes_recent",
             "{\"since\":\"2026-10-24T12:00:01Z\"}");
         var change = Assert.ContainsSingle(result.Content.GetProperty("changes").EnumerateArray().ToArray());
         Assert.AreEqual("1.0.0", change.GetProperty("from").GetString());

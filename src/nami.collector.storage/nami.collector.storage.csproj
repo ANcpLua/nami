@@ -27,6 +27,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="nami"/>
     <InternalsVisibleTo Include="Nami.Tests"/>
+    <InternalsVisibleTo Include="Nami.UnitTests"/>
     <InternalsVisibleTo Include="Nami.IntegrationTests"/>
     <InternalsVisibleTo Include="Nami.EndToEndTests"/>
   </ItemGroup>

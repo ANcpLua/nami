@@ -16,12 +16,13 @@ internal interface INamiStore : IAsyncDisposable
 {
     Task<TelemetrySnapshot> ReadSnapshotAsync(string projectId, string? snapshotId = null, CancellationToken ct = default);
 
-    async Task<AnalyticalResult> QueryAnalyticsAsync(
-        string projectId,
-        string? snapshotId,
-        AnalyticalQuery query,
-        CancellationToken ct = default) =>
-        new FrozenSnapshotResult(await ReadSnapshotAsync(projectId, snapshotId, ct).ConfigureAwait(false));
+    /// <summary>
+    ///     What one tool reads on a snapshot: the one named, or a new one when <paramref name="snapshotId" /> is
+    ///     null. Every tool answer comes from here.
+    /// </summary>
+    Task<AnalyticalResult> QueryAnalyticsAsync(string projectId, string? snapshotId, AnalyticalQuery query,
+        CancellationToken ct = default);
+
     ValueTask EnqueueAsync(SpanBatch batch, CancellationToken ct = default);
     Task InsertLogsAsync(IReadOnlyList<LogStorageRow> logs, CancellationToken ct = default);
 

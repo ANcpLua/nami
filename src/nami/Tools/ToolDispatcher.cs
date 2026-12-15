@@ -8,7 +8,10 @@ using Nami.SemanticConventions;
 
 namespace Nami.Tools;
 
-/// <summary>Pure, deterministic analysis over an immutable project snapshot.</summary>
+/// <summary>
+///     What every tool call shares before and after the store answers it: the call's validation, its window and
+///     filters, and the one shape of a refusal. <see cref="NamiToolService" /> runs a call.
+/// </summary>
 internal static class ToolDispatcher
 {
     // The most recorded services a refusal names; a longer list is left to sources_status.
@@ -24,45 +27,6 @@ internal static class ToolDispatcher
 
     /// <summary>The position among all items where the cursor's page starts; 0 without a cursor.</summary>
     public static int CursorOffset(JsonElement input) => ToolPaginator.CursorOffset(input);
-
-    public static ToolRunResult Run(string name, TelemetrySnapshot snapshot, JsonElement input)
-    {
-        try
-        {
-            // The immutable snapshot carries the clock; a replay must ignore elapsed wall time.
-            if (!TryValidateCall(name, input, out var outputSchema, out var refusal))
-                return refusal;
-            var end = snapshot.CapturedAt;
-            var start = ParseSince(Text(input, "since") ?? ToolReadInput.SinceDefault, end);
-            var service = Text(input, "service");
-            var attributes = ReadAttributeFilters(input);
-            if (service is not null && UnknownService(snapshot, service) is { } unknown) return unknown;
-            var window = BuildWindow(snapshot.Signals, start, end, service, attributes);
-            if (!TryReadProjectionAndBudget(input, out var fields, out var maxBytes, out refusal))
-                return refusal;
-
-            int? matched = null;
-            var result = name switch
-            {
-                "sources_status" => SourcesStatusTool.Run(snapshot, window),
-                "errors_recent" => ErrorsRecentTool.Run(snapshot, window),
-                "traces_slowest" => TracesSlowestTool.Run(snapshot, window, Text(input, "operation"),
-                    input.TryGetProperty("limit", out var limit)
-                        ? ContractJson.ReadInteger(limit)
-                        : TracesSlowestInput.LimitDefault, out matched),
-                "logs_search" => LogsSearchTool.Run(snapshot, window, RequiredText(input, "query")),
-                "changes_recent" => ChangesRecentTool.Run(snapshot, window),
-                "traces_get" => TracesGetTool.Run(snapshot, window, RequiredText(input, "trace_id")),
-                _ => throw new InvalidOperationException($"Tool '{name}' is in Tools but has no case in ToolDispatcher.Run.")
-            };
-            return ToolPaginator.Page(name, outputSchema, snapshot.Id, snapshot.Signals, input, result, fields,
-                maxBytes, window, matched);
-        }
-        catch (Exception error) when (TryMapException(error) is { } mapped)
-        {
-            return mapped;
-        }
-    }
 
     internal static bool TryValidateCall(string name, JsonElement input, out string outputSchema,
         out ToolRunResult refusal)
@@ -122,21 +86,6 @@ internal static class ToolDispatcher
         JsonException => Error("data_unavailable", "A retained record is nested too deeply to render."),
         _ => null
     };
-
-    private static ToolRunResult? UnknownService(TelemetrySnapshot snapshot, string service)
-    {
-        var names = new SortedSet<string>(StringComparer.Ordinal);
-        foreach (var name in snapshot.Signals.Select(static string? (s) => s.ServiceName)
-                     .Concat(snapshot.Resources.Select(static string? (r) => r.ServiceName))
-                     .Concat(snapshot.Spans.Select(static string? (s) => s.ServiceName))
-                     .Concat(snapshot.Logs.Select(static string? (l) => l.ServiceName)))
-        {
-            if (name == service) return null;
-            if (name is not null) names.Add(name);
-        }
-
-        return UnknownServiceError(service, [.. names]);
-    }
 
     internal static ToolRunResult UnknownServiceError(string service, IReadOnlyList<string> names)
     {
@@ -299,7 +248,7 @@ internal static class ToolDispatcher
         BuildWindow(snapshot.Signals, spec.ResolveStart(snapshot.CapturedAt), snapshot.CapturedAt, spec.Service,
             spec.Attributes);
 
-    private static ToolWindow BuildWindow(IReadOnlyList<SignalWatermarkRow> signals, DateTimeOffset start,
+    internal static ToolWindow BuildWindow(IReadOnlyList<SignalWatermarkRow> signals, DateTimeOffset start,
         DateTimeOffset end, string? service, IReadOnlyList<AttributeFilter>? attributes)
     {
         var watermarks = signals.Where(s => service is null || s.ServiceName == service)
@@ -310,20 +259,10 @@ internal static class ToolDispatcher
 
     internal static string Timestamp(ulong nanos) =>
         ContractJson.FormatTimestamp(NamiTimeConversions.NanosToDateTimeOffset(nanos));
-
-    internal static DateTimeOffset ParseSince(string value, DateTimeOffset now)
-    {
-        var spec = ParseWindowSpec(value, null);
-        if (spec.IsAbsoluteAfter(now))
-            throw new ToolInputException("since", "Expected a past RFC 3339 timestamp or relative time such as -15m.");
-        return spec.ResolveStart(now);
-    }
 }
 
 internal readonly partial record struct ToolWindow
 {
-    internal bool HasAttributeFilters => Attributes is { Count: > 0 };
-
     internal bool Matches(string? service) => Service is null || Service == service;
 
     internal bool MatchesAttributes(string? attributesJson, string? resourceJson, string? sessionId = null) =>
@@ -410,7 +349,6 @@ internal sealed class NamiToolService(INamiStore store)
 
             return outcome switch
             {
-                FrozenSnapshotResult frozen => ToolDispatcher.Run(name, frozen.Snapshot, input),
                 UnknownServiceResult unknown => ToolDispatcher.UnknownServiceError(unknown.Service,
                     unknown.KnownServices),
                 InvalidSinceResult invalid => ToolDispatcher.Error("invalid_argument", invalid.Message, "since"),

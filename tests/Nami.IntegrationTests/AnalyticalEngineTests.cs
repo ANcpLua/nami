@@ -188,8 +188,8 @@ public sealed class AnalyticalEngineTests(TestContext context)
             ("traces_get", $$$"""{"trace_id":"{{{traceOrphan}}}"}""")
         };
 
-        // Run every case on live SQL path, then materialize the exact same snapshot via ReadSnapshotAsync and run
-        // ToolDispatcher.Run directly: every byte of JSON output must match!
+        // Run every case on the product's SQL path, then read every row of the same snapshot via ReadSnapshotAsync
+        // and run the in-memory oracle (ToolOracle.Run) on it: every byte of JSON output must match!
         foreach (var (tool, args) in cases)
         {
             using var doc = JsonDocument.Parse(args);
@@ -198,10 +198,10 @@ public sealed class AnalyticalEngineTests(TestContext context)
             var snapshotId = live.Content.GetProperty("snapshot_id").GetString();
 
             var snapshot = await store.ReadSnapshotAsync("default", snapshotId, context.CancellationToken);
-            var frozen = ToolDispatcher.Run(tool, snapshot, doc.RootElement);
+            var frozen = ToolOracle.Run(tool, snapshot, doc.RootElement);
             Assert.IsFalse(frozen.IsError, $"{tool} {args} frozen failed: {frozen.Content.GetRawText()}");
             Assert.AreEqual(frozen.Content.GetRawText(), live.Content.GetRawText(),
-                $"Mismatch between frozen snapshot and live DuckDB 2.0 SQL for {tool} {args}");
+                $"Mismatch between the in-memory oracle and the product's SQL for {tool} {args}");
         }
     }
 

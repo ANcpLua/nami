@@ -113,7 +113,7 @@ public sealed class EnginePipeTests(TestContext context)
         // Proofs/System.lean, correctHostNeverEndsTheEngine: engine.ts frees a slot when its caller aborts
         // (abort in Engine.request) and allows 32 waiting requests (ENGINE_LIMITS.max_pending). The engine frees
         // its slot when it reads the cancel frame (EngineProtocol.Accept), although a tool's work ignores
-        // cancellation once it runs (ToolDispatcher.Run) and so goes on; a call at a full table is refused for
+        // cancellation once it builds its answer (NamiToolService) and so goes on; a call at a full table is refused for
         // its id and the read loop goes on. At 843383e the slot stayed taken until the cancelled task had ended
         // and a call at a full table ended the engine (Mutants.lean, mutant_correctHost). The test sends what
         // engine.ts sends: a slow call, its cancel, then 32 new calls, and none of them may be refused
@@ -133,7 +133,7 @@ public sealed class EnginePipeTests(TestContext context)
         {
             var (slow, fast) = ($"slow{attempt}", $"fast{attempt}");
             // DuckDB work runs on one writer: the fast call's snapshot starts only after the slow call's is done.
-            // When the fast call answers, the slow call has left its snapshot and is in ToolDispatcher.Run.
+            // When the fast call answers, the slow call has left its snapshot and reads or builds its answer.
             await engine.WriteAsync(Call(slow, "traces_get", slowInput) + Call(fast), context.CancellationToken);
             var setup = await engine.ReadRepliesAsync([fast], TimeSpan.FromSeconds(120), context.CancellationToken);
             Assert.IsTrue(setup.ContainsKey(fast), await engine.DescribeAsync());
