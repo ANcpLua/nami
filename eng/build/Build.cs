@@ -39,16 +39,20 @@ sealed class Build : FalloutBuild, IHasConfiguration
     public Target BuildDiagnostics => d => d.Description("Verify build and inspection diagnostic reporting")
         .DependsOn(Compile)
         .Executes(() => Run("bash", $"eng/test.sh --suite Integration --configuration {Configuration} --no-build --filter FullyQualifiedName~BuildDiagnosticsTests"));
-    // ref warnings rebuilds the solution into a folder of its own and runs jb on the outputs Compile left. RefTrace
-    // starts that build, so the two switches the other targets pass on the command line reach it through env.
+    // ref warnings runs jb on the outputs Compile left. Compile has just built this tree with every warning an error
+    // (the Sdk sets TreatWarningsAsErrors and EnforceCodeStyleInBuild for Release), so the rebuild into a folder of
+    // its own that RefTrace makes for the build's warnings could only say "0 warnings" again: --rider-only leaves it
+    // out (RefTrace 0.24.0; on 2026-12-15 Rider took 58.5 s alone and 102.7 s beside that rebuild of 52.9 s).
+    // RefTrace still builds in place, which finds nothing to do after Compile; the two switches the other targets
+    // pass on the command line reach that build through env.
     // In the gate it runs before the publish and the suites: a finding fails the run within the first minutes.
     // Before(PublishNative) puts it there; without it the step ran after the suites (the comment at Check says why).
-    public Target Warnings => d => d.Description("Fail on every warning or error of the build and of Rider's inspections (ref warnings --gate)")
+    public Target Warnings => d => d.Description("Fail on every warning or error of Rider's inspections, after Compile failed on the build's (ref warnings --gate --rider-only)")
         .DependsOn(Compile).Before(PublishNative)
         .Executes(() =>
         {
             Run("dotnet", "tool restore");
-            Run("env", $"MSBUILDDISABLENODEREUSE=1 UseSharedCompilation=false dotnet tool run ref -- warnings nami.slnx --gate -c {Configuration}");
+            Run("env", $"MSBUILDDISABLENODEREUSE=1 UseSharedCompilation=false dotnet tool run ref -- warnings nami.slnx --gate -c {Configuration} --rider-only");
         });
     public Target InspectCode => d => d.Description("Inspect the entire solution and reject findings or incomplete analysis")
         .Executes(() => Run("bash", $"eng/inspect.sh --configuration {Configuration}"));

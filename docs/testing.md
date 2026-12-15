@@ -11,7 +11,7 @@ root as shown below. The scripts resolve `nami.slnx`, the SDK in `global.json`, 
 | `./eng/test.sh` | Build once, prepare the native host, then run Unit → Integration → EndToEnd. |
 | `./eng/test.sh --status current` | Show which test is still running, using the MTP diagnostic events. |
 | `./eng/build.sh Check --Configuration Release` | Required push gate: registry, contracts, warnings, all suites and the native host proof. |
-| `./eng/build.sh Warnings --Configuration Release` | The gate's warnings step alone: every warning or error of the build and of Rider's inspections. |
+| `./eng/build.sh Warnings --Configuration Release` | The gate's warnings step alone, after `Compile`: the build fails on its own warnings, then every warning or error of Rider's inspections. |
 | `./eng/inspect.sh` | Build and inspect the full solution; bounded findings and a recorded workspace fingerprint. |
 | `./eng/inspect.sh --project nami.collector.storage` | Inspect one project with the full solution reference graph. |
 | `./eng/inspect.sh --file src/nami.collector.ingestion/OtlpConverter.MetricIdentity.cs` | Report findings for one file; build and reference context remain solution-wide. |
@@ -65,12 +65,18 @@ check`, which rebuilds) lists all of them grouped by rule. A finding that is wro
 the rule: change or delete it in ANcpLua/Ward instead of suppressing it here. The local tool in
 `.config/dotnet-tools.json` stays at the package's version.
 
-The gate's `Warnings` target runs `dotnet tool run ref -- warnings nami.slnx --gate -c Release` after
-`Compile` (RefTrace and jb are pinned in `.config/dotnet-tools.json`). RefTrace restores and builds the
-solution in place, which finds nothing to do after `Compile`, rebuilds it into a folder of its own for the
-build's warnings, and runs `jb inspectcode` on the solution's own outputs; one warning or error of either
-engine fails the step, and the gate lists it. Rider's suggestions do not count. To see the same list while
-working:
+The gate's `Warnings` target runs `dotnet tool run ref -- warnings nami.slnx --gate -c Release --rider-only`
+after `Compile` (RefTrace and jb are pinned in `.config/dotnet-tools.json`). RefTrace restores and builds the
+solution in place, which finds nothing to do after `Compile`, and runs `jb inspectcode` on the solution's own
+outputs; one warning or error of Rider's fails the step, and the gate lists it. Rider's suggestions do not
+count. The build's warnings are `Compile`'s: a Release build fails on each of them, so the step runs only
+after a build that had none.
+
+Without `--rider-only` RefTrace also rebuilds the solution into a folder of its own, with warnings left as
+warnings, to list what the build reports. The gate did that until 2026-12-15. After `Compile` that rebuild could
+only say `0 errors, 0 warnings` again, and it ran beside jb: on that day, one run after the other on this Mac,
+the step took 112 s with Rider at 102.7 s beside a rebuild of 52.9 s, and 91 s with `--rider-only`, Rider at
+58.5 s (RefTrace 0.24.0, which has the option). While working, leave the option out to see both lists:
 
 ```bash
 dotnet tool run ref -- warnings -c Release
@@ -103,7 +109,8 @@ run. When the solution's own build fails on such a finding, RefTrace builds it i
 warnings left as warnings and removes those outputs afterwards with `dotnet clean -c Release`, so the next
 build compiles again; its report says so. A rule that a rule file sets to `error` stays an error, and the
 projects that reference the failing one are not compiled (`ref help warnings`). In the gate a build finding
-fails `Compile` first, and the step does not run.
+fails `Compile` first, and the step does not run; with `--rider-only` RefTrace would stop there too, with exit
+code 2, instead of building once more.
 
 Since RefTrace 0.17.0 jb runs without solution-wide analysis, so a run on an empty cache takes about as
 long as one on a filled cache, and RefTrace empties jb's cache itself when a rule file changes. `check.yml`
