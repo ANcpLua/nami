@@ -36,7 +36,7 @@ sealed class Build : FalloutBuild, IHasConfiguration
         .Executes(() => Run("dotnet", $"build src/nami.mcp/nami.mcp.esproj -c {Configuration} -nodeReuse:false {BinaryLog("mcp")}"));
     public Target Compile => d => d.Description("Build the Nami solution, including the TypeScript MCP adapter")
         .Executes(() => Run("dotnet", $"build nami.slnx -c {Configuration} -nodeReuse:false -p:UseSharedCompilation=false {BinaryLog("compile")}"));
-    public Target BuildDiagnostics => d => d.Description("Verify build and inspection diagnostic reporting")
+    public Target BuildDiagnostics => d => d.Description("Verify build and test diagnostic reporting")
         .DependsOn(Compile)
         .Executes(() => Run("bash", $"eng/test.sh --suite Integration --configuration {Configuration} --no-build --filter FullyQualifiedName~BuildDiagnosticsTests"));
     // ref warnings runs jb on the outputs Compile left. Compile has just built this tree with every warning an error
@@ -54,8 +54,6 @@ sealed class Build : FalloutBuild, IHasConfiguration
             Run("dotnet", "tool restore");
             Run("env", $"MSBUILDDISABLENODEREUSE=1 UseSharedCompilation=false dotnet tool run ref -- warnings nami.slnx --gate -c {Configuration} --rider-only");
         });
-    public Target InspectCode => d => d.Description("Inspect the entire solution and reject findings or incomplete analysis")
-        .Executes(() => Run("bash", $"eng/inspect.sh --configuration {Configuration}"));
     public Target Test => d => d.Description("Run the .NET verification suite")
         .DependsOn(Compile).DependsOn(PublishNative)
         .Executes(() => Run("bash", $"eng/test.sh --configuration {Configuration} --no-build --no-restore"));

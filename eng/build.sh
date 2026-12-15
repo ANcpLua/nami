@@ -25,7 +25,7 @@ name=build
 for argument in "$@"; do
     case $argument in
         --verbose) verbose=1; continue ;;
-        --help | -h | Print | InspectCode) verbose=1 ;;
+        --help | -h | Print) verbose=1 ;;
         -*) parameters=1 ;;
         *) [[ -n ${parameters:-} ]] || name+="-$argument" ;;
     esac

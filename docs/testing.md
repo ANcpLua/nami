@@ -1,4 +1,4 @@
-# Build, tests and inspection
+# Build and tests
 
 Run commands from any working directory by using the script's absolute path, or from the repository
 root as shown below. The scripts resolve `nami.slnx`, the SDK in `global.json`, and the installed tools.
@@ -12,9 +12,6 @@ root as shown below. The scripts resolve `nami.slnx`, the SDK in `global.json`, 
 | `./eng/test.sh --status current` | Show which test is still running, using the MTP diagnostic events. |
 | `./eng/build.sh Check --Configuration Release` | The gate: registry, contracts, warnings, all suites and the native host proof. GitHub runs it on every pull request ([Landing a change](#landing-a-change)). |
 | `./eng/build.sh Warnings --Configuration Release` | The gate's warnings step alone, after `Compile`: the build fails on its own warnings, then every warning or error of Rider's inspections. |
-| `./eng/inspect.sh` | Build and inspect the full solution; bounded findings and a recorded workspace fingerprint. |
-| `./eng/inspect.sh --project nami.collector.storage` | Inspect one project with the full solution reference graph. |
-| `./eng/inspect.sh --file src/nami.collector.ingestion/OtlpConverter.MetricIdentity.cs` | Report findings for one file; build and reference context remain solution-wide. |
 
 The .NET test applications use MSTest 4.5.3 and native Microsoft.Testing.Platform. `tests/Nami.Tests` is a support
 library, not a fourth test application. `Nami.UnitTests`, `Nami.IntegrationTests` and
@@ -102,6 +99,10 @@ dotnet tool run ref -- warnings -c Release
 dotnet tool run ref -- warnings -c Release --files src/nami/Program.cs
 ```
 
+`--all` lists Rider's suggestions too. Until 2026-12-15 `eng/inspect.sh` ran the same inspections with a report of
+its own, TypeScript and contract checks that the gate runs as well, and a check of the published MCP host with the
+MCP Inspector. CI never ran it, and no run after 2026-12-09 was found, so it was removed.
+
 Where a step runs in the gate is not decided by the order of `Check`'s `DependsOn` calls. Fallout takes the
 targets in the order `eng/build/Build.cs` declares them, and of two targets that no `DependsOn`, `Before` or
 `After` puts in order, the one declared later runs first. A step that should fail early therefore names its
@@ -155,7 +156,7 @@ The repository entry points resolve the pinned Bun executable. Direct MSBuild/ID
 on PATH or an explicit `BunExecutable` property. C# version-source generation excludes `.esproj`.
 A `.slnf` is optional for IDE loading; suite selection does not require one.
 MSBuild follows the projects' `ProjectReference` dependencies for build
-ordering. Repository commands leave MSBuild, MSTest and InspectCode at their default parallelism;
+ordering. Repository commands leave MSBuild, MSTest and jb at their default parallelism;
 how many builds a machine runs at once is the machine's decision (on Alexander's Mac, `heavy`,
 since 2026-12-13; until then a cap of two workers, `NAMI_BUILD_WORKERS`). The test runner runs the
 three suites one after another. The two registry checks that write shared generated outputs are
@@ -186,12 +187,9 @@ dotnet test --project tests/Nami.IntegrationTests/Nami.IntegrationTests.csproj -
     --report-trx --results-directory /tmp/nami-trx --config-file tests/Nami.IntegrationTests/testconfig.json
 ```
 
-Run that way, outside `eng/test.sh`, two tests fail on this Mac, and the timings of the others hold.
+Run that way, outside `eng/test.sh`, one test fails on this Mac, and the timings of the others hold:
 `TestEntry_EmptySelection_PreservesMinimumFailure` starts `eng/test.sh` and finds the lock held by another test
-that did the same, where a gate run holds it for all of them. `Inspection_PinsToolAndLoadsSolutionForProject`
-compares a path under the temporary folder, which on macOS is a link (`/var` to `/private/var`) that
-`inspect_code.py` resolves; `eng/test.sh` gives the tests a scratch folder that is no link
-(`NAMI_FIXTURE_WORK_ROOT`).
+that did the same, where a gate run holds it for all of them.
 
 In Rider, open `nami.slnx` and explicitly index the `contracts` web project for TypeSpec/emitter
 editing. IDE project unloading only changes the editor's working set; the CLI still uses the
@@ -340,9 +338,8 @@ declaration forms, JSON contexts and structural projections. The generated files
 
 Edit the TypeSpec definitions and emitters rather than these generated files. The
 [model manifest](../contracts/generated/model-manifest.json) records emitted representations and
-their consumers; the [migration inventory](../contracts/model-migration.csv) tracks the original
-model candidates. [`consumer-files.json`](../contracts/generated/consumer-files.json) records the
-owned generated C# paths used by cleanup. The contract verifier and inspection runner preserve
+their consumers. [`consumer-files.json`](../contracts/generated/consumer-files.json) records the
+owned generated C# paths used by cleanup. The contract verifier preserves
 the generated consumer directories and metadata during verification or failed generation.
 
 The checks protect the following boundaries:
@@ -357,7 +354,7 @@ The checks protect the following boundaries:
 | Deprecated semantic-convention definitions | `DeprecatedDefinitions_AndOnlyThey_CarryObsolete` compares `registry/resolved.json` with the generated library: every deprecated attribute key, metric and span has `[Obsolete]` on its constants, and nothing else has it. `Build_UseOfDeprecatedRegistryConstant_FailsUnderProductionPolicy` builds a consumer with the production `WarningsAsErrors` list, which contains CS0618: a use of a deprecated constant fails the build and the error names the successor. Code that must read an old key on purpose keeps it under a narrow `#pragma warning disable CS0618` with a one-line reason. |
 | Native union codecs | `Publish_ActualUnionWriters_RoundTripsEveryCaseUnderNativeAot` publishes and executes the actual generated codecs, checking every wire variant, invalid defaults, missing/unknown tags and disabled reflection. |
 | Real native serialization and the MCP boundary | `NativeConformanceTests` exercises the published host, resource-entity identity and snapshot replay across restarts; transport tests validate the complete `tools/list` golden. |
-| Generation failure and package resolution | `ContractStatusTests` verifies restoration of generated outputs; `InspectionPackageTests` verifies local workspace links and exact external package pins. |
+| Generation failure | `ContractStatusTests` verifies restoration of generated outputs. |
 
 The native resource-entity regression covers a C# 15 lowering failure that ordinary compilation
 did not detect. Keep native execution in the verification path when changing generated union
@@ -499,7 +496,7 @@ and the bounds themselves: `RequestMessageBoundTests` and `IngestGateTests`.
 
 ## Current diagnostics: one entry, no report history in the workspace
 
-The reviewed C# suggestions and the reasons for intentionally retaining particular implementations are recorded in [inspection-review.md](inspection-review.md). Rules remain enabled; a reviewed informational finding is not hidden from the current report.
+Where the SQL text of a command comes from (`CA2100`) is reviewed in [inspection-review.md](inspection-review.md).
 
 ### Contract generation signals
 
@@ -539,7 +536,7 @@ revision in sync, and review changes to the `tools/list` golden against the inte
 The repository helpers require Python 3.11+ and mise.
 
 Start with `mise diagnostics` (or `bash ./eng/diagnostics.sh`). It displays the current build,
-test and inspection statuses without installing tools or reading raw reports into the agent
+test and contract statuses without installing tools or reading raw reports into the agent
 context. Agents must use this entry and bounded queries; they must not search old logs/SARIF/TRX
 or copy raw diagnostic files into prompts.
 
@@ -583,10 +580,9 @@ version that `Directory.Packages.props` or `Version.props` no longer pins. On a 
 2026-12-10 (`xcodebuild` missing, four of `dsymutil`); `Directory.Build.props` now sets
 `UseLdClassicXCodeLinker` and `StripSymbols` to `false` there and says why.
 
-The verdict counts nothing else. A lane the gate does not run, such
-as the three inspection lanes, has no part in it, and the gate's pass says nothing about that lane.
-`mise diagnostics` shows each lane's last record with its age
-(`inspection/dotnet: STALE; exit=2; ran 3h24m ago`) and the build record with its command and the
+The verdict counts nothing else.
+`mise diagnostics` shows the last record of the build, the tests and the contracts, each with its age
+(`contracts: STALE; exit=2; ran 3h24m ago`), and the build record with its command and the
 same lines, so a record that an earlier command left is not read as a result of the run that just
 ended.
 
@@ -599,66 +595,24 @@ Build outputs remain in `artifacts/bin`, `artifacts/obj` and `artifacts/publish`
 Generated MSTest temporary folders beside those binaries are removed after verification;
 the diagnostic workflow fixtures use external scratch space and clean it after every case.
 
-Build/test/inspect entry points remove the legacy workspace diagnostic directories automatically:
+The entry points remove the legacy workspace diagnostic directories automatically:
 `artifacts/inspection`, `artifacts/test-results`, `artifacts/binlogs`, `artifacts/logs` and generated
 Fallout logs. These are physically removed, not merely ignored. Instruction trees contain guidance
 and source examples, never captured run results. Raw evidence stays in external
 state while its operation runs. Test payloads follow the explicit bounded retention
 rule above; other diagnostic lanes replace their previous record.
 
-The three inspection lanes share the same entry point:
-
-```bash
-./eng/inspect.sh --project nami.collector.storage
-./eng/inspect.sh --file src/nami.collector.ingestion/OtlpConverter.MetricIdentity.cs
-./eng/inspect.sh --target typescript
-./eng/inspect.sh --target mcp
-```
-
-The C# lane loads `nami.slnx` even for a project/file scope. SDK and executable versions resolve
-from `mise.toml`; the SDK must also match `global.json`. JetBrains and RefTrace are pinned in the local
-`.config/dotnet-tools.json`. Missing tools require explicit installation; validation does not
-silently install another toolchain. Personal IDE settings do not select the inspection policy.
-
-A normal C# run builds the full solution in Release.
-`--configuration Debug` is explicit. `--no-build` only accepts the wrapper's matching preparation:
-source, toolchain, configuration and output fingerprints must agree. The native TypeScript compiler
-and TypeSpec checks retain their own compiler findings; the MCP lane separately validates the
-published engine/adapter through mcpdo. MCP evidence covers modern/legacy negotiation, stdio/HTTP,
-the generated tool catalog and a read call, not hosted OAuth or all business behavior.
-
-Each response prints at most 20 findings by default (`--limit` accepts 1–200). Ask follow-up questions
-without rerunning tools:
-
-```bash
-./eng/inspect.sh --results current --rule UnusedMember.Global --limit 10
-./eng/inspect.sh --results current --offset 20
-./eng/inspect.sh --target typescript --results current --rule TS2322
-./eng/inspect.sh --target mcp --results current --limit 10
-./eng/test.sh --status current
-```
-
 There are no historical run paths to choose or infer. Current results still carry their exact
-source/configuration fingerprints. After edits they report `STALE`; a new result requires a new
-run. An output filter does not narrow the recorded scope or change the result's exit status.
-Only a full solution inspection supports a solution-wide claim.
+source fingerprints. After edits they report `STALE`; a new result requires a new run.
 Tracked documentation changes can invalidate this fingerprint too. `STALE` means the record no
 longer describes the current checkout; it does not by itself mean a test has newly failed. Keep
 the checkout stable during verification and do not rewrite a recorded fingerprint to match later edits.
 
-Exit 0 means a valid clean scoped analysis; 1 means valid findings; 2 means invalid setup, stale
-state or incomplete analysis. Nonzero build/tool exit codes are preserved. `SETUP_FAILED`,
-`BUILD_FAILED`, `ANALYSIS_FAILED`, `PROTOCOL_FAILED`, `CANCELLED` and `STALE` are never clean.
-Missing references, Roslyn/generator failures, compiler errors, missing reports and failed SARIF
-invocations invalidate a result even if the underlying tool returned zero.
-
 All entry points share a checkout lock, including nested gate commands. Read-only status remains
-available. Direct IDE actions cannot be locked by these scripts, so before/after fingerprints
-also reject concurrent source or output mutations. Do not bypass a busy lock.
+available. Direct IDE actions cannot be locked by these scripts. Do not bypass a busy lock.
 
 Tests remain native MSTest/MTP. Fresh TRX is validated by the runner before it records the current
 summary. A zero-test, failed or skipped run cannot pass; filtered runs cannot replace the full gate.
 The one exception holds on a machine that is not Linux: a test skipped with a reason that ends in
 `Linux only` (it reads `/proc`, or needs `/dev/shm`) counts there as run, for the skip rule and for
 the suite floor. On Linux every skip fails the run.
-Build success, inspection findings and analysis validity are distinct facts in every summary.

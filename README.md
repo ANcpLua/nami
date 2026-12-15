@@ -368,7 +368,7 @@ TypeScript contracts live in `src/nami.mcp/src/contracts/generated`; wire schema
 `contracts/json-schema/`. For persistence, TypeSpec emits C# rows with DuckDB metadata, then
 the Roslyn generator in `internal/nami.collector.storage.generators` produces DDL, binders
 and readers. Identity algorithms, query execution and other runtime behavior have their own
-implementations; the [model inventory](contracts/model-migration.csv) records migration status.
+implementations.
 
 ## Build
 
@@ -389,19 +389,14 @@ the solution once; the separate `Mcp` target delegates to the same `.esproj`.
 | `./eng/build.sh Contracts` | Regenerates C#/TypeScript contracts, shared metadata and `contracts/json-schema/` from TypeSpec; commit them with the TypeSpec change. |
 | `./eng/build.sh Compile` | Builds `nami.slnx`, including the .NET projects and TypeScript/Bun MCP `.esproj`. |
 | `./eng/test.sh --suite Unit` | Runs the fast MSTest contract suite. `Integration`, `EndToEnd` and `All` select the other scopes. |
-| `./eng/inspect.sh` | Builds and inspects `nami.slnx` with pinned tools and bounded findings; retains only the current external result. |
-| `./eng/build.sh InspectCode --Configuration Release` | Runs the same inspection entry point; findings and invalid analysis remain distinct. |
 | `./eng/build.sh Publish` | Runs the full gate and produces the native engine and bundled MCP entry in `artifacts/publish`. |
 
-Start with `mise diagnostics` for the current build, test and inspection status. Executables
-resolve from `mise.toml`; validation does not auto-install missing tools. For details use
-`./eng/inspect.sh --results current`, or select `--target typescript` / `--target mcp`.
+Start with `mise diagnostics` for the current build, test and contract status. Executables
+resolve from `mise.toml`; validation does not auto-install missing tools.
 The wrappers keep one current result per lane outside the checkout and remove old workspace
 reports. Do not read historical SARIF, TRX, logs or binlogs into an agent context.
 
-`--no-build` requires a matching prepared build. Source/output drift, missing references and
-incomplete analysis are rejected. Build success is distinct from inspection findings.
-See [testing and inspection](docs/testing.md) for the command contract and current-state rules.
+See [build and tests](docs/testing.md) for the command contract and current-state rules.
 
 Generated files are committed and never edited by hand: change the registry, a template or the
 TypeSpec, and regenerate.

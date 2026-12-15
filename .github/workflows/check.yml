@@ -4,24 +4,16 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
-    inputs:
-      lane:
-        description: The gate, or one test lane of eng/test-suites.json (plan rule 14), which the gate never runs
-        type: choice
-        options:
-          - gate
-        default: gate
 permissions:
   contents: read
 concurrency:
-  group: check-${{ github.ref }}-${{ inputs.lane || 'gate' }}
+  group: check-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   # The audit of the Lean proofs (anchor.py, lean_audit.sh) reads eng/proofs and the sources the proofs cite, and
   # nothing the gate builds, so it is a job of its own beside the gate. As a step at the start of check it held
   # the gate back by 105 s of that job's 13m42s (run 49430734361, 2026-12-15).
   proofs:
-    if: ${{ (inputs.lane || 'gate') == 'gate' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -42,7 +34,6 @@ jobs:
           python3 eng/proofs/anchor/anchor.py --expect eng/proofs/anchor/cited.json > /dev/null
           cd eng/proofs && bash audit/lean_audit.sh NamiProofs --spec NamiProofs.HostEngine.Verdict --min-specs 22
   check:
-    if: ${{ (inputs.lane || 'gate') == 'gate' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -59,27 +50,5 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: logs
-          path: ${{ env.NAMI_DIAGNOSTICS_HOME }}/
-          retention-days: 1
-  lane:
-    # A test lane on manual start. live-nami has no entry: it reads the nami running on the Mac.
-    if: ${{ (inputs.lane || 'gate') != 'gate' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    env:
-      NAMI_DIAGNOSTICS_HOME: /tmp/nami-diagnostics
-      LANE: ${{ inputs.lane }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca
-      - name: NativeAOT prerequisites
-        run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev
-      - name: Test lane
-        run: ./eng/test.sh --lane "$LANE"
-      - name: Keep diagnostic logs
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: logs-${{ inputs.lane }}
           path: ${{ env.NAMI_DIAGNOSTICS_HOME }}/
           retention-days: 1

@@ -43,11 +43,10 @@ def main():
             json.dump(dict(root=root, pid=os.getpid(), token=token, entry=entry), lease)
             lease.flush()
             environment["NAMI_VERIFICATION_TOKEN"] = token
-            if not entry.endswith("/agent.sh"):
-                clean_workspace(root)
+            clean_workspace(root)
             if entry.endswith("/build.sh"):
                 begin(root, "build")
-                from inspect_code import sources
+                from fingerprint import sources
                 environment["NAMI_DIAGNOSTIC_SOURCE"] = sources(Path(root))
         command = ["bash", entry, *arguments] if entry.endswith(".sh") else [entry, *arguments]
         with subprocess.Popen(command, cwd=root, env=environment,
@@ -64,8 +63,7 @@ def main():
                 return 130
             finally:
                 if not inherited:
-                    if not entry.endswith("/agent.sh"):
-                        clean_workspace(root)
+                    clean_workspace(root)
                     summary_path = state_root(root) / "build/current/summary.json"
                     if entry.endswith("/build.sh") and summary_path.is_file():
                         summary = json.loads(summary_path.read_text())

@@ -12,8 +12,8 @@ is used. The full `tools/list` golden is committed under `tests/Nami.EndToEndTes
 Run `mise diagnostics` for current results. This document describes test responsibilities;
 it is not a saved run or a claim about the current checkout. Verification output is stored
 outside the repository, one current record per lane. Old reports are removed rather than
-linked here. `./eng/inspect.sh --results current` and `./eng/test.sh --status current` provide
-bounded details. A changed source/output fingerprint requires fresh validation.
+linked here. `./eng/test.sh --status current` provides
+bounded details. A changed source fingerprint requires fresh validation.
 
 ## Requirement-to-test map
 
@@ -86,9 +86,9 @@ bounded details. A changed source/output fingerprint requires fresh validation.
 
 | Requirement | Evidence |
 | --- | --- |
-| Successful commands cannot conceal warnings | `QuietOutput_SuccessfulBuildWarning_RemainsVisible`; `QuietOutput_UncodedToolError_RemainsVisible` |
-| Original process failures remain failures | `QuietOutput_FailedCommand_PreservesExitAndError`; `InspectReport_NonzeroToolExit_IsPreserved` |
-| Incomplete or stale inspection is rejected | `InspectReport_RoslynLoadFailure_RejectsSuccessfulReport`; `InspectReport_SourceGeneratorFailure_IsIncomplete`; `InspectWrapper_ForeignDirectory_DoesNotReusePreviousReport` |
+| Successful commands cannot conceal warnings | `QuietOutput_SuccessfulBuildWarning_IsListedOnceAboveTheFailThatCountsIt`; `QuietOutput_UncodedToolError_IsListedOnceAboveTheFailThatCountsIt` |
+| Original process failures remain failures | `QuietOutput_FailedCommand_PreservesExitAndError` |
+| Two verifications of one checkout never overlap | `WorkspaceLock_RejectsOverlapAndAllowsNestedEntry` |
 | Missing NuGet imports/cache are explicit setup failures | `TestEntry_MissingNuGetImports_IsExplicitSetupFailure`; `TestEntry_IncompleteGlobalPackages_IsExplicitSetupFailure` |
 | Zero-test and ignored-exit-code runs cannot pass | `TestEntry_EmptySelection_PreservesMinimumFailure`; `TestEntry_IgnoredMtpExitCodes_IsRefused` |
 | A silent test remains identifiable | `TestStatus_DiagnosticEvents_NamesUnfinishedCase` |
