@@ -37,7 +37,7 @@
   </ItemGroup>
 
   <ItemGroup Label="Agent samples">
-    <PackageVersion Include="Anthropic" Version="13.20.0" />
+    <PackageVersion Include="Anthropic" Version="13.21.0" />
     <PackageVersion Include="Microsoft.Agents.AI" Version="1.29.0" />
     <PackageVersion Include="Microsoft.Extensions.AI" Version="$(MicrosoftExtensionsAiVersion)" />
     <PackageVersion Include="Microsoft.Extensions.AI.Evaluation" Version="$(MicrosoftExtensionsAiVersion)" />
