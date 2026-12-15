@@ -57,7 +57,7 @@ public sealed class CredentialReadSideTests(TestContext context)
                  })
             Assert.Contains(rest, all);
         Assert.DoesNotContain("-named", all, "the value of an attribute named like a credential goes whole");
-        Assert.AreEqual(7, answers.Count);
+        Assert.AreEqual(9, answers.Count);
         Assert.HasCount(1, answers.Where(static answer => answer.Tool.EndsWith("(refusal)", StringComparison.Ordinal)));
     }
 
@@ -121,9 +121,31 @@ public sealed class CredentialReadSideTests(TestContext context)
         ]), context.CancellationToken);
 
         var tools = new NamiToolService(store);
+        var sessionId = "00000000-0000-4000-8000-0000000000aa";
+        await store.InsertLogsAsync(
+        [
+            new LogStorageRow
+            {
+                ProjectId = ProjectScope.DefaultProjectId, LogId = "log-cred-1",
+                SessionId = sessionId, TimeUnixNano = time, ObservedTimeUnixNano = time, SeverityNumber = 9,
+                EventName = "api_request", Body = "\"claude_code.api_request\"", ServiceName = "auth",
+                AttributesJson = $$"""{"gen_ai.agent.name":"{{Token}}","db.password":"hunter2","note":"{{Token}}"}""",
+                ResourceJson = $$"""{"service.name":"auth","db.password":"hunter2","note":"{{Token}}"}"""
+            },
+            new LogStorageRow
+            {
+                ProjectId = ProjectScope.DefaultProjectId, LogId = "log-cred-2",
+                SessionId = Token, TimeUnixNano = time, ObservedTimeUnixNano = time, SeverityNumber = 9,
+                EventName = "api_request", Body = "\"claude_code.api_request\"", ServiceName = "auth",
+                AttributesJson = """{"gen_ai.agent.name":"worker"}""",
+                ResourceJson = """{"service.name":"auth"}"""
+            }
+        ], context.CancellationToken);
+
         using var first = JsonDocument.Parse("{}");
         var snapshotId = (await tools.InvokeAsync("sources_status", first.RootElement, ProjectScope.DefaultProjectId,
             context.CancellationToken)).Content.GetProperty("snapshot_id").GetString();
+        var frozen = await store.ReadSnapshotAsync(ProjectScope.DefaultProjectId, snapshotId!, context.CancellationToken);
         foreach (var (key, stored, wrong) in new[] { ("db.password", "hunter2", "hunter3"), ("note", Token, Token + "0") })
         {
             foreach (var (tool, input) in new (string, JsonObject)[]
@@ -131,7 +153,9 @@ public sealed class CredentialReadSideTests(TestContext context)
                          ("sources_status", new JsonObject()), ("errors_recent", new JsonObject()),
                          ("traces_slowest", new JsonObject()), ("changes_recent", new JsonObject()),
                          ("logs_search", new JsonObject { ["query"] = "login" }),
-                         ("traces_get", new JsonObject { ["trace_id"] = traceId })
+                         ("traces_get", new JsonObject { ["trace_id"] = traceId }),
+                         ("sessions_search", new JsonObject()),
+                         ("sessions_get", new JsonObject { ["session_id"] = sessionId })
                      })
             {
                 var guess = await AskWithFilter(tools, tool, input, snapshotId!, key, stored);
@@ -142,6 +166,33 @@ public sealed class CredentialReadSideTests(TestContext context)
                 Assert.AreEqual("attributes", guess.Content.GetProperty("field").GetString());
                 Assert.DoesNotContain(stored, guess.Content.GetRawText());
             }
+        }
+
+        // Top-level shorthand filters on session tools (sessions_get.session_id, sessions_search.session_id,
+        // sessions_search.agent_name) must refuse credentials identically on both SQL and frozen-snapshot paths.
+        foreach (var (tool, field, stored, wrong) in new[]
+                 {
+                     ("sessions_get", "session_id", Token, Token + "0"),
+                     ("sessions_search", "session_id", Token, Token + "0"),
+                     ("sessions_search", "agent_name", Token, Token + "0")
+                 })
+        {
+            using var guessDoc = JsonDocument.Parse(new JsonObject { [field] = stored, ["snapshot_id"] = snapshotId }.ToJsonString());
+            using var missDoc = JsonDocument.Parse(new JsonObject { [field] = wrong, ["snapshot_id"] = snapshotId }.ToJsonString());
+
+            var liveGuess = await tools.InvokeAsync(tool, guessDoc.RootElement, ProjectScope.DefaultProjectId, context.CancellationToken);
+            var liveMiss = await tools.InvokeAsync(tool, missDoc.RootElement, ProjectScope.DefaultProjectId, context.CancellationToken);
+            Assert.IsTrue(liveGuess.IsError, $"{tool}.{field} answered a credential filter: {liveGuess.Content.GetRawText()}");
+            Assert.AreEqual(field, liveGuess.Content.GetProperty("field").GetString());
+            Assert.AreEqual(liveMiss.Content.GetRawText(), liveGuess.Content.GetRawText(), $"{tool}.{field} live oracle");
+            Assert.DoesNotContain(stored, liveGuess.Content.GetRawText());
+
+            var frozenGuess = ToolOracle.Run(tool, frozen, guessDoc.RootElement);
+            var frozenMiss = ToolOracle.Run(tool, frozen, missDoc.RootElement);
+            Assert.IsTrue(frozenGuess.IsError, $"{tool}.{field} frozen answered a credential filter");
+            Assert.AreEqual(field, frozenGuess.Content.GetProperty("field").GetString());
+            Assert.AreEqual(frozenMiss.Content.GetRawText(), frozenGuess.Content.GetRawText(), $"{tool}.{field} frozen oracle");
+            Assert.AreEqual(liveGuess.Content.GetRawText(), frozenGuess.Content.GetRawText(), $"{tool}.{field} live vs frozen");
         }
     }
 
@@ -188,6 +239,8 @@ public sealed class CredentialReadSideTests(TestContext context)
                          ("traces_slowest", new JsonObject()), ("changes_recent", new JsonObject()),
                          ("logs_search", new JsonObject { ["query"] = "order" }),
                          ("traces_get", new JsonObject { ["trace_id"] = traceId }),
+                         ("sessions_search", new JsonObject()),
+                         ("sessions_get", new JsonObject { ["session_id"] = "session-read-side" }),
                          // A refusal echoes its input.
                          ("traces_slowest", new JsonObject { ["fields"] = new JsonArray("token=" + Token) })
                      })
@@ -219,10 +272,13 @@ public sealed class CredentialReadSideTests(TestContext context)
     private static string Logs(ulong time, string traceId)
     {
         var logs = JsonNode.Parse(OtlpData.Logs(time, "order " + Placeholder + "-body", service: Placeholder + "-service",
-            trace: traceId, span: 1.ToString("x16", CultureInfo.InvariantCulture)))!;
+            trace: traceId, span: 1.ToString("x16", CultureInfo.InvariantCulture), sessionId: "session-read-side"))!;
         var record = logs["resourceLogs"]![0]!["scopeLogs"]![0]!["logRecords"]![0]!;
         record["severityText"] = Placeholder + "-severity";
-        record["attributes"] = new JsonArray(OtlpData.Attribute("http.route", Placeholder + "-route"));
+        record["attributes"] = new JsonArray(
+            OtlpData.Attribute("session.id", "session-read-side"),
+            OtlpData.Attribute("gen_ai.agent.name", Placeholder + "-agent"),
+            OtlpData.Attribute("http.route", Placeholder + "-route"));
         return logs.ToJsonString();
     }
 

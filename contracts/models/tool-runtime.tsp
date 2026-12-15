@@ -19,6 +19,7 @@ model ToolRows {
   signals: string[];
   allowedFields: string[];
   single: boolean = false;
+  pagedArrayMember: string | null = null;
 }
 @csharpForm("internal readonly partial record struct")
 model ToolWindow {

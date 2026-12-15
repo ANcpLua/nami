@@ -27,7 +27,7 @@ sealed class Build : FalloutBuild, IHasConfiguration
     public Target Registry => d => d.Description("Validate the pinned registry and verify deterministic generated conventions")
         .Before(VerifyContracts).Before(Compile)
         .Executes(() => Run("bash", "registry/generate.sh --check"));
-    public Target Contracts => d => d.Description("Generate C# contracts and the six tools' JSON Schemas")
+    public Target Contracts => d => d.Description("Generate C# contracts and the eight tools' JSON Schemas")
         .Executes(() => Run("bash", "eng/contracts.sh generate"));
     public Target VerifyContracts => d => d.Description("Verify committed contract generation is current")
         .Before(Compile)
@@ -81,9 +81,6 @@ sealed class Build : FalloutBuild, IHasConfiguration
     public Target Check => d => d.Description("Registry, contract parity, warnings, tests and NativeAOT conformance")
         .DependsOn(Registry).DependsOn(VerifyContracts).DependsOn(Warnings).DependsOn(Test);
     // Test lanes (plan rule 14, eng/test-suites.json): named tests the gate leaves out; Check depends on none of them.
-    public Target M2Acceptance => d => d.Description("Test lane m2-acceptance: M2's acceptance tests, outside the gate until M2 lands")
-        .DependsOn(Compile).DependsOn(PublishNative)
-        .Executes(() => Run("bash", $"eng/test.sh --lane m2-acceptance --configuration {Configuration} --no-build --no-restore"));
     public Target LiveNami => d => d.Description("Test lane live-nami: the live check against the nami running on this Mac")
         .DependsOn(Compile).DependsOn(PublishNative)
         .Executes(() => Run("bash", $"eng/test.sh --lane live-nami --configuration {Configuration} --no-build --no-restore"));

@@ -390,16 +390,15 @@ floor, so the floors count gate tests only; a user `--filter` is combined with t
 alone against its own floor:
 
 ```bash
-./eng/test.sh --lane m2-acceptance
 ./eng/test.sh --lane live-nami
 ```
 
-Each lane has a Fallout target (`M2Acceptance`, `LiveNami`) that `Check` does not depend on. `check.yml` runs
-`m2-acceptance` on manual start (`workflow_dispatch` with `lane`); `live-nami` has no CI job.
+Each lane has a Fallout target (`LiveNami`) that `Check` does not depend on. `live-nami` has no CI job.
+The 30 M2 acceptance tests in `tests/Nami.EndToEndTests/Sessions` (`[TestCategory("M2Acceptance")]`) joined the
+`EndToEnd` gate when `sessions_search`, `sessions_get`, and the claim check landed.
 
 | Lane | Category | Tests | Leaves the lane |
 | --- | --- | --- | --- |
-| `m2-acceptance` | `M2Acceptance` | M2's acceptance tests in `tests/Nami.EndToEndTests/Sessions`, written from M2's acceptance criteria before the tools exist: `sessions_search` and `sessions_get` on the scrubbed Claude Code capture (`tests/Nami.IntegrationTests/Fixtures/ClaudeCodeOtlp/signed-in`), the claim check with planted gate runs, and no content in either tool's answer | When M2 lands and the lane passes: delete the entry, and the EndToEnd floor and baseline grow by its count |
 | `live-nami` | `LiveNami` | The live check against a running nami that agent sessions export to (`NAMI_LIVE_MCP_URL`, `NAMI_LIVE_READ_KEY`, `NAMI_LIVE_AGENTS`, `NAMI_LIVE_SINCE`) | Stays: no runner reaches that nami |
 
 The wire names the acceptance tests read are in `Sessions/SessionsContract.cs` only. The capture's bodies are

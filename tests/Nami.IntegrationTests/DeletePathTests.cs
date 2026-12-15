@@ -88,7 +88,8 @@ public sealed partial class DeletePathTests(TestContext context)
                 context.CancellationToken);
             await StorageTestData.SeedLogs(store,
                 OtlpData.Logs(recent, exception: true, trace: trace,
-                    span: 1.ToString("x16", CultureInfo.InvariantCulture)), clock, context.CancellationToken);
+                    span: 1.ToString("x16", CultureInfo.InvariantCulture), sessionId: "session-delete-1"), clock,
+                context.CancellationToken);
             await StorageTestData.SeedMetrics(store, OtlpData.Metrics(recent), context.CancellationToken);
             await StorageTestData.SeedTraces(store, OtlpData.Traces(old, offset: 1, service: "archive"),
                 context.CancellationToken);
@@ -108,13 +109,14 @@ public sealed partial class DeletePathTests(TestContext context)
         await using (var store = new DuckDbStore(path, timeProvider: clock))
         {
             var tools = new NamiToolService(store);
-            Assert.HasCount(6, ToolDispatcher.Names);
+            Assert.HasCount(8, ToolDispatcher.Names);
             foreach (var tool in ToolDispatcher.Names)
             {
                 var arguments = tool switch
                 {
                     "traces_get" => "{\"trace_id\":\"" + trace + "\"}",
                     "logs_search" => "{\"query\":\"accepted\"}",
+                    "sessions_get" => "{\"session_id\":\"session-delete-1\"}",
                     _ => "{}"
                 };
                 using var input = JsonDocument.Parse(arguments);

@@ -16,11 +16,10 @@
   },
   "suites": {
     "Unit": 272,
-    "Integration": 1133,
-    "EndToEnd": 109
+    "Integration": 1173,
+    "EndToEnd": 145
   },
   "lanes": {
-    "m2-acceptance": 30,
     "live-nami": 1
   },
   "nodeTests": {

@@ -28,7 +28,7 @@ if (mode === "metadata") {
   } else if (mode === "catalog") {
     const actual = Array.isArray(value.tools) ? value.tools : [];
     if (!equal(actual.map(tool => tool.name).sort(), TOOLS.map(tool => tool.name).sort()))
-      fail("MCP_TOOL_SET", "The advertised tool set differs from the generated six-tool manifest.");
+      fail("MCP_TOOL_SET", "The advertised tool set differs from the generated tool manifest.");
     for (const expected of TOOLS) {
       const tool = actual.find(tool => tool.name === expected.name);
       if (!tool) continue;

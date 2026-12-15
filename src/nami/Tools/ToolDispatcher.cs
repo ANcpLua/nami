@@ -118,7 +118,12 @@ internal static class ToolDispatcher
             Retryable = retryable,
             Field = field is null ? null : BoundedEcho(field, 128),
             Hint = hint is null ? null : BoundedEcho(hint, 128),
-            ResourceType = resourceId is null ? null : field == "trace_id" ? "trace" : "snapshot",
+            ResourceType = resourceId is null ? null : field switch
+            {
+                "trace_id" => "trace",
+                "session_id" => "session",
+                _ => "snapshot"
+            },
             ResourceId = resourceId is null ? null : BoundedEcho(resourceId, 128)
         });
 
@@ -173,9 +178,15 @@ internal static class ToolDispatcher
     internal static string RequiredText(JsonElement value, string name) =>
         Text(value, name) ?? throw new ToolInputException(name, $"Missing required string field '{name}'.");
 
-    internal static IReadOnlyList<AttributeFilter>? ReadAttributeFilters(JsonElement input)
+    internal static IReadOnlyList<AttributeFilter>? ReadAttributeFilters(JsonElement input, bool includeSessionId = true)
     {
-        var sessionId = Text(input, "session_id");
+        var rawSessionId = Text(input, "session_id");
+        if (rawSessionId is not null)
+            RefuseACredential("session_id", CollectorSemanticAttributeCatalog.SessionId, rawSessionId);
+        if (Text(input, "agent_name") is { } agentName)
+            RefuseACredential("agent_name", "gen_ai.agent.name", agentName);
+
+        var sessionId = includeSessionId ? rawSessionId : null;
         var hasArray = input.TryGetProperty("attributes", out var array) &&
                        array.ValueKind == JsonValueKind.Array &&
                        array.GetArrayLength() > 0;
@@ -186,7 +197,6 @@ internal static class ToolDispatcher
         var seen = new HashSet<(string Key, string Value)>();
         if (sessionId is not null && seen.Add((CollectorSemanticAttributeCatalog.SessionId, sessionId)))
         {
-            RefuseACredential("session_id", CollectorSemanticAttributeCatalog.SessionId, sessionId);
             list.Add(new AttributeFilter
             {
                 Key = CollectorSemanticAttributeCatalog.SessionId,
@@ -313,7 +323,7 @@ internal sealed class NamiToolService(INamiStore store)
             if (!ToolDispatcher.TryReadProjectionAndBudget(input, out var fields, out var maxBytes, out refusal))
                 return refusal;
             var service = ToolDispatcher.Text(input, "service");
-            var attributes = ToolDispatcher.ReadAttributeFilters(input);
+            var attributes = ToolDispatcher.ReadAttributeFilters(input, includeSessionId: name != "sessions_get");
             var windowSpec = ToolDispatcher.ParseWindowSpec(
                 ToolDispatcher.Text(input, "since") ?? ToolReadInput.SinceDefault, service, attributes);
 
@@ -328,6 +338,8 @@ internal sealed class NamiToolService(INamiStore store)
                 // A page item is at least "{}" and a comma, so max_bytes / 3 + 2 hits are more than any page holds.
                 "logs_search" => new LogsSearchQuery(windowSpec, ToolDispatcher.RequiredText(input, "query"),
                     ToolPaginator.CursorOffset(input), maxBytes / 3 + 2),
+                "sessions_search" => new SessionsSearchQuery(windowSpec, ToolDispatcher.Text(input, "agent_name")),
+                "sessions_get" => new SessionsGetQuery(windowSpec, ToolDispatcher.RequiredText(input, "session_id")),
                 "changes_recent" => new ChangesRecentQuery(windowSpec),
                 "traces_get" => new TracesGetQuery(windowSpec, ToolDispatcher.RequiredText(input, "trace_id")),
                 _ => throw new InvalidOperationException(
@@ -360,6 +372,12 @@ internal sealed class NamiToolService(INamiStore store)
                     TracesSlowestTool.RunFromQuery(slowest, out var matched),
                     ToolDispatcher.BuildWindow(slowest.Snapshot, windowSpec), matched),
                 LogsSearchQueryResult logs => PageWithWindow(logs.Snapshot, _ => LogsSearchTool.RunFromQuery(logs)),
+                SessionsSearchQueryResult sessions => PageWithWindow(sessions.Snapshot,
+                    window => SessionsSearchTool.RunFromQuery(sessions, window,
+                        ToolDispatcher.Text(input, "agent_name"))),
+                SessionsGetQueryResult session => PageWithWindow(session.Snapshot,
+                    window => SessionsGetTool.RunFromQuery(session, window,
+                        ToolDispatcher.RequiredText(input, "session_id"))),
                 ChangesRecentQueryResult changes => PageWithWindow(changes.Snapshot,
                     window => ChangesRecentTool.RunFromQuery(changes, window)),
                 TracesGetQueryResult trace => PageWithWindow(trace.Snapshot,

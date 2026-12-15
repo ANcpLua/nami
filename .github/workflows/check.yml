@@ -10,7 +10,6 @@ on:
         type: choice
         options:
           - gate
-          - m2-acceptance
         default: gate
 permissions:
   contents: read

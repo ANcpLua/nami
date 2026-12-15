@@ -26,7 +26,7 @@ public sealed class NativeConformanceTests(TestContext context)
                 var json = signal switch
                 {
                     "traces" => OtlpData.Traces(nanos),
-                    "logs" => OtlpData.Logs(nanos),
+                    "logs" => OtlpData.Logs(nanos, sessionId: "session-native-1"),
                     _ => OtlpData.Metrics(nanos)
                 };
                 using var response = await host.SendJsonAsync(signal, json, context.CancellationToken);
@@ -34,7 +34,7 @@ public sealed class NativeConformanceTests(TestContext context)
             }
 
             var tools = await host.Client.ListToolsAsync(cancellationToken: context.CancellationToken);
-            Assert.HasCount(6, tools);
+            Assert.HasCount(8, tools);
             foreach (var tool in tools)
             {
                 var input = tool.Name switch
@@ -42,6 +42,7 @@ public sealed class NativeConformanceTests(TestContext context)
                     "traces_get" => new JsonObject { ["trace_id"] = 1.ToString("x32", CultureInfo.InvariantCulture) }
                         .ToJsonString(),
                     "logs_search" => "{\"query\":\"order\"}",
+                    "sessions_get" => "{\"session_id\":\"session-native-1\"}",
                     _ => "{}"
                 };
                 var result = await host.CallAsync(tool.Name, input, context.CancellationToken);
@@ -58,6 +59,8 @@ public sealed class NativeConformanceTests(TestContext context)
                 {
                     case "traces_get": Assert.AreEqual(1, content.GetProperty("trace").GetProperty("span_count").GetInt32()); break;
                     case "logs_search": Assert.AreEqual(1, content.GetProperty("records").GetArrayLength()); break;
+                    case "sessions_search": Assert.AreEqual(1, content.GetProperty("sessions").GetArrayLength()); break;
+                    case "sessions_get": Assert.AreEqual("session-native-1", content.GetProperty("session").GetProperty("session_id").GetString()); break;
                 }
             }
 

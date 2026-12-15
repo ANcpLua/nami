@@ -187,12 +187,15 @@ function headline(name: string, result: Record<string, unknown>, error: boolean)
   if (error) return typeof result.message === "string" ? result.message : "Tool failed.";
   const freshness = isRecord(result.freshness) ? result.freshness : {};
   const rows = Object.entries(result).flatMap(([key, value]) =>
-    key === "trace" ? [value] : Array.isArray(value) ? value.slice(0, 3) : []);
+    key === "trace" || key === "session" ? [value] : Array.isArray(value) ? value.slice(0, 3) : []);
   const details = rows.filter(isRecord).map((row) => Object.entries(row)
-    .filter(([key]) => ["service", "trace_id", "example_trace_id", "error_type", "operation", "kind", "count"].includes(key))
+    .filter(([key]) => ["service", "trace_id", "example_trace_id", "error_type", "operation", "kind", "count", "session_id", "agent_name", "model", "cost_usd_micros", "tool_call_count"].includes(key))
     // Cut by code points: a cut inside a surrogate pair would leave text that is not valid Unicode.
     .slice(0, 4).map(([key, value]) => `${key}=${[...JSON.stringify(value)].slice(0, 96).join("")}`).join(", ")).filter(Boolean);
   const next = result.next_cursor ? `Repeat ${name} with next_cursor as cursor.`
-    : name === "sources_status" ? "Next: errors_recent." : "Next: traces_get for a listed trace_id.";
+    : name === "sources_status" ? "Next: errors_recent."
+    : name === "sessions_search" ? "Next: sessions_get for a listed session_id."
+    : name === "sessions_get" ? "Next: sessions_search for other sessions, or traces_get for a recorded trace_id."
+    : "Next: traces_get for a listed trace_id.";
   return `${name}: ${freshness.returned} results; ${freshness.complete ? "complete window" : "incomplete window; ask again after ingestion catches up"}. ${details.join("; ")} ${next}`;
 }

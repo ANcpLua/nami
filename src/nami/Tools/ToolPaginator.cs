@@ -48,8 +48,9 @@ internal static class ToolPaginator
         }
 
         var queryHash = QueryHash(input);
-        var maxOffset = result.Single && result.Items[0]["spans"] is JsonArray traceSpans
-            ? traceSpans.Count
+        var pagedMember = result.PagedArrayMember;
+        var maxOffset = result.Single && pagedMember is not null && result.Items[0][pagedMember] is JsonArray singleItems
+            ? singleItems.Count
             : result.Items.Count;
         var offset = ParseCursorOffset(input, snapshotId, name, queryHash, maxOffset);
 
@@ -74,15 +75,16 @@ internal static class ToolPaginator
             var item = ToolAnswerRedactor.Project(result.Items[0], fields);
             envelope[result.Member] = item;
             freshness["returned"] = 1;
-            if (item["spans"] is JsonArray spans)
+            if (pagedMember is not null && item[pagedMember] is JsonArray singleArray)
             {
-                var source = spans.Select(static node => node?.DeepClone()).ToArray();
-                spans.Clear();
-                if (!TryFillBudgetedArray(envelope, freshness, spans, source.Length, offset, i => source[i],
+                var source = singleArray.Select(static node => node?.DeepClone()).ToArray();
+                singleArray.Clear();
+                if (!TryFillBudgetedArray(envelope, freshness, singleArray, source.Length, offset, i => source[i],
                         initiallyTruncated: false, updateReturnedCount: false, maxBytes, scope))
                 {
-                    return ToolDispatcher.Error("invalid_argument", "max_bytes cannot fit a span; request fewer fields.",
-                        "fields", result.AllowedFields);
+                    var itemNoun = pagedMember == "spans" ? "a span" : "one item";
+                    return ToolDispatcher.Error("invalid_argument",
+                        $"max_bytes cannot fit {itemNoun}; request fewer fields.", "fields", result.AllowedFields);
                 }
             }
 
@@ -90,7 +92,8 @@ internal static class ToolPaginator
             if (Encoding.UTF8.GetByteCount(serialized.GetRawText()) > maxBytes)
             {
                 return ToolDispatcher.Error("invalid_argument",
-                    "Projected trace exceeds max_bytes; request fewer fields.", "fields", result.AllowedFields);
+                    $"Projected {result.Member} exceeds max_bytes; request fewer fields.", "fields",
+                    result.AllowedFields);
             }
 
             return new ToolRunResult(serialized, false);

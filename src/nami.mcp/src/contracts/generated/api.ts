@@ -455,6 +455,147 @@ export interface Change {
   "sourceKey": string;
 }
 
+export interface SessionsSearchInput extends ToolReadInput {
+  "agentName"?: string;
+}
+
+export interface SessionsSearchResult extends ToolResult {
+  "sessions": ProjectedSessionSummary[];
+}
+
+export interface ProjectedSessionSummary {
+  "sessionId"?: string;
+  "agentName"?: string;
+  "model"?: string;
+  "models"?: string[];
+  "effort"?: string;
+  "efforts"?: string[];
+  "inputTokens"?: number;
+  "outputTokens"?: number;
+  "cacheReadTokens"?: number;
+  "cacheCreationTokens"?: number;
+  "costUsdMicros"?: number;
+  "toolCallCount"?: number;
+  "toolFailureCount"?: number;
+  "durationMs"?: number;
+  "firstSeen"?: string;
+  "lastSeen"?: string;
+}
+
+export interface SessionSummary {
+  "sessionId": string;
+  "agentName"?: string;
+  "model"?: string;
+  "models": string[];
+  "effort"?: string;
+  "efforts": string[];
+  "inputTokens": number;
+  "outputTokens": number;
+  "cacheReadTokens": number;
+  "cacheCreationTokens": number;
+  "costUsdMicros": number;
+  "toolCallCount": number;
+  "toolFailureCount": number;
+  "durationMs": number;
+  "firstSeen": string;
+  "lastSeen": string;
+}
+
+export interface SessionsGetInput {
+  "service"?: string;
+  "attributes"?: AttributeFilter[];
+  "since"?: string;
+  "fields"?: string[];
+  "maxBytes"?: number;
+  "snapshotId"?: string;
+  "cursor"?: string;
+  "sessionId": string;
+}
+
+export interface SessionsGetResult extends ToolResult {
+  "session": ProjectedSessionDetail;
+}
+
+export interface ProjectedSessionDetail {
+  "toolCalls"?: SessionToolCall[];
+  "commands"?: SessionCommand[];
+  "commits"?: SessionCommit[];
+  "testClaims"?: TestClaim[];
+  "sessionId"?: string;
+  "agentName"?: string;
+  "model"?: string;
+  "models"?: string[];
+  "effort"?: string;
+  "efforts"?: string[];
+  "inputTokens"?: number;
+  "outputTokens"?: number;
+  "cacheReadTokens"?: number;
+  "cacheCreationTokens"?: number;
+  "costUsdMicros"?: number;
+  "toolCallCount"?: number;
+  "toolFailureCount"?: number;
+  "durationMs"?: number;
+  "firstSeen"?: string;
+  "lastSeen"?: string;
+}
+
+export interface SessionToolCall {
+  "toolUseId": string;
+  "toolName": string;
+  "command"?: string;
+  "success": boolean;
+  "errorType"?: string;
+  "durationMs": number;
+  "finishedAt": string;
+  "subagentId"?: string;
+  "traceId"?: string;
+  "spanId"?: string;
+}
+
+export interface SessionCommand {
+  "command": string;
+  "success": boolean;
+  "toolUseId": string;
+  "errorType"?: string;
+  "durationMs": number;
+  "finishedAt": string;
+  "runInBackground"?: boolean;
+  "subagentId"?: string;
+  "traceId"?: string;
+  "spanId"?: string;
+}
+
+export interface SessionCommit {
+  "revision": string;
+  "branch"?: string;
+  "toolUseId": string;
+  "committedAt": string;
+  "spanId"?: string;
+}
+
+export interface TestClaim {
+  "commit": string;
+  "status": "verified" | "contradicted" | "unverified";
+  "evidence": GateRun[];
+}
+
+export interface GateRun {
+  "sessionId": string;
+  "toolUseId": string;
+  "traceId"?: string;
+  "spanId"?: string;
+  "command": string;
+  "success": boolean;
+  "finishedAt": string;
+}
+
+export interface SessionDetail extends SessionSummary {
+  "toolCalls": SessionToolCall[];
+  "commands": SessionCommand[];
+  "commits": SessionCommit[];
+  "testClaims": TestClaim[];
+}
+
 export interface EngineResponse {
   "id": string;
   "revision": string;

@@ -52,14 +52,20 @@ internal sealed record ChangesRecentQuery(WindowSpec Window);
 
 internal sealed record TracesGetQuery(WindowSpec Window, string TraceId);
 
-/// <summary>C# 15 union describing one of the six analytical read-tool queries executed on DuckDB.</summary>
+internal sealed record SessionsSearchQuery(WindowSpec Window, string? AgentName);
+
+internal sealed record SessionsGetQuery(WindowSpec Window, string SessionId);
+
+/// <summary>C# 15 union describing one of the eight analytical read-tool queries executed on DuckDB.</summary>
 internal readonly union AnalyticalQuery(
     SourcesStatusQuery,
     ErrorsRecentQuery,
     TracesSlowestQuery,
     LogsSearchQuery,
     ChangesRecentQuery,
-    TracesGetQuery);
+    TracesGetQuery,
+    SessionsSearchQuery,
+    SessionsGetQuery);
 
 internal sealed record SignalActivity(
     string ServiceName,
@@ -141,10 +147,31 @@ internal sealed record ChangesRecentQueryResult(
     IReadOnlyList<ResourceObservationRow> Resources,
     long TotalResources);
 
+internal sealed record SessionLogCandidate(
+    string LogId,
+    string SessionId,
+    ulong EffectiveTimeUnixNano,
+    string? ServiceName,
+    string? EventName,
+    string? Body,
+    string? TraceId,
+    string? SpanId,
+    string? AttributesJson,
+    string? ResourceJson);
+
 internal sealed record TracesGetQueryResult(
     SnapshotHandle Snapshot,
     IReadOnlyList<SpanStorageRow> Spans);
 
+internal sealed record SessionsSearchQueryResult(
+    SnapshotHandle Snapshot,
+    IReadOnlyList<SessionLogCandidate> Logs,
+    long EvidenceCount);
+
+internal sealed record SessionsGetQueryResult(
+    SnapshotHandle Snapshot,
+    IReadOnlyList<SessionLogCandidate> SessionLogs,
+    IReadOnlyList<SessionLogCandidate> ExternalGateLogs);
 internal sealed record UnknownServiceResult(string Service, IReadOnlyList<string> KnownServices);
 
 internal sealed record InvalidSinceResult(string Message);
@@ -157,5 +184,7 @@ internal readonly union AnalyticalResult(
     LogsSearchQueryResult,
     ChangesRecentQueryResult,
     TracesGetQueryResult,
+    SessionsSearchQueryResult,
+    SessionsGetQueryResult,
     UnknownServiceResult,
     InvalidSinceResult);

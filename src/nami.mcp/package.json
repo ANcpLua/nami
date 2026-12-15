@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Six agent-facing tools over the private native engine protocol.",
+  "description": "Eight agent-facing tools over the private native engine protocol.",
   "scripts": {
     "check": "tsc --noEmit",
     "build": "bun run check && bun build src/main.ts src/healthcheck.ts --target=bun --outdir=dist",

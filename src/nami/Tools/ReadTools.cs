@@ -331,7 +331,7 @@ internal static class TracesGetTool
             Spans = [.. spans.Select(ToolValues.SpanModel)]
         });
         return new ToolRows("trace", [result], spans.Count, ["traces"],
-            ContractFields.For<ProjectedTrace>(), true);
+            ContractFields.For<ProjectedTrace>(), Single: true, PagedArrayMember: "spans");
     }
 }
 

@@ -296,8 +296,9 @@ class Run:
         bun = self.context["tools"]["bun"]["path"]
         cli = [bun, self.context["tools"]["mcpdo"]["path"]]
         metadata = self.command("metadata", [bun, str(ROOT / "eng/scripts/mcp_evidence.mjs"), "metadata"], json_output=True)
-        if not metadata.get("probe") or len(metadata["tools"]) != 6:
-            raise Failure("SETUP_FAILED", "The generated six-tool probe manifest is incomplete.")
+        wire_tools = [tool["name"] for tool in json.loads((ROOT / "contracts/generated/wire-manifest.json").read_text(encoding="utf-8"))["tools"]]
+        if not metadata.get("probe") or sorted(metadata["tools"]) != sorted(wire_tools):
+            raise Failure("SETUP_FAILED", "The generated tool probe manifest is incomplete.")
         environment = {key: value for key, value in self.environment.items() if not key.startswith(("NAMI_", "OTEL_")) and key != "MCP_CATALOG_PATH"}
         # The private command returns a secret daemon token. Keep it only in memory, never in logs.
         private = subprocess.check_output([*cli, "private"], env=environment, text=True, timeout=15)

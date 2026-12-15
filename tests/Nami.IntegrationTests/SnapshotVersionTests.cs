@@ -154,7 +154,8 @@ public sealed partial class SnapshotVersionTests(TestContext context)
         await store.EnqueueAsync(new SpanBatch([
             Span(2.ToString("x32", CultureInfo.InvariantCulture), 2, "refund", later, 2, "2.0.0")
         ]), context.CancellationToken);
-        await store.InsertLogsAsync([Log("log-2", "order refunded", later, null, null)], context.CancellationToken);
+        await store.InsertLogsAsync([Log("log-2", "order refunded", later, null, null, "billing")],
+            context.CancellationToken);
         await StorageTestData.SeedMetrics(store, OtlpData.Metrics(later, service: "billing"),
             context.CancellationToken);
 
@@ -165,6 +166,7 @@ public sealed partial class SnapshotVersionTests(TestContext context)
         var (_, after) = await ReadAllAsync(tools, "-60m");
         Assert.AreNotEqual(before["traces_slowest"], after["traces_slowest"]);
         Assert.AreNotEqual(before["changes_recent"], after["changes_recent"]);
+        Assert.AreNotEqual(before["sessions_search"], after["sessions_search"]);
     }
 
     [TestMethod]
@@ -262,15 +264,16 @@ public sealed partial class SnapshotVersionTests(TestContext context)
             context.CancellationToken);
         clock.SetUtcNow(s_now);
         await SeedAsync(store, clock, "checkout", "1.0.0", "order accepted");
-        var (snapshot, before) = await ReadAllAsync(tools, "-60d", trace: oldTrace);
+        var (snapshot, before) = await ReadAllAsync(tools, "-60d", trace: oldTrace, session: "session-archive");
         Assert.Contains("archived", before["traces_get"]);
+        Assert.Contains("session-archive", before["sessions_get"]);
 
         clock.Advance(TimeSpan.FromMinutes(1));
         var deleted = await store.DeleteExpiredAsync(TestData.Nanos(s_now.AddDays(-30)), context.CancellationToken);
         Assert.AreEqual(1L, deleted.Logs);
         Assert.AreEqual(2L, deleted.Spans);
 
-        AssertSameAnswers(before, await ReadAllAsync(tools, "-60d", snapshot, oldTrace));
+        AssertSameAnswers(before, await ReadAllAsync(tools, "-60d", snapshot, oldTrace, "session-archive"));
         Assert.AreEqual(2L, Count(path, "span_history"));
         Assert.AreEqual(1L, Count(path, "log_history"));
         Assert.AreEqual(2L, Count(path, "resource_observation_history"));
@@ -278,6 +281,13 @@ public sealed partial class SnapshotVersionTests(TestContext context)
         {
             var fresh = await tools.InvokeAsync("traces_get", gone.RootElement, Project, context.CancellationToken);
             Assert.IsTrue(fresh.IsError, "A read without the snapshot no longer finds what retention removed.");
+        }
+
+        using (var goneSession = JsonDocument.Parse("""{"session_id":"session-archive","since":"-60d"}"""))
+        {
+            var fresh = await tools.InvokeAsync("sessions_get", goneSession.RootElement, Project,
+                context.CancellationToken);
+            Assert.IsTrue(fresh.IsError, "A read without the snapshot no longer finds the expired session.");
         }
 
         // Half an hour later the snapshot has expired; the next read takes the history with it.
@@ -395,6 +405,7 @@ public sealed partial class SnapshotVersionTests(TestContext context)
         LogId = id,
         TraceId = trace,
         SpanId = span?.ToString("x16", CultureInfo.InvariantCulture),
+        SessionId = "session-" + service,
         TimeUnixNano = time,
         ObservedTimeUnixNano = time,
         SeverityNumber = 9,
@@ -405,11 +416,11 @@ public sealed partial class SnapshotVersionTests(TestContext context)
     };
 
     /// <summary>
-    ///     The answers of the six tools, and of sources_status with an attribute filter (the read of the metric
+    ///     The answers of all eight tools, and of sources_status with an attribute filter (the read of the metric
     ///     series), on one snapshot: the named one, or the one the first call takes.
     /// </summary>
     private async Task<(string Snapshot, Dictionary<string, string> Answers)> ReadAllAsync(NamiToolService tools,
-        string since, string? snapshot = null, string? trace = null)
+        string since, string? snapshot = null, string? trace = null, string? session = null)
     {
         var answers = new Dictionary<string, string>(StringComparer.Ordinal);
         var calls = new (string Name, string Tool, string Arguments)[]
@@ -421,7 +432,9 @@ public sealed partial class SnapshotVersionTests(TestContext context)
             ("traces_slowest", "traces_slowest", ""),
             ("traces_get", "traces_get", $"\"trace_id\":\"{trace ?? s_trace}\","),
             ("logs_search", "logs_search", "\"query\":\"or\","),
-            ("changes_recent", "changes_recent", "")
+            ("changes_recent", "changes_recent", ""),
+            ("sessions_search", "sessions_search", ""),
+            ("sessions_get", "sessions_get", $"\"session_id\":\"{session ?? "session-checkout"}\",")
         };
         foreach (var (name, tool, arguments) in calls)
         {

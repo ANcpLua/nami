@@ -93,6 +93,18 @@ using Nami.Api.Schema.Emit.CSharp;
   Nami.Api.Contracts.Common.ToolError
 );
 @@tool(
+  Nami.Api.Contracts.Tools.SessionsSearchInput,
+  "sessions_search",
+  Nami.Api.Contracts.Tools.SessionsSearchResult,
+  Nami.Api.Contracts.Common.ToolError
+);
+@@tool(
+  Nami.Api.Contracts.Tools.SessionsGetInput,
+  "sessions_get",
+  Nami.Api.Contracts.Tools.SessionsGetResult,
+  Nami.Api.Contracts.Common.ToolError
+);
+@@tool(
   Nami.Api.Contracts.Tools.ChangesRecentInput,
   "changes_recent",
   Nami.Api.Contracts.Tools.ChangesRecentResult,

@@ -5832,6 +5832,12 @@
         "json": "single",
         "optional": false,
         "nullable": false
+      },
+      {
+        "code": "pagedArrayMember",
+        "json": "pagedArrayMember",
+        "optional": false,
+        "nullable": true
       }
     ]
   },

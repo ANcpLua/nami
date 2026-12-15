@@ -18,7 +18,10 @@ internal sealed record ToolCase(string Tool, string Json, string Note);
 internal sealed class ToolInputMutator(Random random)
 {
     internal static IReadOnlyList<string> Tools { get; } =
-        ["sources_status", "errors_recent", "traces_get", "traces_slowest", "logs_search", "changes_recent"];
+    [
+        "sources_status", "errors_recent", "traces_get", "traces_slowest", "logs_search", "sessions_search",
+        "sessions_get", "changes_recent"
+    ];
 
     private static readonly string[] s_since =
     [
@@ -70,6 +73,17 @@ internal sealed class ToolInputMutator(Random random)
             case "logs_search" when random.Next(8) > 0:
                 input["query"] = random.Next(2) == 0 ? "e" : s_strings[random.Next(s_strings.Length)];
                 break;
+            case "sessions_search":
+                if (random.Next(3) == 0) input["agent_name"] = s_strings[random.Next(s_strings.Length)];
+                break;
+            case "sessions_get" when random.Next(8) > 0:
+                input["session_id"] = random.Next(3) switch
+                {
+                    0 => "00000000-0000-4000-8000-000000000009",
+                    1 => "...",
+                    _ => s_strings[random.Next(s_strings.Length)]
+                };
+                break;
         }
 
         var raw = new List<(string Placeholder, string Text)>();
@@ -102,6 +116,8 @@ internal sealed class ToolInputMutator(Random random)
             "errors_recent" => ContractFields.For<Nami.Api.Contracts.Tools.ProjectedErrorGroup>(),
             "traces_slowest" => ContractFields.For<Nami.Api.Contracts.Tools.ProjectedSlowTrace>(),
             "logs_search" => ContractFields.For<Nami.Api.Contracts.Tools.ProjectedLogHit>(),
+            "sessions_search" => ContractFields.For<Nami.Api.Contracts.Tools.ProjectedSessionSummary>(),
+            "sessions_get" => ContractFields.For<Nami.Api.Contracts.Tools.ProjectedSessionDetail>(),
             "changes_recent" => ContractFields.For<Nami.Api.Contracts.Tools.ProjectedChange>(),
             _ => ContractFields.For<Nami.Api.Contracts.Tools.ProjectedTrace>()
         };

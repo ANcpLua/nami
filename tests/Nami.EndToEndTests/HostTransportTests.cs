@@ -25,7 +25,7 @@ namespace Nami.EndToEndTests;
 public sealed class HostTransportTests(TestContext context)
 {
     private static readonly string[] s_toolNames =
-        ["changes_recent", "errors_recent", "logs_search", "sources_status", "traces_get", "traces_slowest"];
+        ["changes_recent", "errors_recent", "logs_search", "sessions_get", "sessions_search", "sources_status", "traces_get", "traces_slowest"];
 
     private static JsonElement Content(CallToolResult result)
     {
@@ -187,7 +187,7 @@ public sealed class HostTransportTests(TestContext context)
             .GetFiles(Path.Combine(ProcessRunner.RepositoryRoot, "contracts/json-schema"), "*.input.json")
             .Select(static path => Path.GetFileName(path)[..^".input.json".Length]).Order(StringComparer.Ordinal)
             .ToArray();
-        if (tools.Length != 6) throw new InvalidOperationException("Expected six generated tool schemas.");
+        if (tools.Length != 8) throw new InvalidOperationException("Expected eight generated tool schemas.");
         foreach (var tool in tools)
             foreach (var transport in new[] { "json", "protobuf", "grpc" })
             {
@@ -209,7 +209,7 @@ public sealed class HostTransportTests(TestContext context)
         traces["resourceSpans"]![0]!["resource"]!["attributes"]!.AsArray()
             .Add((JsonNode)OtlpData.Attribute("service.version", "1.0.0"));
         var logs = OtlpData.Logs(time, exception: true, trace: 1.ToString("x32", CultureInfo.InvariantCulture),
-            span: 1.ToString("x16", CultureInfo.InvariantCulture));
+            span: 1.ToString("x16", CultureInfo.InvariantCulture), sessionId: "session-e2e-1");
         var metrics = OtlpData.Metrics(time);
         foreach (var signal in new[] { "traces", "logs", "metrics" })
         {
@@ -267,12 +267,19 @@ public sealed class HostTransportTests(TestContext context)
             }
         }
 
-        var args = tool switch { "traces_get" => "{\"trace_id\":\"" + 1.ToString("x32", CultureInfo.InvariantCulture) + "\"}", "logs_search" => "{\"query\":\"order\"}", _ => "{}" };
+        var args = tool switch
+        {
+            "traces_get" => "{\"trace_id\":\"" + 1.ToString("x32", CultureInfo.InvariantCulture) + "\"}",
+            "logs_search" => "{\"query\":\"order\"}",
+            "sessions_get" => "{\"session_id\":\"session-e2e-1\"}",
+            _ => "{}"
+        };
         var result = await host.CallAsync(tool, args, context.CancellationToken);
         Assert.AreNotEqual(true, result.IsError);
         var value = Content(result);
         Assert.IsNull(ContractJson.Validate(ContractTypes.Analysis(tool).Output, value));
         if (tool == "traces_get") Assert.AreEqual(1, value.GetProperty("trace").GetProperty("span_count").GetInt32());
+        else if (tool == "sessions_get") Assert.AreEqual("session-e2e-1", value.GetProperty("session").GetProperty("session_id").GetString());
         else
         {
             var member = tool switch
@@ -281,6 +288,7 @@ public sealed class HostTransportTests(TestContext context)
                 "errors_recent" => "groups",
                 "traces_slowest" => "traces",
                 "logs_search" => "records",
+                "sessions_search" => "sessions",
                 _ => "changes"
             };
             Assert.AreEqual(1, value.GetProperty(member).GetArrayLength());
@@ -288,6 +296,7 @@ public sealed class HostTransportTests(TestContext context)
             {
                 case "errors_recent": Assert.AreEqual(2, value.GetProperty("groups")[0].GetProperty("count").GetInt32()); break;
                 case "logs_search": Assert.AreEqual("order accepted", value.GetProperty("records")[0].GetProperty("body").GetString()); break;
+                case "sessions_search": Assert.AreEqual("session-e2e-1", value.GetProperty("sessions")[0].GetProperty("session_id").GetString()); break;
                 case "changes_recent": Assert.AreEqual("1.0.0", value.GetProperty("changes")[0].GetProperty("to").GetString()); break;
             }
         }

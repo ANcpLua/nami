@@ -10,12 +10,12 @@ using Nami.Tools;
 namespace Nami.IntegrationTests;
 
 /// <summary>
-///     The six tools computed in memory over every stored row of a snapshot
+///     The eight tools computed in memory over every stored row of a snapshot
 ///     (<see cref="INamiStore.ReadSnapshotAsync" />): the oracle the product's answers are compared with, byte for
 ///     byte. The product answers a call with statements that read what the answer needs (NamiToolService,
-///     DuckDbStore.Analytics.cs); the oracle chooses the records with loops over all rows. Both hand what they chose
-///     to the same builders of an answer (ReadTools.cs, ToolPaginator), so a difference between the two is a
-///     difference in what a statement read.
+///     DuckDbStore.Analytics.cs, DuckDbStore.Sessions.cs); the oracle chooses the records with loops over all rows.
+///     Both hand what they chose to the same builders of an answer (ReadTools.cs, SessionsTools.cs, ToolPaginator),
+///     so a difference between the two is a difference in what a statement read.
 /// </summary>
 internal static class ToolOracle
 {
@@ -57,7 +57,7 @@ internal static class ToolOracle
             var end = snapshot.CapturedAt;
             var start = ParseSince(ToolDispatcher.Text(input, "since") ?? ToolReadInput.SinceDefault, end);
             var service = ToolDispatcher.Text(input, "service");
-            var attributes = ToolDispatcher.ReadAttributeFilters(input);
+            var attributes = ToolDispatcher.ReadAttributeFilters(input, includeSessionId: name != "sessions_get");
             if (service is not null && UnknownService(snapshot, service) is { } unknown) return unknown;
             var window = ToolDispatcher.BuildWindow(snapshot.Signals, start, end, service, attributes);
             if (!ToolDispatcher.TryReadProjectionAndBudget(input, out var fields, out var maxBytes, out refusal))
@@ -73,6 +73,8 @@ internal static class ToolOracle
                         ? ContractJson.ReadInteger(limit)
                         : TracesSlowestInput.LimitDefault, out matched),
                 "logs_search" => LogsSearch(snapshot, window, ToolDispatcher.RequiredText(input, "query")),
+                "sessions_search" => SessionsSearch(snapshot, window, ToolDispatcher.Text(input, "agent_name")),
+                "sessions_get" => SessionsGet(snapshot, window, ToolDispatcher.RequiredText(input, "session_id")),
                 "changes_recent" => ChangesRecentTool.ComputeChanges(snapshot.Resources, snapshot.Resources.Count, window),
                 "traces_get" => TracesGet(snapshot, window, ToolDispatcher.RequiredText(input, "trace_id")),
                 _ => throw new InvalidOperationException($"Tool '{name}' is in Tools but has no case in ToolOracle.Run.")
@@ -269,5 +271,42 @@ internal static class ToolOracle
         var spans = snapshot.Spans.Where(s => s.TraceId == traceId && whole.Contains(s.StartTimeUnixNano, "traces"))
             .OrderBy(static s => s.StartTimeUnixNano).ThenBy(static s => s.SpanId, StringComparer.Ordinal).ToArray();
         return TracesGetTool.BuildTrace(spans, window, traceId);
+    }
+
+    private static SessionLogCandidate ToSessionCandidate(LogStorageRow row) =>
+        new(
+            row.LogId,
+            row.SessionId ?? "",
+            EffectiveTime(row) ?? row.ReceivedTimeUnixNano ?? 0,
+            row.ServiceName,
+            row.EventName,
+            row.Body,
+            row.TraceId,
+            row.SpanId,
+            row.AttributesJson,
+            row.ResourceJson);
+
+    private static ToolRows SessionsSearch(StorageSnapshot snapshot, ToolWindow window, string? agentName)
+    {
+        var candidates = snapshot.Logs
+            .Where(static l => l.SessionId is not null)
+            .Select(ToSessionCandidate);
+        return SessionsSearchTool.BuildRows(candidates, snapshot.Logs.Count, window, agentName);
+    }
+
+    private static ToolRows SessionsGet(StorageSnapshot snapshot, ToolWindow window, string sessionId)
+    {
+        var sessionLogs = new List<SessionLogCandidate>();
+        var externalLogs = new List<SessionLogCandidate>();
+        foreach (var log in snapshot.Logs)
+        {
+            if (log.SessionId is null) continue;
+            if (string.Equals(log.SessionId, sessionId, StringComparison.Ordinal))
+                sessionLogs.Add(ToSessionCandidate(log));
+            else
+                externalLogs.Add(ToSessionCandidate(log));
+        }
+
+        return SessionsGetTool.BuildResult(sessionId, sessionLogs, externalLogs, window);
     }
 }

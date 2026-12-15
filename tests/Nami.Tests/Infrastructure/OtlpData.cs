@@ -60,7 +60,8 @@ internal static class OtlpData
     }
 
     internal static string Logs(ulong time, string body = "order accepted", string project = "default",
-        string? service = "checkout", bool exception = false, string? trace = null, string? span = null)
+        string? service = "checkout", bool exception = false, string? trace = null, string? span = null,
+        string? sessionId = null)
     {
         var log = new JsonObject
         {
@@ -69,11 +70,17 @@ internal static class OtlpData
         };
         if (trace is not null) log["traceId"] = trace;
         if (span is not null) log["spanId"] = span;
+        var attributes = new JsonArray();
         if (exception)
         {
             log["eventName"] = "exception";
-            log["attributes"] = new JsonArray(Attribute("exception.type", "OrderFailure"));
+            attributes.Add((JsonNode)Attribute("exception.type", "OrderFailure"));
         }
+
+        if (sessionId is not null)
+            attributes.Add((JsonNode)Attribute("session.id", sessionId));
+        if (attributes.Count > 0)
+            log["attributes"] = attributes;
 
         return new JsonObject
         {
