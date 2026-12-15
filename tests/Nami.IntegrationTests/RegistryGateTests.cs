@@ -348,13 +348,13 @@ public sealed partial class RegistryGateTests(TestContext context)
     [Timeout(240000, CooperativeCancellation = true)]
     public async Task Build_UseOfDeprecatedRegistryConstant_FailsUnderProductionPolicy()
     {
-        await using var current = new FixtureProject("CurrentKeyConsumer", context: context);
+        await using var current = new FixtureProject("CurrentKeyConsumer");
         UseRegistryConstants(current, "AndroidAttributes.AppState", "Metrics.SystemCpuTime.Name");
         var accepted = await current.BuildAsync(context.CancellationToken);
         Assert.AreEqual(0, accepted.ExitCode, accepted.Output + accepted.Error);
         Assert.AreEqual("false", accepted.GetRecordedProperty("TreatWarningsAsErrors"));
 
-        await using var deprecated = new FixtureProject("DeprecatedKeyConsumer", context: context);
+        await using var deprecated = new FixtureProject("DeprecatedKeyConsumer");
         UseRegistryConstants(deprecated, "AndroidAttributes.State", "Metrics.CpuTime.Name");
         var rejected = await deprecated.BuildAsync(context.CancellationToken);
         var output = rejected.Output + rejected.Error;

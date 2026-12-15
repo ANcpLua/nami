@@ -149,9 +149,8 @@ that, and both cost wall time during which one core works and the others wait:
 
 - `[DoNotParallelize]`: such tests run after all others, one at a time (MSTest 4.5.3, as the reports of
   2026-12-15 show). A test carries it only when it changes what other tests see: the checkout (the two
-  registry checks that generate or rebuild in place), the environment of the test process
-  (`BuildAsync_InheritedCiSettings_AreBlankUnlessExplicitlyRequested`, whose variables every child process
-  started meanwhile would inherit), `DOTNET_HOST_PATH`, or a counter or listener that belongs to the whole
+  registry checks that generate or rebuild in place), the environment of the test process,
+  which every child process started meanwhile would inherit, `DOTNET_HOST_PATH`, or a counter or listener that belongs to the whole
   process. A test that builds a `FixtureProject` works in a directory of its own and needs none.
 - `[DependsOn]` on a class: in those reports the 17 classes that depend on another class's test started after
   every other parallel class. A long test in such a class starts last, and the suite waits for it alone.
@@ -233,47 +232,18 @@ private engine. Testing generated .NET consumer projects does not introduce a pr
 
 Name a new test for the behavior it proves, and seal new concrete test classes.
 
-### Per-invocation consumer projects
+### Projects a test builds
 
-[`FixtureProjectDefinition`](../tests/Nami.Tests/FixtureProjectDefinition.cs) holds project properties,
-source text, package references and custom targets in memory. Its project document can be inspected
-before creating a consumer workspace. [`FixtureProject`](../tests/Nami.Tests/FixtureProject.cs)
-creates that workspace when `Materialize()` or an SDK operation is requested. Real `build`,
-`restore`, `pack` and `publish` operations require these temporary physical files.
+[`FixtureProject`](../tests/Nami.Tests/FixtureProject.cs) is a .NET project outside the repository's import
+hierarchy, built or published with the pinned SDK. Four test classes use it to see how the real compiler judges
+nami's sources: `UnionCompilerTests`, `RegistryGateTests`, `JsonReflectionGuardTests` and `InterceptorProbeTests`.
+Each project has a directory and a package cache of its own and is removed with `await using`; inherited CI and
+runner settings are cleared. A failed build is judged by its exit code and its output, which the assertions print.
+[`FixtureProjectDefinition`](../tests/Nami.Tests/FixtureProjectDefinition.cs) holds the sources, references and
+properties in memory, and the in-process compiler takes the same definition.
 
-[`UsesFixture<TFixture>`](../tests/Nami.Tests/ProjectFixture.cs) creates and disposes a separate
-`FixtureProject` for each test invocation, including each data row. The test accesses it through
-`FixtureContext.Current<TFixture>()`. Tests that create a project directly own its lifetime with
-`await using`. The fixture writes its staged SDK pin, explicit NuGet configuration and local
-`Directory.Build.props`/`targets` files; ambient parent build imports are not part of the consumer.
-Its process runner isolates NuGet state and clears inherited CI/runner settings unless the test
-explicitly supplies them.
-
-Materialization compares the actual bytes before writing project, configuration and source
-files. Unchanged inputs keep their timestamps; missing or altered files are restored from the
-current definition. This lets repeated SDK operations use their ordinary incremental build state.
-
-`CaptureFixture` adds the staged sources from `Nami.Tests/Capture` and their package dependencies
-to the consumer. The consumer does not reference the test assembly. The
-[capture fixture tests](../tests/Nami.IntegrationTests/Projects/CaptureFixtureTests.cs) verify
-per-row isolation, cleanup and a published NativeAOT consumer without MSTest or MTP dependencies.
-
-[`PackageFeedFixture`](../tests/Nami.Tests/PackageFeedFixture.cs) owns a temporary NuGet feed for
-generated producers and consumers. Reusing an identical package identity and inputs reuses the
-published package; changing the inputs under that identity is rejected. Disposing the feed removes
-its packages and package/HTTP caches. The first explicitly supplied feed owns both caches,
-including when it contains no local packages. Other scratch/plugin directories remain private
-to each consumer. Keep the feed alive for the consumers that use it.
-
-Pass `TestContext` explicitly to capture [`FixtureEvidence`](../tests/Nami.Tests/FixtureEvidence.cs)
-outside the disposable consumer workspace: `invocation.xml`, `inputs.zip`, `properties.xml`, `output.log`
-and, for SDK operations, `build.binlog`. These become MSTest result attachments. Initial/final
-MSBuild property snapshots are separated by target framework, and repeated operations receive
-separate evidence directories. Diagnose failed builds from this evidence after workspace cleanup.
-`FixtureDiagnostics.None` disables this capture even with a context. Without a context, the
-fixture does not look up ambient test state and produces no evidence archive, input manifest or
-binlog. Exit code, stdout/stderr and requested MSBuild properties remain available. The MSTest
-fixture attribute is the framework boundary that passes the current invocation context explicitly.
+Until 2026-12-15 the library also had a NuGet feed, build evidence archives, a capture consumer, shared fixtures
+and a fixture attribute. Only their own tests used them, so they were removed with those tests.
 
 Intentionally failing invocation probes attach their entire child result directory as a ZIP.
 Their parent assertions parse the TRX from that archive; child failures remain observable without
@@ -306,15 +276,6 @@ retention, expired files remain on disk until that next test run or manual sweep
 Nothing in this policy deletes build outputs, publish directories or folders
 outside its dedicated scratch root. Direct IDE test execution retains its existing per-fixture disposal;
 the external run-level expiry policy belongs to the repository runner.
-
-When several tests need one resource, use `SharedFixture<T>` for the group,
-initialize it once in `ClassInitialize`, and dispose it in `ClassCleanup`. Its
-factory runs once, including with parallel consumers. Tests obtain the resource
-with `GetAsync`; the group disposes it after its last test. `SharedFixtureTests`
-executes ten data rows against one materialized file and verifies its deletion
-after the group. Keep per-test `FixtureProject` ownership when independence is
-part of the scenario; do not reset shared state between steps that intentionally
-test one sequence.
 
 Build-time probes have a separate lifetime. [`GeneratedFixtures.targets`](../tests/GeneratedFixtures.targets)
 materializes their `.csproj.template` files below the owning project's intermediate

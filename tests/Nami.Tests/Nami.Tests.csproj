@@ -6,13 +6,11 @@
   <ItemGroup>
     <Compile Remove="Fixtures/**/*.cs"/>
     <GeneratedFixture Include="Fixtures/ProcessHost/Nami.ProcessHost.csproj.template" Name="Nami.ProcessHost" TargetPath="process-host/"/>
-    <Content Include="Capture/*.cs" Link="fixture-sources/capture/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"/>
     <ProjectReference Include="../../internal/nami.semconv/Nami.SemanticConventions.csproj"/>
     <FrameworkReference Include="Microsoft.AspNetCore.App"/>
     <PackageReference Include="Grpc.AspNetCore.Server"/>
     <PackageReference Include="Grpc.Tools" PrivateAssets="all"/>
     <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol"/>
-    <PackageReference Include="NuGet.Versioning"/>
     <Protobuf Include="Protos/**/*.proto" ProtoRoot="Protos" GrpcServices="None" Access="Internal"/>
     <ProjectReference Include="../../internal/nami.contracts/Nami.Api.Contracts.csproj"/>
     <ProjectReference Include="../../src/nami.collector.ingestion/nami.collector.ingestion.csproj"/>

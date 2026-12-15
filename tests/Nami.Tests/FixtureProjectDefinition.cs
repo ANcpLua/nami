@@ -10,13 +10,10 @@ namespace Nami.Tests;
 public sealed class FixtureProjectDefinition
 {
     private readonly List<string> _analyzers = [];
-    private readonly List<XElement> _conditionalProperties = [];
-    private readonly Dictionary<string, string> _packages = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> _properties = new(StringComparer.Ordinal);
     private readonly SortedSet<string> _recordedProperties = new(StringComparer.Ordinal);
     private readonly List<string> _references = [];
     private readonly Dictionary<string, string> _sources = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, XElement> _targets = new(StringComparer.Ordinal);
 
     public FixtureProjectDefinition(string name, string targetFramework)
     {
@@ -31,7 +28,6 @@ public sealed class FixtureProjectDefinition
 
         Name = name;
         Sources = new ReadOnlyDictionary<string, string>(_sources);
-        Packages = new ReadOnlyDictionary<string, string>(_packages);
         Properties = new ReadOnlyDictionary<string, string>(_properties);
         _properties.Add("TargetFramework", targetFramework);
         _properties.Add("OutputType", "Exe");
@@ -43,7 +39,6 @@ public sealed class FixtureProjectDefinition
 
     public string Name { get; }
     public IReadOnlyDictionary<string, string> Sources { get; }
-    public IReadOnlyDictionary<string, string> Packages { get; }
     public IReadOnlyDictionary<string, string> Properties { get; }
 
     public FixtureProjectDefinition AddSource(string relativePath, string source)
@@ -66,15 +61,6 @@ public sealed class FixtureProjectDefinition
         return this;
     }
 
-    public FixtureProjectDefinition WithProperty(string name, string value, string condition)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(condition);
-        ArgumentNullException.ThrowIfNull(value);
-        _conditionalProperties.Add(new XElement("PropertyGroup", new XAttribute("Condition", condition),
-            new XElement(XmlConvert.VerifyNCName(name), value)));
-        return this;
-    }
-
     public FixtureProjectDefinition WithTargetFrameworks(params string[] targetFrameworks)
     {
         ArgumentNullException.ThrowIfNull(targetFrameworks);
@@ -87,27 +73,10 @@ public sealed class FixtureProjectDefinition
         return this;
     }
 
-    public FixtureProjectDefinition WithCustomTarget(FixtureTarget target)
-    {
-        ArgumentNullException.ThrowIfNull(target);
-        if (target.Name is "_RecordFixtureProperties" or "_RecordInitialFixtureProperties")
-            throw new ArgumentException("The target name is reserved.", nameof(target));
-        _targets.Add(target.Name, target.ToElement());
-        return this;
-    }
-
     public FixtureProjectDefinition RecordProperties(params string[] propertyNames)
     {
         ArgumentNullException.ThrowIfNull(propertyNames);
         foreach (var name in propertyNames) _recordedProperties.Add(XmlConvert.VerifyNCName(name));
-        return this;
-    }
-
-    public FixtureProjectDefinition AddPackage(string id, string version)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(id);
-        ArgumentException.ThrowIfNullOrWhiteSpace(version);
-        _packages.Add(id, version);
         return this;
     }
 
@@ -127,47 +96,26 @@ public sealed class FixtureProjectDefinition
     {
         return new XDocument(new XElement("Project", new XAttribute("Sdk", "Microsoft.NET.Sdk"),
             new XElement("PropertyGroup", _properties.Select(property => new XElement(property.Key, property.Value))),
-            _conditionalProperties.Select(group => new XElement(group)),
-            new XElement("ItemGroup",
-                _packages.Keys.Select(id => new XElement("PackageReference", new XAttribute("Include", id)))),
             new XElement("ItemGroup", _references.Select(path => new XElement("Reference",
                 new XAttribute("Include", Path.GetFileNameWithoutExtension(path)), new XElement("HintPath", path)))),
             _analyzers.Count == 0
                 ? null
                 : new XElement("ItemGroup",
                     _analyzers.Select(path => new XElement("Analyzer", new XAttribute("Include", path)))),
-            _targets.Values.Select(target => new XElement(target)),
-            RecordedPropertiesTarget(true), RecordedPropertiesTarget(false)));
+            RecordedPropertiesTarget()));
     }
 
-    private XElement? RecordedPropertiesTarget(bool initial)
+    private XElement? RecordedPropertiesTarget()
     {
         if (_recordedProperties.Count == 0) return null;
-        var file = initial
-            ? "$(IntermediateOutputPath)fixture-initial-properties.$(TargetFramework).txt"
-            : "$(IntermediateOutputPath)fixture-properties.$(TargetFramework).txt";
-        var item = initial ? "_InitialFixtureProperty" : "_FixtureProperty";
-        return new XElement("Target",
-            new XAttribute("Name", initial ? "_RecordInitialFixtureProperties" : "_RecordFixtureProperties"),
-            new XAttribute(initial ? "BeforeTargets" : "AfterTargets", initial ? "PrepareForBuild" : "Build"),
-            new XAttribute("Condition", "'$(IsCrossTargetingBuild)' != 'true'"),
-            new XElement("MakeDir", new XAttribute("Directories", "$(IntermediateOutputPath)")),
-            new XElement("ItemGroup", _recordedProperties.Select(name => new XElement(item,
+        const string File = "$(IntermediateOutputPath)fixture-properties.txt";
+        return new XElement("Target", new XAttribute("Name", "_RecordFixtureProperties"),
+            new XAttribute("AfterTargets", "Build"),
+            new XElement("ItemGroup", _recordedProperties.Select(name => new XElement("_FixtureProperty",
                 new XAttribute("Include", name), new XElement("Value", "$(" + name + ")")))),
-            new XElement("WriteLinesToFile", new XAttribute("File", file),
-                new XAttribute("Lines", "@(" + item + "->'%(Identity)=%(Value)')"),
-                new XAttribute("Overwrite", "true")),
-            new XElement("ItemGroup", new XElement("FileWrites", new XAttribute("Include", file)),
-                new XElement("_FixturePropertyFile", new XAttribute("Include", file)),
-                new XElement("EmbedInBinlog", new XAttribute("Include", "@(_FixturePropertyFile->'%(FullPath)')"))));
-    }
-
-    public XDocument ToPackageDocument()
-    {
-        return new XDocument(new XElement("Project",
-            new XElement("PropertyGroup", new XElement("ManagePackageVersionsCentrally", true)),
-            new XElement("ItemGroup", _packages.Select(package => new XElement("PackageVersion",
-                new XAttribute("Include", package.Key), new XAttribute("Version", package.Value))))));
+            new XElement("WriteLinesToFile", new XAttribute("File", File),
+                new XAttribute("Lines", "@(_FixtureProperty->'%(Identity)=%(Value)')"),
+                new XAttribute("Overwrite", "true")));
     }
 
     internal static string NormalizeSourcePath(string path)

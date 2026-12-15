@@ -95,33 +95,6 @@ public sealed class InvocationContractTests(TestContext context)
                     location.GetProperty("lineEnd").GetInt32())));
     }
 
-    [TestMethod]
-    [Timeout(60_000, CooperativeCancellation = true)]
-    public async Task FixtureAttribute_FailuresRowsAndInconclusive_DisposesProjectsWithoutChangingOutcomes()
-    {
-        var (exitCode, error, results) = await RunReportedAsync("FullyQualifiedName~FixtureCases");
-        Assert.AreEqual(2, exitCode, error);
-        Assert.HasCount(5, results);
-        var passed = results.Where(result => (string?)result.Attribute("outcome") == "Passed").ToArray();
-        Assert.HasCount(2, passed);
-        Assert.AreSequenceEqual([FixtureContract.FirstRow, FixtureContract.SecondRow],
-            passed.Select(result => result.Value.Split(FixtureContract.RowMarker + "|")[1].Split('\r', '\n')[0]),
-            SequenceOrder.InAnyOrder);
-        var assertion = Assert.ContainsSingle(ResultsFor(results, FixtureContract.AssertionMethod));
-        Assert.AreEqual("Failed", (string?)assertion.Attribute("outcome"));
-        Assert.Contains(FixtureContract.AssertionMessage, assertion.Value);
-        var exception = Assert.ContainsSingle(ResultsFor(results, FixtureContract.ExceptionMethod));
-        Assert.AreEqual("Failed", (string?)exception.Attribute("outcome"));
-        Assert.Contains(FixtureContract.ExceptionMessage, exception.Value);
-        var inconclusive = Assert.ContainsSingle(ResultsFor(results, FixtureContract.InconclusiveMethod));
-        Assert.AreEqual("NotExecuted", (string?)inconclusive.Attribute("outcome"));
-        Assert.Contains(FixtureContract.InconclusiveMessage, inconclusive.Value);
-        var directories = results.Select(result => result.Value.Split(FixtureContract.DirectoryMarker + "|")[1]
-            .Split('\r', '\n')[0]).ToArray();
-        Assert.AreAllDistinct(directories);
-        Assert.IsEmpty(directories.Where(Directory.Exists));
-    }
-
     private static IEnumerable<XElement> ResultsFor(IEnumerable<XElement> results, string method)
     {
         return results.Where(item => ((string?)item.Attribute("testName"))!.Contains(method, StringComparison.Ordinal));

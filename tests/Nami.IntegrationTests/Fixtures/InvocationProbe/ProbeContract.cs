@@ -40,17 +40,3 @@ internal static class PolicyContract
     internal const string OriginalMethod = "ConnectedTrace_OriginalFailure_IsKept";
     internal const string UnverifiedMethod = "PlainTestClass_PolicyAttribute_IsRejected";
 }
-
-internal static class FixtureContract
-{
-    internal const string FirstRow = "first-fixture";
-    internal const string SecondRow = "second-fixture";
-    internal const string DirectoryMarker = "owned-fixture-directory";
-    internal const string RowMarker = "owned-fixture-row";
-    internal const string AssertionMethod = "Fixture_AssertFail_KeepsTheOriginalAssertion";
-    internal const string ExceptionMethod = "Fixture_Exception_KeepsTheOriginalException";
-    internal const string InconclusiveMethod = "Fixture_Inconclusive_KeepsTheOriginalResult";
-    internal const string AssertionMessage = "fixture original assertion";
-    internal const string ExceptionMessage = "fixture original exception";
-    internal const string InconclusiveMessage = "fixture original inconclusive";
-}

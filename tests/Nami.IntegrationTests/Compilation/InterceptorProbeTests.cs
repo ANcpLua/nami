@@ -71,7 +71,7 @@ public sealed class InterceptorProbeTests(TestContext context)
     [Timeout(180_000, CooperativeCancellation = true)]
     public async Task InterceptorProbe_SdkCompiler_BindsAndRunsUnderNativeAot()
     {
-        await using var project = new FixtureProject("InterceptedNative", context: context);
+        await using var project = new FixtureProject("InterceptedNative");
         project.WithProperty("InterceptorsNamespaces", InterceptorsNamespace)
             .AddAnalyzerReference(GeneratorPath)
             .AddSource("Probe.cs", ProbeSource)
