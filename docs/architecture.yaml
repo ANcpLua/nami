@@ -76,7 +76,7 @@ deployment:
   internal_http_required: false
   single_binary_required: false
   remote_packaging: one container with one volume, served over HTTPS with built-in sign-in (decisions 0001 and 0002); a skills-only Claude plugin bundle follows with the directory listing (decision 0003)
-  current_railway_service: nami
+  current_railway_service: none deployed as of 2026-12-15; .railway/railway.ts defines the one that would be (service nami)
   source: ANcpLua/nami
   current_dockerfile: src/nami/Dockerfile
   volume: /data
