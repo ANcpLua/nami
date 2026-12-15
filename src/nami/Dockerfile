@@ -27,7 +27,7 @@ COPY --from=build /symbols /
 
 # Ubuntu 26.04 chiseled: glibc, libgcc and libstdc++ (all that the engine, Bun and libduckdb.so load), no shell, no
 # package manager, user app (1654). Not -extra: the engine runs with InvariantGlobalization and reads no time zone.
-FROM mcr.microsoft.com/dotnet/runtime-deps:11.0.1-resolute-chiseled@sha256:84a3c075e0dac9556c0f49a46ecc196dba0289e5b29b4b2eb9a655d94495819b
+FROM mcr.microsoft.com/dotnet/runtime-deps:11.0.1-resolute-chiseled@sha256:35afbb04b2c3bef1648e794eec329de7124c1bc492fcfd3e600dbd704e5e8f90
 # /app and everything in it belong to root, so the process (user app) can read and run its engine and its bundle but
 # not replace them. COPY makes the directory: WORKDIR would make it for the user this base image runs as, and the
 # owner of a directory renames and removes what is in it.
