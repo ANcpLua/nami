@@ -70,7 +70,7 @@ public sealed class RequestMessageBoundTests(TestContext context)
             Assert.AreEqual((HttpStatusCode)OtlpPayloadTooLargeException.TooManyMessagesHttpStatus, refused.StatusCode);
             Assert.AreEqual(HttpStatusCode.RequestEntityTooLarge, refused.StatusCode);
             var error = await Assert.That.HasOtlpErrorAsync(refused, context.CancellationToken,
-                transport == CollectorHost.JsonTransport ? "application/json" : OtlpReceiver.ProtobufMediaType);
+                transport == CollectorHost.JsonTransport ? "application/json" : OtlpMedia.Protobuf);
             Assert.AreEqual(refusal, error.Message);
         }
 

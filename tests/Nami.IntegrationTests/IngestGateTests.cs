@@ -68,7 +68,7 @@ public sealed class IngestGateTests(TestContext context)
 
     private Task<HttpResponseMessage> PostHeldAsync(CollectorHost host, HeldBody held)
     {
-        held.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(OtlpReceiver.ProtobufMediaType);
+        held.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(OtlpMedia.Protobuf);
         return TelemetryLifecycle.Http.PostAsync(new Uri(host.HttpEndpoint, "v1/" + Signals.Traces), held,
             context.CancellationToken);
     }
@@ -98,7 +98,7 @@ public sealed class IngestGateTests(TestContext context)
         Assert.AreEqual(HttpStatusCode.ServiceUnavailable, response.StatusCode);
         Assert.AreEqual(TimeSpan.FromSeconds(OtlpIngestGate.RetryAfterSeconds), response.Headers.RetryAfter?.Delta);
         var error = await Assert.That.HasOtlpErrorAsync(response, context.CancellationToken,
-            transport == CollectorHost.JsonTransport ? "application/json" : OtlpReceiver.ProtobufMediaType);
+            transport == CollectorHost.JsonTransport ? "application/json" : OtlpMedia.Protobuf);
         return error.Message;
     }
 

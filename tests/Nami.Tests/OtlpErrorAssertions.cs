@@ -13,7 +13,7 @@ internal static class OtlpErrorAssertions
     /// </summary>
     internal static async Task<RpcStatus> HasOtlpErrorAsync(this Assert _, HttpResponseMessage response,
         CancellationToken cancellationToken,
-        string mediaType = OtlpReceiver.ProtobufMediaType)
+        string mediaType = OtlpMedia.Protobuf)
     {
         ArgumentNullException.ThrowIfNull(response);
         Assert.AreEqual(mediaType, response.Content.Headers.ContentType?.MediaType);
