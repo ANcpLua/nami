@@ -24,7 +24,7 @@ public sealed partial class UnionCompilerTests(TestContext context)
     [TestMethod]
     public async Task Build_ActualGeneratedModelsAndConsumers_SucceedsWithProductionPolicy()
     {
-        await using var project = new FixtureProject("GeneratedConsumers", context: context);
+        await using var project = new FixtureProject("GeneratedConsumers");
         AddActualSources(project);
         var result = await project.BuildAsync(context.CancellationToken);
         Assert.AreEqual(0, result.ExitCode, result.Output + result.Error);
@@ -47,7 +47,7 @@ public sealed partial class UnionCompilerTests(TestContext context)
         var changed = source.Replace(declaration.Value,
             "public readonly union " + type + "(" + declaration.Groups[1].Value + ", AddedCase);",
             StringComparison.Ordinal) + "\npublic sealed class AddedCase;\n";
-        await using var project = new FixtureProject("AddedWireCase", context: context);
+        await using var project = new FixtureProject("AddedWireCase");
         AddActualSources(project, path, changed);
         var result = await project.BuildAsync(context.CancellationToken);
         AssertMissingCase(result, "AddedCase", file);
@@ -65,7 +65,7 @@ public sealed partial class UnionCompilerTests(TestContext context)
     public async Task Build_AddedHierarchyLeaf_RejectsTheActualConsumer(
         string ns, string type, string consumer)
     {
-        await using var project = new FixtureProject("AddedHierarchyLeaf", context: context);
+        await using var project = new FixtureProject("AddedHierarchyLeaf");
         AddActualSources(project);
         project.AddSource("AddedCase.cs", $$"""
             namespace {{ns}};
@@ -79,7 +79,7 @@ public sealed partial class UnionCompilerTests(TestContext context)
     [Timeout(300_000, CooperativeCancellation = true)]
     public async Task Publish_ActualUnionWriters_RoundTripsEveryCaseUnderNativeAot()
     {
-        await using var project = new FixtureProject("NativeUnionWriters", context: context);
+        await using var project = new FixtureProject("NativeUnionWriters");
         AddActualSources(project);
         project.WithProperty("OutputType", "Exe").AddSource("Program.cs", """
             using Nami.Api.Contracts;

@@ -1,7 +1,0 @@
-<Project Sdk="MSTest.Sdk">
-  <ItemGroup>
-    <ProjectReference Include="$(FixtureRepositoryRoot)Nami.Tests/Nami.Tests.csproj" />
-    <FrameworkReference Include="Microsoft.AspNetCore.App" />
-    <Compile Include="$(FixtureSourceDirectory)*.cs" />
-  </ItemGroup>
-</Project>
