@@ -91,6 +91,13 @@ Umgebungsvariablen von OpenTelemetry (`OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPOR
 `NamiInstrumentation.Start` ruft. In der Bibliothek selbst genügt er nicht: Ein Modul-Initialisierer einer
 nur referenzierten Bibliothek lief im nativen Programm nicht (Versuch vom 2026-12-16, SDK 11.0.101).
 
+Der Modul-Initialisierer läuft, sobald irgendein Prozess die Assembly lädt. Bauwerkzeuge wie `GetDocument.Insider`
+(OpenAPI-Erzeugung während `dotnet build`, beobachtet an Paperless am 2026-12-16 mit SDK 11.0.101 und Laufzeit 11.0.1)
+laden die Anwendungs-Assembly in eine fremde Eintritts-Assembly und rufen ihr `Main` auf, wodurch ein Dienst
+exportierte, der nie gestartet war. Der erzeugte `NamiStartup.Start` bricht deshalb ohne Export ab, wenn
+`Assembly.GetEntryAssembly()` eine andere Assembly liefert als seine eigene — es sei denn, `NamiExport=true` ist
+ausdrücklich gesetzt.
+
 Eine Einstellung, die der Exporter ablehnt, kostet die Telemetrie und nicht die Anwendung: `Start` nennt auf der
 Standardfehlerausgabe die gesetzten `OTEL_`-Variablen, nie ihre Werte (Kopfzeilen enthalten Schlüssel), und `Main` läuft. Ohne diesen Schutz beendete `OTEL_EXPORTER_OTLP_HEADERS` ohne `=` den
 Prozess vor `Main`. Die Variablen eines einzelnen Signals (`OTEL_EXPORTER_OTLP_TRACES_PROTOCOL`, `…_TRACES_ENDPOINT`)
@@ -108,7 +115,7 @@ ihrem Quelltext selbst ein (`AddOpenTelemetry`, `Sdk.Create…ProviderBuilder`, 
 keinen zweiten, und der Build sagt es an der Stelle mit `NAMI003`. Ein zweiter schickte jeden Span doppelt und setzte
 das Sampling der Anwendung außer Kraft: Von 10 000 Spans bei 10 % Sampling exportierte sie allein 945, mit nami
 daneben alle 10 000 (gemessen am 2026-12-16). Die MSBuild-Eigenschaft `NamiExport` entscheidet anders: `true` startet
-namis Export trotzdem, `false` nie; beide beenden die Meldung.
+namis Export trotzdem (auch wenn ein fremdes Werkzeug die Assembly lädt), `false` nie; beide beenden die Meldung.
 
 **Wie Quellen gefunden werden.** Gar nicht einzeln: `AddSource("*")` und `AddMeter("*")` des OpenTelemetry
 SDK 1.22.0 abonnieren jede `ActivitySource` und jeden `Meter` des Prozesses. Die Liste der versuchten
@@ -197,7 +204,8 @@ der Stelle nimmt sie zurück.
   Metriken nach normalem Ende, Absturz und SIGTERM an, die Einstellungen eines Signals gelten, und abgelehnte
   Kopfzeilen halten die Anwendung nicht an und stehen in keiner Ausgabe. Der eigene Export kommt weder in den Spans
   noch in den Metriken vor. Unter dem JIT startet neben dem Export der Anwendung keiner von nami,
-  außer mit `NamiExport=true`.
+  außer mit `NamiExport=true`. Lädt ein fremdes Werkzeug die Anwendung und ruft ihr `Main` auf
+  (`ApplicationLoadedByATool_SendsNothing_UnlessItAsks`, 2026-12-16), startet nami nicht, außer mit `NamiExport=true`.
 
 ### Widerlegt
 
