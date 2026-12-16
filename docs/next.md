@@ -92,8 +92,8 @@ Alexander prefers a plain list of what works, what does not and what nobody has 
    The PRD keeps the analysis tools read-only. nami may run on another machine than the code, so it can say which line
    an app needs, and the agent writes it. A possible first step, not decided: a read-only answer to "what of this
    service is observed, by which library, and what is missing", because NAMI001 to NAMI003 stand only in the build and
-   an agent that reads nami alone never sees them. Alexander also has an idea of one tool with small tools nested in
-   it, as Datadog does it, and has two quotes on it. They are in no file here: ask for them before designing.
+   an agent that reads nami alone never sees them. Alexander also shared quotes on how Datadog structures its MCP tools,
+   recorded verbatim in [specs/agent-tools.md](specs/agent-tools.md) (2026-12-16).
 2. ~~**A package, with a version between generator and library.**~~ Done on 2026-12-16 (local pack, not published to
    nuget.org yet): `Nami.Instrumentation` packs library, generator, `buildTransitive/Nami.Instrumentation.targets` and
    `README.md`; `samples/Nami.Uninstrumented` and the instrumentation tests consume the `.nupkg`; mismatched generator
