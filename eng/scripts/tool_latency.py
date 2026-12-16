@@ -17,7 +17,8 @@ exception event) and, with every batch, 200 log records. At each size it measure
   tools   each of the seven tools that read any sender's telemetry, without snapshot_id (it takes a snapshot,
           which is a write of its own) and with the snapshot_id of an earlier call (it reads what that snapshot
           read, after later writes); a one-span export directly after a tool call; and one-span exports while
-          those snapshots live. sessions_search and sessions_get need Claude Code's telemetry and are not timed.
+          those snapshots live. sessions_search and sessions_get need Claude Code's telemetry and are not timed;
+          conventions_check is timed twice, as the work list and with three names (conventions_check_names).
 
 It is a measurement, not a gate: wall time depends on the machine and on what else runs on it. Run it on a quiet
 machine against a Release publish (./eng/build.sh PublishNative --Configuration Release). To compare two builds,
@@ -169,24 +170,30 @@ def measure(publish, label, which, sizes, emit):
                    "export_1_span": stats([one_span() for _ in range(25)]),
                    "export_1_log": stats([export(otlp, "logs", logs(1)) for _ in range(25)])}
             if which == "tools":
-                calls = {"sources_status": {}, "errors_recent": {}, "traces_slowest": {"limit": 5},
-                         "changes_recent": {}, "conventions_check": {}, "traces_get": {"trace_id": trace}, "logs_search": {"query": "payment"}}
+                # label: (tool, arguments). conventions_check runs twice: the work list, and three names asked for.
+                # Cutting the asked names out before unnest made the second slower, not faster (2026-12-16, DuckDB
+                # 2.0.1: 107 -> 129 ms at 120,000 spans): reading the JSON keys is the cost, not the grouping.
+                calls = {"sources_status": ("sources_status", {}), "errors_recent": ("errors_recent", {}),
+                         "traces_slowest": ("traces_slowest", {"limit": 5}), "changes_recent": ("changes_recent", {}),
+                         "conventions_check": ("conventions_check", {}),
+                         "conventions_check_names": ("conventions_check", {"names": ["http.method", "gen_ai.system", "service.name"]}),
+                         "traces_get": ("traces_get", {"trace_id": trace}), "logs_search": ("logs_search", {"query": "payment"})}
                 kept = None
-                for name, arguments in calls.items():
+                for label, (name, arguments) in calls.items():
                     took = []
                     for _ in range(9):
                         answer, milliseconds = tool(mcp, name, arguments)
                         took.append(milliseconds)
                         kept = kept or answer["snapshot_id"]
-                    row[name] = stats(took)
+                    row[label] = stats(took)
                 before, after_call = size(), []
                 for _ in range(9):
                     tool(mcp, "sources_status", {})
                     after_call.append(one_span())
                 row["export_1_span_after_tool_call"] = stats(after_call)
                 row["store_growth_9_calls_9_exports_bytes"] = size() - before
-                for name, arguments in calls.items():
-                    row[name + "_kept_snapshot"] = stats(
+                for label, (name, arguments) in calls.items():
+                    row[label + "_kept_snapshot"] = stats(
                         [tool(mcp, name, dict(arguments, snapshot_id=kept))[1] for _ in range(9)])
                 row["export_1_span_snapshots_live"] = stats([one_span() for _ in range(25)])
             row["store_bytes"] = size()

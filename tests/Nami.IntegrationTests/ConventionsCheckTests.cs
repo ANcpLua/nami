@@ -98,25 +98,81 @@ public sealed class ConventionsCheckTests(TestContext context)
 
     /// <summary>
     ///     The doubt grows by itself: nothing but the date changes between the rows, as for a nami nobody has updated.
+    ///     The source is built here, so the next GenAI release, which registry/upstream.json will learn of, changes nothing.
     /// </summary>
     [TestMethod]
-    [DataRow(0, "current", DisplayName = "On the day of the pin")]
-    [DataRow(14, "current", DisplayName = "The last trusted day")]
-    [DataRow(15, "check_upstream", DisplayName = "One day later")]
-    [DataRow(365, "check_upstream", DisplayName = "A year later")]
-    public async Task Specification_WithNoKnownSuccessor_IsDoubtedOnceItIsOld(int days, string status)
+    [DataRow(0, ConventionTrust.Current, DisplayName = "On the day of the pin")]
+    [DataRow(14, ConventionTrust.Current, DisplayName = "The last trusted day")]
+    [DataRow(15, ConventionTrust.CheckUpstream, DisplayName = "One day later")]
+    [DataRow(365, ConventionTrust.CheckUpstream, DisplayName = "A year later")]
+    public void Source_WithNoNewerRelease_IsDoubtedOnceItIsOld(int days, ConventionTrust expected)
     {
-        var genai = Conventions.Sources.Single(static source => source.Name == "genai");
-        Assert.IsNull(genai.NewerRelease, "this test is about age alone");
-        var day = new DateTimeOffset(genai.AsOf.ToDateTime(new TimeOnly(12, 0)), TimeSpan.Zero).AddDays(days);
-        await using var store = new DuckDbStore(":memory:", timeProvider: new FakeTimeProvider(day));
+        var pinned = new DateOnly(2026, 12, 15);
+        var source = new ConventionSource("genai", "open-telemetry/semantic-conventions-genai", "0.2.0-unreleased",
+            "c88deb2806025eff4778cf9e5ab09994072f0c47", pinned, "v0.1.0", new DateOnly(2026, 11, 21), 14);
+        Assert.IsNull(source.NewerRelease, "this test is about age alone");
 
-        var state = (await CheckAsync(store)).GetProperty("specifications").EnumerateArray()
-            .Single(static specification => Text(specification, "specification") == "genai");
+        Assert.AreEqual((days, expected), (source.AgeOn(pinned.AddDays(days)), source.TrustOn(pinned.AddDays(days))));
+        Assert.AreEqual("https://github.com/open-telemetry/semantic-conventions-genai/compare/c88deb280602...main", source.ChangesUrl);
+    }
 
-        Assert.AreEqual((status, days), (Text(state, "status"), state.GetProperty("age_days").GetInt32()));
-        Assert.AreEqual($"https://github.com/open-telemetry/semantic-conventions-genai/compare/{genai.Commit}...main",
-            Text(state, "changes_url"));
+    /// <summary>The answer states what its sources say on the day of the snapshot, whatever upstream.json holds.</summary>
+    [TestMethod]
+    [DataRow(0, DisplayName = "On the day of the pin")]
+    [DataRow(15, DisplayName = "One day after the GenAI trust")]
+    [DataRow(365, DisplayName = "A year later")]
+    public async Task Specifications_StateWhatTheirSourceSaysOnTheDay(int days)
+    {
+        foreach (var source in Conventions.Sources)
+        {
+            var day = new DateTimeOffset(source.AsOf.ToDateTime(new TimeOnly(12, 0)), TimeSpan.Zero).AddDays(days);
+            await using var store = new DuckDbStore(":memory:", timeProvider: new FakeTimeProvider(day));
+
+            var state = (await CheckAsync(store)).GetProperty("specifications").EnumerateArray()
+                .Single(specification => Text(specification, "specification") == source.Name);
+
+            var expected = source.TrustOn(DateOnly.FromDateTime(day.UtcDateTime)) switch
+            {
+                ConventionTrust.Superseded => "superseded",
+                ConventionTrust.CheckUpstream => "check_upstream",
+                _ => "current"
+            };
+            Assert.AreEqual((expected, days, source.ChangesUrl),
+                (Text(state, "status"), state.GetProperty("age_days").GetInt32(), Text(state, "changes_url")), source.Name);
+        }
+    }
+
+    /// <summary>The smallest answer keeps the age of the conventions on every page, and no asked name gets lost.</summary>
+    [TestMethod]
+    public async Task SmallestPages_CarryTheAgeOnEveryPage_AndEveryName()
+    {
+        await using var store = new DuckDbStore(":memory:", timeProvider: new FakeTimeProvider(TestData.s_now));
+        string[] asked = ["acme.order.id", "gen_ai.system", "gen_ai.tool.name", "gen_ai.usage.prompt_tokens", "http.method",
+            "http.server.duration", "messaging.protocol", "openai.response.service_tier"];
+        var input = new JsonObject
+        {
+            ["names"] = new JsonArray([.. asked.Select(static name => (JsonNode)name)]),
+            ["fields"] = new JsonArray("name", "status", "replaced_by"),
+            ["max_bytes"] = 1024
+        };
+        // A cursor belongs to the snapshot of the first page, so every page is asked of that one.
+        var snapshot = await store.ReadSnapshotAsync("default", ct: context.CancellationToken);
+        var seen = new List<string>();
+        for (var page = 1; ; page++)
+        {
+            if (page > asked.Length * 4) Assert.Fail("the pages do not end");
+            var result = await ToolOracle.AnswerAsync(store, "conventions_check", snapshot, input.ToJsonString(), context.CancellationToken);
+            Assert.IsFalse(result.IsError, result.Content.GetRawText());
+            var answer = result.Content;
+            Assert.AreEqual(2, answer.GetProperty("specifications").GetArrayLength(), $"page {page} states the age");
+            var rows = Names(answer);
+            Assert.IsNotEmpty(rows, $"page {page} holds a name");
+            seen.AddRange(rows.Select(static row => Text(row, "name")!));
+            if (!answer.TryGetProperty("next_cursor", out var cursor) || cursor.ValueKind != JsonValueKind.String) break;
+            input["cursor"] = cursor.GetString();
+        }
+
+        Assert.AreSequenceEqual(asked, seen.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray());
     }
 
     /// <summary>A release after the pinned state makes it superseded at once; the pinned release itself, published a

@@ -3084,7 +3084,6 @@
         "required": [
           "specification",
           "version",
-          "commit",
           "as_of",
           "age_days",
           "status",
@@ -3102,12 +3101,9 @@
           "version": {
             "type": "string"
           },
-          "commit": {
-            "type": "string"
-          },
           "as_of": {
             "$ref": "#/components/schemas/Tools.CalendarDay",
-            "description": "The day of that commit. Nothing later is in the answer."
+            "description": "The day of the pinned commit, which changes_url names. Nothing later is in the answer."
           },
           "age_days": {
             "type": "integer",
@@ -3131,7 +3127,7 @@
           },
           "changes_url": {
             "type": "string",
-            "description": "Shows every upstream change since this state."
+            "description": "Shows every upstream change since this state: a compare from the pinned commit, abbreviated to 12 hex digits, to main."
           }
         },
         "unevaluatedProperties": {

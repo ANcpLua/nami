@@ -33,7 +33,6 @@ internal static class ConventionsCheckTool
         {
             Specification = source.Name,
             Version = source.Version,
-            Commit = source.Commit,
             AsOf = Day(source.AsOf),
             AgeDays = source.AgeOn(today),
             Status = source.TrustOn(today) switch

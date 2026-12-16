@@ -367,7 +367,7 @@ export const ConventionsCheckResultJson = {
   toJson: (value: Model.ConventionsCheckResult): Json.ConventionsCheckResult => convert(value, ConventionsCheckResultShape, true) as Json.ConventionsCheckResult,
   fromJson: (value: Json.ConventionsCheckResult): Model.ConventionsCheckResult => convert(value, ConventionsCheckResultShape, false) as Model.ConventionsCheckResult,
 };
-const SpecificationStateShape: Shape = { fields: [["specification", "specification", { union: [{ literal: "core" }, { literal: "genai" }] }], ["version", "version", "string"], ["commit", "commit", "string"], ["asOf", "as_of", "string"], ["ageDays", "age_days", "number"], ["status", "status", { union: [{ literal: "current" }, { literal: "check_upstream" }, { literal: "superseded" }] }], ["newerVersion", "newer_version", "string"], ["newerSince", "newer_since", "string"], ["changesUrl", "changes_url", "string"]] };
+const SpecificationStateShape: Shape = { fields: [["specification", "specification", { union: [{ literal: "core" }, { literal: "genai" }] }], ["version", "version", "string"], ["asOf", "as_of", "string"], ["ageDays", "age_days", "number"], ["status", "status", { union: [{ literal: "current" }, { literal: "check_upstream" }, { literal: "superseded" }] }], ["newerVersion", "newer_version", "string"], ["newerSince", "newer_since", "string"], ["changesUrl", "changes_url", "string"]] };
 export const SpecificationStateJson = {
   toJson: (value: Model.SpecificationState): Json.SpecificationState => convert(value, SpecificationStateShape, true) as Json.SpecificationState,
   fromJson: (value: Json.SpecificationState): Model.SpecificationState => convert(value, SpecificationStateShape, false) as Model.SpecificationState,

@@ -4,5 +4,5 @@ namespace Nami.Api.Contracts;
 /// <summary>Fingerprint of the semantic wire schema, independent of presentation and package versions.</summary>
 public static class ContractRevision
 {
-    public static readonly string Value = "sha256:ac4b1262041d30a98a9545b5694dab28eca2763db2971ecf0f4971b2a0cfd34e";
+    public static readonly string Value = "sha256:4eadae791873256545607f698aacb5de81fcdc5800af8e4854b83324d7dd5b58";
 }

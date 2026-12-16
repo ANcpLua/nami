@@ -193,12 +193,20 @@ function conventionsHeadline(result: Record<string, unknown>): string {
     return state.status === "superseded" ? `${pinned}: SUPERSEDED by ${state.newer_version} since ${state.newer_since}, see ${state.changes_url}`
       : state.status === "check_upstream" ? `${pinned}: too old to assume nothing changed, check ${state.changes_url}` : pinned;
   });
-  const names = rows(result.names).filter((row) => row.name !== undefined && row.status !== undefined);
-  const outdated = names.filter((row) => row.status !== "current").slice(0, 5)
+  // The headline speaks only of rows it can read: a row without name or status (fields left them out) is counted,
+  // never taken for a current name.
+  const all = rows(result.names);
+  const judged = all.filter((row) => row.name !== undefined && row.status !== undefined);
+  const outdated = judged.filter((row) => row.status !== "current").slice(0, 5)
     .map((row) => `${row.name} ${row.status}${row.replaced_by ? `, use ${row.replaced_by}` : ""}`);
+  const unread = all.length - judged.length;
+  const verdict = all.length === 0 ? "no deprecated or removed name in the window"
+    : outdated.length > 0 ? outdated.join("; ")
+    : unread === 0 ? "every listed name is current" : "";
+  const missing = unread === 0 ? ""
+    : `${unread} of ${all.length} rows without name or status, which fields left out; ask with both to judge them`;
   const next = result.next_cursor ? " Repeat conventions_check with next_cursor as cursor." : "";
-  return `conventions_check: ${outdated.length > 0 ? outdated.join("; ") : names.length > 0 ? "every listed name is current"
-    : "no deprecated or removed name in the window"}. Judged by ${states.join("; ")}.${next}`;
+  return `conventions_check: ${[verdict, missing].filter(Boolean).join("; ")}. Judged by ${states.join("; ")}.${next}`;
 }
 function headline(name: string, result: Record<string, unknown>, error: boolean): string {
   if (error) return typeof result.message === "string" ? result.message : "Tool failed.";

@@ -251,6 +251,55 @@ class GateTests(unittest.TestCase):
 
         self.assertEqual([("quiet.one", "core", "2026-12-14")], [(g["name"], g["specification"], g["on"]) for g in gone])
 
+    @staticmethod
+    def _conventions():
+        sys.dont_write_bytecode = True
+        sys.path.insert(0, str(ROOT / "registry"))
+        import conventions
+        return conventions
+
+    @staticmethod
+    def _registry(*definitions, schema_url=None):
+        catalog = [{"key": key, "type": "string", "annotations": {"nami.source_schema": schema}, **extra}
+                   for key, schema, extra in definitions]
+        return {**({"schema_url": schema_url} if schema_url else {}), "attribute_catalog": catalog,
+                "registry": {"attributes": list(range(len(catalog))), "metrics": [], "spans": [], "events": []}}
+
+    def test_a_vanished_name_keeps_what_the_registry_said_and_nami_own_names_never_vanish(self):
+        conventions = self._conventions()
+        core, nami = "https://opentelemetry.io/schemas/1.45.0", "https://ancplua.github.io/nami/schemas/0.5.0"
+        renamed = ("old.key", core, {"deprecated": {"reason": "renamed", "renamed_to": "new.key", "note": "Use `new.key`."}})
+        before = self._registry(renamed, ("nami.own", nami, {}), ("kept", core, {}), schema_url=nami)
+        states = {"core": {"commit": "b" * 40, "as_of": "2026-12-14"}}
+
+        gone = list(conventions.vanished(before, self._registry(("kept", core, {})), {"dependencies": {}},
+                                         {"core": "a" * 40}, states, [], lambda source, name: []))
+
+        self.assertEqual(["old.key"], [g["name"] for g in gone])
+        self.assertEqual("new.key", gone[0]["replaced_by"])
+        self.assertIn("renamed to `new.key`", gone[0]["note"])
+        self.assertIn("Its last note: Use `new.key`.", gone[0]["note"])
+
+    def test_a_removed_successor_that_is_gone_too_is_followed_or_dropped_not_fatal(self):
+        conventions = self._conventions()
+        core = "https://opentelemetry.io/schemas/1.45.0"
+        normalized = self._registry(("a.new", core, {}))
+        schema = {"versions": {"1.45.0": {"all": {"changes": [{"rename_attributes": {"attribute_map": {"a.mid": "a.new"}}}]}}}}
+        removed = [{"kind": "attribute", "name": "a.old", "specification": "core", "on": "2026-12-14", "note": "Removed.",
+                    "replaced_by": "a.mid"},
+                   {"kind": "attribute", "name": "b.old", "specification": "core", "on": "2026-12-14", "note": "Removed.",
+                    "replaced_by": "b.gone"}]
+        sources = {"core": {"version": "1.45.0", "commit": "c" * 40, "as_of": "2026-11-01"},
+                   "genai": {"version": "0.2.0", "commit": "d" * 40, "as_of": "2026-12-15"}}
+
+        names = {e["name"]: e for e in conventions.build({"dependencies": {}}, normalized, schema, removed, [], sources,
+                                                          {core: "core"})}
+
+        self.assertEqual("a.new", names["a.old"]["replaced_by"])
+        self.assertIn("its successor is `a.new`", names["a.old"]["note"])
+        self.assertNotIn("replaced_by", names["b.old"])
+        self.assertIn("`b.gone` is not valid any more either.", names["b.old"]["note"])
+
 
 if __name__ == "__main__":
     unittest.main()
