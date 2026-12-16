@@ -1,0 +1,30 @@
+# Nami.Instrumentation
+
+Automatic compile-time OpenTelemetry instrumentation for .NET 11 applications reporting to [nami](https://github.com/ANcpLua/nami), compatible with NativeAOT.
+
+## Usage
+
+Add one package reference and write no telemetry setup code:
+
+```xml
+<ItemGroup>
+  <PackageReference Include="Nami.Instrumentation" />
+</ItemGroup>
+```
+
+The package bundles the runtime library (`Nami.Instrumentation`), the Roslyn source generator and analyzer (`Nami.Instrumentation.Generators`), and the MSBuild `buildTransitive` targets that enable the generated interceptor namespace and `NamiExport` property.
+
+Export settings follow the standard OpenTelemetry environment variables (`OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_EXPORTER_OTLP_PROTOCOL`, `OTEL_SERVICE_NAME`, and their signal-specific variants). Without them, traces and metrics go over OTLP/HTTP protobuf to `http://localhost:4318`.
+
+## MSBuild properties
+
+- `NamiExport`: `true` forces nami's module-initializer export even when the application configures OpenTelemetry itself; `false` disables nami's export. Leave unset for the default (starts unless the application configures OpenTelemetry, reported as `NAMI003`).
+
+## Diagnostics
+
+- `NAMI001` (warning): a referenced library version has not been tried with nami.
+- `NAMI002` (warning): a chat-client call shape nami does not report.
+- `NAMI003` (warning): the application sets up OpenTelemetry itself, so nami starts no second export.
+- `NAMI004` (error): the generator and runtime library ABI versions do not match; stops the build and names both.
+
+Design, measured library behavior and known limits: [docs/specs/instrumentation.md](https://github.com/ANcpLua/nami/blob/main/docs/specs/instrumentation.md).

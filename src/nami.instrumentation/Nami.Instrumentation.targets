@@ -1,6 +1,6 @@
 <Project>
-  <!-- What the package's build/ folder gives the application. A project in this repository imports the file itself. -->
-  <PropertyGroup>
+  <!-- Imported by NuGet from buildTransitive/ for every project that references Nami.Instrumentation. -->
+  <PropertyGroup Condition="!$([System.String]::Copy(';$(InterceptorsNamespaces);').Contains(';Nami.Instrumentation.Generated;'))">
     <!-- The compiler accepts interceptors from nami's generated namespace. -->
     <InterceptorsNamespaces>$(InterceptorsNamespaces);Nami.Instrumentation.Generated</InterceptorsNamespaces>
   </PropertyGroup>

@@ -66,14 +66,14 @@ public sealed class FixtureProject : IAsyncDisposable
         return this;
     }
 
-    /// <summary>Imports a props file, as a package's <c>build/</c> file is imported.</summary>
-    public FixtureProject AddImport(string path)
+    /// <summary>Adds a local NuGet feed mapped to packages matching <paramref name="pattern" />, alongside nuget.org.</summary>
+    public FixtureProject AddPackageSource(string path, string pattern = "Nami.*")
     {
-        Definition.AddImport(path);
+        Definition.AddPackageSource(path, pattern);
         return this;
     }
 
-    /// <summary>Adds a package reference, restored from nuget.org into the project's own cache.</summary>
+    /// <summary>Adds a package reference, restored into the project's own cache.</summary>
     public FixtureProject AddPackageReference(string id, string version)
     {
         Definition.AddPackageReference(id, version);
@@ -142,10 +142,7 @@ public sealed class FixtureProject : IAsyncDisposable
         new XDocument(new XElement("Project")).Save(Path.Combine(DirectoryPath, "Directory.Build.props"));
         new XDocument(new XElement("Project")).Save(Path.Combine(DirectoryPath, "Directory.Build.targets"));
         new XDocument(new XElement("Project")).Save(Path.Combine(DirectoryPath, "Directory.Packages.props"));
-        new XDocument(new XElement("configuration", new XElement("packageSources", new XElement("clear"),
-                new XElement("add", new XAttribute("key", "nuget.org"),
-                    new XAttribute("value", "https://api.nuget.org/v3/index.json")))))
-            .Save(Path.Combine(DirectoryPath, "NuGet.Config"));
+        Definition.ToNuGetConfigDocument().Save(Path.Combine(DirectoryPath, "NuGet.Config"));
         using (var collection = new ProjectCollection())
         using (var reader = Definition.ToProjectDocument().CreateReader())
             ProjectRootElement.Create(reader, collection).Save(ProjectPath, Encoding.UTF8);

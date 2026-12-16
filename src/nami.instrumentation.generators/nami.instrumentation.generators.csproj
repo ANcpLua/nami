@@ -21,6 +21,7 @@
   <!-- What records need on netstandard2.0; one copy for nami's two generator projects. -->
   <ItemGroup>
     <Compile Include="../../internal/nami.collector.storage.generators/Polyfills/IsExternalInit.cs" Link="IsExternalInit.cs"/>
+    <Compile Include="../nami.instrumentation/InstrumentationAbi.cs" Link="InstrumentationAbi.cs"/>
   </ItemGroup>
 
   <ItemGroup>

@@ -139,11 +139,7 @@ public sealed class InstrumentationExportTests(TestContext context)
     }
 
     private static FixtureProject Application(FixtureProject project, string program) =>
-        project.AddImport(InstrumentationGeneratorTests.BuildProps)
-            .AddPackageReference("OpenTelemetry.Exporter.OpenTelemetryProtocol",
-                InstrumentationGeneratorTests.PackageVersion(typeof(OtlpExporterOptions)))
-            .AddAssemblyReference(Path.Combine(AppContext.BaseDirectory, "Nami.Instrumentation.dll"))
-            .AddAnalyzerReference(InstrumentationGeneratorTests.GeneratorPath)
+        InstrumentationGeneratorTests.WithNamiPackage(project)
             .AddSource("Program.cs", program);
 
     private Task<(int ExitCode, string Output, string Error)> RunAsync(ProcessStartInfo start,

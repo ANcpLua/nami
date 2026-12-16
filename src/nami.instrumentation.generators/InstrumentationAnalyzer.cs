@@ -66,6 +66,7 @@ public sealed class InstrumentationAnalyzer : DiagnosticAnalyzer
         context.RegisterCompilationAction(NameLibraries);
         context.RegisterCompilationStartAction(static start =>
         {
+            if (RuntimeAbi.From(start.Compilation).State == RuntimeAbiState.Mismatched) return;
             if (start.Compilation.Options.OutputKind is OutputKind.ConsoleApplication or OutputKind.WindowsApplication &&
                 ChatClientShapes.ReferencesRuntime(start.Compilation) &&
                 ExportChoice.From(start.Options.AnalyzerConfigOptionsProvider.GlobalOptions) is null)
@@ -134,11 +135,12 @@ public sealed class InstrumentationAnalyzer : DiagnosticAnalyzer
 
     private static void NameLibraries(CompilationAnalysisContext context)
     {
+        if (RuntimeAbi.From(context.Compilation).State == RuntimeAbiState.Mismatched) return;
         foreach (var assembly in context.Compilation.SourceModule.ReferencedAssemblySymbols)
         {
             var (library, tried, how) = s_tried.FirstOrDefault(entry => entry.Assembly == assembly.Identity.Name);
             if (library is null) continue;
-            var version = PackageVersion(assembly);
+            var version = RuntimeAbi.PackageVersion(assembly);
             if (version != tried)
                 context.ReportDiagnostic(Diagnostic.Create(s_untriedVersion, Location.None, library, version, tried, how));
             if (library == "Microsoft.Agents.AI")
@@ -310,15 +312,4 @@ public sealed class InstrumentationAnalyzer : DiagnosticAnalyzer
     /// <summary>A client made from another one is a layer; the one it was made from is the one to follow.</summary>
     private static bool TakesClient(ImmutableArray<IArgumentOperation> arguments) =>
         arguments.Any(static argument => ChatClientShapes.IsChatClient(argument.Value.Type));
-
-    /// <summary>The package version an assembly was built as: its informational version without the commit.</summary>
-    private static string PackageVersion(IAssemblySymbol assembly)
-    {
-        var informational = assembly.GetAttributes()
-            .FirstOrDefault(static attribute => attribute.AttributeClass?.Name == "AssemblyInformationalVersionAttribute")
-            ?.ConstructorArguments.FirstOrDefault().Value as string;
-        if (informational is null) return assembly.Identity.Version.ToString();
-        var commit = informational.IndexOf('+');
-        return commit < 0 ? informational : informational.Substring(0, commit);
-    }
 }

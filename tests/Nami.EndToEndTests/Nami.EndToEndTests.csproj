@@ -12,13 +12,8 @@
     <None Update="testconfig.json" CopyToOutputDirectory="PreserveNewest"/>
   </ItemGroup>
   <ItemGroup>
-    <!-- UninstrumentedApplicationTests publishes samples/Nami.Uninstrumented/Program.cs as an application of its
-         own: nami's library and generator come from this output directory, the versions of its packages from the
-         assemblies referenced here, so the pins stay in one place. -->
+    <!-- UninstrumentedApplicationTests publishes samples/Nami.Uninstrumented/Nami.Uninstrumented.csproj against
+         the Nami.Instrumentation package packed by building this project reference. -->
     <ProjectReference Include="../../src/nami.instrumentation/nami.instrumentation.csproj"/>
-    <ProjectReference Include="../../src/nami.instrumentation.generators/nami.instrumentation.generators.csproj" ReferenceOutputAssembly="false" OutputItemType="Content" CopyToOutputDirectory="PreserveNewest" SetTargetFramework="TargetFramework=netstandard2.0"/>
-    <PackageReference Include="Microsoft.Extensions.AI"/>
-    <PackageReference Include="Microsoft.Extensions.AI.OpenAI"/>
-    <PackageReference Include="OpenAI"/>
   </ItemGroup>
 </Project>
