@@ -24,7 +24,7 @@ registry/generate.sh          # validate source and regenerate the publication, 
 registry/generate.sh --check  # validate source and compare all outputs without editing them
 ```
 
-The script requires Python 3, git, and Weaver 0.29.0. It reads exact git objects from existing
+The script requires Python 3, git, and the Weaver version `mise.toml` pins. It reads exact git objects from existing
 sibling checkouts when available; otherwise it fetches the pinned public repositories into
 `artifacts/registry-source-cache`. Uncommitted changes in sibling checkouts are never used.
 Edit files under `source/`, a template, or a pin; do not edit the publication by hand.
@@ -70,7 +70,11 @@ metric instruments, 14 stable span refinements (five base span types), one stabl
 and five stable entities. Development definitions and Nami additions retain explicit stability.
 
 The generation gate verifies that the authored dependency URI and the current CHANGELOG
-entry match both exact pinned commits and the selected Weaver version. It validates the
+entry match both exact pinned commits and the selected Weaver version. When a pin moved against
+`HEAD`, `registry/generate.sh` runs `weaver registry diff` against the registry committed at `HEAD`
+and writes its summary into the current CHANGELOG entry as the line
+"- `weaver registry diff` against <previous version>: ...", which `RegistryGateTests` requires; a
+run with unmoved pins leaves that line as it is. It validates the
 current materialization, publication, policies, and generated outputs without requiring
 historical registry copies or stored diff reports. Earlier versions remain in Git history.
 
