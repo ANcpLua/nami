@@ -1,6 +1,6 @@
 # Agent tools
 
-Status: Confirmed by Alexander on 2026-12-16 (all 7 forks: `1A`–`7A`); Slice 1 (`instrumentation_status`, `skills/nami-debug/SKILL.md`, and compact MCP `instructions`) shipped in PR #56 (`fcec15c`, 2026-12-17).
+Status: Confirmed by Alexander on 2026-12-16 (all 7 forks: `1A`–`7A`); Slice 1 (`instrumentation_status`, [`skills/nami-debug/SKILL.md`](../../skills/nami-debug/SKILL.md), and compact MCP `instructions`) shipped in PR #56 (`fcec15c`, 2026-12-17).
 
 Audience: Alexander and the agent implementing [docs/next.md](../next.md) step 1 ("Instrumentation an agent can ask for") under the confirmed decisions in [Product forks for Alexander's confirmation](#product-forks-for-alexanders-confirmation). Unless noted otherwise, every repository, schema, and library claim below was verified on 2026-12-16 against commit `671c929` of `ANcpLua/nami`.
 
@@ -99,16 +99,16 @@ Conclusion: Alexander's three quotes establish five concrete design constraints 
 
 - **From the quote:** Group tools into task-scoped toolsets so the model sees a small menu, and bundle written investigation playbooks (skills) telling Claude *how* to investigate — not just what each tool is.
 - **How nami applies it:**
-  - **Toolset roadmap:** At 9 tools today (10 with Slice 1), one flat `tools/list` menu is small enough that splitting it now adds friction without meaningful context savings (`tests/Nami.EndToEndTests/HostTransportTests.cs` currently asserts one identical `tools/list` golden across stdio and Streamable HTTP). As nami grows past ~12 tools (for example when metric-value queries or further instrumentation/session tools land), the natural toolset boundaries are already visible:
+  - **Toolset roadmap:** At 10 tools with Slice 1 shipped, one flat `tools/list` menu is small enough that splitting it now adds friction without meaningful context savings (`tests/Nami.EndToEndTests/HostTransportTests.cs` currently asserts one identical `tools/list` golden across stdio and Streamable HTTP). As nami grows past ~12 tools (for example when metric-value queries or further instrumentation/session tools land), the natural toolset boundaries are already visible:
 
     | Proposed toolset | Purpose | Tools |
     | --- | --- | --- |
     | `core` (default) | Application debugging and triage | `sources_status`, `errors_recent`, `traces_slowest`, `traces_get`, `logs_search`, `changes_recent` |
-    | `instrumentation` (default in Slice 1, switchable once catalog grows) | Observing coverage and validating semantic conventions | `instrumentation_status` (proposed), `conventions_check` |
+    | `instrumentation` (default in Slice 1, switchable once catalog grows) | Observing coverage and validating semantic conventions | `instrumentation_status`, `conventions_check` |
     | `sessions` (switchable) | Claude Code self-observation (Goal 4) | `sessions_search`, `sessions_get` |
 
   - **Remote-connector constraint ([decision 0001](../decisions/0001-remote-connector-and-who-pays.md), [decision 0003](../decisions/0003-the-listing-is-a-capped-hosted-service.md)):** Claude.ai web and desktop chat cannot run local Claude Code slash commands like `/ddtoolsets`. When toolset switching is built, Claude Code can pass `--toolsets` (stdio) or a query/header parameter on `/mcp`, whereas remote Claude.ai connectors need server-side/endpoint or OAuth-scope selection (marked unverified below until checked against current Anthropic connector docs).
-  - **Playbook / skills:** Today nami gives Claude three sentences in MCP `instructions` ([`src/nami.mcp/src/server.ts`](../../src/nami.mcp/src/server.ts)) and one-line `Next:` hints in `headline()`. Decisions [0001](../decisions/0001-remote-connector-and-who-pays.md) and [0003](../decisions/0003-the-listing-is-a-capped-hosted-service.md) and [`docs/checklist.md`](../checklist.md) already plan a **skills-only Claude plugin** pointing at the remote connector. That plugin — backed by a compact summary in MCP `instructions` for Claude.ai chat users who do not install plugins — is where the step-by-step investigation and instrumentation-request playbook belongs.
+  - **Playbook / skills:** Slice 1 ships the investigation playbook as [`skills/nami-debug/SKILL.md`](../../skills/nami-debug/SKILL.md) alongside a compact summary in MCP `instructions` ([`src/nami.mcp/src/server.ts`](../../src/nami.mcp/src/server.ts)) and one-line `Next:` hints in `headline()`. Decisions [0001](../decisions/0001-remote-connector-and-who-pays.md) and [0003](../decisions/0003-the-listing-is-a-capped-hosted-service.md) and [`docs/checklist.md`](../checklist.md) package that skill into the **skills-only Claude plugin** pointing at the remote connector, while MCP `instructions` covers Claude.ai chat users who do not install plugins.
 
 ### 5. Strict separation of concerns across ingest, query, MCP, and code edits (Quote 3)
 
@@ -307,7 +307,7 @@ sequenceDiagram
     end
 ```
 
-### Investigation and instrumentation playbook (draft outline)
+### Investigation and instrumentation playbook ([`skills/nami-debug/SKILL.md`](../../skills/nami-debug/SKILL.md))
 
 To counter Quote 1's failure mode (*"a model with good tools and no playbook still flails"*), the accompanying skill/playbook encodes five steps:
 
@@ -325,12 +325,12 @@ Recorded per `writing-documents` so open checks stay explicit:
 
 1. **Query latency of scope grouping at scale:** Grouping `spans_at`, `logs_at`, and `metric_series_at` by `(scope_name, scope_version, scope_schema_url)` plus top-3 `sample_names` has not been timed on DuckDB `2.0.1`. Note that [`eng/scripts/tool_latency.py`](../../eng/scripts/tool_latency.py) as of 2026-12-16 hardcodes 7 tools, emits a single scope (`"tool_latency"`), and seeds zero metrics. *What settles it:* extend `tool_latency.py` with multi-scope spans and metric series and benchmark `instrumentation_status` at 20,000 / 60,000 / 120,000 spans in a follow-up benchmark.
 2. **High scope cardinality once `ILogger` is bridged:** In .NET's OpenTelemetry logging bridge, each `ILogger<T>` category commonly becomes an OTLP `InstrumentationScope.name`, so a real ASP.NET Core app can emit dozens to hundreds of distinct log scopes. Pagination via `PagedArrayMember: "scopes"`, `signal`, and `scope_prefix` are designed for this, and should be exercised against an `ILogger`-enabled app once logs export is wired.
-3. **Remote connector toolset selection in Claude.ai:** MCP `2026-07-28` is stateless; how Anthropic's directory connector surface supports switching toolsets (endpoint path/query parameters, OAuth scopes, or multiple connectors) has not been checked against Anthropic's connector docs as of 2026-12-16. *What settles it:* read Anthropic's current connector docs before building toolset toggles (not blocking Slice 1 if Slice 1 joins the default menu).
+3. **Remote connector toolset selection in Claude.ai:** MCP `2026-07-28` is stateless; how Anthropic's directory connector surface supports switching toolsets (endpoint path/query parameters, OAuth scopes, or multiple connectors) has not been checked against Anthropic's connector docs as of 2026-12-16. *What settles it:* read Anthropic's current connector docs before building toolset toggles (Slice 1 joined the default 10-tool menu).
 4. **Build-time coverage gaps on remote-only Claude.ai chat:** Because `NAMI001`-`NAMI003` are not carried over OTLP ([Goal 2 honesty](#goal-2-honesty-observed-vs-silent-vs-build-time-gaps)), remote Claude.ai sessions without local repo access rely on Slice 1's `build_diagnostics_unavailable` notice until [Fork 4, Option B](#product-forks-for-alexanders-confirmation) (first candidate after Sunday) is decided.
 
 ## Product forks for Alexander's confirmation
 
-Confirmed by Alexander on 2026-12-16 (**all 7 forks: `1A`–`7A`**; Slice 1 shipped in PR #56, `fcec15c`, 2026-12-17):
+Confirmed by Alexander on 2026-12-16 (**all 7 forks: `1A`–`7A`**; Slice 1 shipped in PR #56):
 
 1. **Tool wire name — Confirmed: Option A (`1A`)**
    - **Option A (confirmed, 2026-12-16):** `instrumentation_status` — parallels `sources_status`, directly answers the coverage question, and naturally holds scopes, silent signals, SDK identity, and any future Slice-2 build metadata. **Requirement for Goal 2:** the tool description must explicitly state `"as observed over OTLP"` so agents do not mistake it for source-code inspection.
@@ -342,7 +342,7 @@ Confirmed by Alexander on 2026-12-16 (**all 7 forks: `1A`–`7A`**; Slice 1 ship
    - **Option A (confirmed for Slice 1, 2026-12-16):** Join the default flat tool list (10 tools total), keeping `HostTransportTests`'s single cross-transport `tools/list` golden until the catalog grows past ~12 tools and Anthropic's remote-connector toolset-selection mechanism is verified.
    - **Option B (not chosen):** Introduce CLI/HTTP toolset filtering (`core`, `instrumentation`, `sessions`) in Slice 1 (requires checking Anthropic's remote connector behavior first and updating `HostTransportTests`).
 4. **Slice 1 scope and build-time `NAMI001`-`NAMI003` over OTLP — Confirmed: Option A (`4A`) for Saturday; Option B is the first candidate after Sunday**
-   - **Option A (confirmed for Saturday, 2026-12-16):** Ship Slice 1 on Saturday strictly over already-stored DuckDB columns (zero storage schema change, zero `Nami.Instrumentation` ABI change) and leave `NAMI001`-`NAMI003` to local `dotnet build` + playbook for now.
+   - **Option A (confirmed 2026-12-16; shipped in PR #56):** Ship Slice 1 strictly over already-stored DuckDB columns (zero storage schema change, zero `Nami.Instrumentation` ABI change) and leave `NAMI001`-`NAMI003` to local `dotnet build` + playbook for now.
    - **Option B (first candidate after Sunday, 2026-12-16):** Stamp compilation-time `NAMI001`-`NAMI003` summaries into Weaver-registered `nami.*` OTLP resource attributes (bumping `InstrumentationAbi` from `1` to `2`). Recorded as the first post-Sunday candidate because the directory connector is remote-only and its users never see build diagnostics; decide it then, not now.
    - **Option C (not chosen):** Defer Slice 1 until DuckDB scope reporting and OTLP build-metadata emission ship together.
 5. **Convention-age / outdated-name summary inline vs separate `conventions_check` — Confirmed: Option A (`5A`)**
