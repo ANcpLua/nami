@@ -53,7 +53,7 @@ public sealed class InstrumentationAnalyzer : DiagnosticAnalyzer
     private static readonly DiagnosticDescriptor s_ownExport = new("NAMI003",
         "An application that exports its own telemetry",
         "nami starts no export: the application sets up OpenTelemetry here, and a second export would send every span twice and override its sampling. " +
-        "Send this export to nami too (AddSource(\"*\") hears every library), or set the MSBuild property NamiExport: false keeps it this way, true starts nami's export beside this one.",
+        "Send this export to nami too (AddSource(\"*\") and AddMeter(\"*\") hear every library), or set the MSBuild property NamiExport: false keeps it this way, true starts nami's export beside this one.",
         Category, DiagnosticSeverity.Warning, true);
 
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } =

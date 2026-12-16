@@ -35,6 +35,8 @@ Alexander prefers a plain list of what works, what does not and what nobody has 
 - An app that sets up OpenTelemetry itself gets no export from nami, so nami stays empty for it until that export goes
   to nami too, with `AddSource("*")` and `AddMeter("*")`. The build says so (`NAMI003`); `NamiExport` decides otherwise.
 - Inside an app nami listens to everything. Nobody can choose a part of it.
+- The last commit of pull request 39 (9da919b: `ChatClientFlow.cs`, `InstrumentationAnalyzer.cs`) was read by nobody but
+  its author. Its tests and CI were green. A wrong NAMI002 comes from there.
 - Other languages are not started. No package is published. No real application has used it.
 - The full list is "Offen" in the specification.
 
@@ -59,9 +61,10 @@ pull request 846 was open on 2026-12-16. Until then `conventions_check` says "su
 [registry/README.md](../registry/README.md). Read what becomes of `session.id`, which Claude Code sends and 1.46.0
 moves to another registry.
 
-Settled, no need to check again for that state: GenAI's `mcp.md` at c88deb28 says MCP instrumentation should not
-create a second span when outer GenAI instrumentation already traces the tool call. The slice meets it; the MCP SDK
-2.4.1 writes its attributes onto the `execute_tool` span.
+Settled on 2026-12-16: MCP instrumentation should not create a second span when outer GenAI instrumentation already
+traces the tool call. GenAI says so in `mcp.md` at c88deb28, the state nami pins, and since 45c88dc0 of the same day in
+`docs/mcp/registry/spans/mcp.client.md`. The slice meets it; the MCP SDK 2.4.1 writes its attributes onto the
+`execute_tool` span.
 
 ## What cost the most time
 
