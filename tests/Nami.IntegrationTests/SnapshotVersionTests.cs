@@ -434,6 +434,7 @@ public sealed partial class SnapshotVersionTests(TestContext context)
             ("logs_search", "logs_search", "\"query\":\"or\","),
             ("changes_recent", "changes_recent", ""),
             ("conventions_check", "conventions_check", "\"names\":[\"service.name\"],"),
+            ("instrumentation_status", "instrumentation_status", "\"service\":\"checkout\","),
             ("sessions_search", "sessions_search", ""),
             ("sessions_get", "sessions_get", $"\"session_id\":\"{session ?? "session-checkout"}\",")
         };

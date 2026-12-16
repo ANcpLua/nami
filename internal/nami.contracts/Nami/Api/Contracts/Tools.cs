@@ -749,6 +749,165 @@ public sealed class CheckedName
     public IReadOnlyList<Nami.Api.Contracts.Tools.NameUse>? SentBy { get; init; }
 }
 
+public sealed class InstrumentationStatusInput
+{
+    public const string SinceDefault = "-60m";
+    public const int MaxBytesDefault = 32768;
+    public const int MaxBytesMinimum = 1024;
+    public const int MaxBytesMaximum = 262144;
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("session_id")]
+    public string? SessionId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("attributes")]
+    public IReadOnlyList<Nami.Api.Contracts.Common.AttributeFilter>? Attributes { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("since")]
+    public string? Since { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("fields")]
+    public IReadOnlyList<string>? Fields { get; init; }
+    [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<int>))]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("max_bytes")]
+    public int? MaxBytes { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("snapshot_id")]
+    public string? SnapshotId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("cursor")]
+    public string? Cursor { get; init; }
+    [JsonPropertyName("service")]
+    public required string Service { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("signal")]
+    public string? Signal { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("scope_prefix")]
+    public string? ScopePrefix { get; init; }
+}
+
+public sealed class InstrumentationStatusResult
+{
+    [JsonPropertyName("freshness")]
+    public required Nami.Api.Contracts.Common.Freshness Freshness { get; init; }
+    [JsonPropertyName("snapshot_id")]
+    public required string SnapshotId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("next_cursor")]
+    public string? NextCursor { get; init; }
+    [JsonPropertyName("coverage")]
+    public required Nami.Api.Contracts.Tools.ProjectedServiceCoverage Coverage { get; init; }
+}
+
+public sealed class ProjectedServiceCoverage
+{
+    public const long ScopeCountMinimum = 0;
+    public const long ScopeCountMaximum = 9007199254740991;
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("service")]
+    public string? Service { get; init; }
+    [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<long>))]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("scope_count")]
+    public long? ScopeCount { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("signals")]
+    public IReadOnlyList<Nami.Api.Contracts.Tools.SignalStatus>? Signals { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("resource_sdks")]
+    public IReadOnlyList<Nami.Api.Contracts.Tools.ObservedSdk>? ResourceSdks { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("resource_sdks_truncated")]
+    public bool? ResourceSdksTruncated { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("scopes")]
+    public IReadOnlyList<Nami.Api.Contracts.Tools.ObservedScope>? Scopes { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("coverage_limits")]
+    public IReadOnlyList<Nami.Api.Contracts.Tools.CoverageLimit>? CoverageLimits { get; init; }
+}
+
+public sealed class ObservedSdk
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("telemetry_sdk_name")]
+    public string? TelemetrySdkName { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("telemetry_sdk_version")]
+    public string? TelemetrySdkVersion { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("telemetry_sdk_language")]
+    public string? TelemetrySdkLanguage { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("service_version")]
+    public string? ServiceVersion { get; init; }
+}
+
+public sealed class ObservedScope
+{
+    public const long RecordCountMinimum = 0;
+    public const long RecordCountMaximum = 9007199254740991;
+    public const long InstrumentCountMinimum = 0;
+    public const long InstrumentCountMaximum = 9007199254740991;
+    [JsonPropertyName("signal")]
+    public required string Signal { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("scope_name")]
+    public string? ScopeName { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("scope_version")]
+    public string? ScopeVersion { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("scope_schema_url")]
+    public string? ScopeSchemaUrl { get; init; }
+    [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<long>))]
+    [JsonPropertyName("record_count")]
+    public required long RecordCount { get; init; }
+    [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<long>))]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("instrument_count")]
+    public long? InstrumentCount { get; init; }
+    [JsonPropertyName("last_seen")]
+    public required string LastSeen { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("sample_names")]
+    public IReadOnlyList<string>? SampleNames { get; init; }
+}
+
+public sealed class CoverageLimit
+{
+    [JsonPropertyName("kind")]
+    public required Nami.Api.Contracts.Tools.CoverageLimitKind Kind { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("signal")]
+    public string? Signal { get; init; }
+    [JsonPropertyName("message")]
+    public required string Message { get; init; }
+}
+
+public sealed class ServiceCoverage
+{
+    public const long ScopeCountMinimum = 0;
+    public const long ScopeCountMaximum = 9007199254740991;
+    [JsonPropertyName("service")]
+    public required string Service { get; init; }
+    [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<long>))]
+    [JsonPropertyName("scope_count")]
+    public required long ScopeCount { get; init; }
+    [JsonPropertyName("signals")]
+    public required IReadOnlyList<Nami.Api.Contracts.Tools.SignalStatus> Signals { get; init; }
+    [JsonPropertyName("resource_sdks")]
+    public required IReadOnlyList<Nami.Api.Contracts.Tools.ObservedSdk> ResourceSdks { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("resource_sdks_truncated")]
+    public bool? ResourceSdksTruncated { get; init; }
+    [JsonPropertyName("scopes")]
+    public required IReadOnlyList<Nami.Api.Contracts.Tools.ObservedScope> Scopes { get; init; }
+    [JsonPropertyName("coverage_limits")]
+    public required IReadOnlyList<Nami.Api.Contracts.Tools.CoverageLimit> CoverageLimits { get; init; }
+}
+
 public sealed class SessionsSearchInput
 {
     public const string SinceDefault = "-60m";
@@ -1237,4 +1396,31 @@ public sealed class SessionDetail
     public required IReadOnlyList<Nami.Api.Contracts.Tools.SessionCommit> Commits { get; init; }
     [JsonPropertyName("test_claims")]
     public required IReadOnlyList<Nami.Api.Contracts.Tools.TestClaim> TestClaims { get; init; }
+}
+
+[JsonConverter(typeof(global::Nami.Api.Contracts.StringEnumConverter<CoverageLimitKind>))]
+public enum CoverageLimitKind
+{
+    [JsonStringEnumMemberName("signal_never_seen")]
+    SignalNeverSeen,
+    [JsonStringEnumMemberName("signal_silent_in_window")]
+    SignalSilentInWindow,
+    [JsonStringEnumMemberName("signal_filtered_empty")]
+    SignalFilteredEmpty,
+    [JsonStringEnumMemberName("signal_watermark_behind")]
+    SignalWatermarkBehind,
+    [JsonStringEnumMemberName("signal_active_no_window_records")]
+    SignalActiveNoWindowRecords,
+    [JsonStringEnumMemberName("build_diagnostics_unavailable")]
+    BuildDiagnosticsUnavailable
+}
+
+public static class CoverageLimitKindValues
+{
+    public const string SignalNeverSeen = "signal_never_seen";
+    public const string SignalSilentInWindow = "signal_silent_in_window";
+    public const string SignalFilteredEmpty = "signal_filtered_empty";
+    public const string SignalWatermarkBehind = "signal_watermark_behind";
+    public const string SignalActiveNoWindowRecords = "signal_active_no_window_records";
+    public const string BuildDiagnosticsUnavailable = "build_diagnostics_unavailable";
 }

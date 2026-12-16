@@ -1,0 +1,322 @@
+{
+  "type": "object",
+  "description": "Observed OTLP instrumentation coverage for one service and evidence completeness.",
+  "properties": {
+    "freshness": {
+      "type": "object",
+      "required": [
+        "watermark",
+        "complete",
+        "examined",
+        "matched",
+        "returned",
+        "truncated"
+      ],
+      "properties": {
+        "watermark": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^(?:[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|02-(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)[Tt](?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]+)?(?:[Zz]|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$",
+          "description": "Ingest is complete through this instant for every observed signal read, or null when none of the read signals have arrived yet."
+        },
+        "complete": {
+          "type": "boolean",
+          "description": "True only when every signal read has been observed and the requested window ends at or before the watermark."
+        },
+        "unobserved_signals": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "traces",
+              "metrics",
+              "logs"
+            ]
+          },
+          "minItems": 1,
+          "description": "Signals this tool reads that have never sent telemetry in scope (nothing arrived). Omitted when every read signal has been observed."
+        },
+        "lagging_signals": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "traces",
+              "metrics",
+              "logs"
+            ]
+          },
+          "minItems": 1,
+          "description": "Observed signals this tool reads whose watermark is still behind the end of the requested window. Omitted when no observed signal lags."
+        },
+        "examined": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Records examined, or null when unknown."
+        },
+        "matched": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Matching records, or null when the read was cut short."
+        },
+        "returned": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Items returned, or null when unknown."
+        },
+        "truncated": {
+          "type": "boolean",
+          "description": "True when a row limit, page limit or byte budget omitted matching items."
+        }
+      },
+      "description": "Evidence completeness for the requested window. Unknown counts and an unobserved watermark remain null.",
+      "additionalProperties": false
+    },
+    "snapshot_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "description": "Opaque, project-scoped identity of an immutable telemetry snapshot."
+    },
+    "next_cursor": {
+      "type": "string",
+      "description": "Opaque pagination cursor. Pass the `next_cursor` of one page to receive the\nnext page of the same query. Its content is not part of the contract and\nmust not be parsed or built by a client."
+    },
+    "coverage": {
+      "type": "object",
+      "properties": {
+        "service": {
+          "type": "string"
+        },
+        "scope_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Total distinct matching scopes before max_bytes pagination."
+        },
+        "signals": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "signal",
+                  "kind",
+                  "last_seen"
+                ],
+                "properties": {
+                  "signal": {
+                    "type": "string",
+                    "enum": [
+                      "traces",
+                      "metrics",
+                      "logs"
+                    ]
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "active"
+                    ]
+                  },
+                  "last_seen": {
+                    "type": "string",
+                    "pattern": "^(?:[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|02-(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)[Tt](?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]+)?(?:[Zz]|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$",
+                    "description": "RFC 3339 timestamp preserved exactly as text, including fractional precision and offset. Leap seconds are not supported. Execution windows additionally require an instant representable by the telemetry store."
+                  }
+                },
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "required": [
+                  "signal",
+                  "kind",
+                  "silent_for"
+                ],
+                "properties": {
+                  "signal": {
+                    "type": "string",
+                    "enum": [
+                      "traces",
+                      "metrics",
+                      "logs"
+                    ]
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "silent"
+                    ]
+                  },
+                  "last_seen": {
+                    "type": "string",
+                    "pattern": "^(?:[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|02-(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)[Tt](?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]+)?(?:[Zz]|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$",
+                    "description": "RFC 3339 timestamp preserved exactly as text, including fractional precision and offset. Leap seconds are not supported. Execution windows additionally require an instant representable by the telemetry store."
+                  },
+                  "silent_for": {
+                    "type": "string",
+                    "pattern": "^P(?:(?:[0-9]+Y(?:[0-9]+M)?(?:[0-9]+D)?|[0-9]+M(?:[0-9]+D)?|[0-9]+D)(?:T(?:[0-9]+H(?:[0-9]+M)?(?:[0-9]+S)?|[0-9]+M(?:[0-9]+S)?|[0-9]+S))?|T(?:[0-9]+H(?:[0-9]+M)?(?:[0-9]+S)?|[0-9]+M(?:[0-9]+S)?|[0-9]+S)|[0-9]+W)$",
+                    "description": "ISO 8601 duration format (e.g., PT1H30M)"
+                  }
+                },
+                "additionalProperties": false
+              }
+            ],
+            "description": "The latest receipt time for one signal, or how long it has been silent."
+          },
+          "description": "Per-signal activity for the queried signals, matching sources_status on the same snapshot."
+        },
+        "resource_sdks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "telemetry_sdk_name": {
+                "type": "string"
+              },
+              "telemetry_sdk_version": {
+                "type": "string"
+              },
+              "telemetry_sdk_language": {
+                "type": "string"
+              },
+              "service_version": {
+                "type": "string"
+              }
+            },
+            "description": "One distinct telemetry SDK and service.version tuple observed in resource attributes.",
+            "additionalProperties": false
+          },
+          "maxItems": 16,
+          "description": "Distinct non-empty telemetry SDK and service.version tuples observed for the service, sorted ordinally (nulls last) and capped at 16 entries."
+        },
+        "resource_sdks_truncated": {
+          "type": "boolean",
+          "description": "True when more than 16 distinct non-empty SDK tuples exist for the service; omitted otherwise."
+        },
+        "scopes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "signal",
+              "record_count",
+              "last_seen"
+            ],
+            "properties": {
+              "signal": {
+                "type": "string",
+                "enum": [
+                  "traces",
+                  "metrics",
+                  "logs"
+                ]
+              },
+              "scope_name": {
+                "type": "string"
+              },
+              "scope_version": {
+                "type": "string"
+              },
+              "scope_schema_url": {
+                "type": "string"
+              },
+              "record_count": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991,
+                "description": "Spans, active metric series, or log records observed for this scope in the window."
+              },
+              "instrument_count": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991,
+                "description": "Distinct metric instruments observed for this scope; present only on metrics rows."
+              },
+              "last_seen": {
+                "type": "string",
+                "pattern": "^(?:[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|02-(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)[Tt](?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]+)?(?:[Zz]|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$",
+                "description": "RFC 3339 timestamp preserved exactly as text, including fractional precision and offset. Leap seconds are not supported. Execution windows additionally require an instant representable by the telemetry store."
+              },
+              "sample_names": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 1,
+                "maxItems": 3,
+                "description": "Up to 3 most frequent non-empty span names, metric names, or log event names in the window; omitted when none exist."
+              }
+            },
+            "description": "One distinct instrumentation scope observed in a signal within the requested window.",
+            "additionalProperties": false
+          },
+          "description": "Distinct observed instrumentation scopes ordered by signal (traces, metrics, logs), record_count descending, then scope_name, scope_version, and scope_schema_url ascending (nulls last)."
+        },
+        "coverage_limits": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "kind",
+              "message"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "signal_never_seen",
+                  "signal_silent_in_window",
+                  "signal_filtered_empty",
+                  "signal_watermark_behind",
+                  "signal_active_no_window_records",
+                  "build_diagnostics_unavailable"
+                ],
+                "description": "Machine-readable reason why observed OTLP coverage is incomplete or stops short of build-time diagnostics."
+              },
+              "signal": {
+                "type": "string",
+                "enum": [
+                  "traces",
+                  "metrics",
+                  "logs"
+                ]
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "description": "One machine-readable disclosure of why observed OTLP coverage is incomplete or stops short of build-time diagnostics.",
+            "additionalProperties": false
+          },
+          "description": "Machine-readable disclosures of silent signals, ingestion lag, clock-skewed window mismatches, and build-time diagnostics unavailable over OTLP."
+        }
+      },
+      "description": "A field projection of ServiceCoverage; omitted members were not requested.",
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "freshness",
+    "snapshot_id",
+    "coverage"
+  ],
+  "additionalProperties": false
+}

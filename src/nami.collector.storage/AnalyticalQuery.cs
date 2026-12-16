@@ -59,6 +59,9 @@ internal sealed record SessionsGetQuery(WindowSpec Window, string SessionId);
 /// <summary>The attribute keys and metric names the services sent in the window.</summary>
 internal sealed record NamesSentQuery(WindowSpec Window);
 
+/// <summary>Observed OTLP instrumentation scopes, telemetry SDKs, and signal activity for one service.</summary>
+internal sealed record InstrumentationStatusQuery(WindowSpec Window, string? Signal, string? ScopePrefix);
+
 /// <summary>C# 15 union describing the analytical query of one read tool executed on DuckDB.</summary>
 internal readonly union AnalyticalQuery(
     SourcesStatusQuery,
@@ -69,7 +72,8 @@ internal readonly union AnalyticalQuery(
     TracesGetQuery,
     SessionsSearchQuery,
     SessionsGetQuery,
-    NamesSentQuery);
+    NamesSentQuery,
+    InstrumentationStatusQuery);
 
 internal sealed record SignalActivity(
     string ServiceName,
@@ -191,6 +195,33 @@ internal sealed record NamesSentQueryResult(
     IReadOnlyList<SentName> Names,
     long EvidenceCount);
 
+internal sealed record ObservedSdkCandidate(
+    string? TelemetrySdkName,
+    string? TelemetrySdkVersion,
+    string? TelemetrySdkLanguage,
+    string? ServiceVersion);
+
+internal sealed record ObservedScopeCandidate(
+    string Signal,
+    string? ScopeName,
+    string? ScopeVersion,
+    string? ScopeSchemaUrl,
+    long RecordCount,
+    long? InstrumentCount,
+    ulong LastSeenUnixNano,
+    IReadOnlyList<string>? SampleNames);
+
+internal sealed record InstrumentationStatusQueryResult(
+    SnapshotHandle Snapshot,
+    string Service,
+    string? Signal,
+    string? ScopePrefix,
+    IReadOnlyList<ObservedScopeCandidate> Scopes,
+    IReadOnlyList<ObservedSdkCandidate> ResourceSdks,
+    bool ResourceSdksTruncated,
+    long EvidenceCount,
+    IReadOnlyList<SignalActivity>? FilteredSignals = null);
+
 internal sealed record UnknownServiceResult(string Service, IReadOnlyList<string> KnownServices);
 
 internal sealed record InvalidSinceResult(string Message);
@@ -206,5 +237,6 @@ internal readonly union AnalyticalResult(
     SessionsSearchQueryResult,
     SessionsGetQueryResult,
     NamesSentQueryResult,
+    InstrumentationStatusQueryResult,
     UnknownServiceResult,
     InvalidSinceResult);

@@ -1902,6 +1902,45 @@
         "maximum": 9007199254740991,
         "description": "Cost in millionths of a US dollar as Claude Code reports it (cost_usd_micros). An integer so sums are exact."
       },
+      "Tools.CoverageLimit": {
+        "type": "object",
+        "required": [
+          "kind",
+          "message"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/Tools.CoverageLimitKind"
+          },
+          "signal": {
+            "type": "string",
+            "enum": [
+              "traces",
+              "metrics",
+              "logs"
+            ]
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "unevaluatedProperties": {
+          "not": {}
+        },
+        "description": "One machine-readable disclosure of why observed OTLP coverage is incomplete or stops short of build-time diagnostics."
+      },
+      "Tools.CoverageLimitKind": {
+        "type": "string",
+        "enum": [
+          "signal_never_seen",
+          "signal_silent_in_window",
+          "signal_filtered_empty",
+          "signal_watermark_behind",
+          "signal_active_no_window_records",
+          "build_diagnostics_unavailable"
+        ],
+        "description": "Machine-readable reason why observed OTLP coverage is incomplete or stops short of build-time diagnostics."
+      },
       "Tools.ErrorGroup": {
         "type": "object",
         "required": [
@@ -2020,6 +2059,100 @@
         },
         "description": "One foreground exact gate invocation (./eng/test.sh or ./eng/build.sh Check without pipes, chaining, redirection, suite narrowing, or run_in_background) that serves as claim-check evidence."
       },
+      "Tools.InstrumentationStatusInput": {
+        "type": "object",
+        "required": [
+          "service"
+        ],
+        "properties": {
+          "session_id": {
+            "$ref": "#/components/schemas/Common.SessionId",
+            "description": "Only telemetry carrying this session.id on the record or its resource. Shorthand for an attributes filter on session.id; combined with attributes when both are passed."
+          },
+          "attributes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Common.AttributeFilter"
+            },
+            "maxItems": 32,
+            "description": "Only telemetry whose record or resource attributes match every key-value pair (exact, case-sensitive AND; at most 32 pairs). Spans, logs and metrics check record and resource attributes; changes_recent checks resource attributes; sources_status reports services and signals with matching telemetry."
+          },
+          "since": {
+            "$ref": "#/components/schemas/Common.TimeSpec",
+            "description": "Start of the window: a negative duration relative to now (-30s, -15m, -2h, -7d) or a past RFC 3339 time (2026-11-22T13:00:00Z). The window ends now (when the snapshot was taken). Default -60m. traces_get reads a trace whole whatever since says.",
+            "default": "-60m"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 128,
+            "description": "Return only these members of each result row (of the trace for traces_get). Default: all members. Unknown fields are refused with the allowed field names."
+          },
+          "max_bytes": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1024,
+            "maximum": 262144,
+            "description": "Size budget for one page, in UTF-8 bytes of JSON, 1024 to 262144, default 32768. Rows that do not fit move to the next page (see next_cursor). Raise it only when a single row or span does not fit.",
+            "default": 32768
+          },
+          "snapshot_id": {
+            "$ref": "#/components/schemas/Common.SnapshotId",
+            "description": "ID of the frozen view of the data an earlier answer returned. Pass it to get byte-identical answers across tools in one investigation. Expires 30 minutes after it was taken; then call without it. With cursor, snapshot_id is optional: the cursor carries its snapshot."
+          },
+          "cursor": {
+            "$ref": "#/components/schemas/Common.Cursor",
+            "description": "Opaque next_cursor from the preceding page; keep all other arguments unchanged."
+          },
+          "service": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "description": "Exact, case-sensitive service.name to inspect (from sources_status)."
+          },
+          "signal": {
+            "type": "string",
+            "enum": [
+              "traces",
+              "metrics",
+              "logs"
+            ],
+            "description": "Restrict coverage.signals, coverage.scopes, coverage.resource_sdks, signal coverage_limits, and freshness to one signal."
+          },
+          "scope_prefix": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "description": "Exact, case-sensitive literal prefix filter on scope_name (no wildcards; unnamed scopes do not match). Narrows coverage.scopes and coverage.scope_count without altering coverage.signals, coverage.resource_sdks, or freshness.examined."
+          }
+        },
+        "unevaluatedProperties": {
+          "not": {}
+        },
+        "description": "Inspect one service's instrumentation coverage as observed over OTLP in the window (since, default the last hour): per-signal activity (traces, metrics, logs), observed telemetry SDKs, distinct instrumentation scopes with counts, metric instrument counts, and sample names, plus explicit coverage_limits naming silent signals, ingestion lag, and build-time diagnostics NAMI001-NAMI003 that do not travel over OTLP. Requires service (exact, case-sensitive service.name from sources_status). Narrow scopes with signal or scope_prefix, or filter records with session_id and attributes. Scopes are ordered by signal (traces, metrics, logs), then record_count descending, and paged under max_bytes via next_cursor."
+      },
+      "Tools.InstrumentationStatusResult": {
+        "type": "object",
+        "required": [
+          "coverage"
+        ],
+        "properties": {
+          "coverage": {
+            "$ref": "#/components/schemas/Tools.ProjectedServiceCoverage"
+          }
+        },
+        "unevaluatedProperties": {
+          "not": {}
+        },
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Common.ToolResult"
+          }
+        ],
+        "description": "Observed OTLP instrumentation coverage for one service and evidence completeness."
+      },
       "Tools.LogHit": {
         "type": "object",
         "required": [
@@ -2131,6 +2264,78 @@
           "not": {}
         },
         "description": "How often one service sent a name in one signal."
+      },
+      "Tools.ObservedScope": {
+        "type": "object",
+        "required": [
+          "signal",
+          "record_count",
+          "last_seen"
+        ],
+        "properties": {
+          "signal": {
+            "type": "string",
+            "enum": [
+              "traces",
+              "metrics",
+              "logs"
+            ]
+          },
+          "scope_name": {
+            "type": "string"
+          },
+          "scope_version": {
+            "type": "string"
+          },
+          "scope_schema_url": {
+            "type": "string"
+          },
+          "record_count": {
+            "$ref": "#/components/schemas/Common.Count",
+            "description": "Spans, active metric series, or log records observed for this scope in the window."
+          },
+          "instrument_count": {
+            "$ref": "#/components/schemas/Common.Count",
+            "description": "Distinct metric instruments observed for this scope; present only on metrics rows."
+          },
+          "last_seen": {
+            "$ref": "#/components/schemas/Common.Timestamp"
+          },
+          "sample_names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "maxItems": 3,
+            "description": "Up to 3 most frequent non-empty span names, metric names, or log event names in the window; omitted when none exist."
+          }
+        },
+        "unevaluatedProperties": {
+          "not": {}
+        },
+        "description": "One distinct instrumentation scope observed in a signal within the requested window."
+      },
+      "Tools.ObservedSdk": {
+        "type": "object",
+        "properties": {
+          "telemetry_sdk_name": {
+            "type": "string"
+          },
+          "telemetry_sdk_version": {
+            "type": "string"
+          },
+          "telemetry_sdk_language": {
+            "type": "string"
+          },
+          "service_version": {
+            "type": "string"
+          }
+        },
+        "unevaluatedProperties": {
+          "not": {}
+        },
+        "description": "One distinct telemetry SDK and service.version tuple observed in resource attributes."
       },
       "Tools.ProjectedChange": {
         "type": "object",
@@ -2309,6 +2514,55 @@
           "not": {}
         },
         "description": "A field projection of LogHit; omitted members were not requested."
+      },
+      "Tools.ProjectedServiceCoverage": {
+        "type": "object",
+        "properties": {
+          "service": {
+            "type": "string"
+          },
+          "scope_count": {
+            "$ref": "#/components/schemas/Common.Count",
+            "description": "Total distinct matching scopes before max_bytes pagination."
+          },
+          "signals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Tools.SignalStatus"
+            },
+            "description": "Per-signal activity for the queried signals, matching sources_status on the same snapshot."
+          },
+          "resource_sdks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Tools.ObservedSdk"
+            },
+            "maxItems": 16,
+            "description": "Distinct non-empty telemetry SDK and service.version tuples observed for the service, sorted ordinally (nulls last) and capped at 16 entries."
+          },
+          "resource_sdks_truncated": {
+            "type": "boolean",
+            "description": "True when more than 16 distinct non-empty SDK tuples exist for the service; omitted otherwise."
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Tools.ObservedScope"
+            },
+            "description": "Distinct observed instrumentation scopes ordered by signal (traces, metrics, logs), record_count descending, then scope_name, scope_version, and scope_schema_url ascending (nulls last)."
+          },
+          "coverage_limits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Tools.CoverageLimit"
+            },
+            "description": "Machine-readable disclosures of silent signals, ingestion lag, clock-skewed window mismatches, and build-time diagnostics unavailable over OTLP."
+          }
+        },
+        "unevaluatedProperties": {
+          "not": {}
+        },
+        "description": "A field projection of ServiceCoverage; omitted members were not requested."
       },
       "Tools.ProjectedSessionDetail": {
         "type": "object",
@@ -2581,6 +2835,63 @@
           "not": {}
         },
         "description": "A projected trace. An omitted field was not requested; it is not a fabricated value."
+      },
+      "Tools.ServiceCoverage": {
+        "type": "object",
+        "required": [
+          "service",
+          "scope_count",
+          "signals",
+          "resource_sdks",
+          "scopes",
+          "coverage_limits"
+        ],
+        "properties": {
+          "service": {
+            "type": "string"
+          },
+          "scope_count": {
+            "$ref": "#/components/schemas/Common.Count",
+            "description": "Total distinct matching scopes before max_bytes pagination."
+          },
+          "signals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Tools.SignalStatus"
+            },
+            "description": "Per-signal activity for the queried signals, matching sources_status on the same snapshot."
+          },
+          "resource_sdks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Tools.ObservedSdk"
+            },
+            "maxItems": 16,
+            "description": "Distinct non-empty telemetry SDK and service.version tuples observed for the service, sorted ordinally (nulls last) and capped at 16 entries."
+          },
+          "resource_sdks_truncated": {
+            "type": "boolean",
+            "description": "True when more than 16 distinct non-empty SDK tuples exist for the service; omitted otherwise."
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Tools.ObservedScope"
+            },
+            "description": "Distinct observed instrumentation scopes ordered by signal (traces, metrics, logs), record_count descending, then scope_name, scope_version, and scope_schema_url ascending (nulls last)."
+          },
+          "coverage_limits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Tools.CoverageLimit"
+            },
+            "description": "Machine-readable disclosures of silent signals, ingestion lag, clock-skewed window mismatches, and build-time diagnostics unavailable over OTLP."
+          }
+        },
+        "unevaluatedProperties": {
+          "not": {}
+        },
+        "description": "Observed OTLP instrumentation coverage for one service in the requested window."
       },
       "Tools.SessionCommand": {
         "type": "object",

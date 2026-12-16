@@ -474,6 +474,7 @@ internal sealed partial class DuckDbStore
             SessionsSearchQuery q => q.Window,
             SessionsGetQuery q => q.Window,
             NamesSentQuery q => q.Window,
+            InstrumentationStatusQuery q => q.Window,
             null => throw new UnreachableException()
         };
 
@@ -518,6 +519,9 @@ internal sealed partial class DuckDbStore
             SessionsGetQuery q => RunSessionsGetSql(connection, tx, handle, q.SessionId, logsEnd, ct),
             NamesSentQuery => RunNamesSentSql(connection, tx, handle, windowSpec.Service, windowSpec.Attributes,
                 startNano, tracesEnd, logsEnd, endNano, ct),
+            InstrumentationStatusQuery q => RunInstrumentationStatusSql(connection, tx, handle,
+                windowSpec.Service ?? throw new InvalidOperationException("instrumentation_status requires service."),
+                q.Signal, q.ScopePrefix, windowSpec.Attributes, startNano, tracesEnd, logsEnd, endNano, ct),
             null => throw new UnreachableException()
         };
 

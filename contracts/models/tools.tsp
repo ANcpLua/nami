@@ -242,6 +242,123 @@ model NameUse {
   @encodedName("application/json", "last_seen") lastSeen: Timestamp;
 }
 
+@doc("Inspect one service's instrumentation coverage as observed over OTLP in the window (since, default the last hour): per-signal activity (traces, metrics, logs), observed telemetry SDKs, distinct instrumentation scopes with counts, metric instrument counts, and sample names, plus explicit coverage_limits naming silent signals, ingestion lag, and build-time diagnostics NAMI001-NAMI003 that do not travel over OTLP. Requires service (exact, case-sensitive service.name from sources_status). Narrow scopes with signal or scope_prefix, or filter records with session_id and attributes. Scopes are ordered by signal (traces, metrics, logs), then record_count descending, and paged under max_bytes via next_cursor.")
+@jsonSchema
+model InstrumentationStatusInput {
+  ...OmitProperties<ToolReadInput, "service">;
+
+  @doc("Exact, case-sensitive service.name to inspect (from sources_status).")
+  @minLength(1)
+  @maxLength(256)
+  service: string;
+
+  @doc("Restrict coverage.signals, coverage.scopes, coverage.resource_sdks, signal coverage_limits, and freshness to one signal.")
+  signal?: TelemetrySignal;
+
+  @doc("Exact, case-sensitive literal prefix filter on scope_name (no wildcards; unnamed scopes do not match). Narrows coverage.scopes and coverage.scope_count without altering coverage.signals, coverage.resource_sdks, or freshness.examined.")
+  @minLength(1)
+  @maxLength(256)
+  @encodedName("application/json", "scope_prefix")
+  scopePrefix?: string;
+}
+
+@doc("Observed OTLP instrumentation coverage for one service and evidence completeness.")
+@jsonSchema
+model InstrumentationStatusResult extends ToolResult {
+  coverage: ProjectedServiceCoverage;
+}
+
+@doc("Observed OTLP instrumentation coverage for one service in the requested window.")
+model ServiceCoverage {
+  service: string;
+
+  @doc("Total distinct matching scopes before max_bytes pagination.")
+  @encodedName("application/json", "scope_count")
+  scopeCount: Count;
+
+  @doc("Per-signal activity for the queried signals, matching sources_status on the same snapshot.")
+  signals: SignalStatus[];
+
+  @doc("Distinct non-empty telemetry SDK and service.version tuples observed for the service, sorted ordinally (nulls last) and capped at 16 entries.")
+  @encodedName("application/json", "resource_sdks")
+  @maxItems(16)
+  resourceSdks: ObservedSdk[];
+
+  @doc("True when more than 16 distinct non-empty SDK tuples exist for the service; omitted otherwise.")
+  @encodedName("application/json", "resource_sdks_truncated")
+  resourceSdksTruncated?: boolean;
+
+  @doc("Distinct observed instrumentation scopes ordered by signal (traces, metrics, logs), record_count descending, then scope_name, scope_version, and scope_schema_url ascending (nulls last).")
+  scopes: ObservedScope[];
+
+  @doc("Machine-readable disclosures of silent signals, ingestion lag, clock-skewed window mismatches, and build-time diagnostics unavailable over OTLP.")
+  @encodedName("application/json", "coverage_limits")
+  coverageLimits: CoverageLimit[];
+}
+
+@doc("One distinct telemetry SDK and service.version tuple observed in resource attributes.")
+model ObservedSdk {
+  @encodedName("application/json", "telemetry_sdk_name")
+  telemetrySdkName?: string;
+
+  @encodedName("application/json", "telemetry_sdk_version")
+  telemetrySdkVersion?: string;
+
+  @encodedName("application/json", "telemetry_sdk_language")
+  telemetrySdkLanguage?: string;
+
+  @encodedName("application/json", "service_version")
+  serviceVersion?: string;
+}
+
+@doc("One distinct instrumentation scope observed in a signal within the requested window.")
+model ObservedScope {
+  signal: TelemetrySignal;
+
+  @encodedName("application/json", "scope_name")
+  scopeName?: string;
+
+  @encodedName("application/json", "scope_version")
+  scopeVersion?: string;
+
+  @encodedName("application/json", "scope_schema_url")
+  scopeSchemaUrl?: string;
+
+  @doc("Spans, active metric series, or log records observed for this scope in the window.")
+  @encodedName("application/json", "record_count")
+  recordCount: Count;
+
+  @doc("Distinct metric instruments observed for this scope; present only on metrics rows.")
+  @encodedName("application/json", "instrument_count")
+  instrumentCount?: Count;
+
+  @encodedName("application/json", "last_seen")
+  lastSeen: Timestamp;
+
+  @doc("Up to 3 most frequent non-empty span names, metric names, or log event names in the window; omitted when none exist.")
+  @encodedName("application/json", "sample_names")
+  @minItems(1)
+  @maxItems(3)
+  sampleNames?: string[];
+}
+
+@doc("Machine-readable reason why observed OTLP coverage is incomplete or stops short of build-time diagnostics.")
+enum CoverageLimitKind {
+  signalNeverSeen: "signal_never_seen",
+  signalSilentInWindow: "signal_silent_in_window",
+  signalFilteredEmpty: "signal_filtered_empty",
+  signalWatermarkBehind: "signal_watermark_behind",
+  signalActiveNoWindowRecords: "signal_active_no_window_records",
+  buildDiagnosticsUnavailable: "build_diagnostics_unavailable",
+}
+
+@doc("One machine-readable disclosure of why observed OTLP coverage is incomplete or stops short of build-time diagnostics.")
+model CoverageLimit {
+  kind: CoverageLimitKind;
+  signal?: TelemetrySignal;
+  message: string;
+}
+
 @doc("A field projection of SourceStatus; omitted members were not requested.")
 model ProjectedSourceStatus {
   ...OptionalProperties<SourceStatus>;
@@ -270,4 +387,9 @@ model ProjectedChange {
 @doc("A field projection of CheckedName; omitted members were not requested.")
 model ProjectedCheckedName {
   ...OptionalProperties<CheckedName>;
+}
+
+@doc("A field projection of ServiceCoverage; omitted members were not requested.")
+model ProjectedServiceCoverage {
+  ...OptionalProperties<ServiceCoverage>;
 }
