@@ -66,6 +66,13 @@ public sealed class FixtureProject : IAsyncDisposable
         return this;
     }
 
+    /// <summary>Adds a package reference, restored from nuget.org into the project's own cache.</summary>
+    public FixtureProject AddPackageReference(string id, string version)
+    {
+        Definition.AddPackageReference(id, version);
+        return this;
+    }
+
     /// <summary>Runs the analyzers and generators of a built assembly in the project's compilation.</summary>
     public FixtureProject AddAnalyzerReference(string path)
     {
