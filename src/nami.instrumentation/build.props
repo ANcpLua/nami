@@ -1,0 +1,7 @@
+<Project>
+  <!-- What the package's build/ folder gives the application: the compiler accepts interceptors from
+       nami's generated namespace. A project in this repository imports the file itself. -->
+  <PropertyGroup>
+    <InterceptorsNamespaces>$(InterceptorsNamespaces);Nami.Instrumentation.Generated</InterceptorsNamespaces>
+  </PropertyGroup>
+</Project>

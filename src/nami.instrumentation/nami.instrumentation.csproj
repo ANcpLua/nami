@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- What an application gets from nami at run time: the OpenTelemetry SDK listening to every source and
+       meter of the process, exported over OTLP. The application's generated module initializer starts it
+       (src/nami.instrumentation.generators); docs/specs/instrumentation.md has the design and its evidence. -->
+  <PropertyGroup>
+    <RootNamespace>Nami.Instrumentation</RootNamespace>
+    <AssemblyName>Nami.Instrumentation</AssemblyName>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol"/>
+  </ItemGroup>
+</Project>
