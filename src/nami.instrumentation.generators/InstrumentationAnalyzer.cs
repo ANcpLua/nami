@@ -77,7 +77,7 @@ public sealed class InstrumentationAnalyzer : DiagnosticAnalyzer
             var flow = new ChatClientFlow(start.Compilation.Assembly, start.Compilation.Options.OutputKind == OutputKind.DynamicallyLinkedLibrary);
             var builders = new ConcurrentBag<BuilderUse>();
             var canIntercept = ChatClientShapes.CanIntercept(start.Compilation);
-            var origins = new ConcurrentBag<(IOperation Client, ISymbol Member, string Name, bool Sure)>();
+            var origins = new ConcurrentBag<(IOperation Client, ISymbol Member, string Name, Sureness Sure)>();
             start.RegisterOperationAction(operation => ReadBuilder(operation, builders, canIntercept), OperationKind.Invocation,
                 OperationKind.LocalReference, OperationKind.ParameterReference, OperationKind.FieldReference, OperationKind.PropertyReference);
             start.RegisterOperationAction(operation =>
@@ -102,8 +102,10 @@ public sealed class InstrumentationAnalyzer : DiagnosticAnalyzer
                 foreach (var (client, member, name, sure) in origins)
                     switch (flow.From(client, member))
                     {
-                        case Reach.Called when sure:
+                        case Reach.Called when sure == Sureness.Sure:
                             end.ReportDiagnostic(Unsupported(client, $"model calls made on {name}. {WhereSwitchedOn}this client is called without a builder"));
+                            break;
+                        case Reach.Unseen when sure == Sureness.OnlyIfCalled:
                             break;
                         case Reach.Called or Reach.Unseen:
                             end.ReportDiagnostic(Unsupported(client, $"model calls made on {name}. {WhereSwitchedOn}the build cannot see that this client goes into a builder",
@@ -112,6 +114,19 @@ public sealed class InstrumentationAnalyzer : DiagnosticAnalyzer
                     }
             });
         });
+    }
+
+    /// <summary>What a model call on a client says of it.</summary>
+    private enum Sureness
+    {
+        /// <summary>The client was made here: a call on it is not reported.</summary>
+        Sure,
+
+        /// <summary>A generic method returned it, and may have found one that is.</summary>
+        Unsure,
+
+        /// <summary>Taken out from beneath a pipeline, often for a call of the provider's own: only a model call counts.</summary>
+        OnlyIfCalled
     }
 
     private static Diagnostic Unsupported(IOperation place, string text, string certainty = "Not") =>
@@ -157,8 +172,10 @@ public sealed class InstrumentationAnalyzer : DiagnosticAnalyzer
         if (!ChatClientShapes.IsBuilder(context.Operation.Type) || HolderOf(context.Operation) is not { } builder) return;
         var call = context.Operation.Parent is IArgumentOperation argument ? argument.Parent : context.Operation.Parent as IInvocationOperation;
         if (call is not (IInvocationOperation or IObjectCreationOperation)) return;
-        // Handed to code that gives no builder back, it may be built there.
-        builders.Add(new BuilderUse(builder, call, context.ContainingSymbol, !ChatClientShapes.IsBuilder(call.Type)));
+        var builds = call is IInvocationOperation invocation && ChatClientShapes.IsBuild(invocation.TargetMethod);
+        // A method of the application that takes the builder builds it if it builds its parameter.
+        var taken = (context.Operation.Parent as IArgumentOperation)?.Parameter;
+        builders.Add(new BuilderUse(builder, call, builds, builds || ChatClientShapes.IsBuilder(call.Type) ? null : taken));
     }
 
     private static ISymbol? HolderOf(IOperation operation) => operation switch
@@ -171,35 +188,39 @@ public sealed class InstrumentationAnalyzer : DiagnosticAnalyzer
     };
 
     /// <summary>
-    ///     Layers added to a builder that was built before: in an earlier statement around them, or, for a builder that
-    ///     a type keeps, in another member than the constructor that sets it up.
+    ///     Layers added to a builder that was surely built before, in an earlier statement around them. A type that keeps
+    ///     its builder may call its members in any order, and is not judged.
     /// </summary>
-    private static IEnumerable<IOperation> LateLayers(ConcurrentBag<BuilderUse> builders) =>
-        builders.Where(layer => !layer.Builds && builders.Any(build =>
-                build.Builds && SymbolEqualityComparer.Default.Equals(build.Builder, layer.Builder) &&
-                (SymbolEqualityComparer.Default.Equals(build.Member, layer.Member)
-                    ? IsBefore(build.Call.Syntax, layer.Call.Syntax)
-                    : layer.Builder is IFieldSymbol or IPropertySymbol &&
-                      layer.Member is IMethodSymbol { MethodKind: not (MethodKind.Constructor or MethodKind.StaticConstructor) })))
+    private static IEnumerable<IOperation> LateLayers(ConcurrentBag<BuilderUse> builders)
+    {
+        return builders.Where(layer => !layer.Builds && layer.PassedTo is null && builders.Any(build =>
+                SymbolEqualityComparer.Default.Equals(build.Builder, layer.Builder) && IsBefore(build.Call.Syntax, layer.Call.Syntax) &&
+                (build.Builds || IsBuilt(build.PassedTo, []))))
             .Select(static layer => layer.Call);
 
+        bool IsBuilt(ISymbol? parameter, HashSet<ISymbol> seen) =>
+            parameter is not null && seen.Add(parameter) &&
+            builders.Any(use => SymbolEqualityComparer.Default.Equals(use.Builder, parameter) && (use.Builds || IsBuilt(use.PassedTo, seen)));
+    }
+
     private static bool IsBefore(SyntaxNode build, SyntaxNode layer) =>
-        build.FirstAncestorOrSelf<StatementSyntax>() is { } statement and not ReturnStatementSyntax &&
+        build.SyntaxTree == layer.SyntaxTree && build.FirstAncestorOrSelf<StatementSyntax>() is { } statement and not ReturnStatementSyntax &&
         statement.Span.End <= layer.SpanStart &&
-        (statement.Parent is GlobalStatementSyntax global ? global.Parent : statement.Parent) is { } around &&
+        // Within if and else without braces neither branch comes before the other.
+        (statement.Parent is GlobalStatementSyntax global ? global.Parent : statement.Parent) is (BlockSyntax or CompilationUnitSyntax or SwitchSectionSyntax) and { } around &&
         around.Span.Contains(layer.Span);
 
-    /// <summary>A place where a builder is built or gets a layer.</summary>
-    private readonly struct BuilderUse(ISymbol builder, IOperation call, ISymbol member, bool builds)
+    /// <summary>A place where a builder is built, gets a layer or is passed on.</summary>
+    private readonly struct BuilderUse(ISymbol builder, IOperation call, bool builds, ISymbol? passedTo)
     {
         public ISymbol Builder { get; } = builder;
         public IOperation Call { get; } = call;
-        public ISymbol Member { get; } = member;
         public bool Builds { get; } = builds;
+        public ISymbol? PassedTo { get; } = passedTo;
     }
 
     private static void Read(OperationAnalysisContext context, ChatClientFlow flow,
-        ConcurrentBag<(IOperation Client, ISymbol Member, string Name, bool Sure)> origins, Func<ITypeSymbol?, bool> isClient)
+        ConcurrentBag<(IOperation Client, ISymbol Member, string Name, Sureness Sure)> origins, Func<ITypeSymbol?, bool> isClient)
     {
         var member = context.ContainingSymbol;
         switch (context.Operation)
@@ -225,7 +246,7 @@ public sealed class InstrumentationAnalyzer : DiagnosticAnalyzer
                 break;
             case IObjectCreationOperation creation:
                 if (isClient(creation.Type) && !TakesClient(creation.Arguments))
-                    origins.Add((creation, member, $"this {creation.Type!.Name}", true));
+                    origins.Add((creation, member, $"this {creation.Type!.Name}", Sureness.Sure));
                 else if (creation.Type is { Name: "ServiceDescriptor" } && MadeFrom(creation.Arguments) is { } described)
                     context.ReportDiagnostic(Registered(creation, described, "ServiceDescriptor"));
                 break;
@@ -249,10 +270,10 @@ public sealed class InstrumentationAnalyzer : DiagnosticAnalyzer
                         var type = method.ReturnType;
                         if (type is { TypeKind: TypeKind.Class, IsAbstract: false } && !ChatClientShapes.IsLayer(type) &&
                             (asksClient || !method.Name.StartsWith("Get", StringComparison.Ordinal)))
-                            origins.Add((call, member, $"the {type.Name} {method.Name} returns", false));
+                            origins.Add((call, member, $"the {type.Name} {method.Name} returns", asksClient ? Sureness.OnlyIfCalled : Sureness.Unsure));
                     }
                     else if (flow.IsOwn(method)) flow.AddUse(method, call, member);
-                    else if (!asksClient) origins.Add((call, member, $"the chat client {method.Name} returns", true));
+                    else if (!asksClient) origins.Add((call, member, $"the chat client {method.Name} returns", Sureness.Sure));
                 }
 
                 break;

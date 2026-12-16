@@ -497,13 +497,63 @@ public sealed partial class InstrumentationGeneratorTests(TestContext context)
                                                   }
                                               }
 
-                                              /// Keeps a builder: what its constructor adds is there before any Build, what a method adds may come later.
+                                              /// Keeps a builder and adds to it in members that may be called in any order.
                                               internal sealed class KeepsBuilder
                                               {
                                                   private readonly ChatClientBuilder _builder = new SilentModel().AsBuilder();
-                                                  public KeepsBuilder() => _builder.UseLogging();
+                                                  public KeepsBuilder WithTools() { _builder.UseFunctionInvocation(); return this; }
                                                   public IChatClient Build() => _builder.Build();
-                                                  public void AddTools() => _builder.UseFunctionInvocation(); // NAMI002 Perhaps not
+                                              }
+
+                                              /// A provider's client with calls of its own beside the chat, as a library brings it.
+                                              internal static class LocalModel
+                                              {
+                                                  public static async Task<IChatClient> PullAsync(AnthropicClient anthropic)
+                                                  {
+                                                      var client = anthropic.AsIChatClient("m");
+                                                      Console.WriteLine(client.GetHashCode());
+                                                      return client.AsBuilder().Build();
+                                                  }
+
+                                                  public static string? Other(IChatClient built) => built.GetService<SilentModel>()?.ToString();
+
+                                                  public static IChatClient Defaults(ChatClientBuilder builder)
+                                                  {
+                                                      AddDefaults(builder);
+                                                      builder.UseFunctionInvocation();
+                                                      return builder.Build();
+                                                  }
+
+                                                  public static IChatClient Either(ChatClientBuilder builder, bool tools)
+                                                  {
+                                                      IChatClient client;
+                                                      if (!tools) client = builder.Build(); else client = builder.UseFunctionInvocation().Build();
+                                                      return client;
+                                                  }
+
+                                                  public static IChatClient BuiltByHelper(ChatClientBuilder builder)
+                                                  {
+                                                      Finish(builder);
+                                                      builder.UseFunctionInvocation(); // NAMI002 Perhaps not
+                                                      return builder.Build();
+                                                  }
+
+                                                  public static async Task SameName(Unrelated unrelated)
+                                                  {
+                                                      await unrelated.AskAsync();
+                                                      IChatClient chat = new SilentModel();
+                                                      chat = chat.AsBuilder().Build();
+                                                      await AskAsync();
+                                                      async Task AskAsync() => await chat.GetResponseAsync("hello");
+                                                  }
+
+                                                  private static void AddDefaults(ChatClientBuilder builder) => builder.UseLogging();
+                                                  private static void Finish(ChatClientBuilder builder) => builder.Build();
+                                              }
+
+                                              internal sealed class Unrelated
+                                              {
+                                                  public Task AskAsync() => Task.CompletedTask;
                                               }
                                               internal sealed class Opaque(IChatClient inner) : DelegatingChatClient(inner);
                                               internal sealed class Canned() : DelegatingChatClient(new SilentModel());

@@ -240,7 +240,12 @@ der Stelle nimmt sie zurück.
   das Modell gilt das nicht: Dort meldet nami, was die Werkzeuge fragen, aber die wiederholten Fragen an das Modell
   stehen in einem Span. Der Build nennt diese Form.
 - Gibt eine Schicht der Anwendung Aufrufe an einen eigenen Worker ab, geht der Ablauf verloren, in dem der Vermerk steht:
-  Meldet ein späterer Builder den Aufruf selbst, können zwei Spans entstehen.
+  Meldet ein späterer Builder den Aufruf selbst, können zwei Spans entstehen. Bricht die Anwendung zudem einen Stream ab,
+  ohne ihn zu schließen, fehlen die späteren Spans, die über diesen Worker gehen.
+- Um `FunctionInvokingChatClient`, von Hand direkt um einen Router über gebauten Clients gelegt, entstehen zwei Spans je
+  Modellaufruf: nami kann dort die Fragen der Werkzeuge nicht von denen des Routers trennen und lässt beide melden.
+- Behält ein Typ seinen Builder in einem Feld, weiß der Build nicht, in welcher Reihenfolge seine Methoden gerufen werden,
+  und nennt Schichten nicht, die nach dem ersten Bau dazukommen.
 - Den Schalter von OpenAI liest nami beim Bau der Kette, OpenAI beim Erzeugen seines Clients. Stellt die Anwendung ihn
   dazwischen um, stimmen beide nicht überein.
 - Der Span über einem Router trägt keinen Anbieter und kein angefragtes Modell, wenn der Router sie nicht nennt.

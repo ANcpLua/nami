@@ -187,7 +187,18 @@ internal sealed class ChatClientFlow(IAssemblySymbol application, bool isLibrary
                         continue;
                     }
 
-                    if (Ask(call.TargetMethod.Name) != Reach.Builder) add(new Use(Ask(call.TargetMethod.Name) ?? Reach.Unseen));
+                    // A provider's client has calls of its own beside the chat: PullModelAsync of a local model's client.
+                    if (Ask(call.TargetMethod.Name) is { } does)
+                    {
+                        if (does == Reach.Called) add(new Use(does));
+                    }
+                    else if (IsOwn(call.TargetMethod)) add(new Use(Reach.Unseen));
+
+                    return;
+                case IMethodReferenceOperation reference when reference.Instance == value:
+                    if (Ask(reference.Method.Name) == Reach.Called || IsOwn(reference.Method)) add(new Use(Reach.Unseen));
+                    return;
+                case IMemberReferenceOperation:
                     return;
                 // Dropped, compared or disposed: no model call.
                 case IExpressionStatementOperation or IBinaryOperation or IIsTypeOperation or IUsingOperation or INameOfOperation:
@@ -295,7 +306,8 @@ internal sealed class ChatClientFlow(IAssemblySymbol application, bool isLibrary
         var first = int.MaxValue;
         foreach (var name in scope?.DescendantNodes().OfType<IdentifierNameSyntax>() ?? [])
         {
-            if (name.Identifier.ValueText != function.Identifier.ValueText || function.Span.Contains(name.Span)) continue;
+            if (name.Identifier.ValueText != function.Identifier.ValueText || function.Span.Contains(name.Span) ||
+                (name.Parent is MemberAccessExpressionSyntax access && access.Name == name) || name.Parent is MemberBindingExpressionSyntax) continue;
             // Called by another local function, it runs where that one is called.
             var caller = name.Ancestors().TakeWhile(node => node != scope).OfType<LocalFunctionStatementSyntax>().LastOrDefault();
             first = Math.Min(first, caller is null ? name.SpanStart : FirstCall(caller, seen));
