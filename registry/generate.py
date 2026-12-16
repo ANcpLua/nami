@@ -19,7 +19,7 @@ from materialize import materialize
 ROOT = Path(__file__).resolve().parent.parent
 CORE_TAG = 'v1.45.0'
 CORE_COMMIT = 'fb30ca17193b551473b1f43c315482918ab6987c'
-GENAI_COMMIT = 'e6658f14c9d9ea0760825f029cb82e7673f48fab'
+GENAI_COMMIT = 'c88deb2806025eff4778cf9e5ab09994072f0c47'
 WEAVER_VERSION = '0.29.0'
 CORE_URL = 'https://github.com/open-telemetry/semantic-conventions.git'
 GENAI_URL = 'https://github.com/open-telemetry/semantic-conventions-genai.git'
@@ -106,7 +106,7 @@ def migration_diagnostic(kind, value, workspace):
             # This immutable GenAI revision omits the signal requirement level.
             # Do not accept this exception for arbitrary revisions or source files.
             authored=Path(workspace)/'genai/model/a2a/spans.yaml'
-            return GENAI_COMMIT == 'e6658f14c9d9ea0760825f029cb82e7673f48fab' and value.get('path_or_url') in (str(authored),str(authored.resolve()))
+            return GENAI_COMMIT == 'c88deb2806025eff4778cf9e5ab09994072f0c47' and value.get('path_or_url') in (str(authored),str(authored.resolve()))
         return group in ('span.gen_ai.fetch_response.client','entity.gen_ai.main_agent','metric.gen_ai.invoke_agent.inference_calls','metric.gen_ai.invoke_agent.tool_calls') and '/genai/model/' in value.get('path_or_url','')
     if kind == 'InvalidAttributeWarning':
         if value.get('attribute_id') in ('faas.invocation_id','faas.time') and value.get('group_id') == 'registry.faas.deprecated' and value.get('error') == 'Missing stability field.':
@@ -207,7 +207,10 @@ def main():
         # catalog are taken from those records, so a move of a pinned registry moves them too.
         sources={v.get('annotations',{}).get('nami.source_schema') for v in normalized['attribute_catalog']}
         core_schemas=sorted(s for s in sources if s and re.fullmatch(r'https://opentelemetry\.io/schemas/\d+\.\d+\.\d+',s))
-        genai_schemas=sorted(s for s in sources if s and s.startswith('https://opentelemetry.io/schemas/gen-ai'))
+        # GenAI renamed its schema URL from gen-ai-dev/... to semconv-genai-dev/... (GenAI #733, #742),
+        # so the expected URL is the one the pinned GenAI manifest declares, not a prefix.
+        genai_schema_url=re.search(r'^schema_url:\s*(\S+)\s*$',genai_manifest,re.M).group(1)
+        genai_schemas=sorted(s for s in sources if s==genai_schema_url)
         if core_schemas!=['https://opentelemetry.io/schemas/'+CORE_TAG.removeprefix('v')] or len(genai_schemas)!=1:
             raise RuntimeError('Unexpected source schemas in the resolved catalog: '+json.dumps(sorted(s for s in sources if s)))
         destinations=[('csharp','internal/nami.semconv/Generated'),('markdown','docs/semconv')]

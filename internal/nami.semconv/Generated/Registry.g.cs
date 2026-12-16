@@ -17,24 +17,24 @@ public sealed record AttributeDefinition(string Key, string Type, Stability Stab
 public static class RegistryInfo
 {
     public const string CoreSchemaUrl = "https://opentelemetry.io/schemas/1.45.0";
-    public const string GenAiSchemaUrl = "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev";
+    public const string GenAiSchemaUrl = "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased";
     public const string NamiSchemaUrl = "https://ancplua.github.io/nami/schemas/0.5.0";
     public const string WeaverVersion = "0.29.0";
     public const string CoreCommit = "fb30ca17193b551473b1f43c315482918ab6987c";
-    public const string GenAiCommit = "e6658f14c9d9ea0760825f029cb82e7673f48fab";
+    public const string GenAiCommit = "c88deb2806025eff4778cf9e5ab09994072f0c47";
 }
 
 public static class AttributeCatalog
 {
     private static readonly AttributeDefinition[] Definitions =
     [
-        new("a2a.message.id", "string", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("a2a.message.reference_task_ids", "string[]", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("a2a.method.name", "enum", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("a2a.protocol.version", "string", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("a2a.task.id", "string", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("a2a.task.state", "enum", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("a2a.tenant", "string", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
+        new("a2a.message.id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("a2a.message.reference_task_ids", "string[]", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("a2a.method.name", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("a2a.protocol.version", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("a2a.task.id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("a2a.task.state", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("a2a.tenant", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
         new("android.app.state", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
         new("android.os.api_level", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
         new("android.state", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "android.app.state"),
@@ -80,8 +80,8 @@ public static class AttributeCatalog
         new("aspnetcore.routing.match_status", "enum", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
         new("aspnetcore.sign_in.is_persistent", "boolean", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
         new("aspnetcore.user.is_authenticated", "boolean", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aws.bedrock.guardrail.id", "string", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("aws.bedrock.knowledge_base.id", "string", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
+        new("aws.bedrock.guardrail.id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("aws.bedrock.knowledge_base.id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
         new("aws.dynamodb.attribute_definitions", "string[]", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
         new("aws.dynamodb.attributes_to_get", "string[]", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
         new("aws.dynamodb.consistent_read", "boolean", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
@@ -402,91 +402,94 @@ public static class AttributeCatalog
         new("gcp.pubsub.message.ack_id", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
         new("gcp.pubsub.message.delivery_attempt", "int", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
         new("gcp.pubsub.message.ordering_key", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("gen_ai.agent.description", "string", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.agent.id", "string", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.agent.name", "string", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.agent.version", "string", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.conversation.compacted", "boolean", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.conversation.id", "string", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.data_source.id", "string", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.embeddings.dimension.count", "int", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.evaluation.explanation", "string", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.evaluation.name", "string", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.evaluation.score.label", "string", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.evaluation.score.value", "double", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.input.messages", "any", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.input.messages_ref", "string", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.main_agent.description", "string", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.main_agent.id", "string", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.main_agent.name", "string", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.memory.query.text", "string", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.memory.record.count", "int", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.memory.record.id", "string", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.memory.records", "any", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.memory.store.id", "string", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.operation.name", "enum", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.output.messages", "any", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.output.messages_ref", "string", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.output.type", "enum", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.prompt.name", "string", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.prompt.variable", "template[string]", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.prompt.version", "string", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.provider.name", "enum", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.realtime_session.id", "string", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.request.choice.count", "int", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.request.encoding_formats", "string[]", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.request.frequency_penalty", "double", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.request.max_tokens", "int", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.request.model", "string", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.request.presence_penalty", "double", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.request.previous_response.id", "string", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.request.reasoning.level", "string", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.request.seed", "int", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.request.stop_sequences", "string[]", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.request.stream", "boolean", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.request.stream_cursor", "string", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.request.temperature", "double", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.request.top_k", "int", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.request.top_p", "double", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.response.finish_reasons", "string[]", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.response.id", "string", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.response.model", "string", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.response.status", "enum", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.response.time_to_first_chunk", "double", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.retrieval.documents", "any", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.retrieval.query.text", "string", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.retrieval.top_k", "int", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.skill.description", "string", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.skill.name", "string", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.skill.resource.name", "string", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.skill.source.uri", "string", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.system_instructions", "any", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.system_instructions_ref", "string", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.token.modality", "enum", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.tool.call.arguments", "any", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.tool.call.id", "string", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.tool.call.result", "any", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.tool.definitions", "any", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.tool.definitions_ref", "string", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.tool.description", "string", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.tool.name", "string", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.tool.type", "string", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.transfer.mode", "enum", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.transfer.target.name", "string", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.usage.audio.cache_read.input_tokens", "int", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.usage.audio.input_tokens", "int", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.usage.audio.output_tokens", "int", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.usage.cache_read.input_tokens", "int", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.usage.cache_write.input_tokens", "int", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.usage.image.cache_read.input_tokens", "int", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.usage.image.input_tokens", "int", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.usage.image.output_tokens", "int", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.usage.input_tokens", "int", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.usage.output_tokens", "int", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.usage.reasoning.output_tokens", "int", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.usage.text.cache_read.input_tokens", "int", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.usage.text.input_tokens", "int", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("gen_ai.usage.text.output_tokens", "int", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
+        new("gen_ai.agent.description", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.agent.id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.agent.invocation.root", "boolean", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.agent.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.agent.version", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.conversation.compacted", "boolean", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.conversation.id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.data_source.id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.embeddings.dimension.count", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.evaluation.explanation", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.evaluation.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.evaluation.score.label", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.evaluation.score.value", "double", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.input.messages", "any", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.input.messages_ref", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.main_agent.description", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.main_agent.id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.main_agent.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.memory.query.text", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.memory.record.count", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.memory.record.id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.memory.records", "any", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.memory.store.id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.operation.name", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.output.messages", "any", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.output.messages_ref", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.output.type", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.prompt.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.prompt.variables", "any", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.prompt.version", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.provider.name", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.realtime_session.id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.request.choice.count", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.request.encoding_formats", "string[]", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.request.frequency_penalty", "double", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.request.max_tokens", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.request.model", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.request.presence_penalty", "double", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.request.previous_response.id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.request.reasoning.level", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.request.seed", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.request.service_tier", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.request.stop_sequences", "string[]", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.request.stream", "boolean", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.request.stream_cursor", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.request.temperature", "double", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.request.top_k", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.request.top_p", "double", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.response.finish_reasons", "string[]", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.response.id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.response.model", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.response.service_tier", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.response.status", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.response.time_to_first_chunk", "double", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.retrieval.documents", "any", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.retrieval.query.text", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.retrieval.top_k", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.skill.description", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.skill.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.skill.resource.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.skill.source.uri", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.system_instructions", "any", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.system_instructions_ref", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.token.modality", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.tool.call.arguments", "any", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.tool.call.id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.tool.call.result", "any", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.tool.definitions", "any", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.tool.definitions_ref", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.tool.description", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.tool.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.tool.type", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.transfer.mode", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.transfer.target.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.usage.audio.cache_read.input_tokens", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.usage.audio.input_tokens", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.usage.audio.output_tokens", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.usage.cache_read.input_tokens", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.usage.cache_write.input_tokens", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.usage.image.cache_read.input_tokens", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.usage.image.input_tokens", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.usage.image.output_tokens", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.usage.input_tokens", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.usage.output_tokens", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.usage.reasoning.output_tokens", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.usage.text.cache_read.input_tokens", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.usage.text.input_tokens", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.usage.text.output_tokens", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
         new("geo.continent.code", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
         new("geo.country.iso_code", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
         new("geo.locality.name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
@@ -692,10 +695,10 @@ public static class AttributeCatalog
         new("log.iostream", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
         new("log.record.original", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
         new("log.record.uid", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("mcp.method.name", "enum", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("mcp.protocol.version", "string", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("mcp.resource.uri", "string", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("mcp.session.id", "string", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
+        new("mcp.method.name", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("mcp.protocol.version", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("mcp.resource.uri", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("mcp.session.id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
         new("message.compressed_size", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", null),
         new("message.id", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", null),
         new("message.type", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", null),
@@ -802,10 +805,8 @@ public static class AttributeCatalog
         new("onc_rpc.procedure.number", "int", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
         new("onc_rpc.program.name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
         new("onc_rpc.version", "int", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("openai.api.type", "enum", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("openai.request.service_tier", "enum", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("openai.response.service_tier", "string", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
-        new("openai.response.system_fingerprint", "string", Stability.Development, "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev", null),
+        new("openai.api.type", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("openai.response.system_fingerprint", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
         new("openshift.clusterquota.name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
         new("openshift.clusterquota.uid", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
         new("opentracing.ref_type", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", null),
@@ -2369,12 +2370,6 @@ public static class AttributeStability
         {
             "chat_completions" => Stability.Development,
             "responses" => Stability.Development,
-            _ => Stability.Unknown
-        },
-        "openai.request.service_tier" => value switch
-        {
-            "auto" => Stability.Development,
-            "default" => Stability.Development,
             _ => Stability.Unknown
         },
         "opentracing.ref_type" => value switch
@@ -4039,6 +4034,7 @@ public static class GenAiAttributes
 {
     public const string AgentDescription = "gen_ai.agent.description";
     public const string AgentId = "gen_ai.agent.id";
+    public const string AgentInvocationRoot = "gen_ai.agent.invocation.root";
     public const string AgentName = "gen_ai.agent.name";
     public const string AgentVersion = "gen_ai.agent.version";
     public const string ConversationCompacted = "gen_ai.conversation.compacted";
@@ -4095,7 +4091,7 @@ public static class GenAiAttributes
         public const string Speech = "speech";
     }
     public const string PromptName = "gen_ai.prompt.name";
-    public const string PromptVariable = "gen_ai.prompt.variable";
+    public const string PromptVariables = "gen_ai.prompt.variables";
     public const string PromptVersion = "gen_ai.prompt.version";
     public const string ProviderName = "gen_ai.provider.name";
     public static class ProviderNameValues
@@ -4128,6 +4124,7 @@ public static class GenAiAttributes
     public const string RequestPreviousResponseId = "gen_ai.request.previous_response.id";
     public const string RequestReasoningLevel = "gen_ai.request.reasoning.level";
     public const string RequestSeed = "gen_ai.request.seed";
+    public const string RequestServiceTier = "gen_ai.request.service_tier";
     public const string RequestStopSequences = "gen_ai.request.stop_sequences";
     public const string RequestStream = "gen_ai.request.stream";
     public const string RequestStreamCursor = "gen_ai.request.stream_cursor";
@@ -4137,6 +4134,7 @@ public static class GenAiAttributes
     public const string ResponseFinishReasons = "gen_ai.response.finish_reasons";
     public const string ResponseId = "gen_ai.response.id";
     public const string ResponseModel = "gen_ai.response.model";
+    public const string ResponseServiceTier = "gen_ai.response.service_tier";
     public const string ResponseStatus = "gen_ai.response.status";
     public static class ResponseStatusValues
     {
@@ -5146,13 +5144,6 @@ public static class OpenaiAttributes
         public const string ChatCompletions = "chat_completions";
         public const string Responses = "responses";
     }
-    public const string RequestServiceTier = "openai.request.service_tier";
-    public static class RequestServiceTierValues
-    {
-        public const string Auto = "auto";
-        public const string Default = "default";
-    }
-    public const string ResponseServiceTier = "openai.response.service_tier";
     public const string ResponseSystemFingerprint = "openai.response.system_fingerprint";
 }
 
@@ -10817,7 +10808,7 @@ public static class Spans
         new("faas.timer.server", "faas.timer.server", "Server", Stability.Development, Array.AsReadOnly(new string[] { "faas.trigger" })),
         new("gen_ai.client.embeddings", "gen_ai.client.embeddings", "Client", Stability.Development, Array.AsReadOnly(new string[] { "gen_ai.operation.name", "gen_ai.provider.name" })),
         new("gen_ai.client.inference", "gen_ai.client.inference", "Client", Stability.Development, Array.AsReadOnly(new string[] { "gen_ai.operation.name", "gen_ai.provider.name" })),
-        new("gen_ai.client.invoke_agent", "gen_ai.client.invoke_agent", "Client", Stability.Development, Array.AsReadOnly(new string[] { "gen_ai.operation.name", "gen_ai.provider.name" })),
+        new("gen_ai.client.invoke_agent", "gen_ai.client.invoke_agent", "Client", Stability.Development, Array.AsReadOnly(new string[] { "gen_ai.operation.name" })),
         new("gen_ai.create_agent.client", "gen_ai.create_agent.client", "Client", Stability.Development, Array.AsReadOnly(new string[] { "gen_ai.operation.name", "gen_ai.provider.name" })),
         new("gen_ai.execute_tool", "gen_ai.execute_tool", "Internal", Stability.Development, Array.AsReadOnly(new string[] { "gen_ai.operation.name", "gen_ai.tool.name" })),
         new("gen_ai.execute_tool.command", "gen_ai.execute_tool", "Internal", Stability.Development, Array.AsReadOnly(new string[] { "gen_ai.operation.name", "gen_ai.tool.name" })),
@@ -11262,7 +11253,7 @@ public static class Spans
         public const string Id = "gen_ai.client.invoke_agent";
         public const string Name = "gen_ai.client.invoke_agent";
         public const string Kind = "Client";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "gen_ai.operation.name", "gen_ai.provider.name" });
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "gen_ai.operation.name" });
     }
     public static class GenAiCreateAgentClient
     {

@@ -6,13 +6,13 @@ Generated from Nami's pinned Weaver registry. Do not edit.
 
 | Key | Type | Stability | Deprecated | Brief | Examples | Annotations |
 | --- | --- | --- | --- | --- | --- | --- |
-| `a2a.message.id` | `string` | development |  | The unique identifier of the A2A message. | `"msg-user-1234"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev"` |
-| `a2a.message.reference_task_ids` | `string[]` | development |  | Task IDs referenced by the A2A request message. | `["task-abc-5678"]` | `nami.source_schema`: `"https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev"` |
-| `a2a.method.name` | `enum` | development |  | The name of the A2A request method. |  | `nami.source_schema`: `"https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev"` |
-| `a2a.protocol.version` | `string` | development |  | The version of the A2A protocol used. | `"1.0"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev"` |
-| `a2a.task.id` | `string` | development |  | The unique identifier of an A2A task. | `"task-5f2a7c7d9f8e4d2a"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev"` |
-| `a2a.task.state` | `enum` | development |  | The state of an A2A task. |  | `nami.source_schema`: `"https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev"` |
-| `a2a.tenant` | `string` | development |  | The opaque routing identifier of the target [A2A tenant](https://github.com/a2aproject/A2A/blob/main/docs/topics/multi-tenancy.md). | `"billing"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev"` |
+| `a2a.message.id` | `string` | development |  | The unique identifier of the A2A message. | `"msg-user-1234"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased"` |
+| `a2a.message.reference_task_ids` | `string[]` | development |  | Task IDs referenced by the A2A request message. | `["task-abc-5678"]` | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased"` |
+| `a2a.method.name` | `enum` | development |  | The name of the A2A request method. |  | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased"` |
+| `a2a.protocol.version` | `string` | development |  | The version of the A2A protocol used. | `"1.0"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased"` |
+| `a2a.task.id` | `string` | development |  | The unique identifier of an A2A task. | `"task-5f2a7c7d9f8e4d2a"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased"` |
+| `a2a.task.state` | `enum` | development |  | The state of an A2A task. |  | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased"` |
+| `a2a.tenant` | `string` | development |  | The opaque routing identifier of the target [A2A tenant](https://github.com/a2aproject/A2A/blob/main/docs/topics/multi-tenancy.md). | `"billing"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased"` |
 
 ### `a2a.method.name` values
 

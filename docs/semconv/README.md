@@ -40,7 +40,7 @@ Generated from the pinned Weaver registry (`https://ancplua.github.io/nami/schem
 | [`feature_flag`](feature_flag.md) | 13 | 0 | 0 | 0 | 1 | 0 |
 | [`file`](file.md) | 21 | 0 | 0 | 0 | 0 | 0 |
 | [`gcp`](gcp.md) | 31 | 0 | 0 | 0 | 0 | 0 |
-| [`gen_ai`](gen_ai.md) | 85 | 0 | 22 | 0 | 11 | 13 |
+| [`gen_ai`](gen_ai.md) | 88 | 0 | 22 | 0 | 11 | 13 |
 | [`geo`](geo.md) | 7 | 0 | 0 | 0 | 0 | 0 |
 | [`go`](go.md) | 4 | 0 | 12 | 0 | 0 | 0 |
 | [`graphql`](graphql.md) | 3 | 0 | 0 | 0 | 0 | 1 |
@@ -66,7 +66,7 @@ Generated from the pinned Weaver registry (`https://ancplua.github.io/nami/schem
 | [`nodejs`](nodejs.md) | 1 | 0 | 9 | 0 | 0 | 0 |
 | [`oci`](oci.md) | 1 | 0 | 0 | 0 | 0 | 0 |
 | [`onc_rpc`](onc_rpc.md) | 4 | 0 | 0 | 0 | 0 | 0 |
-| [`openai`](openai.md) | 4 | 0 | 0 | 0 | 0 | 0 |
+| [`openai`](openai.md) | 2 | 0 | 0 | 0 | 0 | 0 |
 | [`openshift`](openshift.md) | 2 | 0 | 20 | 0 | 0 | 0 |
 | [`opentracing`](opentracing.md) | 1 | 0 | 0 | 0 | 0 | 0 |
 | [`oracle`](oracle.md) | 5 | 0 | 0 | 0 | 0 | 0 |
@@ -101,6 +101,6 @@ Generated from the pinned Weaver registry (`https://ancplua.github.io/nami/schem
 | [`vcs`](vcs.md) | 21 | 0 | 10 | 0 | 0 | 0 |
 | [`webengine`](webengine.md) | 3 | 0 | 0 | 0 | 0 | 0 |
 
-Total attributes: 1038; stable and not deprecated: 125.
+Total attributes: 1039; stable and not deprecated: 125.
 Total metrics: 586; stable and not deprecated: 53.
 Total events: 35; spans: 45.

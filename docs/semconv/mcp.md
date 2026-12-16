@@ -6,10 +6,10 @@ Generated from Nami's pinned Weaver registry. Do not edit.
 
 | Key | Type | Stability | Deprecated | Brief | Examples | Annotations |
 | --- | --- | --- | --- | --- | --- | --- |
-| `mcp.method.name` | `enum` | development |  | The name of the request or notification method. |  | `nami.source_schema`: `"https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev"` |
-| `mcp.protocol.version` | `string` | development |  | The [version](https://modelcontextprotocol.io/specification/versioning) of the Model Context Protocol used. | `"2025-06-18"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev"` |
-| `mcp.resource.uri` | `string` | development |  | The value of the resource uri. | `"postgres://database/customers/schema"`, `"file:///home/user/documents/report.pdf"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev"` |
-| `mcp.session.id` | `string` | development |  | Identifies [MCP session](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports#session-management). | `"191c4850af6c49e08843a3f6c80e5046"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev"` |
+| `mcp.method.name` | `enum` | development |  | The name of the request or notification method. |  | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased"` |
+| `mcp.protocol.version` | `string` | development |  | The [version](https://modelcontextprotocol.io/specification/versioning) of the Model Context Protocol used. | `"2025-06-18"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased"` |
+| `mcp.resource.uri` | `string` | development |  | The value of the resource uri. | `"postgres://database/customers/schema"`, `"file:///home/user/documents/report.pdf"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased"` |
+| `mcp.session.id` | `string` | development |  | Identifies [MCP session](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports#session-management). | `"191c4850af6c49e08843a3f6c80e5046"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased"` |
 
 ### `mcp.method.name` values
 
