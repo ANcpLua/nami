@@ -19,7 +19,7 @@
   removed keys; `ContentPersistenceTests` now stores `gen_ai.prompt.variables`.
 - `generate.py` takes the expected GenAI schema URL from the pinned GenAI manifest instead of the
   prefix `https://opentelemetry.io/schemas/gen-ai`, which the rename no longer matches.
-- `conventions.py` keeps what the registry forgets: 105 names, 78 of them with a valid successor and the others with
+- `conventions.py` keeps what the registry forgets: 105 names, 77 of them with a valid successor and the others with
   a note, that nami called `unknown` until now, from core's moved definitions, OpenTelemetry's schema
   file, GenAI's changelog and nami's own pin moves (`removed.json`). `conventions_check` answers from it.
 - `generate.py` writes the `weaver registry diff` line above itself when a pin moved against `HEAD`,

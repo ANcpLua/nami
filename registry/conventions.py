@@ -62,6 +62,17 @@ def changelog_bullets(texts):
             if item.strip(): yield one_line(item)
 
 
+def declared_successors(text):
+    """The (old, new) pairs a changelog sentence states outright: "Rename `a` to `b`", "Replace `a` with `b`", and
+    "Remove `a` and `b`. Use `c` and `d` instead", which pairs them in order."""
+    pairs = re.findall(r'(?:Rename|Replace) `([^`]+)` (?:to|with) `([^`]+)`', text)
+    names = r'(`[^`]+`(?:(?:, (?:and )?| and )`[^`]+`)*)'
+    for gone, use in re.findall(rf'Remove {names}\. Use {names} instead', text):
+        old, new = (re.findall(r'`([^`]+)`', part) for part in (gone, use))
+        if len(old) == len(new): pairs += zip(old, new)
+    return pairs
+
+
 def definitions(normalized):
     """Every definition of the effective registry as (kind, name, definition)."""
     catalog = normalized['attribute_catalog']
@@ -131,10 +142,10 @@ def build(raw, normalized, schema, removed, changelog, sources, schema_urls):
         deprecated = definition['deprecated']
         note = one_line(deprecated.get('note'))
         rename = latest(kind, name)
-        quoted = [target for target in re.findall(r'`([^`]+)`', note) if is_current(kind, target)]
+        quoted = {target for target in re.findall(r'`([^`]+)`', note) if any(is_current(other, target) for other, _, _ in KINDS)}
         entry = described({'name': name, 'kind': kind, 'status': 'deprecated', 'specification': 'core', 'note': note}, definition)
         # The note is the registry's word of today. An older rename counts only where the note names the same target.
-        replaced_by = deprecated.get('renamed_to') or (quoted[0] if len(quoted) == 1 else None)
+        replaced_by = deprecated.get('renamed_to') or (next(iter(quoted)) if len(quoted) == 1 else None)
         if replaced_by and is_current(kind, replaced_by):
             entry['replaced_by'] = replaced_by
             if rename and successor(kind, name) == replaced_by: entry['changed_in'] = rename[0]
@@ -172,25 +183,36 @@ def build(raw, normalized, schema, removed, changelog, sources, schema_urls):
             # A template's changelog entry may name its keys: `gen_ai.prompt.variable.<key>`.
             said = [bullet for bullet in bullets if re.search(f'`{re.escape(name)}(`|\\.<)', bullet)][-MAX_CHANGELOG_ITEMS:]
             if said: entry['note'] += ' GenAI changelog: ' + ' / '.join(said)
-            declared = {target for bullet in said for target in re.findall(f'(?:Rename|Replace) `{re.escape(name)}` (?:to|with) `([^`]+)`', bullet)}
+            declared = {target for bullet in said for old, target in declared_successors(bullet) if old == name}
             if len(declared) == 1 and is_current(kind, *declared): entry['replaced_by'] = declared.pop()
+    for (kind, name), entry in entries.items():
+        # The note names one successor that is gone itself, and that one has a valid successor: no dead end for the reader.
+        between = {target for target in re.findall(r'`([^`]+)`', entry.get('note', '').split(' GenAI changelog: ')[0]) if target != name}
+        if entry['status'] == 'removed' and not entry.get('replaced_by') and len(between) == 1:
+            following = entries.get((kind, *between), {}).get('replaced_by')
+            if following: entry.update(replaced_by=following, note=f"{entry['note']} Its successor is `{following}`.")
+    for (kind, name), entry in entries.items():
         for empty in [key for key, value in entry.items() if value in (None, '', [])]: del entry[empty]
         if 'replaced_by' in entry and not is_current(kind, entry['replaced_by']):
             raise RuntimeError(f"{kind} {name} names {entry['replaced_by']} as its successor, which is not valid today.")
     return [entries[key] for key in sorted(entries, key=lambda key: (key[1], key[0]))]
 
 
-def vanished(before, after, pins, sources, known):
-    """The names the registry before a pin move defined and the one after it does not, as entries for removed.json."""
-    defined = {(kind, name) for kind, name, _ in definitions(after)}
+def vanished(before, after, raw, pins, sources, known, upstream_subjects):
+    """The names the registry before a pin move defined and the pinned sources after it do not mention any more, as
+    entries for removed.json. A definition that became a pointer (`raw`) has moved, not vanished.
+    `upstream_subjects(source, name)` gives the upstream commit subjects of the move that name it."""
+    defined = {(kind, name) for kind, name, _ in definitions(after)} | {(kind, name) for kind, name, _ in pointers(raw)}
     # A span type is an identifier of the registry, not a name telemetry carries, and upstream reorganizes them often.
     listed = {(gone['kind'], gone['name']) for gone in known}
     for kind, name, definition in definitions(before):
         if kind == 'span' or (kind, name) in defined or (kind, name) in listed: continue
         source = 'core' if re.fullmatch(r'https://opentelemetry\.io/schemas/\d+\.\d+\.\d+', definition['annotations']['nami.source_schema']) else 'genai'
         kind_of_value = definition.get('type') if kind == 'attribute' and isinstance(definition.get('type'), str) else None
-        yield {'kind': kind, 'name': name, 'specification': source, 'on': sources[source]['as_of'],
-               'note': f"Removed from the {source} conventions between {pins[source][:8]} and {sources[source]['commit'][:8]}; no successor is declared.",
+        note = f"Removed from the {source} conventions between {pins[source][:8]} and {sources[source]['commit'][:8]}; the registry declares no successor."
+        said = upstream_subjects(source, name)
+        if said: note += ' Upstream commit: ' + ' / '.join(said)
+        yield {'kind': kind, 'name': name, 'specification': source, 'on': sources[source]['as_of'], 'note': note,
                **({'type': kind_of_value} if kind_of_value else {})}
 
 
