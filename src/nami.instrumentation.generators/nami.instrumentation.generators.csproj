@@ -27,4 +27,17 @@
     <AdditionalFiles Include="AnalyzerReleases\AnalyzerReleases.Shipped.md"/>
     <AdditionalFiles Include="AnalyzerReleases\AnalyzerReleases.Unshipped.md"/>
   </ItemGroup>
+
+  <!-- NAMI001 compares an application's libraries with the versions nami's tests run: the pins of
+       Directory.Packages.props, which Renovate raises. InstrumentationAnalyzer.s_tried names each of them. -->
+  <Target Name="GeneratePinnedVersions" BeforeTargets="CoreCompile">
+    <ItemGroup>
+      <_TriedByTests Include="@(PackageVersion)" Condition="'%(Identity)' == 'Anthropic' Or '%(Identity)' == 'Microsoft.Extensions.AI' Or '%(Identity)' == 'ModelContextProtocol' Or '%(Identity)' == 'OpenAI'"/>
+      <_TriedByTests Update="@(_TriedByTests)" Line="    public const string $([System.String]::Copy('%(Identity)').Replace('.', '_')) = &quot;%(Version)&quot;%3B"/>
+      <Compile Include="$(IntermediateOutputPath)PinnedVersions.g.cs"/>
+      <FileWrites Include="$(IntermediateOutputPath)PinnedVersions.g.cs"/>
+    </ItemGroup>
+    <WriteLinesToFile File="$(IntermediateOutputPath)PinnedVersions.g.cs" Overwrite="true" WriteOnlyWhenDifferent="true"
+                      Lines="namespace $(RootNamespace)%3B;internal static class PinnedVersions;{;@(_TriedByTests->'%(Line)');}"/>
+  </Target>
 </Project>

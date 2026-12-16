@@ -39,8 +39,8 @@ stabile, dort gilt die neueste Vorschau.
 | HttpClient, Laufzeit 11.0.1, Quelle und Meter `System.Net.Http` | `GET` bzw. `POST` (Client), setzt `traceparent`; dazu `Experimental.System.Net.Http.Connections` und `Experimental.System.Net.Sockets` mit Verbindungs-Spans, deren Aufbau ein eigener Trace ist | kein Schalter | keine |
 | ASP.NET Core 11.0.1, Quelle `Microsoft.AspNetCore`, Meter `Microsoft.AspNetCore.Hosting`, `…Server.Kestrel`, `…Routing` | `GET /hello/{name}` (Server) als Kind des HttpClient-Spans des Aufrufers | kein Schalter | keine |
 
-Unter dem JIT (nicht als unterstützt gezählt, nur als Auskunft, was die Bibliothek melden würde) meldet
-Anthropic 13.21.0 von selbst: `anthropic.messages.create` (Client) mit `gen_ai.*`-Attributen, setzt
+Anthropic 13.21.0 ist unter dem JIT unterstützt und getestet, nativ nicht: Das SDK macht dort keinen Aufruf
+(Tabelle). Unter dem JIT meldet es von selbst: `anthropic.messages.create` (Client) mit `gen_ai.*`-Attributen, setzt
 `traceparent`, und `OpenTelemetry.Traces.Enabled = false` schaltet es ab. Mit `.UseOpenTelemetry()`
 darüber entstehen auch dort zwei Spans für einen Modellaufruf.
 
@@ -86,8 +86,8 @@ OTLP/HTTP an ein lokales nami auf Port 4318, und der Dienst heißt wie die Assem
 `NamiInstrumentation.Start` ruft. In der Bibliothek selbst genügt er nicht: Ein Modul-Initialisierer einer
 nur referenzierten Bibliothek lief im nativen Programm nicht (Versuch vom 2026-12-16, SDK 11.0.101).
 
-Eine Einstellung, die der Exporter ablehnt, kostet die Telemetrie und nicht die Anwendung: `Start` nennt sie auf
-der Standardfehlerausgabe, und `Main` läuft. Ohne diesen Schutz beendete `OTEL_EXPORTER_OTLP_HEADERS` ohne `=` den
+Eine Einstellung, die der Exporter ablehnt, kostet die Telemetrie und nicht die Anwendung: `Start` nennt auf der
+Standardfehlerausgabe die gesetzten `OTEL_`-Variablen, nie ihre Werte (Kopfzeilen enthalten Schlüssel), und `Main` läuft. Ohne diesen Schutz beendete `OTEL_EXPORTER_OTLP_HEADERS` ohne `=` den
 Prozess vor `Main`. Die Variablen eines einzelnen Signals (`OTEL_EXPORTER_OTLP_TRACES_PROTOCOL`, `…_TRACES_ENDPOINT`)
 gehen den allgemeinen vor; dafür exportiert nami über `UseOtlpExporter`, denn `AddOtlpExporter` liest sie in
 OpenTelemetry 1.22.0 nicht.
@@ -108,6 +108,11 @@ namis Export trotzdem, `false` nie; beide beenden die Meldung.
 **Wie Quellen gefunden werden.** Gar nicht einzeln: `AddSource("*")` und `AddMeter("*")` des OpenTelemetry
 SDK 1.22.0 abonnieren jede `ActivitySource` und jeden `Meter` des Prozesses. Die Liste der versuchten
 Versionen steht im Analyzer und entscheidet nur, was der Build meldet, nicht, was ankommt.
+
+„Alles" schlösse namis eigenen Export ein: Ohne Gegenmaßnahme meldete eine Anwendung ohne jeden Netzverkehr
+`http.client.request.duration` (gemessen am 2026-12-16). Der HTTP-Client des Exporters zählt deshalb in eigene
+Meter, und eine View verwirft genau diese. Nach der Adresse zu filtern ginge nicht: Dort fehlte dann auch der
+Verkehr einer Anwendung, die selbst mit diesem Host spricht.
 
 **Wo eingeschaltet wird, und was abgefangen wird.** Ein Interceptor, an `ChatClientBuilder.Build`. Er hängt
 den `OpenTelemetryChatClient` von Microsoft.Extensions.AI als innerste Schicht ein und ruft dann das
@@ -138,9 +143,13 @@ mit `Dispose` enden im SDK 1.22.0 auch die Metriken aller anderen Clients, weil 
 nennt sie: `NAMI001: A2A 9.9.9 has not been tried with nami (tried: 1.0.0-preview4 on 2026-12-16)`. Die
 Besitzerprüfung gegen Anthropic und OpenAI erzeugt der Generator nur, wenn die öffentlichen Member da sind,
 gegen die sie geschrieben ist; fehlen sie, schaltet nami ein, und ein doppelter Span wäre dann sichtbar statt
-ein fehlender unsichtbar. Hebt Renovate in diesem Repository Microsoft.Extensions.AI, OpenAI
-oder ModelContextProtocol an, die das Beispiel referenziert, hält `NAMI001` dessen Release-Build an, bis jemand die neue Version versucht und die Liste im Analyzer
-nachgezogen hat.
+ein fehlender unsichtbar.
+
+Welche Version als versucht gilt, pflegt niemand von Hand, soweit die Tests sie ausführen: Für Microsoft.Extensions.AI,
+OpenAI und ModelContextProtocol (nativ) und Anthropic (JIT) schreibt der Build die Version aus
+`Directory.Packages.props` in den Analyzer. Hebt Renovate sie an, führt das Gate desselben Pull Requests die neue
+Version aus, und erst wenn es grün ist, gilt sie. Nur A2A und Microsoft.Agents.AI, die kein Test ausführt, stehen mit
+dem Datum ihres Versuchs von Hand im Analyzer.
 
 **Eine Aufrufform, die nicht gemeldet wird.** Der Build nennt sie an ihrer Stelle mit `NAMI002`. Ein Analyzer folgt
 jedem Chat-Client, der mit `new …` oder aus einer Bibliothek (`AsIChatClient()`) entsteht, durch den Quelltext der
@@ -169,7 +178,8 @@ an; `#pragma warning disable NAMI002` an der Stelle nimmt sie zurück.
   an genau den Zeilen, die nicht gemeldet werden, mit Wortlaut.
 - `./eng/test.sh --suite Integration --filter 'FullyQualifiedName~InstrumentationExportTests'`: nativ kommen Spans und
   Metriken nach normalem Ende, Absturz und SIGTERM an, die Einstellungen eines Signals gelten, und abgelehnte
-  Kopfzeilen halten die Anwendung nicht an. Unter dem JIT startet neben dem Export der Anwendung keiner von nami,
+  Kopfzeilen halten die Anwendung nicht an und stehen in keiner Ausgabe. Der eigene Export kommt weder in den Spans
+  noch in den Metriken vor. Unter dem JIT startet neben dem Export der Anwendung keiner von nami,
   außer mit `NamiExport=true`.
 
 ### Widerlegt
@@ -207,6 +217,10 @@ an; `#pragma warning disable NAMI002` an der Stelle nimmt sie zurück.
   Analyzer sehen nur den Quelltext der Anwendung.
 - Richtet ein anderes Projekt der Lösung OpenTelemetry ein (bei Aspire das Projekt `ServiceDefaults`), sieht der Build
   der Anwendung das nicht, und beide Exporte laufen. Dort hilft `NamiExport=false`.
+- Steht der Empfänger als Hostname und nicht als Adresse in den Einstellungen, auch als `localhost`, meldet die
+  Anwendung seine Namensauflösung mit (`dns.lookup.duration`): .NET hat dafür keinen eigenen Meter je Client. Mit
+  `OTEL_EXPORTER_OTLP_CERTIFICATE` oder einem Clientzertifikat baut das SDK den HTTP-Client selbst, und der ganze Export
+  zählt mit.
 - Stürzt synchroner Code ab, fehlt der Span, der in diesem Moment offen ist: .NET meldet die Ausnahme, bevor
   `using` ihn schließt. Beendete Spans und die Metriken kommen an, in asynchronem Code auch der offene. Nach SIGKILL
   und `Environment.FailFast` kommt nichts an.
@@ -214,8 +228,6 @@ an; `#pragma warning disable NAMI002` an der Stelle nimmt sie zurück.
   bleibt über ihnen.
 - Wickelt die Anwendung einen gebauten Client von Hand in `new OpenTelemetryChatClient(…)`, entstehen zwei
   `chat`-Spans.
-- Dass die Exportaufrufe des SDK selbst keine Spans erzeugen, ist einmal beobachtet (ein Lauf vom 2026-12-16:
-  `traces_get` meldete acht untersuchte Spans, die acht der Anwendung) und von keinem Test geprüft.
 - Die Besitzerprüfung für Anthropic mit abgeschalteten Traces und die für OpenAI mit eigenem Schalter sind
   geschrieben, aber von keinem Test ausgeführt; ebenso `NAMI002` für Microsoft.Agents.AI.
 - `NAMI001` bis `NAMI003` stehen im Build, nicht in der Telemetrie: Ein Agent, der nur namis Werkzeuge liest,

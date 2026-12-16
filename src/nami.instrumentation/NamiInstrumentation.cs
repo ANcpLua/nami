@@ -1,7 +1,10 @@
+using System.Collections;
+using System.Diagnostics.Metrics;
 using System.Runtime.InteropServices;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using OpenTelemetry;
+using OpenTelemetry.Exporter;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
@@ -55,7 +58,9 @@ public static class NamiInstrumentation
             catch (Exception failure)
             {
                 // Thrown out of a module initializer, this would end the application before Main.
-                Console.Error.WriteLine($"nami exports no telemetry of {serviceName}: {failure.Message}");
+                // The message may quote a setting, and headers carry keys: only names are written.
+                Console.Error.WriteLine($"nami exports no telemetry of {serviceName}: {failure.GetType().Name} while reading " +
+                                        $"the OpenTelemetry settings. Set here: {string.Join(", ", SettingNames())}");
             }
         }
     }
@@ -79,6 +84,11 @@ public static class NamiInstrumentation
         // Set here and not on the exporter's options, so that the variable of one signal still comes first.
         if (string.IsNullOrEmpty(configuration[ProtocolVariable])) configuration[ProtocolVariable] = "http/protobuf";
         builder.Services.AddSingleton<IConfiguration>(configuration);
+        // With a certificate of its own the exporter makes a client nami cannot rebuild from public members.
+        if (!SettingNames().Any(static name => name is "OTEL_EXPORTER_OTLP_CERTIFICATE"
+                or "OTEL_EXPORTER_OTLP_CLIENT_CERTIFICATE" or "OTEL_EXPORTER_OTLP_CLIENT_KEY"))
+            builder.Services.ConfigureAll<OtlpExporterOptions>(static options =>
+                options.HttpClientFactory = () => ExportMeters.CreateClient(options.TimeoutMilliseconds));
         // "*" subscribes to every ActivitySource and Meter, also of a library or version nobody has tried:
         // its telemetry is passed on as the library reports it.
         builder.ConfigureResource(resource => resource.Clear()
@@ -86,10 +96,18 @@ public static class NamiInstrumentation
                 .AddService(serviceName, serviceVersion: serviceVersion)
                 .AddEnvironmentVariableDetector())
             .WithTracing(static tracing => tracing.AddSource("*"))
-            .WithMetrics(static metrics => metrics.AddMeter("*"))
+            .WithMetrics(static metrics => metrics.AddMeter("*")
+                .AddView(static instrument => instrument.Meter.Scope is ExportMeters ? MetricStreamConfiguration.Drop : null))
             // AddOtlpExporter reads the general variables only (OpenTelemetry 1.22.0).
             .UseOtlpExporter();
     }
+
+    private static IEnumerable<string> SettingNames() =>
+        Environment.GetEnvironmentVariables().Cast<DictionaryEntry>()
+            .Where(static setting => setting.Value is string { Length: > 0 })
+            .Select(static setting => (string)setting.Key)
+            .Where(static name => name.StartsWith("OTEL_", StringComparison.Ordinal))
+            .Order(StringComparer.Ordinal);
 
     /// <summary>The application's own handlers have run before this one; a signal they took does not end the process.</summary>
     private static void OnSignal(PosixSignalContext signal)
@@ -116,5 +134,32 @@ public static class NamiInstrumentation
         var thread = new Thread(() => export()) { IsBackground = true, Name = "nami export" };
         thread.Start();
         thread.Join(s_patience);
+    }
+
+    /// <summary>
+    ///     The meters of the exporter's own HTTP client, told apart by their scope: "*" hears them too, and an agent
+    ///     would read nami's export as traffic of the application.
+    /// </summary>
+    private sealed class ExportMeters : IMeterFactory
+    {
+        // One handler for the exports of every signal, for the life of the process.
+        private static readonly HttpClientHandler s_handler = new()
+        {
+            AllowAutoRedirect = false, UseCookies = false, MeterFactory = new ExportMeters()
+        };
+
+        public Meter Create(MeterOptions options)
+        {
+            options.Scope = this;
+            return new Meter(options);
+        }
+
+        public void Dispose()
+        {
+        }
+
+        /// <summary>The client the exporter makes by default (OpenTelemetry 1.22.0), with these meters.</summary>
+        public static HttpClient CreateClient(int timeoutMilliseconds) =>
+            new(s_handler, disposeHandler: false) { Timeout = TimeSpan.FromMilliseconds(timeoutMilliseconds) };
     }
 }

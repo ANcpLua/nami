@@ -19,29 +19,30 @@ public sealed class InstrumentationAnalyzer : DiagnosticAnalyzer
 {
     private const string Category = "Nami.Instrumentation";
 
-    /// <summary>The day the versions of <see cref="s_tried" /> were published with NativeAOT and executed.</summary>
-    private const string TriedOn = "2026-12-16";
-
     private const string WhereSwitchedOn = "nami switches telemetry on where ChatClientBuilder.Build is called, and ";
 
+    private const string ByTests = "by the tests of nami " + BuildVersion.ProductVersion;
+    private const string ByHand = "on 2026-12-16";
+
     /// <summary>
-    ///     The libraries whose telemetry was read in a trial, by the assembly that reports, with the version tried.
-    ///     Another version is reported as NAMI001: what it sends is passed on, and nobody has looked at it.
+    ///     The libraries whose telemetry was looked at, by the assembly that reports, with the version and who looked.
+    ///     Another version is reported as NAMI001: what it sends is passed on, unseen. The versions nami's tests run
+    ///     are this repository's pins, written into <see cref="PinnedVersions" /> by the build, so a raised pin is
+    ///     tried by the gate that lets it in. The two no test runs were read in a trial and are kept by hand.
     /// </summary>
-    private static readonly (string Assembly, string Version)[] s_tried =
+    private static readonly (string Assembly, string Version, string Tried)[] s_tried =
     [
-        ("A2A", "1.0.0-preview4"),
-        ("Anthropic", "13.21.0"),
-        ("Microsoft.Agents.AI", "1.29.0"),
-        ("Microsoft.Extensions.AI", "11.1.0"),
-        ("ModelContextProtocol.Core", "2.4.1"),
-        ("OpenAI", "2.15.0")
+        ("Anthropic", PinnedVersions.Anthropic, ByTests),
+        ("Microsoft.Extensions.AI", PinnedVersions.Microsoft_Extensions_AI, ByTests),
+        ("ModelContextProtocol.Core", PinnedVersions.ModelContextProtocol, ByTests),
+        ("OpenAI", PinnedVersions.OpenAI, ByTests),
+        ("A2A", "1.0.0-preview4", ByHand),
+        ("Microsoft.Agents.AI", "1.29.0", ByHand)
     ];
 
     private static readonly DiagnosticDescriptor s_untriedVersion = new("NAMI001",
         "A library version nobody has tried with nami",
-        "{0} {1} has not been tried with nami (tried: {2} on " + TriedOn +
-        "); its telemetry is passed on as the library reports it, unverified",
+        "{0} {1} has not been tried with nami (tried: {2} {3}); its telemetry is passed on as the library reports it, unverified",
         Category, DiagnosticSeverity.Warning, true, customTags: WellKnownDiagnosticTags.CompilationEnd);
 
     private static readonly DiagnosticDescriptor s_unsupportedShape = new("NAMI002",
@@ -102,12 +103,12 @@ public sealed class InstrumentationAnalyzer : DiagnosticAnalyzer
     {
         foreach (var assembly in context.Compilation.SourceModule.ReferencedAssemblySymbols)
         {
-            var tried = s_tried.FirstOrDefault(entry => entry.Assembly == assembly.Identity.Name).Version;
-            if (tried is null) continue;
+            var (library, tried, how) = s_tried.FirstOrDefault(entry => entry.Assembly == assembly.Identity.Name);
+            if (library is null) continue;
             var version = PackageVersion(assembly);
             if (version != tried)
-                context.ReportDiagnostic(Diagnostic.Create(s_untriedVersion, Location.None, assembly.Identity.Name, version, tried));
-            if (assembly.Identity.Name == "Microsoft.Agents.AI")
+                context.ReportDiagnostic(Diagnostic.Create(s_untriedVersion, Location.None, library, version, tried, how));
+            if (library == "Microsoft.Agents.AI")
                 context.ReportDiagnostic(Diagnostic.Create(s_unsupportedShape, Location.None, "Not",
                     "agent invocations of Microsoft.Agents.AI. It reports invoke_agent only after UseOpenTelemetry on the agent, and nami does not switch that on"));
         }
