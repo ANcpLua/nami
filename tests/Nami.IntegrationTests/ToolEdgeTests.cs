@@ -45,6 +45,7 @@ public sealed class ToolEdgeTests(TestContext context)
     [DataRow("logs_search", "{\"query\":\"declined\"}", DisplayName = "logs_search")]
     [DataRow("changes_recent", "{}", DisplayName = "changes_recent")]
     [DataRow("conventions_check", "{}", DisplayName = "conventions_check")]
+    [DataRow("instrumentation_status", "{}", DisplayName = "instrumentation_status")]
     [DataRow("traces_get", "{\"trace_id\":\"00000000000000000000000000000001\"}", DisplayName = "traces_get")]
     public async Task Service_ThatSentNothing_RefusedWithTheServicesThatExist(string tool, string arguments)
     {
@@ -243,6 +244,9 @@ public sealed class ToolEdgeTests(TestContext context)
     [DataRow("sources_status", "{\"attributes\":[{\"key\":\"\",\"value\":\"v\"}]}", "attributes[0].key", DisplayName = "Empty attribute filter key")]
     [DataRow("sources_status", "{\"attributes\":[{\"key\":\"session.id\"}]}", "attributes[0].value", DisplayName = "Missing attribute filter value")]
     [DataRow("sources_status", "{\"attributes\":[{\"key\":\"a\",\"value\":\"b\",\"extra\":1}]}", "attributes[0].extra", DisplayName = "Unknown property in attribute filter")]
+    [DataRow("instrumentation_status", "{}", "service", DisplayName = "Missing required service")]
+    [DataRow("instrumentation_status", "{\"service\":\"checkout\",\"signal\":\"profiles\"}", "signal", DisplayName = "Invalid signal enum")]
+    [DataRow("instrumentation_status", "{\"service\":\"checkout\",\"scope_prefix\":\"\"}", "scope_prefix", DisplayName = "Empty scope_prefix")]
     public async Task InvalidInputs_IdentifyRepairableField(string tool, string input, string field)
     {
         await using var store = new DuckDbStore(":memory:", timeProvider: new FakeTimeProvider(TestData.s_now));

@@ -55,31 +55,28 @@ internal static class SourcesStatusTool
         {
             var signals = new List<SignalStatus>(3);
             foreach (var signal in new[] { "traces", "metrics", "logs" })
-            {
-                var lastSeen = lastSeenFor(service, signal);
-                var active = lastSeen != 0 && lastSeen >= NamiTimeConversions.ToUnixNanoUnsigned(window.Start);
-                SignalStatus status;
-                if (active)
-                    status = new ActiveSignalStatus { Signal = signal, LastSeen = ToolDispatcher.Timestamp(lastSeen) };
-                else
-                {
-                    var last = lastSeen == 0 ? window.Start : NamiTimeConversions.NanosToDateTimeOffset(lastSeen);
-                    status = new SilentSignalStatus
-                    {
-                        Signal = signal,
-                        LastSeen = lastSeen == 0 ? null : ToolDispatcher.Timestamp(lastSeen),
-                        SilentFor = WholeSeconds(window.End > last ? window.End - last : TimeSpan.Zero)
-                    };
-                }
-
-                signals.Add(status);
-            }
+                signals.Add(BuildSignalStatus(signal, lastSeenFor(service, signal), window));
 
             rows.Add(ToolValues.Json(new SourceStatus { Service = service, Signals = signals }));
         }
 
         return new ToolRows("services", rows, evidenceCount, ["traces", "metrics", "logs"],
             ContractFields.For<ProjectedSourceStatus>());
+    }
+
+    internal static SignalStatus BuildSignalStatus(string signal, ulong lastSeen, ToolWindow window)
+    {
+        var active = lastSeen != 0 && lastSeen >= NamiTimeConversions.ToUnixNanoUnsigned(window.Start);
+        if (active)
+            return new ActiveSignalStatus { Signal = signal, LastSeen = ToolDispatcher.Timestamp(lastSeen) };
+
+        var last = lastSeen == 0 ? window.Start : NamiTimeConversions.NanosToDateTimeOffset(lastSeen);
+        return new SilentSignalStatus
+        {
+            Signal = signal,
+            LastSeen = lastSeen == 0 ? null : ToolDispatcher.Timestamp(lastSeen),
+            SilentFor = WholeSeconds(window.End > last ? window.End - last : TimeSpan.Zero)
+        };
     }
 
     /// <summary>
@@ -396,13 +393,8 @@ internal static class ToolValues
     ///     The event name of a log record, derived at read time: the record's event-name field, or, for a sender that
     ///     names its events in the deprecated <c>event.name</c> attribute only, that attribute as it was sent.
     /// </summary>
-    internal static string? EventName(string? eventName, string? attributesJson)
-    {
-        if (eventName is not null) return eventName;
-        return attributesJson is { } json && json.Contains("\"event.name\"", StringComparison.Ordinal)
-            ? Text(StoredAttributeJson.Attribute(json, "event.name"))
-            : null;
-    }
+    internal static string? EventName(string? eventName, string? attributesJson) =>
+        StoredAttributeJson.EffectiveLogEventName(eventName, attributesJson);
 
     internal static string Body(string? json)
     {

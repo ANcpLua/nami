@@ -1,0 +1,239 @@
+using System.Globalization;
+using System.Net;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using DuckDB.NET.Data;
+using ModelContextProtocol.Protocol;
+using Nami.Api.Contracts;
+using Nami.Tests.Infrastructure;
+
+namespace Nami.EndToEndTests;
+
+[TestClass]
+[TestCategory("EndToEnd")]
+public sealed class InstrumentationStatusEndToEndTests(TestContext context)
+{
+    private static JsonElement Content(CallToolResult result) =>
+        (object?)result.StructuredContent is JsonElement json
+            ? json
+            : throw new InvalidOperationException("No structured content");
+
+    [TestMethod]
+    [Timeout(90000, CooperativeCancellation = true)]
+    [DataRow(false, DisplayName = "HTTP MCP instrumentation_status")]
+    [DataRow(true, DisplayName = "stdio MCP instrumentation_status")]
+    public async Task InstrumentationStatus_OverHttpAndStdio_ReportsObservedScopesSdksLimitsAndPlaybookInstructions(bool stdio)
+    {
+        await using var host = await McpHarness.StartAsync(TestData.HostBinary, stdio,
+            context.TestTempDirectory ?? throw new InvalidOperationException("Missing test temp directory"),
+            context.CancellationToken);
+
+        // Verify MCP instructions include the compact investigation & instrumentation summary.
+        var instructions = host.Client.ServerInstructions ?? "";
+        Assert.Contains("sources_status", instructions);
+        Assert.Contains("instrumentation_status", instructions);
+        Assert.Contains("conventions_check", instructions);
+        Assert.Contains("NAMI001-NAMI003", instructions);
+
+        // Verify tools/list exposes instrumentation_status with Goal-2 "as observed over OTLP" description.
+        var tools = await host.Client.ListToolsAsync(new ListToolsRequestParams(), context.CancellationToken);
+        var tool = Assert.ContainsSingle(tools.Tools.Where(static t => t.Name == "instrumentation_status").ToArray());
+        Assert.Contains("as observed over OTLP", tool.Description ?? "");
+        Assert.IsTrue(tool.Annotations?.ReadOnlyHint);
+        Assert.IsTrue(tool.Annotations?.IdempotentHint);
+        Assert.IsFalse(tool.Annotations?.DestructiveHint);
+        Assert.IsFalse(tool.Annotations?.OpenWorldHint);
+
+        // Seed Paperless-like traces + metrics (no logs), carrying telemetry.sdk.* and service.version.
+        var now = TimeProvider.System.GetUtcNow().AddSeconds(-2);
+        var time = TestData.Nanos(now);
+        var tracePayload = JsonNode.Parse(OtlpData.Traces(time, service: "Paperless.Api"))!;
+        var resourceAttrs = tracePayload["resourceSpans"]![0]!["resource"]!["attributes"]!.AsArray();
+        resourceAttrs.Add((JsonNode)OtlpData.Attribute("service.version", "1.0.0"));
+        resourceAttrs.Add((JsonNode)OtlpData.Attribute("telemetry.sdk.name", "opentelemetry"));
+        resourceAttrs.Add((JsonNode)OtlpData.Attribute("telemetry.sdk.version", "1.22.0"));
+        resourceAttrs.Add((JsonNode)OtlpData.Attribute("telemetry.sdk.language", "dotnet"));
+        tracePayload["resourceSpans"]![0]!["scopeSpans"]![0]!["scope"] = new JsonObject
+        {
+            ["name"] = "Microsoft.AspNetCore",
+            ["version"] = "11.0.1"
+        };
+
+        var metricPayload = JsonNode.Parse(OtlpData.Metrics(time, service: "Paperless.Api"))!;
+        metricPayload["resourceMetrics"]![0]!["scopeMetrics"]![0]!["scope"] = new JsonObject
+        {
+            ["name"] = "Microsoft.AspNetCore.Server.Kestrel",
+            ["version"] = "11.0.1"
+        };
+
+        using (var resp = await host.SendJsonAsync("traces", tracePayload.ToJsonString(), context.CancellationToken))
+            Assert.AreEqual(HttpStatusCode.OK, resp.StatusCode);
+        using (var resp = await host.SendJsonAsync("metrics", metricPayload.ToJsonString(), context.CancellationToken))
+            Assert.AreEqual(HttpStatusCode.OK, resp.StatusCode);
+
+        // 1. Full coverage call: traces + metrics active, logs unobserved.
+        var full = await host.CallAsync("instrumentation_status", """{"service":"Paperless.Api"}""",
+            context.CancellationToken);
+        Assert.AreNotEqual(true, full.IsError);
+        var fullJson = Content(full);
+        Assert.IsNull(ContractJson.Validate("Tools.InstrumentationStatusResult", fullJson));
+        var freshness = fullJson.GetProperty("freshness");
+        Assert.AreNotEqual(JsonValueKind.Null, freshness.GetProperty("watermark").ValueKind);
+        Assert.IsFalse(freshness.GetProperty("complete").GetBoolean());
+        Assert.AreSequenceEqual(["logs"],
+            freshness.GetProperty("unobserved_signals").EnumerateArray().Select(static s => s.GetString()).ToArray());
+
+        var coverage = fullJson.GetProperty("coverage");
+        Assert.AreEqual(2, coverage.GetProperty("scope_count").GetInt32());
+        var sdk = Assert.ContainsSingle(coverage.GetProperty("resource_sdks").EnumerateArray().ToArray());
+        Assert.AreEqual("opentelemetry", sdk.GetProperty("telemetry_sdk_name").GetString());
+        Assert.AreEqual("1.22.0", sdk.GetProperty("telemetry_sdk_version").GetString());
+        Assert.AreSequenceEqual(["signal_never_seen", "build_diagnostics_unavailable"],
+            coverage.GetProperty("coverage_limits").EnumerateArray()
+                .Select(static l => l.GetProperty("kind").GetString()).ToArray());
+
+        var fullHeadline = Assert.IsExactInstanceOfType<TextContentBlock>(full.Content[0]).Text;
+        Assert.Contains("Paperless.Api", fullHeadline);
+        Assert.Contains("2 observed scopes", fullHeadline);
+        Assert.Contains("traces=active, metrics=active, logs=silent", fullHeadline);
+        Assert.Contains("no logs arrived (nothing arrived)", fullHeadline);
+        Assert.DoesNotContain("ask again after ingestion catches up", fullHeadline);
+        Assert.Contains("NAMI001-NAMI003", fullHeadline);
+
+        // 2. Projected fields omitting scopes, scope_count, signals, and coverage_limits: headline must NOT fabricate "0 scopes".
+        var projected = await host.CallAsync("instrumentation_status",
+            """{"service":"Paperless.Api","fields":["service"]}""", context.CancellationToken);
+        Assert.AreNotEqual(true, projected.IsError);
+        var projectedHeadline = Assert.IsExactInstanceOfType<TextContentBlock>(projected.Content[0]).Text;
+        Assert.DoesNotContain("0 observed", projectedHeadline);
+        Assert.Contains("omitted by fields", projectedHeadline);
+        Assert.Contains("no logs received yet (nothing arrived)", projectedHeadline);
+        Assert.Contains("coverage_limits", projectedHeadline);
+
+        // 3. Narrowed to single active signal: complete window!
+        var tracesOnly = await host.CallAsync("instrumentation_status",
+            """{"service":"Paperless.Api","signal":"traces"}""", context.CancellationToken);
+        Assert.AreNotEqual(true, tracesOnly.IsError);
+        Assert.IsTrue(Content(tracesOnly).GetProperty("freshness").GetProperty("complete").GetBoolean());
+        var tracesHeadline = Assert.IsExactInstanceOfType<TextContentBlock>(tracesOnly.Content[0]).Text;
+        Assert.Contains("1 observed scope", tracesHeadline);
+        Assert.Contains("complete window", tracesHeadline);
+
+        // 4. Unknown service refusal uses serviceRequired hint (no omit-service advice).
+        var unknown = await host.CallAsync("instrumentation_status", """{"service":"NoSuchService"}""",
+            context.CancellationToken);
+        Assert.IsTrue(unknown.IsError);
+        Assert.AreEqual("not_found", Content(unknown).GetProperty("code").GetString());
+        Assert.AreEqual("Use one of the allowed names.", Content(unknown).GetProperty("hint").GetString());
+    }
+
+    [TestMethod]
+    [Timeout(90000, CooperativeCancellation = true)]
+    public async Task InstrumentationStatus_LaggingWatermarkAndPagination_HeadlineReportsLagAndNextCursor()
+    {
+        var directory = context.TestTempDirectory ?? throw new InvalidOperationException("Missing test temp directory");
+        string snapshotId;
+        await using (var initial = await McpHarness.StartAsync(TestData.HostBinary, false, directory,
+                         context.CancellationToken))
+        {
+            // Seed spans at -60s so they fall inside [start, laggedWatermark) when watermark is patched to -30s.
+            var baseNano = TestData.Nanos(TimeProvider.System.GetUtcNow().AddSeconds(-60));
+            for (var i = 0; i < 12; i++)
+            {
+                var payload = JsonNode.Parse(OtlpData.Traces(baseNano + (ulong)i * 1_000, offset: i,
+                    service: "laggy-svc", operation: $"GET /item/{i:D2}"))!;
+                payload["resourceSpans"]![0]!["scopeSpans"]![0]!["scope"] = new JsonObject
+                {
+                    ["name"] = $"Company.Service.Component{i:D2}.Telemetry",
+                    ["version"] = "1.0.0"
+                };
+                using var response = await initial.SendJsonAsync("traces", payload.ToJsonString(),
+                    context.CancellationToken);
+                Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+            }
+
+            var seed = await initial.CallAsync("instrumentation_status", """{"service":"laggy-svc"}""",
+                context.CancellationToken);
+            Assert.AreNotEqual(true, seed.IsError);
+            snapshotId = Content(seed).GetProperty("snapshot_id").GetString()!;
+        }
+
+        // Patch traces watermark behind captured_at in read_snapshots.
+        using (var connection = new DuckDBConnection(
+                   new DuckDBConnectionStringBuilder { DataSource = Path.Combine(directory, "nami.duckdb") }.ConnectionString))
+        {
+            connection.Open();
+            ulong capturedAt;
+            string existingJson;
+            using (var read = connection.CreateCommand())
+            {
+                read.CommandText =
+                    "SELECT CAST(captured_at_unix_nano AS VARCHAR), watermarks_json FROM read_snapshots WHERE snapshot_id = $1";
+                read.Parameters.Add(new DuckDBParameter { Value = snapshotId });
+                using var reader = read.ExecuteReader();
+                Assert.IsTrue(reader.Read());
+                capturedAt = ulong.Parse(reader.GetString(0), CultureInfo.InvariantCulture);
+                existingJson = reader.GetString(1);
+            }
+
+            var laggedNano = capturedAt - 30_000_000_000UL;
+            var watermarks = JsonNode.Parse(existingJson)!.AsArray();
+            foreach (var entry in watermarks)
+                entry!.AsObject()["watermarkUnixNano"] = laggedNano;
+            using var update = connection.CreateCommand();
+            update.CommandText = "UPDATE read_snapshots SET watermarks_json = $1 WHERE snapshot_id = $2";
+            update.Parameters.Add(new DuckDBParameter { Value = watermarks.ToJsonString() });
+            update.Parameters.Add(new DuckDBParameter { Value = snapshotId });
+            Assert.AreEqual(1, update.ExecuteNonQuery());
+        }
+
+        await using var host = await McpHarness.StartAsync(TestData.HostBinary, false, directory,
+            context.CancellationToken);
+
+        // 1. Lagging traces + unobserved metrics/logs -> headline reports both silence and lag retry advice.
+        var lagged = await host.CallAsync("instrumentation_status",
+            new JsonObject { ["service"] = "laggy-svc", ["snapshot_id"] = snapshotId }.ToJsonString(),
+            context.CancellationToken);
+        Assert.AreNotEqual(true, lagged.IsError);
+        var laggedLimits = Content(lagged).GetProperty("coverage").GetProperty("coverage_limits").EnumerateArray()
+            .Select(static l => l.GetProperty("kind").GetString()).ToArray();
+        Assert.AreSequenceEqual(
+            ["signal_watermark_behind", "signal_never_seen", "signal_never_seen", "build_diagnostics_unavailable"],
+            laggedLimits);
+        var laggedHeadline = Assert.IsExactInstanceOfType<TextContentBlock>(lagged.Content[0]).Text;
+        Assert.Contains("no metrics, logs arrived (nothing arrived)", laggedHeadline);
+        Assert.Contains("traces behind window; ask again after ingestion catches up", laggedHeadline);
+
+        // 2. Paginated call under max_bytes=1024 -> headline reports partial slice + next_cursor repeat hint.
+        var paged = await host.CallAsync("instrumentation_status",
+            new JsonObject
+            {
+                ["service"] = "laggy-svc",
+                ["signal"] = "traces",
+                ["snapshot_id"] = snapshotId,
+                ["fields"] = new JsonArray("service", "scope_count", "scopes"),
+                ["max_bytes"] = 1024
+            }.ToJsonString(),
+            context.CancellationToken);
+        Assert.AreNotEqual(true, paged.IsError);
+        var pagedJson = Content(paged);
+        Assert.IsTrue(pagedJson.TryGetProperty("next_cursor", out var cursor));
+        var pagedHeadline = Assert.IsExactInstanceOfType<TextContentBlock>(paged.Content[0]).Text;
+        Assert.Contains("of 12 observed scopes", pagedHeadline);
+        Assert.Contains("Repeat instrumentation_status with next_cursor as cursor.", pagedHeadline);
+
+        var nextPage = await host.CallAsync("instrumentation_status",
+            new JsonObject
+            {
+                ["service"] = "laggy-svc",
+                ["signal"] = "traces",
+                ["snapshot_id"] = snapshotId,
+                ["fields"] = new JsonArray("service", "scope_count", "scopes"),
+                ["max_bytes"] = 1024,
+                ["cursor"] = cursor.GetString()
+            }.ToJsonString(),
+            context.CancellationToken);
+        Assert.AreNotEqual(true, nextPage.IsError);
+        Assert.IsGreaterThan(0, Content(nextPage).GetProperty("coverage").GetProperty("scopes").GetArrayLength());
+    }
+}

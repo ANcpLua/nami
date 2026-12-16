@@ -25,7 +25,7 @@ namespace Nami.EndToEndTests;
 public sealed class HostTransportTests(TestContext context)
 {
     private static readonly string[] s_toolNames =
-        ["changes_recent", "conventions_check", "errors_recent", "logs_search", "sessions_get", "sessions_search", "sources_status", "traces_get", "traces_slowest"];
+        ["changes_recent", "conventions_check", "errors_recent", "instrumentation_status", "logs_search", "sessions_get", "sessions_search", "sources_status", "traces_get", "traces_slowest"];
 
     private static JsonElement Content(CallToolResult result)
     {
@@ -273,6 +273,7 @@ public sealed class HostTransportTests(TestContext context)
             "logs_search" => "{\"query\":\"order\"}",
             "sessions_get" => "{\"session_id\":\"session-e2e-1\"}",
             "conventions_check" => "{\"names\":[\"gen_ai.system\"]}",
+            "instrumentation_status" => "{\"service\":\"checkout\"}",
             _ => "{}"
         };
         var result = await host.CallAsync(tool, args, context.CancellationToken);
@@ -281,6 +282,13 @@ public sealed class HostTransportTests(TestContext context)
         Assert.IsNull(ContractJson.Validate(ContractTypes.Analysis(tool).Output, value));
         if (tool == "traces_get") Assert.AreEqual(1, value.GetProperty("trace").GetProperty("span_count").GetInt32());
         else if (tool == "sessions_get") Assert.AreEqual("session-e2e-1", value.GetProperty("session").GetProperty("session_id").GetString());
+        else if (tool == "instrumentation_status")
+        {
+            var coverage = value.GetProperty("coverage");
+            Assert.AreEqual("checkout", coverage.GetProperty("service").GetString());
+            Assert.AreEqual(3, coverage.GetProperty("scope_count").GetInt32());
+            Assert.AreEqual(3, coverage.GetProperty("scopes").GetArrayLength());
+        }
         else
         {
             var member = tool switch

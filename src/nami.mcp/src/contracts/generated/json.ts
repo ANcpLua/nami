@@ -54,6 +54,16 @@ export const SeverityNumberValues = {
 } as const;
 export type SeverityNumber = typeof SeverityNumberValues[keyof typeof SeverityNumberValues];
 
+export const CoverageLimitKindValues = {
+  "signalNeverSeen": "signal_never_seen",
+  "signalSilentInWindow": "signal_silent_in_window",
+  "signalFilteredEmpty": "signal_filtered_empty",
+  "signalWatermarkBehind": "signal_watermark_behind",
+  "signalActiveNoWindowRecords": "signal_active_no_window_records",
+  "buildDiagnosticsUnavailable": "build_diagnostics_unavailable",
+} as const;
+export type CoverageLimitKind = typeof CoverageLimitKindValues[keyof typeof CoverageLimitKindValues];
+
 export type AttributeDouble = number | "NaN" | "Infinity" | "-Infinity";
 
 export type AttributeValue = null | string | boolean | AttributeValue[] | AttributeObjectValue;
@@ -513,6 +523,67 @@ export interface CheckedName {
   "type"?: string;
   "values"?: string[];
   "sent_by"?: NameUse[];
+}
+
+export interface InstrumentationStatusInput {
+  "session_id"?: string;
+  "attributes"?: AttributeFilter[];
+  "since"?: string;
+  "fields"?: string[];
+  "max_bytes"?: number;
+  "snapshot_id"?: string;
+  "cursor"?: string;
+  "service": string;
+  "signal"?: "traces" | "metrics" | "logs";
+  "scope_prefix"?: string;
+}
+
+export interface InstrumentationStatusResult extends ToolResult {
+  "coverage": ProjectedServiceCoverage;
+}
+
+export interface ProjectedServiceCoverage {
+  "service"?: string;
+  "scope_count"?: number;
+  "signals"?: SignalStatus[];
+  "resource_sdks"?: ObservedSdk[];
+  "resource_sdks_truncated"?: boolean;
+  "scopes"?: ObservedScope[];
+  "coverage_limits"?: CoverageLimit[];
+}
+
+export interface ObservedSdk {
+  "telemetry_sdk_name"?: string;
+  "telemetry_sdk_version"?: string;
+  "telemetry_sdk_language"?: string;
+  "service_version"?: string;
+}
+
+export interface ObservedScope {
+  "signal": "traces" | "metrics" | "logs";
+  "scope_name"?: string;
+  "scope_version"?: string;
+  "scope_schema_url"?: string;
+  "record_count": number;
+  "instrument_count"?: number;
+  "last_seen": string;
+  "sample_names"?: string[];
+}
+
+export interface CoverageLimit {
+  "kind": CoverageLimitKind;
+  "signal"?: "traces" | "metrics" | "logs";
+  "message": string;
+}
+
+export interface ServiceCoverage {
+  "service": string;
+  "scope_count": number;
+  "signals": SignalStatus[];
+  "resource_sdks": ObservedSdk[];
+  "resource_sdks_truncated"?: boolean;
+  "scopes": ObservedScope[];
+  "coverage_limits": CoverageLimit[];
 }
 
 export interface SessionsSearchInput extends ToolReadInput {

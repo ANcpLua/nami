@@ -126,12 +126,19 @@ public sealed class ToolContractTests(TestContext context)
     [DataRow("logs_search", DisplayName = "Logs same snapshot")]
     [DataRow("changes_recent", DisplayName = "Changes same snapshot")]
     [DataRow("conventions_check", DisplayName = "Conventions same snapshot")]
+    [DataRow("instrumentation_status", DisplayName = "Instrumentation same snapshot")]
     public async Task AnyTool_SameSnapshot_ByteIdentical(string name)
     {
         var clock = new FakeTimeProvider(TestData.s_now);
         await using var store = new DuckDbStore(":memory:", timeProvider: clock);
         var snapshot = await SeedAll(store, clock);
-        var args = name switch { "traces_get" => "{\"trace_id\":\"" + 1.ToString("x32", CultureInfo.InvariantCulture) + "\"}", "logs_search" => "{\"query\":\"accepted\"}", _ => "{}" };
+        var args = name switch
+        {
+            "traces_get" => "{\"trace_id\":\"" + 1.ToString("x32", CultureInfo.InvariantCulture) + "\"}",
+            "logs_search" => "{\"query\":\"accepted\"}",
+            "instrumentation_status" => "{\"service\":\"checkout\"}",
+            _ => "{}"
+        };
         var first = await RunAsync(store, name, snapshot, args);
         var second = await RunAsync(store, name, snapshot, args);
         Assert.IsFalse(first.IsError);
@@ -146,6 +153,7 @@ public sealed class ToolContractTests(TestContext context)
     [DataRow("logs_search", DisplayName = "Restart logs")]
     [DataRow("changes_recent", DisplayName = "Restart changes")]
     [DataRow("conventions_check", DisplayName = "Restart conventions")]
+    [DataRow("instrumentation_status", DisplayName = "Restart instrumentation")]
     public async Task AnyTool_AfterRestart_SameAnswer(string name)
     {
         var path = Path.Combine(
@@ -154,7 +162,13 @@ public sealed class ToolContractTests(TestContext context)
         var clock = new FakeTimeProvider(TestData.s_now);
         string id;
         string before;
-        var args = name switch { "traces_get" => "{\"trace_id\":\"" + 1.ToString("x32", CultureInfo.InvariantCulture) + "\"}", "logs_search" => "{\"query\":\"accepted\"}", _ => "{}" };
+        var args = name switch
+        {
+            "traces_get" => "{\"trace_id\":\"" + 1.ToString("x32", CultureInfo.InvariantCulture) + "\"}",
+            "logs_search" => "{\"query\":\"accepted\"}",
+            "instrumentation_status" => "{\"service\":\"checkout\"}",
+            _ => "{}"
+        };
         await using (var store = new DuckDbStore(path, timeProvider: clock))
         {
             var snapshot = await SeedAll(store, clock);

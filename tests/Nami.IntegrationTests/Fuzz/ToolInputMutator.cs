@@ -20,7 +20,7 @@ internal sealed class ToolInputMutator(Random random)
     internal static IReadOnlyList<string> Tools { get; } =
     [
         "sources_status", "errors_recent", "traces_get", "traces_slowest", "logs_search", "sessions_search",
-        "sessions_get", "changes_recent", "conventions_check"
+        "sessions_get", "changes_recent", "conventions_check", "instrumentation_status"
     ];
 
     private static readonly string[] s_since =
@@ -84,6 +84,11 @@ internal sealed class ToolInputMutator(Random random)
                     _ => s_strings[random.Next(s_strings.Length)]
                 };
                 break;
+            case "instrumentation_status":
+                if (random.Next(8) > 0) input["service"] = random.Next(2) == 0 ? "checkout" : s_strings[random.Next(s_strings.Length)];
+                if (random.Next(3) == 0) input["signal"] = random.Next(4) switch { 0 => "traces", 1 => "metrics", 2 => "logs", _ => "profiles" };
+                if (random.Next(3) == 0) input["scope_prefix"] = s_strings[random.Next(s_strings.Length)];
+                break;
         }
 
         var raw = new List<(string Placeholder, string Text)>();
@@ -120,6 +125,7 @@ internal sealed class ToolInputMutator(Random random)
             "sessions_get" => ContractFields.For<Nami.Api.Contracts.Tools.ProjectedSessionDetail>(),
             "changes_recent" => ContractFields.For<Nami.Api.Contracts.Tools.ProjectedChange>(),
             "conventions_check" => ContractFields.For<Nami.Api.Contracts.Tools.ProjectedCheckedName>(),
+            "instrumentation_status" => ContractFields.For<Nami.Api.Contracts.Tools.ProjectedServiceCoverage>(),
             _ => ContractFields.For<Nami.Api.Contracts.Tools.ProjectedTrace>()
         };
         var fields = new JsonArray();

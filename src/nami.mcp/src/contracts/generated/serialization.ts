@@ -387,6 +387,41 @@ export const CheckedNameJson = {
   toJson: (value: Model.CheckedName): Json.CheckedName => convert(value, CheckedNameShape, true) as Json.CheckedName,
   fromJson: (value: Json.CheckedName): Model.CheckedName => convert(value, CheckedNameShape, false) as Model.CheckedName,
 };
+const InstrumentationStatusInputShape: Shape = { fields: [["sessionId", "session_id", "string"], ["attributes", "attributes", { array: () => AttributeFilterShape }], ["since", "since", "string"], ["fields", "fields", { array: "string" }], ["maxBytes", "max_bytes", "number"], ["snapshotId", "snapshot_id", "string"], ["cursor", "cursor", "string"], ["service", "service", "string"], ["signal", "signal", { union: [{ literal: "traces" }, { literal: "metrics" }, { literal: "logs" }] }], ["scopePrefix", "scope_prefix", "string"]] };
+export const InstrumentationStatusInputJson = {
+  toJson: (value: Model.InstrumentationStatusInput): Json.InstrumentationStatusInput => convert(value, InstrumentationStatusInputShape, true) as Json.InstrumentationStatusInput,
+  fromJson: (value: Json.InstrumentationStatusInput): Model.InstrumentationStatusInput => convert(value, InstrumentationStatusInputShape, false) as Model.InstrumentationStatusInput,
+};
+const InstrumentationStatusResultShape: Shape = { fields: [["coverage", "coverage", () => ProjectedServiceCoverageShape], ["freshness", "freshness", () => FreshnessShape], ["snapshotId", "snapshot_id", "string"], ["nextCursor", "next_cursor", "string"]] };
+export const InstrumentationStatusResultJson = {
+  toJson: (value: Model.InstrumentationStatusResult): Json.InstrumentationStatusResult => convert(value, InstrumentationStatusResultShape, true) as Json.InstrumentationStatusResult,
+  fromJson: (value: Json.InstrumentationStatusResult): Model.InstrumentationStatusResult => convert(value, InstrumentationStatusResultShape, false) as Model.InstrumentationStatusResult,
+};
+const ProjectedServiceCoverageShape: Shape = { fields: [["service", "service", "string"], ["scopeCount", "scope_count", "number"], ["signals", "signals", { array: () => SignalStatusShape }], ["resourceSdks", "resource_sdks", { array: () => ObservedSdkShape }], ["resourceSdksTruncated", "resource_sdks_truncated", "boolean"], ["scopes", "scopes", { array: () => ObservedScopeShape }], ["coverageLimits", "coverage_limits", { array: () => CoverageLimitShape }]] };
+export const ProjectedServiceCoverageJson = {
+  toJson: (value: Model.ProjectedServiceCoverage): Json.ProjectedServiceCoverage => convert(value, ProjectedServiceCoverageShape, true) as Json.ProjectedServiceCoverage,
+  fromJson: (value: Json.ProjectedServiceCoverage): Model.ProjectedServiceCoverage => convert(value, ProjectedServiceCoverageShape, false) as Model.ProjectedServiceCoverage,
+};
+const ObservedSdkShape: Shape = { fields: [["telemetrySdkName", "telemetry_sdk_name", "string"], ["telemetrySdkVersion", "telemetry_sdk_version", "string"], ["telemetrySdkLanguage", "telemetry_sdk_language", "string"], ["serviceVersion", "service_version", "string"]] };
+export const ObservedSdkJson = {
+  toJson: (value: Model.ObservedSdk): Json.ObservedSdk => convert(value, ObservedSdkShape, true) as Json.ObservedSdk,
+  fromJson: (value: Json.ObservedSdk): Model.ObservedSdk => convert(value, ObservedSdkShape, false) as Model.ObservedSdk,
+};
+const ObservedScopeShape: Shape = { fields: [["signal", "signal", { union: [{ literal: "traces" }, { literal: "metrics" }, { literal: "logs" }] }], ["scopeName", "scope_name", "string"], ["scopeVersion", "scope_version", "string"], ["scopeSchemaUrl", "scope_schema_url", "string"], ["recordCount", "record_count", "number"], ["instrumentCount", "instrument_count", "number"], ["lastSeen", "last_seen", "string"], ["sampleNames", "sample_names", { array: "string" }]] };
+export const ObservedScopeJson = {
+  toJson: (value: Model.ObservedScope): Json.ObservedScope => convert(value, ObservedScopeShape, true) as Json.ObservedScope,
+  fromJson: (value: Json.ObservedScope): Model.ObservedScope => convert(value, ObservedScopeShape, false) as Model.ObservedScope,
+};
+const CoverageLimitShape: Shape = { fields: [["kind", "kind", "unknown"], ["signal", "signal", { union: [{ literal: "traces" }, { literal: "metrics" }, { literal: "logs" }] }], ["message", "message", "string"]] };
+export const CoverageLimitJson = {
+  toJson: (value: Model.CoverageLimit): Json.CoverageLimit => convert(value, CoverageLimitShape, true) as Json.CoverageLimit,
+  fromJson: (value: Json.CoverageLimit): Model.CoverageLimit => convert(value, CoverageLimitShape, false) as Model.CoverageLimit,
+};
+const ServiceCoverageShape: Shape = { fields: [["service", "service", "string"], ["scopeCount", "scope_count", "number"], ["signals", "signals", { array: () => SignalStatusShape }], ["resourceSdks", "resource_sdks", { array: () => ObservedSdkShape }], ["resourceSdksTruncated", "resource_sdks_truncated", "boolean"], ["scopes", "scopes", { array: () => ObservedScopeShape }], ["coverageLimits", "coverage_limits", { array: () => CoverageLimitShape }]] };
+export const ServiceCoverageJson = {
+  toJson: (value: Model.ServiceCoverage): Json.ServiceCoverage => convert(value, ServiceCoverageShape, true) as Json.ServiceCoverage,
+  fromJson: (value: Json.ServiceCoverage): Model.ServiceCoverage => convert(value, ServiceCoverageShape, false) as Model.ServiceCoverage,
+};
 const SessionsSearchInputShape: Shape = { fields: [["agentName", "agent_name", "string"], ["service", "service", "string"], ["sessionId", "session_id", "string"], ["attributes", "attributes", { array: () => AttributeFilterShape }], ["since", "since", "string"], ["fields", "fields", { array: "string" }], ["maxBytes", "max_bytes", "number"], ["snapshotId", "snapshot_id", "string"], ["cursor", "cursor", "string"]] };
 export const SessionsSearchInputJson = {
   toJson: (value: Model.SessionsSearchInput): Json.SessionsSearchInput => convert(value, SessionsSearchInputShape, true) as Json.SessionsSearchInput,

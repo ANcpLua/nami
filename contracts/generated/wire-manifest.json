@@ -44,6 +44,8 @@
     "Tools.ConventionsCheckResult",
     "Tools.ErrorsRecentInput",
     "Tools.ErrorsRecentResult",
+    "Tools.InstrumentationStatusInput",
+    "Tools.InstrumentationStatusResult",
     "Tools.LogsSearchInput",
     "Tools.LogsSearchResult",
     "Tools.SessionsGetInput",
@@ -74,6 +76,12 @@
       "name": "errors_recent",
       "input": "Tools.ErrorsRecentInput",
       "output": "Tools.ErrorsRecentResult",
+      "error": "Common.ToolError"
+    },
+    {
+      "name": "instrumentation_status",
+      "input": "Tools.InstrumentationStatusInput",
+      "output": "Tools.InstrumentationStatusResult",
       "error": "Common.ToolError"
     },
     {

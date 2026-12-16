@@ -147,6 +147,89 @@ public sealed class ContractTests
     }
 
     [TestMethod]
+    public void InstrumentationStatus_ContractTypesAndCoverageLimitKinds_ValidateAndRoundTrip()
+    {
+        var input = new InstrumentationStatusInput
+        {
+            Service = "Paperless.Api",
+            Signal = "traces",
+            ScopePrefix = "Microsoft."
+        };
+        var inputJson = ContractJson.Serialize(input);
+        Assert.IsNull(ContractJson.Validate("Tools.InstrumentationStatusInput", inputJson));
+        Assert.AreEqual("Paperless.Api", inputJson.GetProperty("service").GetString());
+        Assert.AreEqual("traces", inputJson.GetProperty("signal").GetString());
+        Assert.AreEqual("Microsoft.", inputJson.GetProperty("scope_prefix").GetString());
+
+        foreach (var invalidInput in new[]
+                 {
+                     "{}",
+                     """{"service":""}""",
+                     """{"service":"api","signal":"profiles"}""",
+                     """{"service":"api","scope_prefix":""}"""
+                 })
+        {
+            using var doc = JsonDocument.Parse(invalidInput);
+            Assert.IsNotNull(ContractJson.Validate("Tools.InstrumentationStatusInput", doc.RootElement), invalidInput);
+        }
+
+        CoverageLimitKind[] allKinds =
+        [
+            CoverageLimitKind.SignalNeverSeen,
+            CoverageLimitKind.SignalSilentInWindow,
+            CoverageLimitKind.SignalFilteredEmpty,
+            CoverageLimitKind.SignalWatermarkBehind,
+            CoverageLimitKind.SignalActiveNoWindowRecords,
+            CoverageLimitKind.BuildDiagnosticsUnavailable
+        ];
+        string[] expectedWire =
+        [
+            "signal_never_seen",
+            "signal_silent_in_window",
+            "signal_filtered_empty",
+            "signal_watermark_behind",
+            "signal_active_no_window_records",
+            "build_diagnostics_unavailable"
+        ];
+        var coverage = new ServiceCoverage
+        {
+            Service = "Paperless.Api",
+            ScopeCount = 1,
+            Signals = [new ActiveSignalStatus { Signal = "traces", LastSeen = "2026-12-16T12:00:00Z" }],
+            ResourceSdks = [new ObservedSdk { TelemetrySdkName = "opentelemetry", TelemetrySdkLanguage = "dotnet" }],
+            Scopes =
+            [
+                new ObservedScope
+                {
+                    Signal = "traces",
+                    ScopeName = "Microsoft.AspNetCore",
+                    RecordCount = 3,
+                    LastSeen = "2026-12-16T12:00:00Z",
+                    SampleNames = ["GET /health"]
+                }
+            ],
+            CoverageLimits =
+            [
+                .. allKinds.Select(static kind => new CoverageLimit
+                {
+                    Kind = kind,
+                    Signal = kind == CoverageLimitKind.BuildDiagnosticsUnavailable ? null : "logs",
+                    Message = "disclosure"
+                })
+            ]
+        };
+
+        var coverageJson = ContractJson.Serialize(coverage);
+        Assert.IsFalse(coverageJson.TryGetProperty("resource_sdks_truncated", out _));
+        Assert.AreSequenceEqual(expectedWire,
+            coverageJson.GetProperty("coverage_limits").EnumerateArray()
+                .Select(static l => l.GetProperty("kind").GetString()).ToArray());
+        var roundTripped = ContractJson.Deserialize<ServiceCoverage>(coverageJson);
+        Assert.IsNotNull(roundTripped);
+        Assert.AreSequenceEqual(allKinds, roundTripped.CoverageLimits.Select(static l => l.Kind).ToArray());
+    }
+
+    [TestMethod]
     [DataRow("9007199254740992", DisplayName = "Too large integer")]
     [DataRow("9007199254740990.5", DisplayName = "Rounded fractional integer")]
     [DataRow("1e-1000", DisplayName = "Underflowed fraction")]

@@ -44,6 +44,7 @@ public sealed class NativeConformanceTests(TestContext context)
                         .ToJsonString(),
                     "logs_search" => "{\"query\":\"order\"}",
                     "sessions_get" => "{\"session_id\":\"session-native-1\"}",
+                    "instrumentation_status" => "{\"service\":\"checkout\"}",
                     _ => "{}"
                 };
                 var result = await host.CallAsync(tool.Name, input, context.CancellationToken);
@@ -63,6 +64,7 @@ public sealed class NativeConformanceTests(TestContext context)
                     case "conventions_check": Assert.AreEqual(2, content.GetProperty("specifications").GetArrayLength()); break;
                     case "sessions_search": Assert.AreEqual(1, content.GetProperty("sessions").GetArrayLength()); break;
                     case "sessions_get": Assert.AreEqual("session-native-1", content.GetProperty("session").GetProperty("session_id").GetString()); break;
+                    case "instrumentation_status": Assert.AreEqual("checkout", content.GetProperty("coverage").GetProperty("service").GetString()); break;
                 }
             }
 

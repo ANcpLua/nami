@@ -59,7 +59,8 @@ internal static class ToolOracle
             var start = ParseSince(ToolDispatcher.Text(input, "since") ?? ToolReadInput.SinceDefault, end);
             var service = ToolDispatcher.Text(input, "service");
             var attributes = ToolDispatcher.ReadAttributeFilters(input, includeSessionId: name != "sessions_get");
-            if (service is not null && UnknownService(snapshot, service) is { } unknown) return unknown;
+            if (service is not null && UnknownService(snapshot, service, serviceRequired: name == "instrumentation_status") is { } unknown)
+                return unknown;
             var window = ToolDispatcher.BuildWindow(snapshot.Signals, start, end, service, attributes);
             if (!ToolDispatcher.TryReadProjectionAndBudget(input, out var fields, out var maxBytes, out refusal))
                 return refusal;
@@ -79,6 +80,10 @@ internal static class ToolOracle
                 "changes_recent" => ChangesRecentTool.ComputeChanges(snapshot.Resources, snapshot.Resources.Count, window),
                 "traces_get" => TracesGet(snapshot, window, ToolDispatcher.RequiredText(input, "trace_id")),
                 "conventions_check" => ConventionsCheck(snapshot, window, ConventionsCheckTool.RequestedNames(input)),
+                "instrumentation_status" => InstrumentationStatus(snapshot, window,
+                    ToolDispatcher.RequiredText(input, "service"),
+                    ToolDispatcher.Text(input, "signal"),
+                    ToolDispatcher.Text(input, "scope_prefix")),
                 _ => throw new InvalidOperationException($"Tool '{name}' is in Tools but has no case in ToolOracle.Run.")
             };
             return ToolPaginator.Page(name, outputSchema, snapshot.Id, snapshot.Signals, input, result, fields,
@@ -98,7 +103,7 @@ internal static class ToolOracle
         return spec.ResolveStart(now);
     }
 
-    private static ToolRunResult? UnknownService(StorageSnapshot snapshot, string service)
+    private static ToolRunResult? UnknownService(StorageSnapshot snapshot, string service, bool serviceRequired = false)
     {
         var names = new SortedSet<string>(StringComparer.Ordinal);
         foreach (var name in snapshot.Signals.Select(static string? (s) => s.ServiceName)
@@ -110,7 +115,7 @@ internal static class ToolOracle
             if (name is not null) names.Add(name);
         }
 
-        return ToolDispatcher.UnknownServiceError(service, [.. names]);
+        return ToolDispatcher.UnknownServiceError(service, [.. names], serviceRequired);
     }
 
     private static ulong? EffectiveTime(LogStorageRow log) => log.TimeUnixNano is > 0 ? log.TimeUnixNano :
@@ -358,5 +363,186 @@ internal static class ToolOracle
         }
 
         return SessionsGetTool.BuildResult(sessionId, sessionLogs, externalLogs, window);
+    }
+
+    private static ToolRows InstrumentationStatus(
+        StorageSnapshot snapshot, ToolWindow window, string service, string? signal, string? scopePrefix)
+    {
+        var includeTraces = signal is null or "traces";
+        var includeMetrics = signal is null or "metrics";
+        var includeLogs = signal is null or "logs";
+        var hasFilters = window.Attributes is { Count: > 0 };
+        var startNano = TestData.Nanos(window.Start);
+        var endNano = TestData.Nanos(window.End);
+
+        var scopes = new List<ObservedScopeCandidate>();
+        var sdks = new HashSet<ObservedSdkCandidate>();
+        long examined = 0;
+
+        bool MatchesScopePrefix(string? scopeName) =>
+            scopePrefix is null || (scopeName is not null && scopeName.StartsWith(scopePrefix, StringComparison.Ordinal));
+
+        void BuildSignalScopes(string sig,
+            Dictionary<(string? Name, string? Version, string? SchemaUrl), (long Count, ulong LastSeen, Dictionary<string, long> Names, HashSet<string>? Instruments)> groups,
+            bool includeInstruments)
+        {
+            foreach (var (key, acc) in groups)
+            {
+                string[]? top = acc.Names.Count == 0
+                    ? null
+                    :
+                    [
+                        .. acc.Names
+                            .OrderByDescending(static kv => kv.Value)
+                            .ThenBy(static kv => kv.Key, StringComparer.Ordinal)
+                            .Take(3)
+                            .Select(static kv => kv.Key)
+                    ];
+                scopes.Add(new ObservedScopeCandidate(sig, key.Name, key.Version, key.SchemaUrl, acc.Count,
+                    includeInstruments ? acc.Instruments?.Count ?? 0L : null, acc.LastSeen, top));
+            }
+        }
+
+        void AddScopeRecord(
+            Dictionary<(string? Name, string? Version, string? SchemaUrl), (long Count, ulong LastSeen, Dictionary<string, long> Names, HashSet<string>? Instruments)> groups,
+            string? scopeName, string? scopeVersion, string? scopeSchemaUrl, ulong time, string? sampleName, string? instrumentId)
+        {
+            var key = (scopeName, scopeVersion, scopeSchemaUrl);
+            if (!groups.TryGetValue(key, out var acc))
+                acc = (0L, 0UL, new Dictionary<string, long>(StringComparer.Ordinal), instrumentId is null ? null : new HashSet<string>(StringComparer.Ordinal));
+            acc.Count++;
+            if (time > acc.LastSeen) acc.LastSeen = time;
+            if (!string.IsNullOrEmpty(sampleName))
+                acc.Names[sampleName] = acc.Names.GetValueOrDefault(sampleName) + 1;
+            if (instrumentId is not null)
+            {
+                acc.Instruments ??= new HashSet<string>(StringComparer.Ordinal);
+                acc.Instruments.Add(instrumentId);
+            }
+
+            groups[key] = acc;
+        }
+
+        if (includeTraces)
+        {
+            var groups = new Dictionary<(string?, string?, string?), (long, ulong, Dictionary<string, long>, HashSet<string>?)>();
+            foreach (var span in snapshot.Spans)
+            {
+                if ((span.ServiceName ?? "unknown") != service || !window.Contains(span.StartTimeUnixNano, "traces"))
+                    continue;
+                examined++;
+                if (!window.MatchesAttributes(span.AttributesJson, span.ResourceJson, span.SessionId))
+                    continue;
+                if (DuckDbStore.TryExtractSdkFromResourceJson(span.ResourceJson) is { } sdk)
+                    sdks.Add(sdk);
+                if (!MatchesScopePrefix(span.ScopeName))
+                    continue;
+                AddScopeRecord(groups, span.ScopeName, span.ScopeVersion, span.ScopeSchemaUrl,
+                    span.StartTimeUnixNano, span.Name, instrumentId: null);
+            }
+
+            BuildSignalScopes("traces", groups, includeInstruments: false);
+        }
+
+        if (includeMetrics)
+        {
+            var groups = new Dictionary<(string?, string?, string?), (long, ulong, Dictionary<string, long>, HashSet<string>?)>();
+            foreach (var series in snapshot.Metrics)
+            {
+                if ((series.ServiceName ?? "unknown") != service ||
+                    series.LastSeenUnixNano < startNano || series.LastSeenUnixNano >= endNano)
+                    continue;
+                examined++;
+                if (!window.MatchesAttributes(series.AttributesJson, series.ResourceJson))
+                    continue;
+                if (DuckDbStore.TryExtractSdkFromResourceJson(series.ResourceJson) is { } sdk)
+                    sdks.Add(sdk);
+                if (!MatchesScopePrefix(series.ScopeName))
+                    continue;
+                AddScopeRecord(groups, series.ScopeName, series.ScopeVersion, series.ScopeSchemaUrl,
+                    series.LastSeenUnixNano, series.MetricName, series.InstrumentId);
+            }
+
+            BuildSignalScopes("metrics", groups, includeInstruments: true);
+        }
+
+        if (includeLogs)
+        {
+            var groups = new Dictionary<(string?, string?, string?), (long, ulong, Dictionary<string, long>, HashSet<string>?)>();
+            foreach (var log in snapshot.Logs)
+            {
+                var time = ToolValues.EffectiveLogTime(log.TimeUnixNano, log.ObservedTimeUnixNano, log.ReceivedTimeUnixNano);
+                if ((log.ServiceName ?? "unknown") != service || !window.Contains(time, "logs"))
+                    continue;
+                examined++;
+                if (!window.MatchesAttributes(log.AttributesJson, log.ResourceJson, log.SessionId))
+                    continue;
+                if (DuckDbStore.TryExtractSdkFromResourceJson(log.ResourceJson) is { } sdk)
+                    sdks.Add(sdk);
+                if (!MatchesScopePrefix(log.ScopeName))
+                    continue;
+                AddScopeRecord(groups, log.ScopeName, log.ScopeVersion, log.ScopeSchemaUrl,
+                    time, ToolValues.EventName(log.EventName, log.AttributesJson), instrumentId: null);
+            }
+
+            BuildSignalScopes("logs", groups, includeInstruments: false);
+        }
+
+        if (signal is null && !hasFilters && examined == 0)
+        {
+            var latest = snapshot.Resources
+                .Where(r => r.ServiceName == service && r.ObservedUnixNano < endNano)
+                .OrderByDescending(static r => r.ObservedUnixNano)
+                .ThenByDescending(static r => r.SequenceNumber)
+                .FirstOrDefault();
+            if (latest is not null && DuckDbStore.TryExtractSdkFromResourceJson(latest.AttributesJson) is { } sdk)
+                sdks.Add(sdk);
+        }
+
+        List<SignalActivity>? filteredSignals = null;
+        if (hasFilters)
+        {
+            var signalMax = new Dictionary<(string Service, string Signal), ulong>();
+            if (includeTraces)
+            {
+                foreach (var span in snapshot.Spans)
+                {
+                    var svc = span.ServiceName ?? "unknown";
+                    if (svc == service && window.MatchesAttributes(span.AttributesJson, span.ResourceJson, span.SessionId))
+                        SourcesStatusTool.RecordMaxLastSeen(signalMax, svc, "traces", Math.Max(span.StartTimeUnixNano, span.EndTimeUnixNano));
+                }
+            }
+
+            if (includeLogs)
+            {
+                foreach (var log in snapshot.Logs)
+                {
+                    var svc = log.ServiceName ?? "unknown";
+                    if (svc == service && window.MatchesAttributes(log.AttributesJson, log.ResourceJson, log.SessionId))
+                    {
+                        var lastSeen = log.ReceivedTimeUnixNano is > 0 ? log.ReceivedTimeUnixNano.Value : EffectiveTime(log) ?? 0;
+                        SourcesStatusTool.RecordMaxLastSeen(signalMax, svc, "logs", lastSeen);
+                    }
+                }
+            }
+
+            if (includeMetrics)
+            {
+                foreach (var series in snapshot.Metrics)
+                {
+                    var svc = series.ServiceName ?? "unknown";
+                    if (svc == service && window.MatchesAttributes(series.AttributesJson, series.ResourceJson))
+                        SourcesStatusTool.RecordMaxLastSeen(signalMax, svc, "metrics", series.LastSeenUnixNano);
+                }
+            }
+
+            filteredSignals = [.. signalMax.Select(static kv => new SignalActivity(kv.Key.Service, kv.Key.Signal, kv.Value))];
+        }
+
+        var (orderedSdks, sdksTruncated) = DuckDbStore.OrderAndCapSdks(sdks);
+        var handle = new SnapshotHandle(snapshot.Id, snapshot.ProjectId, snapshot.CapturedAt, snapshot.Signals, 0);
+        return InstrumentationStatusTool.RunFromQuery(
+            new InstrumentationStatusQueryResult(handle, service, signal, scopePrefix, scopes, orderedSdks,
+                sdksTruncated, examined, filteredSignals), window);
     }
 }

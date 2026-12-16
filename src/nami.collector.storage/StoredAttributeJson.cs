@@ -42,6 +42,18 @@ internal static class StoredAttributeJson
     }
 
     /// <summary>
+    ///     The event name of a log record, derived at read time: the record's event-name column, or, for a sender
+    ///     that names its events in the deprecated <c>event.name</c> attribute only, that attribute's text form.
+    /// </summary>
+    internal static string? EffectiveLogEventName(string? eventName, string? attributesJson)
+    {
+        if (eventName is not null) return eventName;
+        return attributesJson is { } json && json.Contains("\"event.name\"", StringComparison.Ordinal)
+            ? Text(Attribute(json, "event.name"))
+            : null;
+    }
+
+    /// <summary>
     ///     Canonical text form of a contract attribute value: plain text for strings, booleans and numbers
     ///     (a double as the contract's canonical number); canonical JSON for bytes, arrays and key-value lists.
     /// </summary>

@@ -4,6 +4,7 @@ export interface ToolContracts {
   "changes_recent": { input: Json.ChangesRecentInput; result: Json.ChangesRecentResult; error: Json.ToolError };
   "conventions_check": { input: Json.ConventionsCheckInput; result: Json.ConventionsCheckResult; error: Json.ToolError };
   "errors_recent": { input: Json.ErrorsRecentInput; result: Json.ErrorsRecentResult; error: Json.ToolError };
+  "instrumentation_status": { input: Json.InstrumentationStatusInput; result: Json.InstrumentationStatusResult; error: Json.ToolError };
   "logs_search": { input: Json.LogsSearchInput; result: Json.LogsSearchResult; error: Json.ToolError };
   "sessions_get": { input: Json.SessionsGetInput; result: Json.SessionsGetResult; error: Json.ToolError };
   "sessions_search": { input: Json.SessionsSearchInput; result: Json.SessionsSearchResult; error: Json.ToolError };
@@ -18,6 +19,7 @@ export function validateToolCall(name: string, input: unknown, valid: (name: Too
   if (name === "changes_recent" && valid(name, input)) return {name, input: input as ToolContracts["changes_recent"]["input"]};
   if (name === "conventions_check" && valid(name, input)) return {name, input: input as ToolContracts["conventions_check"]["input"]};
   if (name === "errors_recent" && valid(name, input)) return {name, input: input as ToolContracts["errors_recent"]["input"]};
+  if (name === "instrumentation_status" && valid(name, input)) return {name, input: input as ToolContracts["instrumentation_status"]["input"]};
   if (name === "logs_search" && valid(name, input)) return {name, input: input as ToolContracts["logs_search"]["input"]};
   if (name === "sessions_get" && valid(name, input)) return {name, input: input as ToolContracts["sessions_get"]["input"]};
   if (name === "sessions_search" && valid(name, input)) return {name, input: input as ToolContracts["sessions_search"]["input"]};

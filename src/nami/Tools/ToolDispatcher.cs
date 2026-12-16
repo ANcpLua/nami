@@ -82,15 +82,20 @@ internal static class ToolDispatcher
         _ => null
     };
 
-    internal static ToolRunResult UnknownServiceError(string service, IReadOnlyList<string> names)
+    internal static ToolRunResult UnknownServiceError(string service, IReadOnlyList<string> names,
+        bool serviceRequired = false)
     {
         var message = $"service {service} has sent no telemetry to this project.";
         return names.Count switch
         {
             0 => Error("not_found", message, "service",
-                hint: "No service has sent telemetry to this project yet; omit service."),
+                hint: serviceRequired
+                    ? "No service has sent telemetry to this project yet."
+                    : "No service has sent telemetry to this project yet; omit service."),
             <= MaxServicesNamed => Error("not_found", message, "service", names,
-                hint: "Use one of the allowed names, or omit service for all services."),
+                hint: serviceRequired
+                    ? "Use one of the allowed names."
+                    : "Use one of the allowed names, or omit service for all services."),
             _ => Error("not_found", message, "service",
                 hint: "Call sources_status without service to list the services that have sent telemetry.")
         };
@@ -338,6 +343,8 @@ internal sealed class NamiToolService(INamiStore store)
                 "changes_recent" => new ChangesRecentQuery(windowSpec),
                 "traces_get" => new TracesGetQuery(windowSpec, ToolDispatcher.RequiredText(input, "trace_id")),
                 "conventions_check" => new NamesSentQuery(windowSpec),
+                "instrumentation_status" => new InstrumentationStatusQuery(windowSpec,
+                    ToolDispatcher.Text(input, "signal"), ToolDispatcher.Text(input, "scope_prefix")),
                 _ => throw new InvalidOperationException(
                     $"Tool '{name}' is in Tools but has no case in NamiToolService.InvokeAsync.")
             };
@@ -358,7 +365,7 @@ internal sealed class NamiToolService(INamiStore store)
             return outcome switch
             {
                 UnknownServiceResult unknown => ToolDispatcher.UnknownServiceError(unknown.Service,
-                    unknown.KnownServices),
+                    unknown.KnownServices, serviceRequired: name == "instrumentation_status"),
                 InvalidSinceResult invalid => ToolDispatcher.Error("invalid_argument", invalid.Message, "since"),
                 SourcesStatusQueryResult sources => PageWithWindow(sources.Snapshot,
                     window => SourcesStatusTool.RunFromQuery(sources, window)),
@@ -380,6 +387,8 @@ internal sealed class NamiToolService(INamiStore store)
                     window => TracesGetTool.RunFromQuery(trace, window, ToolDispatcher.RequiredText(input, "trace_id"))),
                 NamesSentQueryResult sent => PageWithWindow(sent.Snapshot,
                     window => ConventionsCheckTool.RunFromQuery(sent, window, ConventionsCheckTool.RequestedNames(input))),
+                InstrumentationStatusQueryResult coverage => PageWithWindow(coverage.Snapshot,
+                    window => InstrumentationStatusTool.RunFromQuery(coverage, window)),
                 null => throw new InvalidOperationException("Unexpected empty analytical result.")
             };
         }
