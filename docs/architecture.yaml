@@ -28,7 +28,7 @@ contracts:
   application_state: explicit project-bound observation and snapshot identifiers
 instrumentation:
   required: true
-  implementation_status: supported-application instrumentation and observation lifetimes are not wired in yet
+  implementation_status: one vertical slice of supported-application instrumentation since 2026-12-16 (docs/specs/instrumentation.md), no package published; observation lifetimes are not wired in yet
   self_instrumentation_scope: Nami's own engine and tool operations
   application_instrumentation_scope: declared supported application call sites; separate from self-instrumentation
   csharp: compiler-bound call sites and generated wrappers
@@ -52,6 +52,8 @@ components:
   src/nami.mcp/: TypeScript MCP, agent result framing and engine supervisor
   src/nami.collector.ingestion/: OTLP decoding, the credential stage and the size bounds
   src/nami.collector.storage/: Project-bound DuckDB, watermarks and immutable snapshots
+  src/nami.instrumentation/: What an application gets at run time, the OpenTelemetry SDK listening to every source and exporting over OTLP
+  src/nami.instrumentation.generators/: The application's module initializer, the interceptor at ChatClientBuilder.Build and the NAMI diagnostics
   internal/nami.collector.storage.generators/: DuckDB schema and row generation
   tests/: MSTest/MTP contract, instrumentation, transport and published-stack evidence
 flow:
