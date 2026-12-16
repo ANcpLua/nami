@@ -5,7 +5,9 @@
     <InterceptorsNamespaces>$(InterceptorsNamespaces);Nami.Instrumentation.Generated</InterceptorsNamespaces>
   </PropertyGroup>
   <ItemGroup>
-    <!-- Whether nami starts its export; without it nami does unless the application sets up OpenTelemetry (NAMI003). -->
+    <!-- Whether nami starts its export; without it nami does unless this is a test project or the application sets up OpenTelemetry (NAMI003). -->
     <CompilerVisibleProperty Include="NamiExport"/>
+    <CompilerVisibleProperty Include="IsTestProject"/>
+    <CompilerVisibleProperty Include="IsTestingPlatformApplication"/>
   </ItemGroup>
 </Project>

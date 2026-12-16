@@ -78,7 +78,7 @@ Belegt durch den Durchstich: `samples/Nami.Uninstrumented` (kein Wort Instrument
 **Was der Entwickler hinzufügt.** Eine Paketreferenz (`Nami.Instrumentation`), keinen Code. Das Paket trägt die
 Bibliothek `Nami.Instrumentation`, den Generator `Nami.Instrumentation.Generators` (`analyzers/dotnet/cs/`), die
 MSBuild-Ziele `buildTransitive/Nami.Instrumentation.targets` (hängt `Nami.Instrumentation.Generated` nach der
-Projektdatei an `InterceptorsNamespaces` an und macht `NamiExport` sichtbar) sowie
+Projektdatei an `InterceptorsNamespaces` an und macht `NamiExport`, `IsTestProject` und `IsTestingPlatformApplication` sichtbar) sowie
 `OpenTelemetry.Exporter.OpenTelemetryProtocol` als einzige NuGet-Abhängigkeit. `samples/Nami.Uninstrumented` baut
 gegen das lokal gepackte `.nupkg` (noch nicht auf nuget.org veröffentlicht). Beide Assemblies tragen die gemeinsame
 ABI-Version (`AssemblyMetadata("Nami.Instrumentation.AbiVersion", "1")` aus
@@ -109,6 +109,14 @@ nach einer unbehandelten Ausnahme und bei SIGTERM, SIGINT und SIGHUP. Für die l
 `ProcessExit` nicht auf; ohne eigene Behandlung fehlte gerade der Lauf, der abgestürzt ist oder dessen Container
 gestoppt wurde (gemessen am 2026-12-16). Ein Signal, das die Anwendung selbst behandelt, bleibt ihres. Antwortet der
 Empfänger nicht, wartet der Prozess höchstens fünf Sekunden.
+
+**Testprojekte.** Testprojekte bleiben ohne `NamiExport=true` still (Entscheidung Alexander, 2026-12-16): nichts wird
+ungefragt instrumentiert, und `NAMI003` wird dort nicht gemeldet. Gemessen am 2026-12-16 mit .NET SDK 11.0.101 auf
+`net11.0`: `xunit.v3.mtp-v2` 4.0.4 mit `Microsoft.Testing.Platform` 2.5.3 setzt `IsTestProject=true` und
+`IsTestingPlatformApplication=true`; `MSTest.Sdk` 4.5.2 und `MSTest` 4.5.3 mit `Microsoft.Testing.Platform` 2.5.3
+lassen `IsTestProject` leer und setzen `IsTestingPlatformApplication=true`. Der Generator prüft daher beide
+Eigenschaften (`IsTestProject` oder `IsTestingPlatformApplication` gleich `true`), sodass klassische Test-SDKs und
+natives Microsoft.Testing.Platform gleich behandelt werden. Mit `NamiExport=true` startet der Export auch dort.
 
 **Eine Anwendung mit eigenem Export.** Auch der Export hat einen Besitzer. Richtet die Anwendung OpenTelemetry in
 ihrem Quelltext selbst ein (`AddOpenTelemetry`, `Sdk.Create…ProviderBuilder`, `OpenTelemetrySdk.Create`), startet nami
@@ -206,6 +214,9 @@ der Stelle nimmt sie zurück.
   noch in den Metriken vor. Unter dem JIT startet neben dem Export der Anwendung keiner von nami,
   außer mit `NamiExport=true`. Lädt ein fremdes Werkzeug die Anwendung und ruft ihr `Main` auf
   (`ApplicationLoadedByATool_SendsNothing_UnlessItAsks`, 2026-12-16), startet nami nicht, außer mit `NamiExport=true`.
+  In Testprojekten (`IsTestProject=true` oder `IsTestingPlatformApplication=true`,
+  `TestProject_SendsNothing_UnlessItAsks`, 2026-12-16) startet nami ohne `NamiExport=true` nicht und meldet kein
+  `NAMI003`, auch bei eigenem `AddOpenTelemetry()`.
 
 ### Widerlegt
 
