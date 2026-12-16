@@ -35,7 +35,7 @@ public sealed class UninstrumentedApplicationTests(TestContext context)
     {
         var cancellationToken = context.CancellationToken;
         await using var project = new FixtureProject("Nami.Uninstrumented");
-        project.WithProperty("InterceptorsNamespaces", "Nami.Instrumentation.Generated")
+        project.AddImport(Path.Combine(ProcessRunner.RepositoryRoot, "src", "nami.instrumentation", "build.props"))
             .WithProperty("InvariantGlobalization", "true")
             .AddPackageReference("Microsoft.Extensions.AI", PackageVersion("Microsoft.Extensions.AI"))
             .AddPackageReference("Microsoft.Extensions.AI.OpenAI", PackageVersion("Microsoft.Extensions.AI.OpenAI"))

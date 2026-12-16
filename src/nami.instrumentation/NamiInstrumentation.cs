@@ -1,5 +1,7 @@
+using System.Runtime.InteropServices;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using OpenTelemetry;
-using OpenTelemetry.Exporter;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
@@ -12,16 +14,25 @@ namespace Nami.Instrumentation;
 /// </summary>
 public static class NamiInstrumentation
 {
+    private const string ProtocolVariable = "OTEL_EXPORTER_OTLP_PROTOCOL";
+
+    /// <summary>How long a process that is ending waits for a collector that does not answer.</summary>
+    private static readonly TimeSpan s_patience = TimeSpan.FromSeconds(5);
+
     private static readonly Lock s_gate = new();
-    private static TracerProvider? s_tracerProvider;
-    private static MeterProvider? s_meterProvider;
+
+    // Held for the life of the process: a registration that is collected stops listening.
+    private static readonly List<PosixSignalRegistration> s_signals = [];
+    private static OpenTelemetrySdk? s_sdk;
     private static bool s_started;
 
     /// <summary>
     ///     Called once by the module initializer that nami's generator adds to the application, before
-    ///     <c>Main</c>. The endpoint, headers and service name follow the OpenTelemetry environment variables
-    ///     (<c>OTEL_EXPORTER_OTLP_ENDPOINT</c>, <c>OTEL_EXPORTER_OTLP_HEADERS</c>, <c>OTEL_SERVICE_NAME</c>);
-    ///     without <c>OTEL_EXPORTER_OTLP_PROTOCOL</c> the export is OTLP/HTTP protobuf, to a local nami on port 4318.
+    ///     <c>Main</c>. Endpoint, headers, protocol and service name follow the OpenTelemetry environment
+    ///     variables, the general ones (<c>OTEL_EXPORTER_OTLP_ENDPOINT</c>) and those of one signal
+    ///     (<c>OTEL_EXPORTER_OTLP_TRACES_ENDPOINT</c>); without a protocol the export is OTLP/HTTP protobuf, to a
+    ///     local nami on port 4318. A setting the exporter rejects costs the telemetry and is named on standard
+    ///     error; the application starts.
     /// </summary>
     /// <param name="serviceName">The application's assembly name, used when the environment names no service.</param>
     /// <param name="serviceVersion">The application's assembly version.</param>
@@ -31,24 +42,21 @@ public static class NamiInstrumentation
         {
             if (s_started) return;
             s_started = true;
-
-            var resource = ResourceBuilder.CreateEmpty()
-                .AddTelemetrySdk()
-                .AddService(serviceName, serviceVersion: serviceVersion)
-                .AddEnvironmentVariableDetector();
-            // "*" subscribes to every ActivitySource and Meter, also of a library or version nobody has tried:
-            // its telemetry is passed on as the library reports it.
-            s_tracerProvider = Sdk.CreateTracerProviderBuilder()
-                .SetResourceBuilder(resource)
-                .AddSource("*")
-                .AddOtlpExporter(ConfigureExporter)
-                .Build();
-            s_meterProvider = Sdk.CreateMeterProviderBuilder()
-                .SetResourceBuilder(resource)
-                .AddMeter("*")
-                .AddOtlpExporter(ConfigureExporter)
-                .Build();
-            AppDomain.CurrentDomain.ProcessExit += static (_, _) => Stop();
+            try
+            {
+                s_sdk = OpenTelemetrySdk.Create(builder => Listen(builder, serviceName, serviceVersion));
+                AppDomain.CurrentDomain.ProcessExit += static (_, _) => Stop();
+                // ProcessExit is not raised after an unhandled exception, nor when a signal ends the process
+                // (.NET 11.0.1, 2026-12-16): without these the failing run is the one that leaves no trace.
+                AppDomain.CurrentDomain.UnhandledException += static (_, _) => Flush();
+                ReadOnlySpan<PosixSignal> endings = [PosixSignal.SIGTERM, PosixSignal.SIGINT, PosixSignal.SIGHUP];
+                foreach (var ending in endings) s_signals.Add(PosixSignalRegistration.Create(ending, OnSignal));
+            }
+            catch (Exception failure)
+            {
+                // Thrown out of a module initializer, this would end the application before Main.
+                Console.Error.WriteLine($"nami exports no telemetry of {serviceName}: {failure.Message}");
+            }
         }
     }
 
@@ -57,16 +65,56 @@ public static class NamiInstrumentation
     {
         lock (s_gate)
         {
-            s_tracerProvider?.Dispose();
-            s_tracerProvider = null;
-            s_meterProvider?.Dispose();
-            s_meterProvider = null;
+            if (s_sdk is not { } sdk) return;
+            s_sdk = null;
+            foreach (var signal in s_signals) signal.Dispose();
+            s_signals.Clear();
+            Bounded(sdk.Dispose);
         }
     }
 
-    private static void ConfigureExporter(OtlpExporterOptions options)
+    private static void Listen(IOpenTelemetryBuilder builder, string serviceName, string serviceVersion)
     {
-        if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("OTEL_EXPORTER_OTLP_PROTOCOL")))
-            options.Protocol = OtlpExportProtocol.HttpProtobuf;
+        var configuration = new ConfigurationBuilder().AddEnvironmentVariables().Build();
+        // Set here and not on the exporter's options, so that the variable of one signal still comes first.
+        if (string.IsNullOrEmpty(configuration[ProtocolVariable])) configuration[ProtocolVariable] = "http/protobuf";
+        builder.Services.AddSingleton<IConfiguration>(configuration);
+        // "*" subscribes to every ActivitySource and Meter, also of a library or version nobody has tried:
+        // its telemetry is passed on as the library reports it.
+        builder.ConfigureResource(resource => resource.Clear()
+                .AddTelemetrySdk()
+                .AddService(serviceName, serviceVersion: serviceVersion)
+                .AddEnvironmentVariableDetector())
+            .WithTracing(static tracing => tracing.AddSource("*"))
+            .WithMetrics(static metrics => metrics.AddMeter("*"))
+            // AddOtlpExporter reads the general variables only (OpenTelemetry 1.22.0).
+            .UseOtlpExporter();
+    }
+
+    /// <summary>The application's own handlers have run before this one; a signal they took does not end the process.</summary>
+    private static void OnSignal(PosixSignalContext signal)
+    {
+        if (!signal.Cancel) Flush();
+    }
+
+    private static void Flush()
+    {
+        if (Volatile.Read(ref s_sdk) is not { } sdk) return;
+        Bounded(() =>
+        {
+            sdk.TracerProvider.ForceFlush();
+            sdk.MeterProvider.ForceFlush();
+        });
+    }
+
+    /// <summary>
+    ///     The SDK's own timeouts do not cover the export of the metrics, which waits for the collector's answer.
+    ///     The thread is a background thread: the process ends without it when the collector takes too long.
+    /// </summary>
+    private static void Bounded(Action export)
+    {
+        var thread = new Thread(() => export()) { IsBackground = true, Name = "nami export" };
+        thread.Start();
+        thread.Join(s_patience);
     }
 }

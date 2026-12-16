@@ -66,6 +66,13 @@ public sealed class FixtureProject : IAsyncDisposable
         return this;
     }
 
+    /// <summary>Imports a props file, as a package's <c>build/</c> file is imported.</summary>
+    public FixtureProject AddImport(string path)
+    {
+        Definition.AddImport(path);
+        return this;
+    }
+
     /// <summary>Adds a package reference, restored from nuget.org into the project's own cache.</summary>
     public FixtureProject AddPackageReference(string id, string version)
     {

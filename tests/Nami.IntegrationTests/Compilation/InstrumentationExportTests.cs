@@ -1,0 +1,147 @@
+using System.Collections.Concurrent;
+using System.Net;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Server.Kestrel.Core;
+using OpenTelemetry.Exporter;
+
+namespace Nami.IntegrationTests.Compilation;
+
+/// <summary>
+///     What nami's library does to an application that names no telemetry (docs/specs/instrumentation.md): however
+///     the process ends, what it reported arrives, and no setting of the exporter keeps it from starting.
+/// </summary>
+[TestClass]
+[TestCategory("Compiler")]
+public sealed class InstrumentationExportTests(TestContext context)
+{
+    private const string Traces = "/v1/traces";
+    private const string Metrics = "/v1/metrics";
+    private const string GrpcTraces = "/opentelemetry.proto.collector.trace.v1.TraceService/Export";
+
+    private const string EndingsProgram = """
+                                          using System.Diagnostics;
+                                          using System.Diagnostics.Metrics;
+
+                                          var source = new ActivitySource("Fixture");
+                                          var counter = new Meter("Fixture").CreateCounter<int>("fixture.count");
+                                          using (source.StartActivity("work")) counter.Add(1);
+                                          Console.WriteLine("started");
+                                          switch (args[0])
+                                          {
+                                              case "crash":
+                                                  throw new InvalidOperationException("the model endpoint is down");
+                                              case "signal":
+                                                  using (Process.Start("/bin/kill", ["-TERM", $"{Environment.ProcessId}"])) Thread.Sleep(TimeSpan.FromSeconds(30));
+                                                  break;
+                                          }
+                                          """;
+
+    private const string OwnExportProgram = """
+                                            using Microsoft.Extensions.DependencyInjection;
+
+                                            new ServiceCollection().AddOpenTelemetry();
+                                            Console.WriteLine("started");
+                                            """;
+
+    private static readonly string[] s_everything = [Metrics, Traces];
+
+    [TestMethod]
+    [Timeout(420_000, CooperativeCancellation = true)]
+    public async Task Application_SendsWhatItReported_HoweverItEnds_UnderNativeAot()
+    {
+        await using var project = new FixtureProject("Endings");
+        var build = await Application(project, EndingsProgram).PublishAsync(true, context.CancellationToken);
+        Assert.AreEqual(0, build.ExitCode, build.Output + build.Error);
+
+        var requests = new ConcurrentQueue<string>();
+        var builder = LoopbackHost.CreateBuilder();
+        builder.WebHost.ConfigureKestrel(static kestrel =>
+        {
+            kestrel.Listen(IPAddress.Loopback, 0, static http => http.Protocols = HttpProtocols.Http1);
+            kestrel.Listen(IPAddress.Loopback, 0, static grpc => grpc.Protocols = HttpProtocols.Http2);
+        });
+        var collector = builder.Build();
+        collector.MapPost("/{**path}", async http =>
+        {
+            await http.Request.Body.CopyToAsync(Stream.Null, http.RequestAborted);
+            requests.Enqueue(http.Request.Path);
+        });
+        await collector.StartAsync(context.CancellationToken);
+        try
+        {
+            var endpoints = collector.Urls.ToArray();
+
+            Assert.AreSequenceEqual(s_everything, await ReceivedAfterAsync("plain", 0));
+            // .NET raises ProcessExit for neither of these two: 128 + SIGABRT and 128 + SIGTERM.
+            Assert.AreSequenceEqual(s_everything, await ReceivedAfterAsync("crash", 134));
+            Assert.AreSequenceEqual(s_everything, await ReceivedAfterAsync("signal", 143));
+            // The settings of one signal come before the general ones and before nami's default protocol.
+            Assert.AreSequenceEqual(new[] { GrpcTraces, Metrics }, await ReceivedAfterAsync("plain", 0,
+                ("OTEL_EXPORTER_OTLP_TRACES_PROTOCOL", "grpc"), ("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", endpoints[1])));
+            // The exporter rejects these headers with an exception, in a module initializer.
+            Assert.IsEmpty(await ReceivedAfterAsync("plain", 0, ("OTEL_EXPORTER_OTLP_HEADERS", "no pair")));
+
+            async Task<string[]> ReceivedAfterAsync(string ending, int exitCode, params (string Name, string Value)[] settings)
+            {
+                requests.Clear();
+                var run = await RunAsync(new ProcessStartInfo(build.NativePath, ending),
+                    [("OTEL_EXPORTER_OTLP_ENDPOINT", endpoints[0]), .. settings]);
+                Assert.AreEqual(exitCode, run.ExitCode, run.Output + run.Error);
+                Assert.Contains("started", run.Output);
+                return requests.Distinct().Order(StringComparer.Ordinal).ToArray();
+            }
+        }
+        finally
+        {
+            await collector.StopAndDisposeAsync(CancellationToken.None);
+        }
+    }
+
+    [TestMethod]
+    [Timeout(300_000, CooperativeCancellation = true)]
+    public async Task ApplicationWithItsOwnExport_GetsNoSecondOne_UnlessItAsks()
+    {
+        await using var project = new FixtureProject("OwnExport");
+        Application(project, OwnExportProgram).WithProperty("TreatWarningsAsErrors", "false")
+            .AddPackageReference("OpenTelemetry.Extensions.Hosting",
+                InstrumentationGeneratorTests.PackageVersion(typeof(OtlpExporterOptions)));
+
+        var build = await project.BuildAsync(context.CancellationToken);
+
+        Assert.AreEqual(0, build.ExitCode, build.Output + build.Error);
+        Assert.Contains("Program.cs(3,1): warning NAMI003: nami starts no export", build.Output);
+        Assert.IsFalse(await StartsNamiAsync(build));
+
+        var asked = await project.WithProperty("NamiExport", "true").BuildAsync(context.CancellationToken);
+
+        Assert.AreEqual(0, asked.ExitCode, asked.Output + asked.Error);
+        Assert.DoesNotContain("NAMI003", asked.Output);
+        Assert.IsTrue(await StartsNamiAsync(asked));
+
+        // With headers the exporter rejects, nami names itself on standard error wherever it starts.
+        async Task<bool> StartsNamiAsync(FixtureBuildResult application)
+        {
+            var run = await RunAsync(new ProcessStartInfo(ChildProcess.DotnetHost, [application.AssemblyPath]),
+                [("OTEL_EXPORTER_OTLP_HEADERS", "no pair")]);
+            Assert.AreEqual(0, run.ExitCode, run.Output + run.Error);
+            return run.Error.Contains("nami exports no telemetry of OwnExport", StringComparison.Ordinal);
+        }
+    }
+
+    private static FixtureProject Application(FixtureProject project, string program) =>
+        project.AddImport(InstrumentationGeneratorTests.BuildProps)
+            .AddPackageReference("OpenTelemetry.Exporter.OpenTelemetryProtocol",
+                InstrumentationGeneratorTests.PackageVersion(typeof(OtlpExporterOptions)))
+            .AddAssemblyReference(Path.Combine(AppContext.BaseDirectory, "Nami.Instrumentation.dll"))
+            .AddAnalyzerReference(InstrumentationGeneratorTests.GeneratorPath)
+            .AddSource("Program.cs", program);
+
+    private Task<(int ExitCode, string Output, string Error)> RunAsync(ProcessStartInfo start,
+        (string Name, string Value)[] environment)
+    {
+        foreach (var (name, value) in environment) start.Environment[name] = value;
+        return ChildProcess.RunAsync(start, "the application", context.CancellationToken);
+    }
+}

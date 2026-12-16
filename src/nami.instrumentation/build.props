@@ -1,7 +1,11 @@
 <Project>
-  <!-- What the package's build/ folder gives the application: the compiler accepts interceptors from
-       nami's generated namespace. A project in this repository imports the file itself. -->
+  <!-- What the package's build/ folder gives the application. A project in this repository imports the file itself. -->
   <PropertyGroup>
+    <!-- The compiler accepts interceptors from nami's generated namespace. -->
     <InterceptorsNamespaces>$(InterceptorsNamespaces);Nami.Instrumentation.Generated</InterceptorsNamespaces>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- Whether nami starts its export; without it nami does unless the application sets up OpenTelemetry (NAMI003). -->
+    <CompilerVisibleProperty Include="NamiExport"/>
+  </ItemGroup>
 </Project>

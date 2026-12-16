@@ -10,6 +10,7 @@ namespace Nami.Tests;
 public sealed class FixtureProjectDefinition
 {
     private readonly List<string> _analyzers = [];
+    private readonly List<string> _imports = [];
     private readonly SortedDictionary<string, string> _packages = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> _properties = new(StringComparer.Ordinal);
     private readonly SortedSet<string> _recordedProperties = new(StringComparer.Ordinal);
@@ -75,6 +76,13 @@ public sealed class FixtureProjectDefinition
         return this;
     }
 
+    /// <summary>A props file the project imports first, as it would a package's <c>build/</c> file.</summary>
+    public FixtureProjectDefinition AddImport(string path)
+    {
+        _imports.Add(Path.GetFullPath(path));
+        return this;
+    }
+
     /// <summary>A package the project restores from nuget.org into its own cache, as an application does.</summary>
     public FixtureProjectDefinition AddPackageReference(string id, string version)
     {
@@ -87,6 +95,7 @@ public sealed class FixtureProjectDefinition
     public XDocument ToProjectDocument()
     {
         return new XDocument(new XElement("Project", new XAttribute("Sdk", "Microsoft.NET.Sdk"),
+            _imports.Select(path => new XElement("Import", new XAttribute("Project", path))),
             new XElement("PropertyGroup", _properties.Select(property => new XElement(property.Key, property.Value))),
             new XElement("ItemGroup", _references.Select(path => new XElement("Reference",
                 new XAttribute("Include", Path.GetFileNameWithoutExtension(path)), new XElement("HintPath", path)))),
