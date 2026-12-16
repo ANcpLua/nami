@@ -1,6 +1,6 @@
 ---
 name: nami-debug
-description: "Use when investigating application errors, latency, missing telemetry, silent signals, or OpenTelemetry instrumentation gaps through nami's read-only MCP tools (sources_status, instrumentation_status, conventions_check, errors_recent, traces_slowest, traces_get, logs_search, changes_recent). Triggers on missing spans or logs, silent signals, asking which libraries or scopes report over OTLP, checking deprecated semantic convention names, or inspecting NAMI001-NAMI004 build diagnostics before editing instrumentation. For changing nami's own TypeSpec contracts use nami-typespec; for .NET build warnings unrelated to nami instrumentation use debug-trace."
+description: "Use when investigating application errors, latency, missing telemetry, silent signals, or OpenTelemetry instrumentation gaps through nami's read-only MCP tools (sources_status, instrumentation_status, conventions_check, errors_recent, traces_slowest, traces_get, logs_search, changes_recent). Triggers on missing spans or logs, silent signals, asking which libraries or scopes report over OTLP, checking deprecated semantic convention names, or inspecting NAMI001-NAMI003 build warnings before editing instrumentation. For changing nami's own TypeSpec contracts use nami-typespec; for .NET build warnings unrelated to nami instrumentation use debug-trace."
 ---
 
 # Debugging and Checking Instrumentation with nami
@@ -32,8 +32,8 @@ Read `coverage.signals` together with `coverage.coverage_limits`:
 - `signal_filtered_empty`: zero records matched the active `session_id` or `attributes` filter across retention; broaden or drop the filter to check unfiltered coverage.
 - `signal_watermark_behind`: an active signal's ingest watermark lags behind the snapshot time; wait for ingestion to catch up and query again on a fresh snapshot.
 - `signal_active_no_window_records`: records arrived recently by receipt time, but none carry event timestamps inside `[since, signalEnd)` (typically backdated or clock-skewed telemetry).
-- `build_diagnostics_unavailable`: Roslyn analyzer diagnostics `NAMI001`-`NAMI004` exist in MSBuild output and do not travel over OTLP as of `Nami.Instrumentation` `0.1.0`.
-  - When you have local repository access (Claude Code / Cowork), run `dotnet build` to inspect compiler warnings directly with file and line locations:
+- `build_diagnostics_unavailable`: Roslyn analyzer warnings `NAMI001`-`NAMI003` exist in MSBuild output and do not travel over OTLP as of `Nami.Instrumentation` `0.1.0` (while `NAMI004` is a generator/runtime ABI mismatch error that halts compilation before the app runs).
+  - When you have local repository access (Claude Code / Cowork), run `dotnet build` to inspect compiler diagnostics directly with file and line locations:
     - `NAMI001`: an untried library version whose telemetry passes through unverified.
     - `NAMI002`: a call shape nami does not intercept (for example `IChatClient` constructed without an intercepted `ChatClientBuilder.Build`, late builder layers, or `Microsoft.Agents.AI` needing `agent.AsBuilder().UseOpenTelemetry()` for `invoke_agent`).
     - `NAMI003`: the application configures its own OpenTelemetry export (`AddOpenTelemetry`, `Sdk.Create*`, or `OpenTelemetrySdk.Create`), so nami stays out to avoid duplicate spans and sampling overrides; add `AddSource("*")` and `AddMeter("*")` to the existing setup or set `<NamiExport>true</NamiExport>` / `false`.
