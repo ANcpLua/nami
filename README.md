@@ -1,5 +1,7 @@
 # nami
 
+New here, agent or human? [docs/next.md](docs/next.md) says what nami is for, what works and what comes next.
+
 nami is an agent-operated application debugging stack: compile-time instrumentation,
 configured observation lifetimes, its own OpenTelemetry collector, DuckDB-backed analysis
 and read-only MCP tools. The product is a remote Claude connector
