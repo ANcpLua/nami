@@ -13,11 +13,13 @@ publishes. Every `gen_ai.*` name below has Development stability.
 - Claude API: [OpenTelemetry span reference](https://platform.claude.com/docs/en/api/opentelemetry/spans) and
   [OpenTelemetry tracing](https://platform.claude.com/docs/en/manage-claude/opentelemetry).
 - Claude Code: [changelog](https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md), read up to
-  2.1.346 on 11 Dec 2026.
-- Observed: the capture of Claude Code 2.1.346 of 11 Dec 2026 in
+  2.1.348 on 16 Dec 2026.
+- Observed: the capture of Claude Code 2.1.348 of 16 Dec 2026 in
   `tests/Nami.IntegrationTests/Fixtures/ClaudeCodeOtlp`. When a release changes the telemetry, record the capture
-  again as that folder's README says ("Re-recording"), then bring this document up to what was sent. It replaced the capture of 2.1.331 of 23 Nov 2026; where a
-  statement below names 2.1.331, it was observed in that earlier capture.
+  again as that folder's README says ("Re-recording"), then bring this document up to what was sent. It replaced the
+  capture of 2.1.346 of 11 Dec 2026, which had replaced the one of 2.1.331 of 23 Nov 2026; where a statement below
+  names 2.1.331 or 2.1.346, it was observed in that earlier capture. 2.1.348 sent the same records and keys as
+  2.1.346; only the value of `gen_ai.response.id` changed (Spans).
 - Observed outside that capture: one recording of the sessions s4 to s7 on 24 Nov 2026 (2.1.331, not kept), which
   that README describes under "Sessions outside the fixture". The background Bash command and
   `claude_code.skill_activated` in §3.2 come from it.
@@ -179,7 +181,7 @@ under its `claude_code.tool`, and `agent_id` on 4 of its 8 spans.
 | Span | `gen_ai.operation.name` | Further `gen_ai.*` attributes |
 |:-----|:------------------------|:------------------------------|
 | `claude_code.interaction` | `invoke_agent` | |
-| `claude_code.llm_request` | `chat` (since 2.1.331) | `gen_ai.system`, `gen_ai.request.model`. When the request got an answer: `gen_ai.response.id`, `gen_ai.response.finish_reasons` and, since 2.1.331, `gen_ai.response.model`, `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`, `gen_ai.usage.cache_read.input_tokens` and `gen_ai.usage.cache_write.input_tokens`, all integers. Since 2.1.346 on every request: `gen_ai.request.max_tokens`, `gen_ai.request.reasoning.level`, `gen_ai.request.stream` and, with `OTEL_LOG_TOOL_DETAILS`, `gen_ai.tool.definitions` (see Gates); on an answered request also `gen_ai.response.time_to_first_chunk`, and `gen_ai.usage.reasoning.output_tokens` when the answer had reasoning |
+| `claude_code.llm_request` | `chat` (since 2.1.331) | `gen_ai.system`, `gen_ai.request.model`. When the request got an answer: `gen_ai.response.id` (since 2.1.347 the API's message id, `msg_…`; before, the request id), `gen_ai.response.finish_reasons` and, since 2.1.331, `gen_ai.response.model`, `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`, `gen_ai.usage.cache_read.input_tokens` and `gen_ai.usage.cache_write.input_tokens`, all integers. Since 2.1.346 on every request: `gen_ai.request.max_tokens`, `gen_ai.request.reasoning.level`, `gen_ai.request.stream` and, with `OTEL_LOG_TOOL_DETAILS`, `gen_ai.tool.definitions` (see Gates); on an answered request also `gen_ai.response.time_to_first_chunk`, and `gen_ai.usage.reasoning.output_tokens` when the answer had reasoning |
 | `claude_code.tool` | `execute_tool` | `gen_ai.tool.name`, `gen_ai.tool.call.id`; since 2.1.346 `gen_ai.tool.type` (`function` on all 16) |
 | `claude_code.tool.execution` | | `gen_ai.tool.call.id` |
 | `claude_code.tool.blocked_on_user` | | `gen_ai.tool.call.id` since 2.1.346 |
@@ -195,7 +197,8 @@ under its `claude_code.tool`, and `agent_id` on 4 of its 8 spans.
 - `gen_ai.usage.input_tokens` follows Anthropic's token rule (§2): it includes the cache tokens read and written.
   `input_tokens` on the same span does not, so the two numbers differ on every request that used the cache.
 - Since 2.1.346 Claude Code sends `gen_ai.usage.reasoning.output_tokens` on a request whose answer had reasoning:
-  4 of the 17 answered requests, each count a part of the same span's `output_tokens` (144 of 231, for example). The
+  3 of the 17 answered requests in the capture of 2.1.348 (4 in that of 2.1.346), each count a part of the same
+  span's `output_tokens` (131 of 202, for example). The
   changelog does not name it. 2.1.331 sent none; there only the CLI's own result counted thinking tokens
   (`output_tokens_details.thinking_tokens`).
 - The `api_request` event and the `claude_code.token.usage` metric carry Claude Code's keys only. Since 2.1.346
@@ -368,7 +371,7 @@ The relation describes the values, not a renaming. Data keeps its original key.
 | Vendor name (emitter)                                  | Convention name                                             | Relation                                                                                                                                                         |
 |:-------------------------------------------------------|:------------------------------------------------------------|:-----------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `tool_use_id` (Claude Code)                            | `gen_ai.tool.call.id`                                       | same value; Claude Code sends both on its tool spans                                                                                                             |
-| `request_id` (Claude Code)                             | `gen_ai.response.id`                                        | same value; Claude Code sends both on `claude_code.llm_request`                                                                                                  |
+| `request_id` (Claude Code)                             | `gen_ai.response.id`                                        | related, not equal: Claude Code sends both on `claude_code.llm_request`; until 2.1.346 both held the request id, since 2.1.347 `gen_ai.response.id` holds the API's message id (`msg_…`, changelog of 2.1.347) and no Claude Code key carries it |
 | `model` (Claude Code)                                  | `gen_ai.request.model`, `gen_ai.response.model`             | same value; Claude Code sends all three on `claude_code.llm_request`, the response model since 2.1.331 and only when the request got an answer                   |
 | `gen_ai.system` = `anthropic` (Claude Code)            | `gen_ai.provider.name` = `anthropic`                        | deprecated name, same meaning; Claude Code still sends the old name                                                                                              |
 | `input_tokens`, `token.usage{type=input}` (Claude Code) | `gen_ai.usage.input_tokens`                                | different meaning: Claude Code excludes cache tokens. The convention's value is `input_tokens + cache_read_tokens + cache_creation_tokens`. Since 2.1.331 Claude Code sends both on `claude_code.llm_request`, each with its own meaning; sum one of them, never both |
@@ -377,13 +380,13 @@ The relation describes the values, not a renaming. Data keeps its original key.
 | `cache_creation_tokens`, `type=cacheCreation` (Claude Code) | `gen_ai.usage.cache_write.input_tokens`                | same quantity, different name; Claude Code adds the 5-minute and 1-hour writes together; both on `claude_code.llm_request` since 2.1.331                          |
 | `cache_creation_5m_tokens`, `cache_creation_1h_tokens` (Claude Code) | `anthropic.usage.cache_creation.ephemeral_5m_input_tokens`, `…_1h_…` (API) | vendor to vendor, same split; no GenAI counterpart                                                                                         |
 | `effort` (Claude Code)                                 | `gen_ai.request.reasoning.level`                            | same setting (Anthropic's `output_config.effort`), different name; since 2.1.346 Claude Code sends both on `claude_code.llm_request`, `medium` on all 19 in the capture |
-| `first_content_ms` (Claude Code)                       | `gen_ai.response.time_to_first_chunk`                       | related, not equal: milliseconds against seconds, and different start points (Claude Code: the successful attempt; the SDK: its first send). Since 2.1.346 Claude Code sends both on an answered `claude_code.llm_request`: they agreed within 1 ms on the 13 requests without reasoning tokens, and the convention's value was 200 to 243 ms later on the 4 with reasoning tokens (one capture) |
+| `first_content_ms` (Claude Code)                       | `gen_ai.response.time_to_first_chunk`                       | related, not equal: milliseconds against seconds, and different start points (Claude Code: the successful attempt; the SDK: its first send). Since 2.1.346 Claude Code sends both on an answered `claude_code.llm_request`: they agreed within 1 ms on the 14 requests without reasoning tokens, and the convention's value was 147 to 238 ms later on the 3 with reasoning tokens (capture of 2.1.348; 200 to 243 ms on 4 in that of 2.1.346) |
 | `duration_ms` on `claude_code.llm_request`             | the span's own start and end                                | Claude Code's value includes retries; each retry is a `gen_ai.request.attempt` span event                                                                        |
 | `event.timestamp` (Claude Code)                        | the log record's `time_unix_nano`                           | a copy as an ISO 8601 string                                                                                                                                     |
 | `event.name` = `tool_result` (Claude Code)             | the event name `claude_code.tool_result`                    | same event, unprefixed in the attribute                                                                                                                          |
 | `session.id` (Claude Code)                             | `anthropic.session.id` (API)                                | **different concepts**: a Claude Code CLI session (replaced by `/clear`) against a Managed Agents session. A work session spanning `/clear` needs its own key, for example a run tag in `OTEL_RESOURCE_ATTRIBUTES` |
 | `organization.id` (Claude Code)                        | `anthropic.organization.id` (API)                           | vendor to vendor, the same organization; compare the value formats before joining                                                                                |
-| `cost_usd`, `cost_usd_micros` (Claude Code)            | none among the names checked                                | vendor only: the same estimate in dollars and in millionths. Since 2.1.346 `cost_usd` is also on `claude_code.llm_request`; in the capture its sum over the spans equals the sum over the `api_request` events and the CLI's total (0.011185655 USD) |
+| `cost_usd`, `cost_usd_micros` (Claude Code)            | none among the names checked                                | vendor only: the same estimate in dollars and in millionths. Since 2.1.346 `cost_usd` is also on `claude_code.llm_request`; in the capture its sum over the spans equals the sum over the `api_request` events and the CLI's total (0.011182935 USD in the capture of 2.1.348) |
 | `canonical_model` (Claude Code)                        | none among the names checked                                | vendor only: the model named the same way on every provider (changelog 2.1.345); equal to `model` throughout the capture, on Anthropic's own API |
 | `tool_name` (Claude Code)                              | `gen_ai.tool.name`                                          | same value on `claude_code.tool`; `claude_code.tool.execution` and `claude_code.tool.blocked_on_user` carry only `tool_name` and `tool_name_safe` (since 2.1.346) |
 | `cache_outcome`, `cache_ttl`, `context_window_size` (Claude Code) | none among the names checked                     | vendor only, since 2.1.346                                                                                                                                       |

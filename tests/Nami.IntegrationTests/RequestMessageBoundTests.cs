@@ -262,8 +262,8 @@ public sealed class RequestMessageBoundTests(TestContext context)
             requests++;
         }
 
-        Assert.AreEqual(46, requests);
-        Assert.AreEqual(new OtlpRequestCounts(679, 11), largest);
+        Assert.AreEqual(47, requests);
+        Assert.AreEqual(new OtlpRequestCounts(565, 11), largest);
     }
 
     // An OTLP/JSON trace export of exactly records spans, each a row of its own.

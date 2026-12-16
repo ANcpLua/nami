@@ -58,6 +58,8 @@ EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 UUID = re.compile(r"(?<![0-9a-fA-F])[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![0-9a-fA-F])")
 REQUEST_ID = re.compile(r"(?<![0-9A-Za-z])req_[0-9A-Za-z]{16,}")
 TOOL_USE_ID = re.compile(r"(?<![0-9A-Za-z])toolu_[0-9A-Za-z]{16,}")
+# Since Claude Code 2.1.347 gen_ai.response.id on claude_code.llm_request is the message id, not the request id.
+MESSAGE_ID = re.compile(r"(?<![0-9A-Za-z])msg_[0-9A-Za-z]{16,}")
 HEX_RUN = re.compile(r"(?<![0-9A-Za-z])[0-9a-fA-F]{7,40}(?![0-9A-Za-z])")
 # Where Claude Code keeps a session's own files, such as the output of a background command:
 # <tmp>/claude-<uid>/<the repository's path with dashes>/<session id>/tasks/<task>.output
@@ -77,7 +79,7 @@ FORBIDDEN = [
     ("a UUID that is no placeholder", re.compile(
         rb"(?<![0-9a-fA-F])(?!00000000-0000-4000-8000-)[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![0-9a-fA-F])")),
     ("a request, tool use, server tool use, message, file or batch id that is no placeholder", re.compile(
-        rb"(?<![0-9A-Za-z])(?:req_(?!011FIXTURE)|toolu_(?!01FIXTURE)|srvtoolu_|msg_|file_|batch_)[0-9A-Za-z]{12,}")),
+        rb"(?<![0-9A-Za-z])(?:req_(?!011FIXTURE)|toolu_(?!01FIXTURE)|srvtoolu_|msg_(?!01FIXTURE)|file_|batch_)[0-9A-Za-z]{12,}")),
     # The table learns these two by their keys, user.account_id and agent_id, so the same id under another key
     # or inside a text would pass the check of the real values.
     ("an account id that is no placeholder", re.compile(
@@ -163,6 +165,8 @@ class Table:
             "req_011FIXTURE" + str(n).rjust(len(m[0]) - 14, "0"))), value)
         value = TOOL_USE_ID.sub(lambda m: self.fake("tool use id", m[0], lambda n: (
             "toolu_01FIXTURE" + str(n).rjust(len(m[0]) - 15, "0"))), value)
+        value = MESSAGE_ID.sub(lambda m: self.fake("message id", m[0], lambda n: (
+            "msg_01FIXTURE" + str(n).rjust(len(m[0]) - 13, "0"))), value)
         value = HEX_RUN.sub(self._hex, value)
         for kind, pattern in SECRETS:
             value = pattern.sub(lambda m, kind=kind: self.fake(kind, m[0], lambda n: f"<scrubbed-{kind}-{n}>"), value)

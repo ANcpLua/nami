@@ -23,16 +23,16 @@ public sealed class ClaudeCodeCaptureTests
     private static readonly string[] s_bodiesOfThePassingRun = ["00008-traces.pb", "00009-logs.pb"];
 
     [TestMethod]
-    public void SignedIn_FortyBodies_InArrivalOrderAsTheManifestRecordsThem()
+    public void SignedIn_FortyOneBodies_InArrivalOrderAsTheManifestRecordsThem()
     {
         var bodies = ClaudeCodeCapture.SignedIn();
-        Assert.HasCount(40, bodies);
+        Assert.HasCount(41, bodies);
         Assert.AreEqual(16, bodies.Count(static b => b.Signal == "logs"));
-        Assert.AreEqual(11, bodies.Count(static b => b.Signal == "metrics"));
+        Assert.AreEqual(12, bodies.Count(static b => b.Signal == "metrics"));
         Assert.AreEqual(13, bodies.Count(static b => b.Signal == "traces"));
         Assert.AreSequenceEqual(s_sessions, bodies.Select(static b => b.Session).Distinct().ToArray());
         Assert.AreEqual("00001-logs.pb", bodies[0].Name);
-        Assert.AreEqual("00040-metrics.pb", bodies[^1].Name);
+        Assert.AreEqual("00041-metrics.pb", bodies[^1].Name);
     }
 
     [TestMethod]

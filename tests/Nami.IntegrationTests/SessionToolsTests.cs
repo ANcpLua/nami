@@ -287,7 +287,7 @@ public sealed class SessionToolsTests(TestContext context)
     public async Task LiveSqlAndFrozenSnapshot_SessionTools_MatchByteForByte_IncludingClaimEvidenceAndToolCallPaging()
     {
         var path = Path.Combine(TempDir, "sessions-parity.duckdb");
-        var clock = new FakeTimeProvider(DateTimeOffset.Parse("2026-12-15T00:00:00Z", CultureInfo.InvariantCulture));
+        var clock = new FakeTimeProvider(DateTimeOffset.Parse("2026-12-17T00:00:00Z", CultureInfo.InvariantCulture));
         await using var store = new DuckDbStore(path, timeProvider: clock);
 
         // Ingest the scrubbed signed-in capture plus a planted foreground passing gate run on s1.

@@ -9,11 +9,11 @@
       "path": "/v1/traces",
       "contentType": "application/x-protobuf",
       "contentEncoding": null,
-      "userAgent": "OTel-OTLP-Exporter-JavaScript/0.208.0",
-      "receivedAt": "2026-12-11T21:30:16.863726+00:00",
-      "receivedAtUnixNano": "1797024616863726000",
+      "userAgent": "OTel-OTLP-Exporter-JavaScript/0.300.0",
+      "receivedAt": "2026-12-16T03:21:57.602289+00:00",
+      "receivedAtUnixNano": "1797391317602289000",
       "bytes": 3050,
-      "sha256": "8b96d47c9e13d4860d5f56d23c545508e7ab19678f8a466a43cbdb0321ebaa73"
+      "sha256": "449b9b87148e6878863738db3c7144b4674b564363810b7b86dc86a8565b73be"
     },
     {
       "file": "00002-logs.pb",
@@ -24,11 +24,11 @@
       "path": "/v1/logs",
       "contentType": "application/x-protobuf",
       "contentEncoding": null,
-      "userAgent": "OTel-OTLP-Exporter-JavaScript/0.208.0",
-      "receivedAt": "2026-12-11T21:30:16.864634+00:00",
-      "receivedAtUnixNano": "1797024616864634000",
+      "userAgent": "OTel-OTLP-Exporter-JavaScript/0.300.0",
+      "receivedAt": "2026-12-16T03:21:57.602837+00:00",
+      "receivedAtUnixNano": "1797391317602837000",
       "bytes": 6222,
-      "sha256": "a88b9715055cccc6e92cf80b6759531a66149a2d9519ebe74ae1ad73fab4b7a4"
+      "sha256": "f37a0e9b5a82cc784e437e6c11e90717133173d763a4caf6b66a37ecc4409747"
     },
     {
       "file": "00003-metrics.pb",
@@ -39,11 +39,11 @@
       "path": "/v1/metrics",
       "contentType": "application/x-protobuf",
       "contentEncoding": null,
-      "userAgent": "OTel-OTLP-Exporter-JavaScript/0.208.0",
-      "receivedAt": "2026-12-11T21:30:16.865021+00:00",
-      "receivedAtUnixNano": "1797024616865021000",
+      "userAgent": "OTel-OTLP-Exporter-JavaScript/0.300.0",
+      "receivedAt": "2026-12-16T03:21:57.603128+00:00",
+      "receivedAtUnixNano": "1797391317603128000",
       "bytes": 1009,
-      "sha256": "922bcdc4b479899622fb65996da3431b05ac042ad631d333e24a7003d78b2c40"
+      "sha256": "2c4dc60106cde895d1cbe343beac48258c18095d7fb90c273bebe454556d74a4"
     },
     {
       "file": "00004-traces.pb",
@@ -54,11 +54,11 @@
       "path": "/v1/traces",
       "contentType": "application/x-protobuf",
       "contentEncoding": null,
-      "userAgent": "OTel-OTLP-Exporter-JavaScript/0.208.0",
-      "receivedAt": "2026-12-11T21:30:21.292935+00:00",
-      "receivedAtUnixNano": "1797024621292935000",
+      "userAgent": "OTel-OTLP-Exporter-JavaScript/0.300.0",
+      "receivedAt": "2026-12-16T03:22:02.128522+00:00",
+      "receivedAtUnixNano": "1797391322128522000",
       "bytes": 3059,
-      "sha256": "5121fe57a95e64cbaebd7debb19b546d426d095d6a800a3c0cdc3c5983098c40"
+      "sha256": "c2d2bae9d8b4fca451055fbc4a16e437c998577878c5822551e7685c09d5b0fe"
     },
     {
       "file": "00005-logs.pb",
@@ -69,11 +69,11 @@
       "path": "/v1/logs",
       "contentType": "application/x-protobuf",
       "contentEncoding": null,
-      "userAgent": "OTel-OTLP-Exporter-JavaScript/0.208.0",
-      "receivedAt": "2026-12-11T21:30:21.293751+00:00",
-      "receivedAtUnixNano": "1797024621293751000",
+      "userAgent": "OTel-OTLP-Exporter-JavaScript/0.300.0",
+      "receivedAt": "2026-12-16T03:22:02.128943+00:00",
+      "receivedAtUnixNano": "1797391322128943000",
       "bytes": 6420,
-      "sha256": "50e5b80beb72f828d6cc029866570d33f92e3066c0e97fd9fe00d2537fffc85c"
+      "sha256": "74a6ac24de551fb4580d7cea5cc3e1b7437d93e94b6f450dac9a0bc857fd9c8f"
     },
     {
       "file": "00006-metrics.pb",
@@ -84,11 +84,11 @@
       "path": "/v1/metrics",
       "contentType": "application/x-protobuf",
       "contentEncoding": null,
-      "userAgent": "OTel-OTLP-Exporter-JavaScript/0.208.0",
-      "receivedAt": "2026-12-11T21:30:21.294189+00:00",
-      "receivedAtUnixNano": "1797024621294189000",
+      "userAgent": "OTel-OTLP-Exporter-JavaScript/0.300.0",
+      "receivedAt": "2026-12-16T03:22:02.129204+00:00",
+      "receivedAtUnixNano": "1797391322129204000",
       "bytes": 1009,
-      "sha256": "2629e8f6039d647fb76d7d6e12d5f7bd374a709dddf261ac455e26e1fcf7bd84"
+      "sha256": "d940f6b226dc52e08ab2784227b085d29a83fc29617c36ec7fe07b4987a00dae"
     }
   ]
 }

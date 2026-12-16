@@ -36,7 +36,7 @@
           {
             "key": "service.version",
             "value": {
-              "stringValue": "2.1.346"
+              "stringValue": "2.1.348"
             }
           }
         ]
@@ -54,8 +54,8 @@
               "parentSpanId": "fade000000000002",
               "name": "claude_code.llm_request",
               "kind": 1,
-              "startTimeUnixNano": "1797024616850000000",
-              "endTimeUnixNano": "1797024616854479416",
+              "startTimeUnixNano": "1797391317582000000",
+              "endTimeUnixNano": "1797391317593533125",
               "attributes": [
                 {
                   "key": "gen_ai.agent.name",
@@ -162,7 +162,7 @@
                 {
                   "key": "duration_ms",
                   "value": {
-                    "intValue": "4"
+                    "intValue": "11"
                   }
                 },
                 {
@@ -246,7 +246,7 @@
               ],
               "events": [
                 {
-                  "timeUnixNano": "1797024616850712250",
+                  "timeUnixNano": "1797391317583204542",
                   "name": "gen_ai.request.attempt",
                   "attributes": [
                     {
@@ -275,8 +275,8 @@
               "spanId": "fade000000000002",
               "name": "claude_code.interaction",
               "kind": 1,
-              "startTimeUnixNano": "1797024616807000000",
-              "endTimeUnixNano": "1797024616857195292",
+              "startTimeUnixNano": "1797391317532000000",
+              "endTimeUnixNano": "1797391317598114917",
               "attributes": [
                 {
                   "key": "gen_ai.agent.name",
@@ -371,7 +371,7 @@
                 {
                   "key": "interaction.duration_ms",
                   "value": {
-                    "intValue": "50"
+                    "intValue": "66"
                   }
                 },
                 {

@@ -36,7 +36,7 @@
           {
             "key": "service.version",
             "value": {
-              "stringValue": "2.1.346"
+              "stringValue": "2.1.348"
             }
           }
         ]
@@ -45,11 +45,11 @@
         {
           "scope": {
             "name": "com.anthropic.claude_code.events",
-            "version": "2.1.346"
+            "version": "2.1.348"
           },
           "logRecords": [
             {
-              "timeUnixNano": "1797024616756000000",
+              "timeUnixNano": "1797391317511000000",
               "body": {
                 "stringValue": "claude_code.managed_settings_resolved"
               },
@@ -99,7 +99,7 @@
                 {
                   "key": "event.timestamp",
                   "value": {
-                    "stringValue": "2026-12-11T21:30:16.756Z"
+                    "stringValue": "2026-12-16T03:21:57.511Z"
                   }
                 },
                 {
@@ -139,10 +139,10 @@
                   }
                 }
               ],
-              "observedTimeUnixNano": "1797024616756000000"
+              "observedTimeUnixNano": "1797391317511000000"
             },
             {
-              "timeUnixNano": "1797024616762000000",
+              "timeUnixNano": "1797391317516000000",
               "body": {
                 "stringValue": "claude_code.plugin_loaded"
               },
@@ -192,7 +192,7 @@
                 {
                   "key": "event.timestamp",
                   "value": {
-                    "stringValue": "2026-12-11T21:30:16.762Z"
+                    "stringValue": "2026-12-16T03:21:57.516Z"
                   }
                 },
                 {
@@ -274,10 +274,10 @@
                   }
                 }
               ],
-              "observedTimeUnixNano": "1797024616762000000"
+              "observedTimeUnixNano": "1797391317516000000"
             },
             {
-              "timeUnixNano": "1797024616762000000",
+              "timeUnixNano": "1797391317516000000",
               "body": {
                 "stringValue": "claude_code.plugin_loaded"
               },
@@ -327,7 +327,7 @@
                 {
                   "key": "event.timestamp",
                   "value": {
-                    "stringValue": "2026-12-11T21:30:16.762Z"
+                    "stringValue": "2026-12-16T03:21:57.516Z"
                   }
                 },
                 {
@@ -409,10 +409,10 @@
                   }
                 }
               ],
-              "observedTimeUnixNano": "1797024616762000000"
+              "observedTimeUnixNano": "1797391317516000000"
             },
             {
-              "timeUnixNano": "1797024616762000000",
+              "timeUnixNano": "1797391317517000000",
               "body": {
                 "stringValue": "claude_code.plugin_loaded"
               },
@@ -462,7 +462,7 @@
                 {
                   "key": "event.timestamp",
                   "value": {
-                    "stringValue": "2026-12-11T21:30:16.762Z"
+                    "stringValue": "2026-12-16T03:21:57.517Z"
                   }
                 },
                 {
@@ -544,10 +544,10 @@
                   }
                 }
               ],
-              "observedTimeUnixNano": "1797024616762000000"
+              "observedTimeUnixNano": "1797391317517000000"
             },
             {
-              "timeUnixNano": "1797024616762000000",
+              "timeUnixNano": "1797391317517000000",
               "body": {
                 "stringValue": "claude_code.plugin_loaded"
               },
@@ -597,7 +597,7 @@
                 {
                   "key": "event.timestamp",
                   "value": {
-                    "stringValue": "2026-12-11T21:30:16.762Z"
+                    "stringValue": "2026-12-16T03:21:57.517Z"
                   }
                 },
                 {
@@ -679,10 +679,10 @@
                   }
                 }
               ],
-              "observedTimeUnixNano": "1797024616762000000"
+              "observedTimeUnixNano": "1797391317517000000"
             },
             {
-              "timeUnixNano": "1797024616763000000",
+              "timeUnixNano": "1797391317517000000",
               "body": {
                 "stringValue": "claude_code.plugin_loaded"
               },
@@ -732,7 +732,7 @@
                 {
                   "key": "event.timestamp",
                   "value": {
-                    "stringValue": "2026-12-11T21:30:16.763Z"
+                    "stringValue": "2026-12-16T03:21:57.517Z"
                   }
                 },
                 {
@@ -814,10 +814,10 @@
                   }
                 }
               ],
-              "observedTimeUnixNano": "1797024616763000000"
+              "observedTimeUnixNano": "1797391317517000000"
             },
             {
-              "timeUnixNano": "1797024616823000000",
+              "timeUnixNano": "1797391317545000000",
               "body": {
                 "stringValue": "claude_code.user_prompt"
               },
@@ -867,7 +867,7 @@
                 {
                   "key": "event.timestamp",
                   "value": {
-                    "stringValue": "2026-12-11T21:30:16.823Z"
+                    "stringValue": "2026-12-16T03:21:57.545Z"
                   }
                 },
                 {
@@ -910,10 +910,10 @@
               "flags": 1,
               "traceId": "fade0000000000000000000000000001",
               "spanId": "fade000000000002",
-              "observedTimeUnixNano": "1797024616823000000"
+              "observedTimeUnixNano": "1797391317545000000"
             },
             {
-              "timeUnixNano": "1797024616854000000",
+              "timeUnixNano": "1797391317593000000",
               "body": {
                 "stringValue": "claude_code.api_error"
               },
@@ -963,7 +963,7 @@
                 {
                   "key": "event.timestamp",
                   "value": {
-                    "stringValue": "2026-12-11T21:30:16.854Z"
+                    "stringValue": "2026-12-16T03:21:57.593Z"
                   }
                 },
                 {
@@ -993,7 +993,7 @@
                 {
                   "key": "duration_ms",
                   "value": {
-                    "intValue": "2"
+                    "intValue": "6"
                   }
                 },
                 {
@@ -1036,7 +1036,7 @@
               "flags": 1,
               "traceId": "fade0000000000000000000000000001",
               "spanId": "fade000000000002",
-              "observedTimeUnixNano": "1797024616854000000"
+              "observedTimeUnixNano": "1797391317593000000"
             }
           ]
         }
