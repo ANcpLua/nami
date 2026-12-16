@@ -47,7 +47,7 @@ internal static class CollectorEndpointExtensions
             ct);
     }
 
-    private static Task<IResult> IngestOtlpLogsAsync(
+    internal static Task<IResult> IngestOtlpLogsAsync(
         HttpContext context,
         INamiStore store,
         TimeProvider timeProvider,
@@ -97,8 +97,9 @@ internal static class CollectorEndpointExtensions
 
     /// <summary>
     ///     One OTLP/HTTP export of any signal: an undecodable body is 413 over a size or message bound, 415 for a media type or
-    ///     content encoding OTLP does not define and 400 otherwise; a decoded export the converter or the storage mapper
-    ///     rejects is 400, and one the store cannot persist is a retryable 503.
+    ///     content encoding OTLP does not define, the transport's own status (e.g. 400 or 408) for an incomplete or timed-out
+    ///     request body, and 400 otherwise; a decoded export the converter or the storage mapper rejects is 400, and one the
+    ///     store cannot persist is a retryable 503.
     /// </summary>
     private static async Task<IResult> IngestOtlpAsync<TRequest, TBatch>(
         HttpContext context,
@@ -120,7 +121,7 @@ internal static class CollectorEndpointExtensions
             var limits = context.RequestServices.GetRequiredService<IOptions<IngestLimits>>().Value;
             request = await parse(context.Request, encoding, limits, ct);
         }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        catch (Exception ex) when (ex is OperationCanceledException or BadHttpRequestException && ct.IsCancellationRequested)
         {
             throw;
         }
@@ -129,6 +130,12 @@ internal static class CollectorEndpointExtensions
             // OTLP 1.11 (request size limits): a body over the wire or the decompressed bound is 413, never 400.
             // A request of too many messages carries its own status (OtlpPayloadTooLargeException).
             return Failure(ex, ex.HttpStatus, ex.Message);
+        }
+        catch (BadHttpRequestException ex)
+        {
+            OtlpTransportLog.IncompleteRequestBody(CreateEndpointLogger(), signal, ex.StatusCode);
+            return OtlpHttpResult.Failure(ex.StatusCode, encoding,
+                $"The OTLP {signal} request body was incomplete or timed out.");
         }
         catch (Exception ex) when (ex is OtlpUnsupportedMediaTypeException or OtlpUnsupportedContentEncodingException)
         {
@@ -166,11 +173,15 @@ internal static class CollectorEndpointExtensions
                 $"The collector could not persist the OTLP {signal} payload.");
         }
 
-        IResult Failure(Exception exception, int statusCode, string message)
+        ILogger CreateEndpointLogger()
         {
             var category = $"Otlp{char.ToUpperInvariant(signal[0])}{signal[1..]}Endpoint";
-            logFailure(context.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger(category),
-                OtlpFailureLog.Describe(exception));
+            return context.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger(category);
+        }
+
+        IResult Failure(Exception exception, int statusCode, string message)
+        {
+            logFailure(CreateEndpointLogger(), OtlpFailureLog.Describe(exception));
             return OtlpHttpResult.Failure(statusCode, encoding, message);
         }
     }
@@ -224,4 +235,10 @@ internal static partial class OtlpTracesLog
 {
     [LoggerMessage(Level = LogLevel.Warning, Message = "Failed to process OTLP traces payload: {Failure}")]
     public static partial void FailedToProcessPayload(ILogger logger, string failure);
+}
+
+internal static partial class OtlpTransportLog
+{
+    [LoggerMessage(Level = LogLevel.Debug, Message = "OTLP {Signal} request body was incomplete or timed out (HTTP {StatusCode}).")]
+    public static partial void IncompleteRequestBody(ILogger logger, string signal, int statusCode);
 }
