@@ -16,6 +16,8 @@
         <Project Path="src/nami/nami.csproj"/>
         <Project Path="src/nami.collector.ingestion/nami.collector.ingestion.csproj"/>
         <Project Path="src/nami.collector.storage/nami.collector.storage.csproj"/>
+        <Project Path="src/nami.instrumentation/nami.instrumentation.csproj"/>
+        <Project Path="src/nami.instrumentation.generators/nami.instrumentation.generators.csproj"/>
     </Folder>
     <Folder Name="/internal/">
         <Project Path="internal/nami.contracts/Nami.Api.Contracts.csproj"/>
@@ -43,5 +45,6 @@
         <Project Path="samples/Nami.HarnessHillclimber/Nami.HarnessHillclimber.csproj"/>
         <Project Path="samples/Nami.SkillMigrationPipeline/Nami.SkillMigrationPipeline.csproj"/>
         <Project Path="samples/Nami.SkillsAndOrchestrators/Nami.SkillsAndOrchestrators.csproj"/>
+        <Project Path="samples/Nami.Uninstrumented/Nami.Uninstrumented.csproj"/>
     </Folder>
 </Solution>

@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- An application as its developer writes it. The two nami lines below stand for the one package reference
+       a developer adds: the package carries the library, the generator and build.props
+       (docs/specs/instrumentation.md, "Entwurf"). Program.cs holds no instrumentation. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Nami.Uninstrumented</RootNamespace>
+    <PublishAot>true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <Import Project="../../src/nami.instrumentation/build.props"/>
+  <ItemGroup>
+    <ProjectReference Include="../../src/nami.instrumentation/nami.instrumentation.csproj"/>
+    <ProjectReference Include="../../src/nami.instrumentation.generators/nami.instrumentation.generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false"/>
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.AI"/>
+    <PackageReference Include="Microsoft.Extensions.AI.OpenAI"/>
+    <PackageReference Include="ModelContextProtocol"/>
+    <PackageReference Include="OpenAI"/>
+  </ItemGroup>
+</Project>

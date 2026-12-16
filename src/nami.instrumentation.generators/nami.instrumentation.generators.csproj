@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The build-time half of nami's instrumentation: a module initializer that starts the export, one
+       interceptor where the application builds a chat client, and the diagnostics that name what is not
+       supported. docs/specs/instrumentation.md has the design and its evidence. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <RootNamespace>Nami.Instrumentation.Generators</RootNamespace>
+    <AssemblyName>Nami.Instrumentation.Generators</AssemblyName>
+
+    <IsRoslynComponent>true</IsRoslynComponent>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+    <IsAotCompatible>false</IsAotCompatible>
+    <EnableAotAnalyzer>false</EnableAotAnalyzer>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all"/>
+  </ItemGroup>
+
+  <ItemGroup>
+    <AdditionalFiles Include="AnalyzerReleases\AnalyzerReleases.Shipped.md"/>
+    <AdditionalFiles Include="AnalyzerReleases\AnalyzerReleases.Unshipped.md"/>
+  </ItemGroup>
+</Project>
