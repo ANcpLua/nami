@@ -508,11 +508,11 @@ public sealed partial class InstrumentationGeneratorTests(TestContext context)
                                               /// A provider's client with calls of its own beside the chat, as a library brings it.
                                               internal static class LocalModel
                                               {
-                                                  public static async Task<IChatClient> PullAsync(AnthropicClient anthropic)
+                                                  public static Task<IChatClient> PullAsync(AnthropicClient anthropic)
                                                   {
                                                       var client = anthropic.AsIChatClient("m");
                                                       Console.WriteLine(client.GetHashCode());
-                                                      return client.AsBuilder().Build();
+                                                      return Task.FromResult(client.AsBuilder().Build());
                                                   }
 
                                                   public static string? Other(IChatClient built) => built.GetService<SilentModel>()?.ToString();
@@ -750,15 +750,108 @@ public sealed partial class InstrumentationGeneratorTests(TestContext context)
         var build = await project.BuildAsync(context.CancellationToken);
 
         Assert.AreEqual(0, build.ExitCode, build.Output + build.Error);
-        var expected = ShapesProgram.Split('\n').Index().Where(static line => line.Item.Contains("// NAMI002", StringComparison.Ordinal))
-            .Select(static line => $"{line.Index + 1} {line.Item.Split("// NAMI002 ")[1]}").ToArray();
-        var reported = ReportedShape().Matches(build.Output).Select(static match => $"{match.Groups[1]} {match.Groups[2]}")
-            .Distinct().OrderBy(static line => int.Parse(line.Split(' ')[0], CultureInfo.InvariantCulture)).ToArray();
-        Assert.AreSequenceEqual(expected, reported, build.Output);
+        AssertReportedShapes(ShapesProgram, build.Output);
         Assert.Contains("Program.cs(5,22): warning NAMI002: Not reported by nami: model calls made on this SilentModel.",
             build.Output);
         Assert.Contains(
             "warning NAMI001: A2A 9.9.9 has not been tried with nami (tried: 1.0.0-preview4 on 2026-12-16)", build.Output);
+    }
+
+    [TestMethod]
+    [Timeout(300_000, CooperativeCancellation = true)]
+    public async Task Analyzer_Pr39Findings_AreReportedWithoutFalsePositives()
+    {
+        const string Program = """
+                               using System;
+                               using System.Threading.Tasks;
+                               using Microsoft.Extensions.AI;
+
+                               _ = Cases.FluentBuiltByHelper(new SilentModel().AsBuilder());
+                               _ = Cases.LateLayerByHelper(new SilentModel().AsBuilder());
+                               _ = Cases.BuiltAgainByHelper(new SilentModel().AsBuilder());
+                               _ = Cases.OwnDisposeMethodGroup();
+                               await Cases.NamedArgumentAndInitializer();
+
+                               internal static class Cases
+                               {
+                                   public static IChatClient FluentBuiltByHelper(ChatClientBuilder builder)
+                                   {
+                                       BuildAndReturn(builder);
+                                       builder.UseFunctionInvocation(); // NAMI002 Perhaps not
+                                       return builder.Build();
+                                   }
+
+                                   public static IChatClient LateLayerByHelper(ChatClientBuilder builder)
+                                   {
+                                       builder.Build();
+                                       AddDefaults(builder); // NAMI002 Perhaps not
+                                       return builder.Build();
+                                   }
+
+                                   public static IChatClient BuiltAgainByHelper(ChatClientBuilder builder)
+                                   {
+                                       builder.Build();
+                                       Finish(builder);
+                                       Inspect(builder);
+                                       return builder.Build();
+                                   }
+
+                                   public static Action OwnDisposeMethodGroup()
+                                   {
+                                       var chat = new SilentModel();
+                                       Action dispose = chat.Dispose;
+                                       Func<Type, object?, object?> getService = chat.GetService;
+                                       _ = getService;
+                                       _ = chat.AsBuilder().Build();
+                                       return dispose;
+                                   }
+
+                                   public static async Task NamedArgumentAndInitializer()
+                                   {
+                                       Take(AskAsync: 1);
+                                       _ = new { AskAsync = 2 };
+                                       _ = new Holder { AskAsync = 3 };
+                                       IChatClient chat = new SilentModel();
+                                       chat = chat.AsBuilder().Build();
+                                       await AskAsync();
+                                       async Task AskAsync() => await chat.GetResponseAsync("hello");
+                                   }
+
+                                   private static ChatClientBuilder BuildAndReturn(ChatClientBuilder builder)
+                                   {
+                                       builder.Build();
+                                       return builder;
+                                   }
+
+                                   private static void AddDefaults(ChatClientBuilder builder) => builder.UseLogging();
+                                   private static void Finish(ChatClientBuilder builder) => builder.Build();
+                                   private static void Inspect(ChatClientBuilder builder) => Console.WriteLine(builder.GetHashCode());
+                                   private static void Take(int AskAsync) => Console.WriteLine(AskAsync);
+
+                                   private sealed class Holder
+                                   {
+                                       public int AskAsync { get; set; }
+                                   }
+                               }
+                               """;
+
+        await using var project = new FixtureProject("Pr39Findings");
+        Application(project, Program).AddSource("SilentModel.cs", SilentModel)
+            .WithProperty("TreatWarningsAsErrors", "false");
+
+        var build = await project.BuildAsync(context.CancellationToken);
+
+        Assert.AreEqual(0, build.ExitCode, build.Output + build.Error);
+        AssertReportedShapes(Program, build.Output);
+    }
+
+    private static void AssertReportedShapes(string program, string output)
+    {
+        var expected = program.Split('\n').Index().Where(static line => line.Item.Contains("// NAMI002", StringComparison.Ordinal))
+            .Select(static line => $"{line.Index + 1} {line.Item.Split("// NAMI002 ")[1]}").ToArray();
+        var reported = ReportedShape().Matches(output).Select(static match => $"{match.Groups[1]} {match.Groups[2]}")
+            .Distinct().OrderBy(static line => int.Parse(line.Split(' ')[0], CultureInfo.InvariantCulture)).ToArray();
+        Assert.AreSequenceEqual(expected, reported, output);
     }
 
     [TestMethod]
