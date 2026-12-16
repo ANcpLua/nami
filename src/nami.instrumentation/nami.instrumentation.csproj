@@ -26,8 +26,7 @@
   <ItemGroup>
     <ProjectReference Include="../nami.instrumentation.generators/nami.instrumentation.generators.csproj"
                       ReferenceOutputAssembly="false"
-                      PrivateAssets="all"
-                      SetTargetFramework="TargetFramework=netstandard2.0"/>
+                      PrivateAssets="all"/>
   </ItemGroup>
 
   <ItemGroup>
@@ -38,7 +37,7 @@
   <Target Name="_IncludeInstrumentationGeneratorInPackage" BeforeTargets="_GetPackageFiles">
     <MSBuild Projects="../nami.instrumentation.generators/nami.instrumentation.generators.csproj"
              Targets="GetTargetPath"
-             Properties="Configuration=$(Configuration);TargetFramework=netstandard2.0">
+             RemoveProperties="TargetFramework;RuntimeIdentifier;SelfContained">
       <Output TaskParameter="TargetOutputs" ItemName="_InstrumentationGeneratorOutput"/>
     </MSBuild>
     <ItemGroup>
