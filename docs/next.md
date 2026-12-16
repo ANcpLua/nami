@@ -1,6 +1,6 @@
 # Start here: what nami is for, what works, what comes next
 
-As of 2026-12-16, after `Nami.Instrumentation` packaging and generator/runtime ABI versioning (step 2). Written for the next agent, whichever model it is, so that nobody needs an old chat to go on. When you finish a step, change this file in the same pull request: a list that is wrong is worse than none.
+As of 2026-12-16, after `Nami.Instrumentation` packaging and generator/runtime ABI versioning (step 2), the first real-app trial on `ANcpLua/Paperless` `145b2c8` (step 3), and Alexander's confirmation of all 7 Step-1 design forks (`1A`–`7A` in [specs/agent-tools.md](specs/agent-tools.md)). Written for the next agent, whichever model it is, so that nobody needs an old chat to go on. When you finish a step, change this file in the same pull request: a list that is wrong is worse than none.
 
 ## The whole goal: five points Alexander set on 2026-12-16
 
@@ -60,6 +60,28 @@ Alexander prefers a plain list of what works, what does not and what nobody has 
   non-configurable `error NAMI004` naming both `Nami.Instrumentation.Generators` and `Nami.Instrumentation` with
   their versions, skips incompatible code generation, and holds even with `TreatWarningsAsErrors=false`,
   `RunAnalyzers=false`, or `OutputType=Library`.
+- Real-app integration on `ANcpLua/Paperless` (`145b2c8`, measured 2026-12-16 with .NET SDK `11.0.101`, runtime /
+  ASP.NET Core / EF Core `11.0.1`, `ANcpLua.NET.Sdk` `6.2.10`, `Nami.Instrumentation` `0.1.0`, `OpenTelemetry`
+  `1.22.0`, `Microsoft.Extensions.ApiDescription.Server` `11.0.1`, `Npgsql` `11.0.0`, `RabbitMQ.Client` `7.3.1`,
+  `Yarp.ReverseProxy` `2.3.0`, `xunit.v3.mtp-v2` `4.0.4`, `Microsoft.Testing.Platform` `2.5.3`):
+  - Zero-code build integration into an external multi-project .NET 11 solution (`Paperless.slnx`, Release
+    `TreatWarningsAsErrors`): 0 warnings, 0 errors.
+  - Build-time OpenAPI generation (`GetDocument.Insider`, `Microsoft.Extensions.ApiDescription.Server` `11.0.1`)
+    sends 0 OTLP requests (fixed in PR #47 `dddbbbf`: `NamiStartup` skips export when `Assembly.GetEntryAssembly()`
+    is another assembly unless `NamiExport=true`).
+  - Test projects stay silent by default (`IsTestProject=true` or `IsTestingPlatformApplication=true`, covering
+    `xunit.v3.mtp-v2` `4.0.4`, `MSTest` `4.5.3`, `MSTest.Sdk` `4.5.2`, `MTP` `2.5.3`) unless `NamiExport=true`, and
+    receive no false `NAMI003` (fixed in PR #51 `f5a6102`).
+  - HTTP 200/404 traces for ASP.NET Core `11.0.1` (`PaperlessUI.Vanilla` with `Yarp.ReverseProxy` `2.3.0`,
+    `PaperlessUI.Blazor` with Razor Components), startup-crash exception and metric flushes (`PaperlessREST` without
+    Postgres / `Npgsql` `11.0.0`, `PaperlessServices` without RabbitMQ / `RabbitMQ.Client` `7.3.1`), periodic
+    Blazor/Vanilla metrics (`OTEL_METRIC_EXPORT_INTERVAL`, default 60s in `OpenTelemetry` `1.22.0`; verified live at
+    5s and on `SIGTERM`), and `conventions_check` reported 0 deprecated/removed across 194 examined names.
+- Goal-2 `Freshness` fix (PR #52 `d183026`, 2026-12-16): `Freshness.watermark` is nullable (`Min` over observed
+  signals, never fabricated `1970-01-01T00:00:00+00:00`), and `unobserved_signals` / `lagging_signals` distinguish
+  never-arrived signals ("nothing arrived") from real ingestion lag ("ask again after ingestion catches up").
+- PR #39 commit `9da919b` (`ChatClientFlow.cs`, `InstrumentationAnalyzer.cs`) was reviewed by two Neon reviewers on
+  2026-12-16; all 4 behavior bugs and cleanups were fixed with regression tests in PR #49 (`bb8177f`).
 
 ## What does not work, or nobody has tried
 
@@ -69,37 +91,55 @@ Alexander prefers a plain list of what works, what does not and what nobody has 
 - An app that sets up OpenTelemetry itself gets no export from nami, so nami stays empty for it until that export goes
   to nami too, with `AddSource("*")` and `AddMeter("*")`. The build says so (`NAMI003`); `NamiExport` decides otherwise.
 - Inside an app nami listens to everything. Nobody can choose a part of it.
-- The last commit of pull request 39 (9da919b: `ChatClientFlow.cs`, `InstrumentationAnalyzer.cs`) was read by nobody but
-  its author. Its tests and CI were green. A wrong NAMI002 comes from there.
+- `Nami.Instrumentation` `0.1.0` wires tracing (`AddSource("*")`) and metrics (`AddMeter("*")`) only — no `ILogger` /
+  OpenTelemetry logging bridge yet (`logs` stays permanently `silent` for apps relying solely on
+  `Nami.Instrumentation`, measured 2026-12-16).
+- Default 60s `OTEL_METRIC_EXPORT_INTERVAL` in `OpenTelemetry` `1.22.0` makes metrics look `silent` in short-lived
+  runs (<60s) until shutdown unless configured lower (measured 2026-12-16).
+- `AddMeter("*")` exports noisy internal meters (`Private.InternalDiagnostics.System.Net.Quic.MsQuic` 32 metrics,
+  `otel.sdk.experimental` 1 metric on .NET `11.0.1` / `OpenTelemetry` `1.22.0`, measured 2026-12-16).
+- Live `agy` `1.5.32` OTLP probe against `nami-mac` (2026-12-16): `agy` sends `invoke_agent antigravity` + `chat
+  <model>` traces (`gen_ai.*`, `antigravity.*`) and trace-linked logs, no metrics — surfacing three nami gaps:
+  (1) `sessions_search` / `sessions_get` only read Claude Code sessions, not `agy` sessions (Goal 4 gap);
+  (2) `since` rejects ISO-8601 durations like `PT15M` even though `sources_status` returns `silent_for: "PT1H"`;
+  (3) `conventions_check` flags `gen_ai.usage.cache_creation.input_tokens` and `gen_ai.server.time_to_first_token_ms`
+  as `unknown` (needs upstream check).
 - Other languages are not started. `Nami.Instrumentation` is packed locally and not published to nuget.org (no
-  publish workflow yet). No real application has used it.
+  publish workflow yet).
 - `NAMI004` checks generator/library ABI compatibility at compile time only: nothing checks a pre-compiled third-party
   library built against an older ABI when loaded at runtime beside a newer `Nami.Instrumentation.dll`.
 - Direct CLI builds of `samples/Nami.Uninstrumented` read `artifacts/package/release` (with an isolated
   `artifacts/sample-packages` cache in `samples/Nami.Uninstrumented/NuGet.Config`), so packing Release first is
   required before building the sample directly; `UninstrumentedApplicationTests` passes the active build configuration's
   package folder and a temporary cache.
-- Nobody has tried `Nami.Instrumentation` in an external repository outside this checkout (only `samples/Nami.Uninstrumented`
-  and isolated `FixtureProject` builds against a local directory feed), on Windows, on any target framework other than
-  `net11.0` (`lib/net11.0` only), or through a transitive `ProjectReference` chain where only a library project sets
-  `PrivateAssets="none"` on the package.
+- Nobody has tried the full live Paperless stack with Docker dependencies (PostgreSQL 19, RabbitMQ 4.4.2, MinIO,
+  Elasticsearch 9.6.0, Hangfire, real PDF OCR + Gemini GenAI worker), interactive Blazor Server SignalR circuits,
+  NativeAOT publish of Paperless apps, Windows, non-`net11.0` target frameworks (`lib/net11.0` only), OTLP/gRPC or
+  `ApiKey` auth with Paperless, or a transitive `ProjectReference` chain where only a library project sets
+  `PrivateAssets="none"` on `Nami.Instrumentation`.
 - The full list is "Offen" in the specification.
 
 ## Next steps, in this order
 
-1. **Instrumentation an agent can ask for.** This is the goal above, and nothing does it: all nine tools only read.
-   Three facts bound the design. Code that is already published native gets no new interceptor without a new build.
-   The PRD keeps the analysis tools read-only. nami may run on another machine than the code, so it can say which line
-   an app needs, and the agent writes it. A possible first step, not decided: a read-only answer to "what of this
-   service is observed, by which library, and what is missing", because NAMI001 to NAMI003 stand only in the build and
-   an agent that reads nami alone never sees them. Alexander also shared quotes on how Datadog structures its MCP tools,
-   recorded verbatim in [specs/agent-tools.md](specs/agent-tools.md) (2026-12-16).
+1. **Instrumentation an agent can ask for.** This is the goal above, and all nine existing tools only read.
+   Three facts bound the design: code that is already published native gets no new interceptor without a new build;
+   the PRD keeps the analysis tools read-only; and nami may run on another machine than the code, so it diagnoses
+   coverage gaps and names the minimal change while the agent or developer edits locally. Alexander confirmed all 7
+   design forks (`1A`–`7A`) on 2026-12-16 in [specs/agent-tools.md](specs/agent-tools.md), and Slice 1
+   (`instrumentation_status`) is in progress. Build-time `NAMI001`–`NAMI003` over OTLP (Option B in
+   [specs/agent-tools.md](specs/agent-tools.md)) is the first candidate after Sunday, because the directory connector
+   is remote-only and its users never see build diagnostics; decide it then, not now.
 2. ~~**A package, with a version between generator and library.**~~ Done on 2026-12-16 (local pack, not published to
    nuget.org yet): `Nami.Instrumentation` packs library, generator, `buildTransitive/Nami.Instrumentation.targets` and
    `README.md`; `samples/Nami.Uninstrumented` and the instrumentation tests consume the `.nupkg`; mismatched generator
    and library ABI versions stop the build with `error NAMI004` naming both. Publishing to nuget.org remains open until
    decided.
-3. **One real application**, before more library coverage.
+3. ~~**One real application**~~ Done on 2026-12-16 on `ANcpLua/Paperless` `145b2c8` (.NET SDK `11.0.101`, runtime
+   `11.0.1`, `Nami.Instrumentation` `0.1.0`, `OpenTelemetry` `1.22.0`): proved zero-code Release integration across a
+   multi-project solution (`TreatWarningsAsErrors`, 0 warnings/errors), live HTTP traces, startup-crash flushes,
+   periodic metrics, and 0 deprecated/removed conventions across 194 examined names, and produced three fixes — PR #47
+   (`dddbbbf`, `GetDocument.Insider` guard), PR #51 (`f5a6102`, test-project silence), and PR #52 (`d183026`, nullable
+   `Freshness.watermark` and `unobserved_signals`/`lagging_signals`).
 
 Whenever it is possible, independent of the three: **core conventions 1.46.0.** It waits for GenAI to import it: its
 pull request 846 was open on 2026-12-16. Until then `conventions_check` says "superseded" by itself. Steps:

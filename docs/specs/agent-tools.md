@@ -1,6 +1,6 @@
 # Agent tools
 
-Status: Proposal — awaiting Alexander's confirmation (2026-12-16). No tool code or contract changes yet.
+Status: Confirmed by Alexander on 2026-12-16 (all 7 forks: 1A–7A; Slice 1 implementation in progress).
 
 Audience: Alexander (to confirm or steer the open forks in [Product forks for Alexander's confirmation](#product-forks-for-alexanders-confirmation) before implementation) and the agent implementing [docs/next.md](../next.md) step 1 ("Instrumentation an agent can ask for"). Unless noted otherwise, every repository, schema, and library claim below was verified on 2026-12-16 against commit `671c929` of `ANcpLua/nami`.
 
@@ -177,12 +177,13 @@ Illustrative compact response (Paperless-shaped example, ~1.4 KiB):
 {
   "snapshot_id": "a1b2c3d4...",
   "freshness": {
-    "watermark": "1970-01-01T00:00:00Z",
-    "complete": false,
+    "watermark": "2026-12-16T19:12:04Z",
+    "complete": true,
     "examined": 412,
     "matched": 1,
     "returned": 1,
-    "truncated": false
+    "truncated": false,
+    "unobserved_signals": ["logs"]
   },
   "coverage": {
     "service": "Paperless.Api",
@@ -241,10 +242,10 @@ Illustrative compact response (Paperless-shaped example, ~1.4 KiB):
 
 ### Dedicated MCP headline and `freshness.complete` interaction
 
-Checking [`src/nami/Tools/ToolPaginator.cs`](../../src/nami/Tools/ToolPaginator.cs) and [`src/nami.mcp/src/server.ts`](../../src/nami.mcp/src/server.ts) on 2026-12-16 surfaced an edge case that directly affects Paperless-like services:
+Checking [`src/nami/Tools/ToolPaginator.cs`](../../src/nami/Tools/ToolPaginator.cs) and [`src/nami.mcp/src/server.ts`](../../src/nami.mcp/src/server.ts) on 2026-12-16 surfaced an edge case that directly affected Paperless-like services and was subsequently fixed in PR #52 (`d183026`, 2026-12-16):
 
-- When a multi-signal tool passes `["traces", "metrics", "logs"]` as `ToolRows.Signals` and one signal (`logs`) has no row in `signal_watermarks`, `ToolPaginator.Page` computes `watermark = min(watermarks) = 0` (`1970-01-01T00:00:00Z`) and `freshness.complete = false` (verified by `Window_WithinWatermark_EmptyIsComplete` in [`tests/Nami.IntegrationTests/ToolContractTests.cs`](../../tests/Nami.IntegrationTests/ToolContractTests.cs)).
-- The generic `headline()` in [`src/nami.mcp/src/server.ts`](../../src/nami.mcp/src/server.ts) renders `freshness.complete === false` as `"incomplete window; ask again after ingestion catches up"`. For a service whose `logs` exporter is not wired, retrying will not complete the window.
+- Previously, when a multi-signal tool passed `["traces", "metrics", "logs"]` as `ToolRows.Signals` and one signal (`logs`) had no row in `signal_watermarks`, `ToolPaginator.Page` computed `watermark = min(watermarks) = 0` (`1970-01-01T00:00:00Z`) and `freshness.complete = false`, causing the generic `headline()` to say `"incomplete window; ask again after ingestion catches up"` even though retrying would never complete an unwired signal.
+- As of PR #52 (`d183026`, 2026-12-16), `Freshness.watermark` is nullable (`Min` over observed signals only, never fabricated `1970-01-01T00:00:00+00:00`), and `unobserved_signals` / `lagging_signals` separate never-arrived signals ("nothing arrived") from real ingestion lag ("ask again after ingestion catches up").
 - **Design requirement for Slice 1:** Add a dedicated `instrumentationHeadline()` in [`src/nami.mcp/src/server.ts`](../../src/nami.mcp/src/server.ts) (matching `conventionsHeadline()`, `server.ts:189-210`) with four explicit rules:
   1. Respect projected `fields`: report `scope_count`, signal statuses, and `coverage_limits` summaries when those members are present in `result.coverage`, and note omitted fields rather than printing `"0 scopes"` or inferring `"never seen"` when `fields` excluded them.
   2. Drive completeness wording from `coverage.coverage_limits` (computed in C# against per-signal watermarks and active filters, so a `0` watermark on a never-seen signal does not mask real lag on an active signal, and a filtered empty signal is reported as filtered-empty rather than `"never seen"`): render `signal_never_seen`, `signal_silent_in_window`, `signal_filtered_empty`, `signal_active_no_window_records`, and `signal_watermark_behind` (the last one explicitly advises asking again after ingestion catches up). If `fields` omitted `coverage_limits` and `freshness.complete === false`, report that the window is incomplete and advise requesting `coverage_limits` or a single `signal` to tell silence apart from ingestion lag.
@@ -329,28 +330,28 @@ Recorded per `writing-documents` so open checks stay explicit:
 
 ## Product forks for Alexander's confirmation
 
-Confirm or steer these forks before Saturday implementation (no tool code or `.tsp` edits start until confirmed):
+Confirmed by Alexander on 2026-12-16 (**all 7 forks: `1A`–`7A`**; Slice 1 implementation in progress):
 
-1. **Tool wire name**
-   - **Option A (recommended):** `instrumentation_status` — parallels `sources_status`, directly answers the coverage question, and naturally holds scopes, silent signals, SDK identity, and any future Slice-2 build metadata.
-   - **Option B:** `scopes_status` or `scopes_list` — shorter, plural noun matching all nine existing tools, and signals OTLP scopes without implying source-code inspection.
-2. **Required vs optional `service` (pagination shape)**
-   - **Option A (recommended):** Required `service` (`Single: true, PagedArrayMember: "scopes"`, matching `traces_get` and `sessions_get`), returning one service's `signals`, `resource_sdks`, `coverage_limits`, and paginated `scopes` with zero `ToolPaginator.cs` changes.
-   - **Option B:** Optional `service` (`Single: false`, matching the other seven list/search tools), returning a flat paginated `scopes` array carrying `service` on each row and leaving per-service silent signals to `sources_status`.
-3. **Toolset placement**
-   - **Option A (recommended for Slice 1):** Join the default flat tool list (10 tools total), keeping `HostTransportTests`'s single cross-transport `tools/list` golden until the catalog grows past ~12 tools and Anthropic's remote-connector toolset-selection mechanism is verified.
-   - **Option B:** Introduce CLI/HTTP toolset filtering (`core`, `instrumentation`, `sessions`) in Slice 1 (requires checking Anthropic's remote connector behavior first and updating `HostTransportTests`).
-4. **Slice 1 scope and build-time `NAMI001`-`NAMI003` over OTLP**
-   - **Option A (recommended):** Ship Slice 1 on Saturday strictly over already-stored DuckDB columns (zero storage schema change, zero `Nami.Instrumentation` ABI change) and leave `NAMI001`-`NAMI003` to local `dotnet build` + playbook for now.
-   - **Option B:** Ship Slice 1 over DuckDB on Saturday, and also commit to Slice 2 stamping compilation-time `NAMI001`-`NAMI003` summaries into Weaver-registered `nami.*` OTLP resource attributes (bumping `InstrumentationAbi` from `1` to `2`) so remote Claude.ai chat sees them without repo access.
-   - **Option C:** Defer Slice 1 until DuckDB scope reporting and OTLP build-metadata emission ship together.
-5. **Convention-age / outdated-name summary inline vs separate `conventions_check`**
-   - **Option A (recommended):** Keep `instrumentation_status` free of semantic-convention verdicts; agents pivot to `conventions_check` on the same `service` and `snapshot_id`. Avoids duplicating Decision 0005's `SpecificationState` block on every page and keeps blades single-purpose (Quote 2; `conventions.json` covers attributes, metrics, spans, and events rather than scope names).
-   - **Option B:** Add `outdated_name_count` per scope and attach `specifications: SpecificationState[]` inline on every `instrumentation_status` page (required by [decision 0005](../decisions/0005-every-answer-says-how-old-its-conventions-are.md) whenever convention judgments appear).
-6. **Investigation and instrumentation playbook location**
-   - **Option A (recommended):** Author the full playbook as a skill inside `ANcpLua/nami` (for example `skills/nami-debug/SKILL.md`, ready for the skills-only Claude plugin planned in decisions [0001](../decisions/0001-remote-connector-and-who-pays.md) and [0003](../decisions/0003-the-listing-is-a-capped-hosted-service.md) and [`docs/checklist.md`](../checklist.md)) **and** update MCP `instructions` in [`src/nami.mcp/src/server.ts`](../../src/nami.mcp/src/server.ts) with a concise 3–4 sentence summary for remote Claude.ai chat users who connect without installing a plugin.
-   - **Option B:** Keep workflow guidance in MCP `instructions` and tool descriptions until the skills-only plugin is built.
-   - **Option C:** Host the skill in `ANcpLua/claude-skills` (marketplace-synced to Claude) alongside updated MCP `instructions` — note this diverges from Decisions 0001/0003 (`docs/checklist.md`), which package the skills-only plugin with nami's directory listing.
-7. **Read-only boundary for Step 1 (`docs/next.md` `"kommt per tool über mcp"`)**
-   - **Option A (recommended):** Confirm that asking for instrumentation over MCP means nami diagnoses coverage gaps and recommends the minimal change over read-only MCP (`readOnlyHint: true`, PRD T10, Decision 0001), while the coding agent or developer edits code and rebuilds locally (mandatory for NativeAOT).
-   - **Option B:** Explore a separate local-only or write-capable orchestration mechanism outside the remote read-only connector (requires revisiting PRD T10 and Decision 0001).
+1. **Tool wire name — Confirmed: Option A (`1A`)**
+   - **Option A (confirmed, 2026-12-16):** `instrumentation_status` — parallels `sources_status`, directly answers the coverage question, and naturally holds scopes, silent signals, SDK identity, and any future Slice-2 build metadata. **Requirement for Goal 2:** the tool description must explicitly state `"as observed over OTLP"` so agents do not mistake it for source-code inspection.
+   - **Option B (not chosen):** `scopes_status` or `scopes_list` — shorter, plural noun matching all nine existing tools, and signals OTLP scopes without implying source-code inspection.
+2. **Required vs optional `service` (pagination shape) — Confirmed: Option A (`2A`)**
+   - **Option A (confirmed, 2026-12-16):** Required `service` (`Single: true, PagedArrayMember: "scopes"`, matching `traces_get` and `sessions_get`), returning one service's `signals`, `resource_sdks`, `coverage_limits`, and paginated `scopes` with zero `ToolPaginator.cs` changes.
+   - **Option B (not chosen):** Optional `service` (`Single: false`, matching the other seven list/search tools), returning a flat paginated `scopes` array carrying `service` on each row and leaving per-service silent signals to `sources_status`.
+3. **Toolset placement — Confirmed: Option A (`3A`)**
+   - **Option A (confirmed for Slice 1, 2026-12-16):** Join the default flat tool list (10 tools total), keeping `HostTransportTests`'s single cross-transport `tools/list` golden until the catalog grows past ~12 tools and Anthropic's remote-connector toolset-selection mechanism is verified.
+   - **Option B (not chosen):** Introduce CLI/HTTP toolset filtering (`core`, `instrumentation`, `sessions`) in Slice 1 (requires checking Anthropic's remote connector behavior first and updating `HostTransportTests`).
+4. **Slice 1 scope and build-time `NAMI001`-`NAMI003` over OTLP — Confirmed: Option A (`4A`) for Saturday; Option B is the first candidate after Sunday**
+   - **Option A (confirmed for Saturday, 2026-12-16):** Ship Slice 1 on Saturday strictly over already-stored DuckDB columns (zero storage schema change, zero `Nami.Instrumentation` ABI change) and leave `NAMI001`-`NAMI003` to local `dotnet build` + playbook for now.
+   - **Option B (first candidate after Sunday, 2026-12-16):** Stamp compilation-time `NAMI001`-`NAMI003` summaries into Weaver-registered `nami.*` OTLP resource attributes (bumping `InstrumentationAbi` from `1` to `2`). Recorded as the first post-Sunday candidate because the directory connector is remote-only and its users never see build diagnostics; decide it then, not now.
+   - **Option C (not chosen):** Defer Slice 1 until DuckDB scope reporting and OTLP build-metadata emission ship together.
+5. **Convention-age / outdated-name summary inline vs separate `conventions_check` — Confirmed: Option A (`5A`)**
+   - **Option A (confirmed, 2026-12-16):** Keep `instrumentation_status` free of semantic-convention verdicts; agents pivot to `conventions_check` on the same `service` and `snapshot_id`. Avoids duplicating Decision 0005's `SpecificationState` block on every page and keeps blades single-purpose (Quote 2; `conventions.json` covers attributes, metrics, spans, and events rather than scope names).
+   - **Option B (not chosen):** Add `outdated_name_count` per scope and attach `specifications: SpecificationState[]` inline on every `instrumentation_status` page (required by [decision 0005](../decisions/0005-every-answer-says-how-old-its-conventions-are.md) whenever convention judgments appear).
+6. **Investigation and instrumentation playbook location — Confirmed: Option A (`6A`)**
+   - **Option A (confirmed, 2026-12-16):** Author the full playbook as a skill inside `ANcpLua/nami` (for example `skills/nami-debug/SKILL.md`, ready for the skills-only Claude plugin planned in decisions [0001](../decisions/0001-remote-connector-and-who-pays.md) and [0003](../decisions/0003-the-listing-is-a-capped-hosted-service.md) and [`docs/checklist.md`](../checklist.md)) **and** update MCP `instructions` in [`src/nami.mcp/src/server.ts`](../../src/nami.mcp/src/server.ts) with a concise 3–4 sentence summary for remote Claude.ai chat users who connect without installing a plugin.
+   - **Option B (not chosen):** Keep workflow guidance in MCP `instructions` and tool descriptions until the skills-only plugin is built.
+   - **Option C (not chosen):** Host the skill in `ANcpLua/claude-skills` (marketplace-synced to Claude) alongside updated MCP `instructions` — note this diverges from Decisions 0001/0003 (`docs/checklist.md`), which package the skills-only plugin with nami's directory listing.
+7. **Read-only boundary for Step 1 (`docs/next.md` `"kommt per tool über mcp"`) — Confirmed: Option A (`7A`)**
+   - **Option A (confirmed, 2026-12-16):** Confirm that asking for instrumentation over MCP means nami diagnoses coverage gaps and recommends the minimal change over read-only MCP (`readOnlyHint: true`, PRD T10, Decision 0001), while the coding agent or developer edits code and rebuilds locally (mandatory for NativeAOT).
+   - **Option B (not chosen):** Explore a separate local-only or write-capable orchestration mechanism outside the remote read-only connector (requires revisiting PRD T10 and Decision 0001).
