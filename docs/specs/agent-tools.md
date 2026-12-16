@@ -1,6 +1,8 @@
 # Agent tools
 
-Status: Input for [docs/next.md](../next.md) step 1 ("Instrumentation an agent can ask for"), quotes recorded on 2026-12-16. Design is not yet drafted; a design proposal comes in a separate pull request and stays a proposal until Alexander confirms.
+Status: Proposal — awaiting Alexander's confirmation (2026-12-16). No tool code or contract changes yet.
+
+Audience: Alexander (to confirm or steer the open forks in [Product forks for Alexander's confirmation](#product-forks-for-alexanders-confirmation) before implementation) and the agent implementing [docs/next.md](../next.md) step 1 ("Instrumentation an agent can ask for"). Unless noted otherwise, every repository, schema, and library claim below was verified on 2026-12-16 against commit `671c929` of `ANcpLua/nami`.
 
 ## Alexander's quotes
 
@@ -11,3 +13,344 @@ Pasted by Alexander in the nami session on 2026-12-16 20:27 Europe/Vienna (`2026
 > The Swiss army knife thing: close, but the blades don't use each other. It's one server exposing many small, single-purpose tools (search logs, get monitor, query metric, get trace). The orchestration happens in Claude: it decides the sequence, calls one tool, reads the result, decides the next one. The one real "tool that uses tools" element is MCP Apps, where a tool result carries a rendered UI card instead of plain text, and you can then ask follow-ups about what the card shows.
 
 > Fusing them gives you a service whose SLO is "ingest 2M spans/s" and "answer a log search in 300ms" at the same time, with one auth model for two threat surfaces. Datadog separates these; so does every serious backend. The MCP server is a thin adapter over the query engine, nothing more.
+
+## Baseline as of 2026-12-16
+
+Conclusion: nami already ships nine narrow, read-only MCP tools over a thin TypeScript/Bun adapter and a NativeAOT DuckDB query engine, and DuckDB already persists `scope_name`, `scope_version`, `scope_schema_url`, `scope_attributes_json`, `service_name`, and `resource_json` across traces, logs, and metrics. What is missing is a read-only blade that shows *which* libraries and instrumentation scopes reported for a service, *which* signals stayed silent, and *where* telemetry stops short of build-time diagnostics.
+
+### Existing nine MCP tools
+
+Verified on 2026-12-16 from [`contracts/emit-config.tsp`](../../contracts/emit-config.tsp) (`@@tool` registrations), [`src/nami.mcp/src/contracts/generated/manifest.ts`](../../src/nami.mcp/src/contracts/generated/manifest.ts), [`contracts/models/tools.tsp`](../../contracts/models/tools.tsp), [`contracts/models/sessions.tsp`](../../contracts/models/sessions.tsp), and [`src/nami/Tools/ToolDispatcher.cs`](../../src/nami/Tools/ToolDispatcher.cs):
+
+| Tool wire name | Question answered | Extra inputs beyond `ToolReadInput` | Signals read | Pagination mode (`ToolPaginator`) |
+| --- | --- | --- | --- | --- |
+| `changes_recent` | Which deploy-like resource attributes changed (`vcs.ref.head.revision`, `service.version`, `deployment.environment.name`, `cicd.*`)? | None | `traces`, `metrics`, `logs` (via `resource_observations_at`) | List (`changes`) |
+| `conventions_check` | Are named OTel attributes/metrics/spans/events current, deprecated, removed, or unknown — or which outdated names did services send — and how old is the pinned spec? | `names?` (1–64) | `traces`, `metrics`, `logs` | List (`names`) + `specifications` context |
+| `errors_recent` | Which exceptions and error-status spans occurred, grouped by `(error_type, operation)`? | None | `traces`, `logs` | List (`groups`) |
+| `logs_search` | Which log bodies contain a literal case-sensitive substring? | `query` (required, 1–4096 chars) | `logs` | List (`records`) |
+| `sessions_get` | What happened in one Claude Code session (metrics, tool calls, Bash commands, commits, gate claim checks)? | `session_id` (required; overrides optional `ToolReadInput.session_id`) | `logs` | Single (`session`), pages `tool_calls` |
+| `sessions_search` | Which Claude Code sessions were active in the window? | `agent_name?` | `logs` | List (`sessions`) |
+| `sources_status` | Which services sent telemetry, and is each signal (`traces`, `metrics`, `logs`) `active` or `silent`? | None | `traces`, `metrics`, `logs` | List (`services`) |
+| `traces_get` | What are the root span, duration, services, error flag, and spans of one trace? | `trace_id` (required, 32 lowercase hex) | `traces` | Single (`trace`), pages `spans` |
+| `traces_slowest` | Which traces had the longest duration in the window? | `operation?`, `limit?` (1–100, default 10) | `traces` | List (`traces`) |
+
+All nine tools carry `readOnlyHint: true`, `idempotentHint: true`, `destructiveHint: false`, and `openWorldHint: false` in [`src/nami.mcp/src/server.ts`](../../src/nami.mcp/src/server.ts) (PRD invariant T10 in [`docs/prd/nami.md`](../prd/nami.md)), follow `<plural_noun>_<verb_or_qualifier>` snake_case naming, and run on `@modelcontextprotocol/server` `2.5.0` / Bun `1.4.5` (`src/nami.mcp/package.json`, `mise.toml`) over a `.NET 11.0.1` NativeAOT engine (`Version.props`) backed by `DuckDB.NET.Data.Full` `2.0.1` (`Directory.Packages.props`).
+
+### Shared filter vocabulary today
+
+Verified on 2026-12-16 in [`contracts/common/telemetry-query.tsp`](../../contracts/common/telemetry-query.tsp) (`ToolReadInput` and `ToolResult`), [`src/nami/Tools/ToolDispatcher.cs`](../../src/nami/Tools/ToolDispatcher.cs), [`src/nami.collector.storage/DuckDbStore.Analytics.cs`](../../src/nami.collector.storage/DuckDbStore.Analytics.cs), and [`tests/Nami.IntegrationTests/ToolOracle.cs`](../../tests/Nami.IntegrationTests/ToolOracle.cs):
+
+- Every read tool shares eight input parameters: `service`, `session_id`, `attributes` (up to 32 exact case-sensitive `[{ key, value }]` AND pairs over record and resource attributes), `since` (relative duration such as `-15m` or past RFC 3339 timestamp, default `-60m`), `fields` (projection; unknown names return `ToolError` with `allowed`), `max_bytes` (1,024–262,144 UTF-8 JSON bytes, default 32,768), `snapshot_id` (30-minute immutable snapshot handle), and `cursor` (opaque `next_cursor`).
+- Two vocabulary details checked against the actual implementation:
+  1. `ToolReadInput` has no `until` parameter as of 2026-12-16. Windowed queries end at snapshot `captured_at`, with signal-specific upper bounds: `traces` and `logs` are bounded by their per-signal watermarks (`SignalWindowEnd` in `DuckDbStore.Analytics.cs`); `metric_series_at` in `conventions_check` is bounded by `captured_at` (`endNano`, `ToolOracle.cs:146`); `changes_recent` bounds by the maximum watermark across signals; `sources_status` checks `last_seen >= start` with no upper bound; and `traces_get` / `sessions_get` read one whole trace or session up to the snapshot regardless of `since`.
+  2. `ToolReadInput` has no `signal` parameter as of 2026-12-16, while `"traces" | "metrics" | "logs"` is already the canonical wire enum on `SignalStatus` and `NameUse` in [`contracts/models/tools.tsp`](../../contracts/models/tools.tsp).
+
+### What DuckDB already stores for scopes and resources
+
+Verified on 2026-12-16 in [`contracts/models/storage-rows.tsp`](../../contracts/models/storage-rows.tsp), [`src/nami.collector.storage/VersionedTable.cs`](../../src/nami.collector.storage/VersionedTable.cs), and [`src/nami.collector.ingestion/OtlpConverter.cs`](../../src/nami.collector.ingestion/OtlpConverter.cs):
+
+| Table & snapshot macro | Relevant columns already stored | Time column used by read tools |
+| --- | --- | --- |
+| `spans` (`spans_at($1, $n)`) | `service_name`, `name`, `scope_name` (`VARCHAR(256)`), `scope_version` (`VARCHAR(64)`), `scope_schema_url`, `scope_attributes_json`, `attributes_json`, `resource_json`, `session_id` | `start_time_unix_nano` (`DuckDbStore.Conventions.cs`) |
+| `logs` (`logs_at($1, $n)`) | `service_name`, `event_name`, `scope_name`, `scope_version`, `scope_schema_url`, `scope_attributes_json`, `attributes_json`, `resource_json`, `session_id` | `coalesce(nullif(time_unix_nano, 0), nullif(observed_time_unix_nano, 0), received_time_unix_nano, 0)` (`ReadTools.cs`, `DuckDbStore.Conventions.cs`) |
+| `metric_series` (`metric_series_at($1, $n)`) | `service_name`, `metric_name`, `instrument_id`, `scope_name`, `scope_version`, `scope_schema_url`, `scope_attributes_json`, `attributes_json`, `resource_json`, `first_seen_unix_nano`, `last_seen_unix_nano` | `last_seen_unix_nano` (`DuckDbStore.Conventions.cs`, `DuckDbStore.Analytics.cs`) |
+| `signal_watermarks` (frozen in `read_snapshots.watermarks_json`) | `service_name`, `signal` (`traces`/`metrics`/`logs`), `last_seen_unix_nano` (receipt time), `watermark_unix_nano` | Receipt time (`DuckDbStore.Snapshots.cs`) |
+| `resource_observations` (`resource_observations_at($1, $n)`) | `service_name`, `observed_unix_nano`, `sequence_number`, `attributes_json` (carries `telemetry.sdk.name`, `telemetry.sdk.version`, `telemetry.sdk.language`, `service.version`, `deployment.environment.name`, `vcs.ref.head.revision`) | `observed_unix_nano` (`DuckDbStore.Analytics.cs`) |
+
+When an OTLP producer omits `InstrumentationScope.name` or `version`, `OtlpConverter.TryConvertScope` (`KeptOrNull`, [`src/nami.collector.ingestion/OtlpConverter.cs`](../../src/nami.collector.ingestion/OtlpConverter.cs)) stores SQL `NULL`. Notably, `metric_observations` is not registered in `VersionedTable.All` (`VersionedTable.cs` registers `Spans`, `Logs`, `MetricSeries`, and `ResourceObservations`), so both `sources_status` and `conventions_check` read `metric_series_at` for snapshot consistency.
+
+### Measured input from the Paperless trial (2026-12-16)
+
+External real-app trial input measured on 2026-12-16 against nami commit `dddbbbf`, Paperless commit `145b2c8` (external repo; the `GetDocument.Insider` finding from the same run is recorded in [`docs/specs/instrumentation.md`](instrumentation.md)), .NET SDK `11.0.101`, runtime `11.0.1`, `Nami.Instrumentation` `0.1.0`, and `OpenTelemetry` `1.22.0`:
+
+1. `Nami.Instrumentation` `0.1.0` wires tracing (`AddSource("*")`) and metrics (`AddMeter("*")`) in [`src/nami.instrumentation/NamiInstrumentation.cs`](../../src/nami.instrumentation/NamiInstrumentation.cs), with no `ILogger` bridge yet. For an application relying on `Nami.Instrumentation` alone, `logs` stays permanently `silent`.
+2. Real ASP.NET Core / Blazor / Vanilla applications emit rich instrumentation scopes (observed: `Microsoft.AspNetCore`, `System.Net.Http`, `System.Runtime`, `Microsoft.AspNetCore.Server.Kestrel`, `Microsoft.AspNetCore.Components`, `Npgsql`, `RabbitMQ.Client`) alongside noisy internal meters (`Private.InternalDiagnostics.System.Net.Quic.MsQuic`, `otel.sdk.experimental`).
+3. `sources_status` ([`src/nami/Tools/ReadTools.cs`](../../src/nami/Tools/ReadTools.cs)) reports per-signal activity (`traces`, `metrics`, `logs` as `active` or `silent`). An agent inspecting nami cannot see *which* libraries or scopes are reporting, *which* versions they carry, or what build-time gaps exist (`NAMI001`-`NAMI003` appear in MSBuild output from [`src/nami.instrumentation.generators/InstrumentationAnalyzer.cs`](../../src/nami.instrumentation.generators/InstrumentationAnalyzer.cs) and do not travel in OTLP).
+
+## Design principles from Alexander's quotes
+
+Conclusion: Alexander's three quotes establish five concrete design constraints for nami's tool surface. Every choice in Slice 1 traces back to these quotes, the five goals in [`docs/next.md`](../next.md), and the accepted architecture decisions ([0001](../decisions/0001-remote-connector-and-who-pays.md)–[0005](../decisions/0005-every-answer-says-how-old-its-conventions-are.md)).
+
+### 1. Single-purpose composable blades orchestrated by Claude (Quotes 1 & 2)
+
+- **From the quotes:** Avoid "wrap our REST API in MCP" endpoint dumps and avoid hidden meta-tools whose blades call each other. Expose small, single-purpose blades; let Claude decide the next call from each bounded answer.
+- **How nami applies it:**
+  - Retire the earlier tentative idea of one mega-tool with nested sub-tools. Each tool answers one question over a shared `snapshot_id`, and its `headline` names the natural follow-up blade ([`src/nami.mcp/src/server.ts`](../../src/nami.mcp/src/server.ts)).
+  - Keep service coverage as a **separate blade** rather than folding per-scope aggregation into `sources_status` or `conventions_check` (detailed in [Why a dedicated tool](#why-a-dedicated-tool)).
+  - **MCP Apps:** Quote 2 notes MCP Apps as the one case where a tool result renders an interactive UI card for follow-ups. Because nami's PRD ([`docs/prd/nami.md`](../prd/nami.md)) defines a headless agent tool surface with no human analysis UI, MCP Apps cards are deferred past Step 1.
+
+### 2. Query, filter, and page under tight byte/row budgets (Quote 1)
+
+- **From the quote:** Let the model query and filter rather than dumping walls of JSON into the context window.
+- **How nami applies it:**
+  - Every new tool uses `ToolPaginator` ([`src/nami/Tools/ToolPaginator.cs`](../../src/nami/Tools/ToolPaginator.cs)) and `ToolAnswerRedactor` ([`src/nami/Tools/ToolAnswerRedactor.cs`](../../src/nami/Tools/ToolAnswerRedactor.cs)): `max_bytes` (default 32,768 UTF-8 bytes, double-checked on the serialized response in [`src/nami.mcp/src/server.ts`](../../src/nami.mcp/src/server.ts)), `fields` projection, `next_cursor` pagination over frozen snapshots, and 4,096-byte per-value shortening inside `ToolAnswerRedactor`. Keeping pages compact also respects Anthropic's directory listing limits (~150,000 characters in chat / 25,000 tokens in Claude Code; note that `server.ts` currently returns JSON in both `content[1]` and `structuredContent`, [`docs/distribution.md`](../distribution.md)).
+  - For scope coverage, aggregate by `(signal, scope_name, scope_version, scope_schema_url)` and expose narrow filters (`signal`, `scope_prefix`) rather than returning raw spans or full metric catalogs.
+  - **No hardcoded scope blocklist:** Although the Paperless trial observed noisy internal meters (`Private.InternalDiagnostics.System.Net.Quic.MsQuic`, `otel.sdk.experimental`), silently hiding scope prefixes via a hand-maintained list would contradict Goal 2 (dropping arrived telemetry) and Goal 5 in [`docs/next.md`](../next.md) (hand-maintained lists drift across .NET and OpenTelemetry SDK releases). Compact rows (~160–220 bytes each), deterministic ordering by `(signal, record_count DESC)`, `scope_prefix`, and `max_bytes` pagination keep noisy meters visible without crowding out framework and application scopes.
+
+### 3. One shared vocabulary across every blade (Quote 1)
+
+- **From the quote:** One tag vocabulary lets Claude pivot between signals and coverage without translating identifiers.
+- **How nami applies it:**
+  - Every new read tool extends `ToolReadInput` (the eight shared parameters documented in [Shared filter vocabulary today](#shared-filter-vocabulary-today)) and reuses `"traces" | "metrics" | "logs"` for `signal` (`SignalStatus` and `NameUse` in [`contracts/models/tools.tsp`](../../contracts/models/tools.tsp)).
+  - `service` uses the exact case-sensitive `service.name` string returned by `sources_status` and validated by `FindUnknownService` ([`src/nami.collector.storage/DuckDbStore.Analytics.cs`](../../src/nami.collector.storage/DuckDbStore.Analytics.cs)); `snapshot_id` pins follow-up calls across blades to byte-identical views of the same write sequence (`visible_seq` in [`src/nami.collector.storage/VersionedTable.cs`](../../src/nami.collector.storage/VersionedTable.cs)).
+  - `until` is omitted from Slice 1 so `ToolReadInput` stays uniform across all tools; if bounded historical windows are needed later, `until` belongs on `ToolReadInput` across every read tool together.
+
+### 4. Toolset grouping before the catalog grows, plus an explicit playbook (Quote 1)
+
+- **From the quote:** Group tools into task-scoped toolsets so the model sees a small menu, and bundle written investigation playbooks (skills) telling Claude *how* to investigate — not just what each tool is.
+- **How nami applies it:**
+  - **Toolset roadmap:** At 9 tools today (10 with Slice 1), one flat `tools/list` menu is small enough that splitting it now adds friction without meaningful context savings (`tests/Nami.EndToEndTests/HostTransportTests.cs` currently asserts one identical `tools/list` golden across stdio and Streamable HTTP). As nami grows past ~12 tools (for example when metric-value queries or further instrumentation/session tools land), the natural toolset boundaries are already visible:
+
+    | Proposed toolset | Purpose | Tools |
+    | --- | --- | --- |
+    | `core` (default) | Application debugging and triage | `sources_status`, `errors_recent`, `traces_slowest`, `traces_get`, `logs_search`, `changes_recent` |
+    | `instrumentation` (default in Slice 1, switchable once catalog grows) | Observing coverage and validating semantic conventions | `instrumentation_status` (proposed), `conventions_check` |
+    | `sessions` (switchable) | Claude Code self-observation (Goal 4) | `sessions_search`, `sessions_get` |
+
+  - **Remote-connector constraint ([decision 0001](../decisions/0001-remote-connector-and-who-pays.md), [decision 0003](../decisions/0003-the-listing-is-a-capped-hosted-service.md)):** Claude.ai web and desktop chat cannot run local Claude Code slash commands like `/ddtoolsets`. When toolset switching is built, Claude Code can pass `--toolsets` (stdio) or a query/header parameter on `/mcp`, whereas remote Claude.ai connectors need server-side/endpoint or OAuth-scope selection (marked unverified below until checked against current Anthropic connector docs).
+  - **Playbook / skills:** Today nami gives Claude three sentences in MCP `instructions` ([`src/nami.mcp/src/server.ts`](../../src/nami.mcp/src/server.ts)) and one-line `Next:` hints in `headline()`. Decisions [0001](../decisions/0001-remote-connector-and-who-pays.md) and [0003](../decisions/0003-the-listing-is-a-capped-hosted-service.md) and [`docs/checklist.md`](../checklist.md) already plan a **skills-only Claude plugin** pointing at the remote connector. That plugin — backed by a compact summary in MCP `instructions` for Claude.ai chat users who do not install plugins — is where the step-by-step investigation and instrumentation-request playbook belongs.
+
+### 5. Strict separation of concerns across ingest, query, MCP, and code edits (Quote 3)
+
+- **From the quote:** Separating high-throughput ingest from query serving avoids conflicting SLOs and merged threat surfaces; the MCP server is a thin adapter over the query engine.
+- **How nami applies it:**
+  - **MCP adapter vs engine (already separated):** `src/nami.mcp` validates inputs with `ajv`, checks `max_bytes`, forwards W3C `traceparent`/`tracestate`, frames `CallToolResult` for the MCP client, and exchanges `EngineCommand`/`EngineResponse` ([`contracts/models/engine.tsp`](../../contracts/models/engine.tsp)) over private JSONL pipes with the native engine. It holds no DuckDB code and no domain query logic.
+  - **Auth surfaces (already separated):** OTLP ingestion uses `ingest`-role keys on ports 4317/4318; MCP reads use `read`-role keys on `/mcp` ([`src/nami.mcp/src/main.ts`](../../src/nami.mcp/src/main.ts)), moving to built-in OAuth on `/mcp` ([decision 0002](../decisions/0002-sign-in-is-built-into-nami.md)).
+  - **Ingest vs query inside the engine (current state as of 2026-12-16):** OTLP ingestion (`src/nami.collector.ingestion`) and analytical reads (`src/nami.collector.storage`) run inside one C# NativeAOT process against one DuckDB file (`NAMI_DATA_PATH`), separated internally by a single writer queue (`ExecuteWriteAsync`) and a concurrent reader pool (`ExecuteReadAsync`) reading immutable MVCC snapshots via `VersionedTable` macros. That keeps self-hosted deployment to one container and one volume ([decision 0001](../decisions/0001-remote-connector-and-who-pays.md)) while keeping `src/nami.mcp` decoupled behind the private protocol if multi-tenant hosted scale later splits ingest and query processes.
+  - **Remote read-only nami vs local coding agent:** Under Goal 1 ([`docs/next.md`](../next.md)), [decision 0001](../decisions/0001-remote-connector-and-who-pays.md), and PRD T10 ([`docs/prd/nami.md`](../prd/nami.md)), nami's MCP tools stay read-only and remote-safe. nami reports observed coverage, silent signals, and telemetry-visible blind spots; the local coding agent (Claude Code / Cowork) or developer inspects build diagnostics, edits project files, and rebuilds.
+
+## First slice: read-only service coverage tool
+
+Conclusion: Implement one read-only MCP tool — proposed wire name **`instrumentation_status`** (alternatives in [Product forks](#product-forks-for-alexanders-confirmation): `scopes_status`, `scopes_list`) — answering what of a service arrived over OTLP, by which libraries and versions, which signals stayed silent, and where OTLP stops short of build-time coverage (`NAMI001`-`NAMI003`), directly over existing DuckDB tables with **zero storage schema migration**.
+
+### Why a dedicated tool
+
+1. Unfiltered `sources_status` reads frozen `signal_watermarks` plus `SELECT DISTINCT service_name FROM resource_observations_at` (`1.3–1.5 ms` quiet cached; `5–7 ms` under load, [`docs/testing.md`](../testing.md)) and lists every service in the project. Folding per-scope aggregations across `spans_at`, `logs_at`, and `metric_series_at` into `sources_status` would slow every investigation's entry call and mix project discovery with per-service scope diagnostics.
+2. `conventions_check` evaluates attribute, metric, span, and event names against [`internal/nami.semconv/Generated/conventions.json`](../../internal/nami.semconv/Generated/conventions.json) (1,810 entries verified on 2026-12-16: 1,099 attributes, 618 metrics, 53 spans, 40 events — zero instrumentation scope entries) and attaches `SpecificationState` age metadata ([decision 0005](../decisions/0005-every-answer-says-how-old-its-conventions-are.md)). Mixing scope inventory into `conventions_check` would violate Quote 2 ("the blades don't use each other").
+
+### Proposed input shape (`InstrumentationStatusInput`)
+
+Reuses `ToolReadInput` with required `service` — the same TypeSpec `OmitProperties` pattern `SessionsGetInput` uses for `session_id` in [`contracts/models/sessions.tsp`](../../contracts/models/sessions.tsp):
+
+| Parameter | Type | Default | Semantics |
+| --- | --- | --- | --- |
+| `service` | `string` (1–256 chars, required) | — | Exact, case-sensitive `service.name` (from `sources_status`), matched via `coalesce(service_name, 'unknown') = $2` (matching `DuckDbStore.Conventions.cs`). Validated by `FindUnknownService`; `ToolDispatcher.UnknownServiceError` ([`src/nami/Tools/ToolDispatcher.cs`](../../src/nami/Tools/ToolDispatcher.cs), lines 85–97) gains a `serviceRequired: bool` parameter that updates **both** hint branches carrying an omit-service suggestion (`names.Count == 0` → `"No service has sent telemetry to this project yet."`; `<= MaxServicesNamed` → `"Use one of the allowed names."`). |
+| `signal` | `"traces" \| "metrics" \| "logs"` (optional) | all three | Restricts `coverage.signals`, `coverage.scopes`, `coverage.resource_sdks`, `coverage.coverage_limits` (signal entries), `freshness.examined`, and `ToolRows.Signals` (`[signal]`) to that signal (reuses the exact wire enum of `SignalStatus` and `NameUse` in `contracts/models/tools.tsp`). |
+| `scope_prefix` | `string` (1–256 chars, optional) | all scopes | Exact, case-sensitive prefix filter on `scope_name` evaluated in DuckDB via `starts_with(scope_name, $prefix)` (not `LIKE`, avoiding `%`/`_` wildcard hazards; SQL `NULL` `scope_name` rows do not match). Narrows `coverage.scopes` and `coverage.scope_count` without altering `coverage.signals`, `coverage.resource_sdks`, or `freshness.examined`. |
+| `session_id`, `attributes`, `since`, `fields`, `max_bytes`, `snapshot_id`, `cursor` | Inherited from `ToolReadInput` | `since="-60m"`, `max_bytes=32768` | Identical semantics and validation to every other read tool (`contracts/common/telemetry-query.tsp`, PRD T14). |
+
+Why `service` is proposed as required: `ToolPaginator.Page` ([`src/nami/Tools/ToolPaginator.cs`](../../src/nami/Tools/ToolPaginator.cs)) supports paginating a nested array (`PagedArrayMember: "scopes"`) on `Single: true` responses (the exact pattern of `traces_get` on `spans` and `sessions_get` on `tool_calls`). Scoping to one service keeps the service header (`signals`, `resource_sdks`, `coverage_limits`) bounded while paginating potentially hundreds of scopes cleanly inside `max_bytes`. Making `service` optional is surfaced explicitly as [Fork 2](#product-forks-for-alexanders-confirmation).
+
+### Proposed TypeSpec models and DuckDB provenance (zero schema change)
+
+Proposed TypeSpec model names (for Saturday implementation after confirmation; no `.tsp` edits in this PR): `InstrumentationStatusInput`, `InstrumentationStatusResult` (`extends ToolResult` with `coverage: ProjectedServiceCoverage`), `ServiceCoverage`, `ProjectedServiceCoverage` (`OptionalProperties<ServiceCoverage>`), `ObservedSdk`, `ObservedScope`, and `CoverageLimit`.
+
+`InstrumentationStatusTool` returns `ToolRows("coverage", [row], examined, queriedSignals, ContractFields.For<ProjectedServiceCoverage>(), Single: true, PagedArrayMember: "scopes")` without passing a custom `matched` override. Matching `traces_get` (`Trace.span_count`) and `sessions_get` (`SessionDetail.tool_call_count`), `ToolPaginator.Page` keeps `freshness.matched == 1` and `freshness.returned == 1` (zero changes to `ToolPaginator.cs`), while `coverage.scope_count` reports the total matching scopes before `max_bytes` pagination.
+
+Every field comes directly from DuckDB tables and columns already present on `main` (`671c929`, verified 2026-12-16):
+
+| Result field | Wire type | Exact DuckDB / engine source (no schema change) |
+| --- | --- | --- |
+| `freshness`, `snapshot_id`, `next_cursor` | `ToolResult` (`contracts/common/telemetry-query.tsp`) | Existing `ToolPaginator.Page` envelope (`src/nami/Tools/ToolPaginator.cs`). `freshness.examined` counts rows in the queried window across the selected signal tables before `attributes` and `scope_prefix` filtering (matching `conventions_check` in `DuckDbStore.Conventions.cs` and `ToolOracle.cs:150-151`); `freshness.matched` and `freshness.returned` are `1` (`Single: true`); `freshness.truncated` reflects whether `max_bytes` paged `coverage.scopes`. |
+| `coverage.service` | `string` | Validated `service` input (`FindUnknownService`). |
+| `coverage.signals` | `SignalStatus[]` (3 entries, or 1 when `signal` is set) | Reuses `SignalStatus` (`active` with `last_seen`, or `silent` with `silent_for` and optional `last_seen`, [`contracts/models/tools.tsp`](../../contracts/models/tools.tsp)). Unfiltered: read from frozen `snapshot.Signals` (`read_snapshots.watermarks_json`), using receipt time (`last_seen >= start`, PRD R3) identically to `SourcesStatusTool`. Filtered (`session_id`/`attributes`): runs the same full-retention filtered aggregation as `RunSourcesStatusSql` (`DuckDbStore.Analytics.cs:125-153, 664-671`) so `last_seen` / `silent_for` match `sources_status` byte-for-byte on the same `snapshot_id`. |
+| `coverage.resource_sdks` | `ObservedSdk[]` (`telemetry_sdk_name?`, `telemetry_sdk_version?`, `telemetry_sdk_language?`, `service_version?`) | Distinct non-empty tuples (tuples where all four keys are absent are omitted) extracted from `resource_json` of matching records in the queried window. When **unfiltered** (no `signal`, `session_id`, or `attributes`) and zero records matched in the window, falls back to the latest `resource_observations_at` row with `observed_unix_nano < $endNano` so a silent service still reports its last known SDK without leaking retired SDKs from weeks earlier; when `signal`, `session_id`, or `attributes` is set and zero records match, returns `[]` (`resource_observations_at` carries no `signal` or record attributes, so falling back would leak unrelated signals/sessions). Sorted ordinally by `(telemetry_sdk_name, telemetry_sdk_version, telemetry_sdk_language, service_version)` (`NULLS LAST`) and capped at 16 entries. `Nami.Instrumentation` `0.1.0` already populates `telemetry.sdk.*` and `service.version` via `AddTelemetrySdk().AddService(...)` ([`src/nami.instrumentation/NamiInstrumentation.cs`](../../src/nami.instrumentation/NamiInstrumentation.cs)). |
+| `coverage.resource_sdks_truncated` | `boolean?` (omitted when `false`) | Set to `true` on `ServiceCoverage` when more than 16 distinct non-empty SDK tuples exist for the service, keeping the non-paged header bounded inside `max_bytes`. |
+| `coverage.scope_count` | `Count` | Total distinct matching scopes before `max_bytes` pagination (parallels `Trace.span_count` and `SessionDetail.tool_call_count`). |
+| `coverage.scopes[].signal` | `"traces" \| "metrics" \| "logs"` | Source table (`spans_at`, `metric_series_at`, `logs_at`). |
+| `coverage.scopes[].scope_name` | `string?` (omitted when SQL `NULL`) | `scope_name` column on `spans_at` (`VARCHAR(256)`), `logs_at` (`VARCHAR`), and `metric_series_at` (`VARCHAR`) ([`contracts/models/storage-rows.tsp`](../../contracts/models/storage-rows.tsp)). Unnamed OTLP scopes (`NULL`) stay grouped and counted rather than dropped. |
+| `coverage.scopes[].scope_version` | `string?` (omitted when SQL `NULL`) | `scope_version` column on `spans_at` (`VARCHAR(64)`), `logs_at`, and `metric_series_at`. |
+| `coverage.scopes[].scope_schema_url` | `string?` (omitted when SQL `NULL`) | `scope_schema_url` column on all three tables (keeps the `scope_` prefix consistent with `scope_name` and `scope_version`). |
+| `coverage.scopes[].record_count` | `Count` | `count(*)` in window per `(signal, scope_name, scope_version, scope_schema_url)`: spans in `[start, tracesEnd)` (`spans_at.start_time_unix_nano`), log records in `[start, logsEnd)` (`logs_at` effective time), or active metric series in `[start, endNano)` (`metric_series_at.last_seen_unix_nano`, matching `conventions_check` in `DuckDbStore.Analytics.cs:520` and `ToolOracle.cs:146-149` so `metric_observations` need not become a versioned table). |
+| `coverage.scopes[].instrument_count` | `Count?` (present on `metrics` rows) | `count(DISTINCT instrument_id)` on `metric_series_at` (`contracts/models/storage-rows.tsp`), distinguishing 6 instruments from 400 label-expanded series. |
+| `coverage.scopes[].last_seen` | `Timestamp` | `max(...)` effective timestamp in window per scope group. |
+| `coverage.scopes[].sample_names` | `string[]?` (at most 3 names) | Top 3 distinct non-empty names in window ranked by `count(*) DESC, name ASC`: `spans.name` where `name != ''` (traces), `metric_series.metric_name` ranked by series count (metrics), or effective log event name (`logs.event_name` or deprecated `event.name` attribute per `ToolValues.EventName` in `ReadTools.cs:399-405`); omitted when none exist. Serialized in SQL via `CAST(to_json(...) AS VARCHAR)` or a separate grouped query rather than DuckDB.NET `LIST` readers, which fail under NativeAOT (`DuckDbStore.Conventions.cs:58`). |
+| `coverage.coverage_limits` | `CoverageLimit[]` (`kind`, `signal?`, `message`) | Machine-readable Goal-2 disclosures. Wire enum `kind`: `"signal_never_seen" \| "signal_silent_in_window" \| "signal_filtered_empty" \| "signal_watermark_behind" \| "signal_active_no_window_records" \| "build_diagnostics_unavailable"`. Exact triggers per queried signal: (1) unfiltered `silent` with `last_seen` absent → `signal_never_seen`; (2) `silent` with `last_seen` present (`< start`, unfiltered or filtered — matching records exist earlier in retention) → `signal_silent_in_window`; (3) filtered (`session_id`/`attributes`) `silent` with `last_seen` absent (zero matching records across retention) → `signal_filtered_empty`; (4) `active` signal whose per-signal `watermark_unix_nano < captured_at` in `snapshot.Signals` → `signal_watermark_behind` (prevents a `0` watermark on a never-seen signal from masking real lag on an active signal); (5) `active` signal (receipt time `>= start`) with zero scopes in event-time window `[start, signalEnd)` when `scope_prefix` is unset (e.g., backdated or clock-skewed records) → `signal_active_no_window_records`. Ordered canonically: signal entries in `traces`, `metrics`, `logs` order (with `signal_watermark_behind` / `signal_active_no_window_records` after status checks), followed by `build_diagnostics_unavailable`. |
+
+**Attribute-filter execution strategy (PRD T14 parity):** When `session_id` or `attributes` filters are active, do **not** split-merge SQL `Definite` aggregates with C# `Ambiguous` rows: splitting breaks `count(DISTINCT instrument_id)` (one instrument's series can straddle both passes) and top-3 `sample_names` ranking. Instead, follow the `TracesSlowestHasAmbiguousSql` pattern ([`src/nami.collector.storage/DuckDbStore.Analytics.cs`](../../src/nami.collector.storage/DuckDbStore.Analytics.cs)): run an `EXISTS` check for ambiguous rows per signal, use pure SQL aggregation when none exist, and fall back to streaming candidate rows into C# (`AttributeFilterMatcher.MatchesRecord`) for that signal when ambiguous rows exist.
+
+**Deterministic scope sort order:** signal (`traces`, `metrics`, `logs`), then `record_count DESC`, then `scope_name ASC NULLS LAST`, `scope_version ASC NULLS LAST`, `scope_schema_url ASC NULLS LAST`.
+
+Illustrative compact response (Paperless-shaped example, ~1.4 KiB):
+
+```json
+{
+  "snapshot_id": "a1b2c3d4...",
+  "freshness": {
+    "watermark": "1970-01-01T00:00:00Z",
+    "complete": false,
+    "examined": 412,
+    "matched": 1,
+    "returned": 1,
+    "truncated": false
+  },
+  "coverage": {
+    "service": "Paperless.Api",
+    "scope_count": 3,
+    "signals": [
+      { "signal": "traces", "kind": "active", "last_seen": "2026-12-16T19:12:04Z" },
+      { "signal": "metrics", "kind": "active", "last_seen": "2026-12-16T19:12:05Z" },
+      { "signal": "logs", "kind": "silent", "silent_for": "PT1H" }
+    ],
+    "resource_sdks": [
+      {
+        "telemetry_sdk_name": "opentelemetry",
+        "telemetry_sdk_version": "1.22.0",
+        "telemetry_sdk_language": "dotnet",
+        "service_version": "1.0.0"
+      }
+    ],
+    "scopes": [
+      {
+        "signal": "traces",
+        "scope_name": "Microsoft.AspNetCore",
+        "record_count": 48,
+        "last_seen": "2026-12-16T19:12:04Z",
+        "sample_names": ["GET /api/documents", "POST /api/documents", "GET /health"]
+      },
+      {
+        "signal": "traces",
+        "scope_name": "Npgsql",
+        "record_count": 31,
+        "last_seen": "2026-12-16T19:12:03Z",
+        "sample_names": ["SELECT", "INSERT"]
+      },
+      {
+        "signal": "metrics",
+        "scope_name": "Microsoft.AspNetCore.Server.Kestrel",
+        "record_count": 14,
+        "instrument_count": 6,
+        "last_seen": "2026-12-16T19:12:05Z",
+        "sample_names": ["kestrel.active_connections", "kestrel.connection.duration", "kestrel.queued_connections"]
+      }
+    ],
+    "coverage_limits": [
+      {
+        "kind": "signal_never_seen",
+        "signal": "logs",
+        "message": "No logs have arrived for Paperless.Api. Nothing arrived does not mean the service writes no logs (log export may not be wired)."
+      },
+      {
+        "kind": "build_diagnostics_unavailable",
+        "message": "Compile-time diagnostics NAMI001-NAMI003 exist in MSBuild output and are not carried over OTLP; run dotnet build in the application repository to inspect them."
+      }
+    ]
+  }
+}
+```
+
+### Dedicated MCP headline and `freshness.complete` interaction
+
+Checking [`src/nami/Tools/ToolPaginator.cs`](../../src/nami/Tools/ToolPaginator.cs) and [`src/nami.mcp/src/server.ts`](../../src/nami.mcp/src/server.ts) on 2026-12-16 surfaced an edge case that directly affects Paperless-like services:
+
+- When a multi-signal tool passes `["traces", "metrics", "logs"]` as `ToolRows.Signals` and one signal (`logs`) has no row in `signal_watermarks`, `ToolPaginator.Page` computes `watermark = min(watermarks) = 0` (`1970-01-01T00:00:00Z`) and `freshness.complete = false` (verified by `Window_WithinWatermark_EmptyIsComplete` in [`tests/Nami.IntegrationTests/ToolContractTests.cs`](../../tests/Nami.IntegrationTests/ToolContractTests.cs)).
+- The generic `headline()` in [`src/nami.mcp/src/server.ts`](../../src/nami.mcp/src/server.ts) renders `freshness.complete === false` as `"incomplete window; ask again after ingestion catches up"`. For a service whose `logs` exporter is not wired, retrying will not complete the window.
+- **Design requirement for Slice 1:** Add a dedicated `instrumentationHeadline()` in [`src/nami.mcp/src/server.ts`](../../src/nami.mcp/src/server.ts) (matching `conventionsHeadline()`, `server.ts:189-210`) with four explicit rules:
+  1. Respect projected `fields`: report `scope_count`, signal statuses, and `coverage_limits` summaries when those members are present in `result.coverage`, and note omitted fields rather than printing `"0 scopes"` or inferring `"never seen"` when `fields` excluded them.
+  2. Drive completeness wording from `coverage.coverage_limits` (computed in C# against per-signal watermarks and active filters, so a `0` watermark on a never-seen signal does not mask real lag on an active signal, and a filtered empty signal is reported as filtered-empty rather than `"never seen"`): render `signal_never_seen`, `signal_silent_in_window`, `signal_filtered_empty`, `signal_active_no_window_records`, and `signal_watermark_behind` (the last one explicitly advises asking again after ingestion catches up). If `fields` omitted `coverage_limits` and `freshness.complete === false`, report that the window is incomplete and advise requesting `coverage_limits` or a single `signal` to tell silence apart from ingestion lag.
+  3. Narrow `ToolRows.Signals` to `[signal]` when the caller passes `signal`, so querying `signal: "traces"` reports `freshness.complete: true`.
+  4. Close with `"Repeat instrumentation_status with next_cursor as cursor."` when `next_cursor` is present, otherwise `"Next: conventions_check for deprecated names, or errors_recent / traces_slowest to investigate active signals; run dotnet build locally for NAMI001-NAMI003."`
+
+### Zero-schema-change path vs optional future additions
+
+- **Zero-schema-change path (Slice 1, recommended):** Uses existing DuckDB tables (`spans_at`, `logs_at`, `metric_series_at`, `resource_observations_at`, `signal_watermarks`) and the `TracesSlowestHasAmbiguousSql` SQL-pushdown + C#-fallback pattern ([`src/nami.collector.storage/DuckDbStore.Analytics.cs`](../../src/nami.collector.storage/DuckDbStore.Analytics.cs)). Zero DuckDB migration, zero `Nami.Instrumentation` ABI bump, and zero wire change for instrumented applications.
+- **Optional additions (Slice 2+, if confirmed):**
+  1. **Build-time metadata in OTLP resource attributes:** Emit `Nami.Instrumentation` version, `NamiExport` mode, and compilation-time `NAMI001`-`NAMI003` summaries as `nami.*` resource attributes (declared in `registry/source/` per PRD G4), readable from `resource_observations_at` with zero DuckDB table changes.
+  2. **Scope-indexed summary or projection:** If latency measurements at 120,000+ spans show grouping `spans_at` by `scope_name` is slow, add an index or derived summary after measuring with an extended [`eng/scripts/tool_latency.py`](../../eng/scripts/tool_latency.py).
+
+## Goal 2 honesty: observed vs silent vs build-time gaps
+
+Conclusion: In line with Goal 2 ([`docs/next.md`](../next.md): *"It does what it promises and no more. 'Nothing arrived' is an answer nami can give; 'nothing happened' is not"*), `instrumentation_status` separates three epistemic categories cleanly and does not blur them:
+
+| Category | What nami can prove from DuckDB | What nami cannot claim | How Slice 1 reports it |
+| --- | --- | --- | --- |
+| **(a) Observed scopes / libraries** | That spans, log records, or metric series arrived in the window with exact `scope_name`, `scope_version`, `scope_schema_url`, counts, `last_seen`, and `sample_names`, plus `telemetry.sdk.*` from `resource_json` / `resource_observations_at`. | That every code path in that library ran, or that sampling kept 100% of calls. | `coverage.scopes` + `coverage.resource_sdks`. |
+| **(b) Unobserved / silent signals** | That zero records arrived for `traces`, `metrics`, or `logs` in `[since, captured_at)` (and, when unfiltered, whether the signal was ever seen in retention). Note that `coverage.signals` checks receipt time (PRD R3) while `coverage.scopes` checks record event timestamps in `[since, signalEnd)`, so backdated or clock-skewed records can appear `active` with zero scopes in the window (`signal_active_no_window_records`). | That the service wrote no logs, handled no requests, or recorded no metrics. | `coverage.signals` (`kind: "silent"`, `silent_for`, optional `last_seen`) + `coverage_limits` (`signal_never_seen`, `signal_silent_in_window`, `signal_filtered_empty`, `signal_watermark_behind`, `signal_active_no_window_records`). |
+| **(c) Build-time coverage gaps (`NAMI001`-`NAMI004`)** | Nothing from OTLP alone as of `Nami.Instrumentation` `0.1.0`. `NAMI001` (untried library version), `NAMI002` (unreported `IChatClient` call shape or `Microsoft.Agents.AI` `invoke_agent`), and `NAMI003` (app owns its own OpenTelemetry export) are Roslyn analyzer warnings in MSBuild output ([`src/nami.instrumentation.generators/InstrumentationAnalyzer.cs`](../../src/nami.instrumentation.generators/InstrumentationAnalyzer.cs), [`docs/specs/instrumentation.md`](instrumentation.md)); `NAMI004` halts compilation on generator/runtime ABI mismatch ([`src/nami.instrumentation.generators/RuntimeAbi.cs`](../../src/nami.instrumentation.generators/RuntimeAbi.cs)). | Whether a missing scope means the library is unreferenced, uncalled, suppressed by `NAMI002`/`NAMI003`, or dropped by a custom exporter. | `coverage_limits` (`build_diagnostics_unavailable`), directing local agents to `dotnet build`. |
+
+### Bridging `NAMI001`-`NAMI003` in later slices (two honest options)
+
+1. **Slice 1 (telemetry-backed + local playbook, recommended first):** Keep Slice 1 grounded in stored OTLP data. When Claude Code sees a missing scope or silent signal, the playbook directs it to run `dotnet build` locally to read `NAMI001`-`NAMI003` directly from the compiler with exact file/line locations.
+2. **Slice 2 (optional build-emitted resource attributes):** `InstrumentationGenerator` (`NamiStartup.g.cs`) can record a compact summary of compilation-time `NAMI001`-`NAMI003` findings (for example untried library names/versions and counts of `NAMI002` sites) into `NamiInstrumentation.Start(...)` and attach them as Weaver-registered `nami.*` OTLP resource attributes (PRD G4). Trade-offs to weigh before committing:
+   - Lets remote Claude.ai chat sessions (without filesystem access) see `NAMI001`-`NAMI002` without asking the user to paste `dotnet build` output.
+   - Does **not** solve `NAMI003` when the app runs its own exporter without `NamiExport=true` (because `NamiStartup.Start` is not emitted in that build, [`src/nami.instrumentation.generators/InstrumentationGenerator.cs`](../../src/nami.instrumentation.generators/InstrumentationGenerator.cs)), nor does it see precompiled third-party libraries or separate Aspire `ServiceDefaults` projects ([`docs/specs/instrumentation.md`](instrumentation.md), "Offen").
+   - Requires bumping `InstrumentationAbi.Version` (from `"1"` to `"2"` in [`src/nami.instrumentation/InstrumentationAbi.cs`](../../src/nami.instrumentation/InstrumentationAbi.cs)) and adding Weaver definitions in `registry/source/`.
+
+## How "ask for instrumentation" crosses the remote read-only boundary
+
+Conclusion: nami stays a read-only remote advisor; the coding agent (Claude Code / Cowork) or developer applies code edits and rebuilds locally. For NativeAOT applications, new compile-time interceptors require a new build and publish ([`docs/next.md`](../next.md), [`docs/prd/nami.md`](../prd/nami.md)).
+
+```mermaid
+sequenceDiagram
+    participant Agent as Claude (Claude Code / Claude.ai)
+    participant MCP as nami MCP (read-only)
+    participant Repo as App Repository & Build (local)
+
+    Agent->>MCP: sources_status()
+    MCP-->>Agent: services, signals (active/silent), snapshot_id
+    Agent->>MCP: instrumentation_status(service, snapshot_id)
+    MCP-->>Agent: observed scopes/versions, SDK, silent signals, coverage_limits
+    opt Before writing or fixing OTel names
+        Agent->>MCP: conventions_check(service or names, snapshot_id)
+        MCP-->>Agent: status, replaced_by, specification age & changes_url
+    end
+    alt Claude Code / Cowork (has local repo)
+        Agent->>Repo: dotnet build (inspect NAMI001-NAMI004)
+        Agent->>Repo: Edit .csproj / C# (minimal instrumentation change)
+        Agent->>Repo: Rebuild / PublishAot (required for native interceptors)
+        Agent->>Repo: Exercise failing path -> exports OTLP to nami
+        Agent->>MCP: instrumentation_status(service) [fresh snapshot]
+        MCP-->>Agent: confirms new scope / signal arrived
+    else Claude.ai chat / desktop (remote connector)
+        Agent-->>Agent: Draft exact .csproj / code patch & dotnet build check for developer
+    end
+```
+
+### Investigation and instrumentation playbook (draft outline)
+
+To counter Quote 1's failure mode (*"a model with good tools and no playbook still flails"*), the accompanying skill/playbook encodes five steps:
+
+1. **Discover and pin a snapshot:** Call `sources_status`. Keep the returned `snapshot_id` and exact `service` name for follow-up calls so answers are mutually consistent.
+2. **Check coverage before trusting absence:** Whenever a signal is `silent` or an expected dependency (database, HTTP client, AI model, MCP tool, logs) does not appear in `errors_recent` or `traces_slowest`, call `instrumentation_status(service, snapshot_id)` before concluding nothing happened.
+3. **Separate telemetry silence from build-time gaps:**
+   - If a signal is `silent` with no `last_seen` (for example `logs` under `Nami.Instrumentation` `0.1.0`), tell the user nothing arrived and check whether that signal's exporter is wired (for .NET logs, an `ILogger` OTLP bridge).
+   - If a library scope is absent on a .NET app using `Nami.Instrumentation`, run `dotnet build` locally (when available) to check `NAMI001`-`NAMI004` (`NAMI002` flags unintercepted `IChatClient` shapes and `Microsoft.Agents.AI` `invoke_agent`; `NAMI003` flags apps with their own `AddOpenTelemetry` / `Sdk.Create*` setup needing `AddSource("*")` + `AddMeter("*")` or `NamiExport`).
+4. **Follow nami's listen -> switch on -> intercept rule ([`docs/specs/instrumentation.md`](instrumentation.md)):** Before adding manual spans or attributes, call `conventions_check` (and read `changes_url` when `status` is `superseded` or `check_upstream`, [decision 0005](../decisions/0005-every-answer-says-how-old-its-conventions-are.md)). Prefer enabling a library's own OpenTelemetry switch over wrapping it with duplicate spans.
+5. **Rebuild and verify on a fresh snapshot:** After editing a .NET app (mandatory for NativeAOT binaries, which gain no new interceptors without a rebuild), rebuild, reproduce the operation, and call `instrumentation_status` *without* the old `snapshot_id` to confirm the expected scope arrived.
+
+## Unverified assumptions and open limits
+
+Recorded per `writing-documents` so open checks stay explicit:
+
+1. **Query latency of scope grouping at scale:** Grouping `spans_at`, `logs_at`, and `metric_series_at` by `(scope_name, scope_version, scope_schema_url)` plus top-3 `sample_names` has not been timed on DuckDB `2.0.1`. Note that [`eng/scripts/tool_latency.py`](../../eng/scripts/tool_latency.py) as of 2026-12-16 hardcodes 7 tools, emits a single scope (`"tool_latency"`), and seeds zero metrics. *What settles it:* extend `tool_latency.py` with multi-scope spans and metric series and benchmark `instrumentation_status` at 20,000 / 60,000 / 120,000 spans during Saturday implementation.
+2. **High scope cardinality once `ILogger` is bridged:** In .NET's OpenTelemetry logging bridge, each `ILogger<T>` category commonly becomes an OTLP `InstrumentationScope.name`, so a real ASP.NET Core app can emit dozens to hundreds of distinct log scopes. Pagination via `PagedArrayMember: "scopes"`, `signal`, and `scope_prefix` are designed for this, and should be exercised against an `ILogger`-enabled app once logs export is wired.
+3. **Remote connector toolset selection in Claude.ai:** MCP `2026-07-28` is stateless; how Anthropic's directory connector surface supports switching toolsets (endpoint path/query parameters, OAuth scopes, or multiple connectors) has not been checked against Anthropic's connector docs as of 2026-12-16. *What settles it:* read Anthropic's current connector docs before building toolset toggles (not blocking Slice 1 if Slice 1 joins the default menu).
+4. **Build-time coverage gaps on remote-only Claude.ai chat:** Because `NAMI001`-`NAMI003` are not carried over OTLP ([Goal 2 honesty](#goal-2-honesty-observed-vs-silent-vs-build-time-gaps)), remote Claude.ai sessions without local repo access rely on Slice 1's `build_diagnostics_unavailable` notice unless [Fork 4](#product-forks-for-alexanders-confirmation) commits to Slice-2 build metadata emission.
+
+## Product forks for Alexander's confirmation
+
+Confirm or steer these forks before Saturday implementation (no tool code or `.tsp` edits start until confirmed):
+
+1. **Tool wire name**
+   - **Option A (recommended):** `instrumentation_status` — parallels `sources_status`, directly answers the coverage question, and naturally holds scopes, silent signals, SDK identity, and any future Slice-2 build metadata.
+   - **Option B:** `scopes_status` or `scopes_list` — shorter, plural noun matching all nine existing tools, and signals OTLP scopes without implying source-code inspection.
+2. **Required vs optional `service` (pagination shape)**
+   - **Option A (recommended):** Required `service` (`Single: true, PagedArrayMember: "scopes"`, matching `traces_get` and `sessions_get`), returning one service's `signals`, `resource_sdks`, `coverage_limits`, and paginated `scopes` with zero `ToolPaginator.cs` changes.
+   - **Option B:** Optional `service` (`Single: false`, matching the other seven list/search tools), returning a flat paginated `scopes` array carrying `service` on each row and leaving per-service silent signals to `sources_status`.
+3. **Toolset placement**
+   - **Option A (recommended for Slice 1):** Join the default flat tool list (10 tools total), keeping `HostTransportTests`'s single cross-transport `tools/list` golden until the catalog grows past ~12 tools and Anthropic's remote-connector toolset-selection mechanism is verified.
+   - **Option B:** Introduce CLI/HTTP toolset filtering (`core`, `instrumentation`, `sessions`) in Slice 1 (requires checking Anthropic's remote connector behavior first and updating `HostTransportTests`).
+4. **Slice 1 scope and build-time `NAMI001`-`NAMI003` over OTLP**
+   - **Option A (recommended):** Ship Slice 1 on Saturday strictly over already-stored DuckDB columns (zero storage schema change, zero `Nami.Instrumentation` ABI change) and leave `NAMI001`-`NAMI003` to local `dotnet build` + playbook for now.
+   - **Option B:** Ship Slice 1 over DuckDB on Saturday, and also commit to Slice 2 stamping compilation-time `NAMI001`-`NAMI003` summaries into Weaver-registered `nami.*` OTLP resource attributes (bumping `InstrumentationAbi` from `1` to `2`) so remote Claude.ai chat sees them without repo access.
+   - **Option C:** Defer Slice 1 until DuckDB scope reporting and OTLP build-metadata emission ship together.
+5. **Convention-age / outdated-name summary inline vs separate `conventions_check`**
+   - **Option A (recommended):** Keep `instrumentation_status` free of semantic-convention verdicts; agents pivot to `conventions_check` on the same `service` and `snapshot_id`. Avoids duplicating Decision 0005's `SpecificationState` block on every page and keeps blades single-purpose (Quote 2; `conventions.json` covers attributes, metrics, spans, and events rather than scope names).
+   - **Option B:** Add `outdated_name_count` per scope and attach `specifications: SpecificationState[]` inline on every `instrumentation_status` page (required by [decision 0005](../decisions/0005-every-answer-says-how-old-its-conventions-are.md) whenever convention judgments appear).
+6. **Investigation and instrumentation playbook location**
+   - **Option A (recommended):** Author the full playbook as a skill inside `ANcpLua/nami` (for example `skills/nami-debug/SKILL.md`, ready for the skills-only Claude plugin planned in decisions [0001](../decisions/0001-remote-connector-and-who-pays.md) and [0003](../decisions/0003-the-listing-is-a-capped-hosted-service.md) and [`docs/checklist.md`](../checklist.md)) **and** update MCP `instructions` in [`src/nami.mcp/src/server.ts`](../../src/nami.mcp/src/server.ts) with a concise 3–4 sentence summary for remote Claude.ai chat users who connect without installing a plugin.
+   - **Option B:** Keep workflow guidance in MCP `instructions` and tool descriptions until the skills-only plugin is built.
+   - **Option C:** Host the skill in `ANcpLua/claude-skills` (marketplace-synced to Claude) alongside updated MCP `instructions` — note this diverges from Decisions 0001/0003 (`docs/checklist.md`), which package the skills-only plugin with nami's directory listing.
+7. **Read-only boundary for Step 1 (`docs/next.md` `"kommt per tool über mcp"`)**
+   - **Option A (recommended):** Confirm that asking for instrumentation over MCP means nami diagnoses coverage gaps and recommends the minimal change over read-only MCP (`readOnlyHint: true`, PRD T10, Decision 0001), while the coding agent or developer edits code and rebuilds locally (mandatory for NativeAOT).
+   - **Option B:** Explore a separate local-only or write-capable orchestration mechanism outside the remote read-only connector (requires revisiting PRD T10 and Decision 0001).
