@@ -18,7 +18,7 @@ Export settings follow the standard OpenTelemetry environment variables (`OTEL_E
 
 ## MSBuild properties
 
-- `NamiExport`: `true` forces nami's module-initializer export even when the application configures OpenTelemetry itself or is loaded by another entry assembly (such as a build-time tool); `false` disables nami's export. Leave unset for the default (starts unless loaded under another entry assembly or the application configures OpenTelemetry itself, reported as `NAMI003`).
+- `NamiExport`: `true` forces nami's module-initializer export even in a test project, when the application configures OpenTelemetry itself, or when loaded by another entry assembly (such as a build-time tool); `false` disables nami's export. Leave unset for the default: starts in normal applications unless loaded under another entry assembly or the application configures OpenTelemetry itself (reported as `NAMI003`), and stays silent without `NAMI003` in test projects (`IsTestProject=true` or `IsTestingPlatformApplication=true`, covering classic test SDKs and native Microsoft.Testing.Platform 2.5.3 such as `MSTest.Sdk` 4.5.2, `MSTest` 4.5.3, and `xunit.v3.mtp-v2` 4.0.4 on .NET SDK 11.0.101, 2026-12-16).
 
 ## Diagnostics
 

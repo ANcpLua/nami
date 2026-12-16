@@ -15,9 +15,20 @@ internal static class OpenTelemetrySetup
         "OpenTelemetry.Sdk" or "OpenTelemetry.OpenTelemetrySdk";
 }
 
-/// <summary>The developer's word on nami's export: the MSBuild property <c>NamiExport</c>, true or false.</summary>
+/// <summary>
+///     The developer's word on nami's export: the MSBuild property <c>NamiExport</c>, true or false. Without it,
+///     test projects (<c>IsTestProject</c> or <c>IsTestingPlatformApplication</c>) stay silent so nothing is
+///     instrumented unasked.
+/// </summary>
 internal static class ExportChoice
 {
     public static bool? From(AnalyzerConfigOptions options) =>
-        options.TryGetValue("build_property.NamiExport", out var value) && bool.TryParse(value, out var export) ? export : null;
+        options.TryGetValue("build_property.NamiExport", out var value) && bool.TryParse(value, out var export)
+            ? export
+            : IsTrue(options, "build_property.IsTestProject") || IsTrue(options, "build_property.IsTestingPlatformApplication")
+                ? false
+                : null;
+
+    private static bool IsTrue(AnalyzerConfigOptions options, string key) =>
+        options.TryGetValue(key, out var value) && bool.TryParse(value, out var flag) && flag;
 }
