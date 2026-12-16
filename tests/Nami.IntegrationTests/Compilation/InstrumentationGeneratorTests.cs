@@ -73,7 +73,9 @@ public sealed partial class InstrumentationGeneratorTests(TestContext context)
                                        """;
 
     private const string OneOwnerProgram = """
+                                           using System.Diagnostics;
                                            using System.Diagnostics.Metrics;
+                                           using System.Threading.Channels;
                                            using Microsoft.Extensions.AI;
 
                                            Spans.Listen();
@@ -95,6 +97,33 @@ public sealed partial class InstrumentationGeneratorTests(TestContext context)
                                                case "router":
                                                    // A client of the application over two that carry nami's layer, telling nobody what lies beneath.
                                                    await AskAsync(new Router(new SilentModel().AsBuilder().Build(), new SilentModel().AsBuilder().Build()).AsBuilder().Build());
+                                                   break;
+                                               case "owned-router":
+                                                   // The application reports the routed call itself, in the router's own builder and in a later one.
+                                                   var routed = new Router(new SilentModel().AsBuilder().Build(), new SilentModel().AsBuilder().Build());
+                                                   await AskAsync(routed.AsBuilder().UseOpenTelemetry().Build());
+                                                   await AskAsync(routed.AsBuilder().Build().AsBuilder().UseOpenTelemetry().Build());
+                                                   break;
+                                               case "own-trace":
+                                                   // The tool begins a trace of its own before it asks.
+                                                   IChatClient traced = null!;
+                                                   traced = new ToolModel().AsBuilder().UseFunctionInvocation().Build();
+                                                   var begin = new ChatOptions { Tools = [AIFunctionFactory.Create(async () => { Activity.Current = null; return (await traced.GetResponseAsync("question")).Text; }, "ask")] };
+                                                   await traced.AsBuilder().UseOpenTelemetry().Build().GetResponseAsync("use the tool", begin);
+                                                   break;
+                                               case "hidden-tools":
+                                                   // Around the model itself, outside a builder, tools run without a span: what they ask of others still shows.
+                                                   var other = new SilentModel().AsBuilder().Build();
+                                                   var ask = new ChatOptions { Tools = [AIFunctionFactory.Create(async () => (await other.GetResponseAsync("question")).Text, "ask")] };
+                                           #pragma warning disable NAMI002 // the build names it: the model is asked twice here, in one span
+                                                   await new FunctionInvokingChatClient(new ToolModel()).AsBuilder().Build().GetResponseAsync("use the tool", ask);
+                                           #pragma warning restore NAMI002
+                                                   break;
+                                               case "worker":
+                                                   // A layer keeps a worker that its first call starts: that call's mark ends with it.
+                                                   var queued = new SilentModel().AsBuilder().Use(inner => new Queued(inner)).Build();
+                                                   await queued.AsBuilder().UseOpenTelemetry().Build().GetResponseAsync("hello");
+                                                   await AskAsync(queued);
                                                    break;
                                                case "threads":
                                                    // Many threads build from one builder that got a layer after its first Build.
@@ -196,6 +225,25 @@ public sealed partial class InstrumentationGeneratorTests(TestContext context)
                                                    options?.Tools is null || messages.Any(message => message.Role == ChatRole.Tool)
                                                        ? base.GetResponseAsync(messages, options, cancellationToken)
                                                        : Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, [new FunctionCallContent("1", "ask")])));
+                                           }
+
+                                           internal sealed class Queued(IChatClient inner) : DelegatingChatClient(inner)
+                                           {
+                                               private readonly Channel<(IEnumerable<ChatMessage> Messages, TaskCompletionSource<ChatResponse> Answer)> _queue =
+                                                   Channel.CreateUnbounded<(IEnumerable<ChatMessage>, TaskCompletionSource<ChatResponse>)>();
+                                               private Task? _worker;
+
+                                               public override Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages,
+                                                   ChatOptions? options = null, CancellationToken cancellationToken = default)
+                                               {
+                                                   _worker ??= Task.Run(async () =>
+                                                   {
+                                                       await foreach (var (asked, answer) in _queue.Reader.ReadAllAsync()) answer.SetResult(await InnerClient.GetResponseAsync(asked));
+                                                   });
+                                                   var response = new TaskCompletionSource<ChatResponse>(TaskCreationOptions.RunContinuationsAsynchronously);
+                                                   _queue.Writer.TryWrite((messages, response));
+                                                   return response.Task;
+                                               }
                                            }
 
                                            internal sealed class Router(IChatClient fast, IChatClient smart) : IChatClient
@@ -344,6 +392,13 @@ public sealed partial class InstrumentationGeneratorTests(TestContext context)
                                                       await Task.WhenAll(Enumerable.Range(0, 2).Select(_ => chat.GetResponseAsync("hello")));
                                                   }
 
+                                                  public static async Task CalledAfter()
+                                                  {
+                                                      IChatClient chat = new SilentModel();
+                                                      chat = chat.AsBuilder().Build();
+                                                      await AskAsync();
+                                                      async Task AskAsync() => await chat.GetResponseAsync("hello");
+                                                  }
                                                   public static IChatClient Contract(IMaker maker, Base step) => step.Run(maker.Make()).AsBuilder().Build();
                                                   public static IChatClient OwnInner() => new Canned().AsBuilder().Build();
                                                   public static IChatClient Contract(Base step) => step.Run(new SilentModel());
@@ -395,6 +450,32 @@ public sealed partial class InstrumentationGeneratorTests(TestContext context)
                                                       return Make;
                                                   }
 
+                                                  public static Task Created(IServiceProvider services) =>
+                                                      ActivatorUtilities.CreateInstance<SilentModel>(services).GetResponseAsync("hello"); // NAMI002 Perhaps not
+                                                  public static Task Generic() => New<SilentModel>().GetResponseAsync("hello"); // NAMI002 Perhaps not
+                                                  public static Task Beneath(IChatClient built) => built.GetService<SilentModel>()!.GetResponseAsync("hello"); // NAMI002 Perhaps not
+                                                  public static IChatClient OwnTools() => new FunctionInvokingChatClient(new SilentModel()).AsBuilder().Build(); // NAMI002 Perhaps not
+                                                  public static void Described(IServiceCollection services) =>
+                                                      services.Add(new ServiceDescriptor(typeof(IChatClient), typeof(SilentModel), ServiceLifetime.Singleton)); // NAMI002 Perhaps not
+                                                  private static T New<T>() where T : new() => new();
+
+                                                  public static async Task CalledFirst()
+                                                  {
+                                                      IChatClient chat = new SilentModel(); // NAMI002 Perhaps not
+                                                      await AskAsync();
+                                                      chat = chat.AsBuilder().Build();
+                                                      await AskAsync();
+                                                      async Task AskAsync() => await chat.GetResponseAsync("hello");
+                                                  }
+
+                                                  public static async Task ByReference()
+                                                  {
+                                                      IChatClient chat = new SilentModel(); // NAMI002 Perhaps not
+                                                      Wrap(ref chat);
+                                                      await chat.GetResponseAsync("hello");
+                                                  }
+
+                                                  private static void Wrap(ref IChatClient inner) => inner = inner.AsBuilder().Build();
                                                   public static async Task Sometimes(bool build)
                                                   {
                                                       IChatClient chat = new SilentModel(); // NAMI002 Perhaps not
@@ -416,6 +497,14 @@ public sealed partial class InstrumentationGeneratorTests(TestContext context)
                                                   }
                                               }
 
+                                              /// Keeps a builder: what its constructor adds is there before any Build, what a method adds may come later.
+                                              internal sealed class KeepsBuilder
+                                              {
+                                                  private readonly ChatClientBuilder _builder = new SilentModel().AsBuilder();
+                                                  public KeepsBuilder() => _builder.UseLogging();
+                                                  public IChatClient Build() => _builder.Build();
+                                                  public void AddTools() => _builder.UseFunctionInvocation(); // NAMI002 Perhaps not
+                                              }
                                               internal sealed class Opaque(IChatClient inner) : DelegatingChatClient(inner);
                                               internal sealed class Canned() : DelegatingChatClient(new SilentModel());
 
@@ -481,6 +570,17 @@ public sealed partial class InstrumentationGeneratorTests(TestContext context)
         // The outer layer reports, the ones the router hides stay silent: one span for each of the two calls.
         var router = await RunAsync(build.NativePath, "router");
         Assert.AreEqual(2, Count(router, "SPAN Experimental.Microsoft.Extensions.AI|chat"), router);
+        // The application's layer reports the routed call, in either place, and every layer of nami is silent.
+        var ownedRouter = await RunAsync(build.NativePath, "owned-router");
+        Assert.AreEqual(4, Count(ownedRouter, "SPAN Experimental.Microsoft.Extensions.AI|chat"), ownedRouter);
+        // A tool's call is found by its place in the trace, and one outside the trace is no part of the call either.
+        var ownTrace = await RunAsync(build.NativePath, "own-trace");
+        Assert.AreEqual(2, Count(ownTrace, ChatSpan), ownTrace);
+        var hiddenTools = await RunAsync(build.NativePath, "hidden-tools");
+        Assert.AreEqual(2, Count(hiddenTools, ChatSpan), hiddenTools);
+        // One call through the later pipeline and two of the first client, through a worker the first of them started.
+        var worker = await RunAsync(build.NativePath, "worker");
+        Assert.AreEqual(3, Count(worker, ChatSpan), worker);
         // Without nami concurrent Builds only read the builder; with it no thread fails or misses the layer.
         Assert.Contains("WITHOUT NAMI 0", await RunAsync(build.NativePath, "threads"));
         // Building costs the application nothing that stays: 1 KiB on 2026-12-16, 47 MiB before that day's fix.

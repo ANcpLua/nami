@@ -220,10 +220,14 @@ public sealed class InstrumentationGenerator : IIncrementalGenerator
                     }
                 }
 
-                /// <summary>Hands a model call to Microsoft.Extensions.AI's own telemetry client, or past it when another layer reports it.</summary>
+                /// <summary>Sits on the model: hands a call to Microsoft.Extensions.AI's own telemetry client, or past it when another layer reports it.</summary>
                 file sealed class NamiChatGate(IChatClient inner) : DelegatingChatClient(inner), IModelCallGate
                 {
                     private readonly OpenTelemetryChatClient _telemetry = NamiTelemetry.For(inner);
+
+                    // Made outside a builder, it found no ActivitySource beneath and runs its tools without a span.
+                    private readonly bool _hidesTools = inner.GetService(typeof(FunctionInvokingChatClient)) is not null &&
+                                                        inner.GetService(typeof(global::System.Diagnostics.ActivitySource)) is null;
                     private bool _off;
 
                     public object Telemetry => _telemetry;
@@ -236,10 +240,8 @@ public sealed class InstrumentationGenerator : IIncrementalGenerator
                         global::System.Collections.Generic.IEnumerable<ChatMessage> messages, ChatOptions? options = null,
                         global::System.Threading.CancellationToken cancellationToken = default)
                     {
-                        if (!Reports) return await InnerClient.GetResponseAsync(messages, options, cancellationToken).ConfigureAwait(false);
-                        // The client beneath may be the application's own and ask clients that carry a layer of nami.
-                        new ReportedModelCall(null).Enter();
-                        NamiTelemetry.Target = InnerClient;
+                        if (!Reports) return await AskModelAsync(messages, options, cancellationToken).ConfigureAwait(false);
+                        NamiTelemetry.Target = this;
                         return await _telemetry.GetResponseAsync(messages, options, cancellationToken).ConfigureAwait(false);
                     }
 
@@ -247,24 +249,28 @@ public sealed class InstrumentationGenerator : IIncrementalGenerator
                         global::System.Collections.Generic.IEnumerable<ChatMessage> messages, ChatOptions? options = null,
                         [global::System.Runtime.CompilerServices.EnumeratorCancellation] global::System.Threading.CancellationToken cancellationToken = default)
                     {
-                        IChatClient client = InnerClient;
-                        ReportedModelCall? call = null;
+                        var updates = AskModelStreamingAsync(messages, options, cancellationToken);
                         if (Reports)
                         {
                             // The telemetry client asks for its target in the first step, in which the target is set.
-                            call = new ReportedModelCall(null);
-                            NamiTelemetry.Target = InnerClient;
-                            client = _telemetry;
+                            NamiTelemetry.Target = this;
+                            updates = _telemetry.GetStreamingResponseAsync(messages, options, cancellationToken);
                         }
 
-                        await using var updates = client.GetStreamingResponseAsync(messages, options, cancellationToken).GetAsyncEnumerator(cancellationToken);
-                        while (true)
-                        {
-                            call?.Enter();
-                            if (!await updates.MoveNextAsync().ConfigureAwait(false)) yield break;
-                            yield return updates.Current;
-                        }
+                        await foreach (var update in updates.ConfigureAwait(false)) yield return update;
                     }
+
+                    /// <summary>
+                    ///     The call beneath this layer. The client there may be the application's own and ask clients that carry
+                    ///     a layer of nami: this call is reported here or further out, so they are silent.
+                    /// </summary>
+                    internal global::System.Threading.Tasks.Task<ChatResponse> AskModelAsync(global::System.Collections.Generic.IEnumerable<ChatMessage> messages, ChatOptions? options, global::System.Threading.CancellationToken cancellationToken) =>
+                        NamiFlow.AskAsync(Beneath(), InnerClient, messages, options, cancellationToken);
+
+                    internal global::System.Collections.Generic.IAsyncEnumerable<ChatResponseUpdate> AskModelStreamingAsync(global::System.Collections.Generic.IEnumerable<ChatMessage> messages, ChatOptions? options, global::System.Threading.CancellationToken cancellationToken) =>
+                        NamiFlow.AskStreamingAsync(Beneath, InnerClient, messages, options, cancellationToken);
+
+                    private ReportedModelCall Beneath() => _hidesTools ? ReportedModelCall.None : new ReportedModelCall(null);
 
                     public override object? GetService(global::System.Type serviceType, object? serviceKey = null) =>
                         !_off && serviceKey is null && (serviceType == typeof(OpenTelemetryChatClient) || serviceType == typeof(global::System.Diagnostics.ActivitySource))
@@ -282,25 +288,58 @@ public sealed class InstrumentationGenerator : IIncrementalGenerator
 
                     internal void TurnOn() => _on = true;
 
-                    public override async global::System.Threading.Tasks.Task<ChatResponse> GetResponseAsync(
+                    public override global::System.Threading.Tasks.Task<ChatResponse> GetResponseAsync(
                         global::System.Collections.Generic.IEnumerable<ChatMessage> messages, ChatOptions? options = null,
-                        global::System.Threading.CancellationToken cancellationToken = default)
+                        global::System.Threading.CancellationToken cancellationToken = default) =>
+                        _on
+                            ? NamiFlow.AskAsync(new ReportedModelCall(gate), InnerClient, messages, options, cancellationToken)
+                            : InnerClient.GetResponseAsync(messages, options, cancellationToken);
+
+                    public override global::System.Collections.Generic.IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
+                        global::System.Collections.Generic.IEnumerable<ChatMessage> messages, ChatOptions? options = null,
+                        global::System.Threading.CancellationToken cancellationToken = default) =>
+                        _on
+                            ? NamiFlow.AskStreamingAsync(() => new ReportedModelCall(gate), InnerClient, messages, options, cancellationToken)
+                            : InnerClient.GetStreamingResponseAsync(messages, options, cancellationToken);
+                }
+
+                /// <summary>A call of a client within a mark that ends with it.</summary>
+                file static class NamiFlow
+                {
+                    internal static async global::System.Threading.Tasks.Task<ChatResponse> AskAsync(ReportedModelCall call, IChatClient client,
+                        global::System.Collections.Generic.IEnumerable<ChatMessage> messages, ChatOptions? options, global::System.Threading.CancellationToken cancellationToken)
                     {
-                        if (_on) new ReportedModelCall(gate).Enter();
-                        return await base.GetResponseAsync(messages, options, cancellationToken).ConfigureAwait(false);
+                        call.Enter();
+                        try
+                        {
+                            return await client.GetResponseAsync(messages, options, cancellationToken).ConfigureAwait(false);
+                        }
+                        finally
+                        {
+                            call.End();
+                        }
                     }
 
-                    public override async global::System.Collections.Generic.IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
-                        global::System.Collections.Generic.IEnumerable<ChatMessage> messages, ChatOptions? options = null,
-                        [global::System.Runtime.CompilerServices.EnumeratorCancellation] global::System.Threading.CancellationToken cancellationToken = default)
+                    internal static async global::System.Collections.Generic.IAsyncEnumerable<ChatResponseUpdate> AskStreamingAsync(global::System.Func<ReportedModelCall> begin, IChatClient client,
+                        global::System.Collections.Generic.IEnumerable<ChatMessage> messages, ChatOptions? options,
+                        [global::System.Runtime.CompilerServices.EnumeratorCancellation] global::System.Threading.CancellationToken cancellationToken)
                     {
-                        var call = _on ? new ReportedModelCall(gate) : null;
-                        await using var updates = base.GetStreamingResponseAsync(messages, options, cancellationToken).GetAsyncEnumerator(cancellationToken);
-                        while (true)
+                        // In the first step and not before it: only then is the activity of the call the current one.
+                        var call = begin();
+                        call.Enter();
+                        try
                         {
-                            call?.Enter();
-                            if (!await updates.MoveNextAsync().ConfigureAwait(false)) yield break;
-                            yield return updates.Current;
+                            await using var updates = client.GetStreamingResponseAsync(messages, options, cancellationToken).GetAsyncEnumerator(cancellationToken);
+                            while (true)
+                            {
+                                call.Enter();
+                                if (!await updates.MoveNextAsync().ConfigureAwait(false)) yield break;
+                                yield return updates.Current;
+                            }
+                        }
+                        finally
+                        {
+                            call.End();
                         }
                     }
                 }
@@ -313,10 +352,10 @@ public sealed class InstrumentationGenerator : IIncrementalGenerator
                 file sealed class NamiTelemetry(ChatClientMetadata? metadata) : IChatClient
                 {
                     private static readonly global::System.Collections.Generic.Dictionary<(string?, global::System.Uri?, string?), OpenTelemetryChatClient> s_clients = new();
-                    private static readonly global::System.Threading.AsyncLocal<IChatClient?> s_target = new();
+                    private static readonly global::System.Threading.AsyncLocal<NamiChatGate?> s_target = new();
 
-                    /// <summary>The client the model call of this flow goes to.</summary>
-                    internal static IChatClient Target
+                    /// <summary>The layer the model call of this flow comes from, and goes on beneath.</summary>
+                    internal static NamiChatGate Target
                     {
                         private get
                         {
@@ -343,12 +382,12 @@ public sealed class InstrumentationGenerator : IIncrementalGenerator
                     public global::System.Threading.Tasks.Task<ChatResponse> GetResponseAsync(
                         global::System.Collections.Generic.IEnumerable<ChatMessage> messages, ChatOptions? options = null,
                         global::System.Threading.CancellationToken cancellationToken = default) =>
-                        Target.GetResponseAsync(messages, options, cancellationToken);
+                        Target.AskModelAsync(messages, options, cancellationToken);
 
                     public global::System.Collections.Generic.IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
                         global::System.Collections.Generic.IEnumerable<ChatMessage> messages, ChatOptions? options = null,
                         global::System.Threading.CancellationToken cancellationToken = default) =>
-                        Target.GetStreamingResponseAsync(messages, options, cancellationToken);
+                        Target.AskModelStreamingAsync(messages, options, cancellationToken);
 
                     public object? GetService(global::System.Type serviceType, object? serviceKey = null) =>
                         serviceType == typeof(ChatClientMetadata) ? metadata : null;
