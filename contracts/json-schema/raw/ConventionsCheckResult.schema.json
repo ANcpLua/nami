@@ -49,12 +49,9 @@
                 "version": {
                     "type": "string"
                 },
-                "commit": {
-                    "type": "string"
-                },
                 "asOf": {
                     "$ref": "#/$defs/CalendarDay",
-                    "description": "The day of that commit. Nothing later is in the answer."
+                    "description": "The day of the pinned commit, which changes_url names. Nothing later is in the answer."
                 },
                 "ageDays": {
                     "type": "integer",
@@ -86,13 +83,12 @@
                 },
                 "changesUrl": {
                     "type": "string",
-                    "description": "Shows every upstream change since this state."
+                    "description": "Shows every upstream change since this state: a compare from the pinned commit, abbreviated to 12 hex digits, to main."
                 }
             },
             "required": [
                 "specification",
                 "version",
-                "commit",
                 "asOf",
                 "ageDays",
                 "status",

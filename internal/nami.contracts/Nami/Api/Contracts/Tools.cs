@@ -639,8 +639,6 @@ public sealed class SpecificationState
     public required string Specification { get; init; }
     [JsonPropertyName("version")]
     public required string Version { get; init; }
-    [JsonPropertyName("commit")]
-    public required string Commit { get; init; }
     [JsonPropertyName("as_of")]
     public required string AsOf { get; init; }
     [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<int>))]

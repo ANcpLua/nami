@@ -174,7 +174,13 @@ def build(raw, normalized, schema, removed, changelog, sources, schema_urls):
         entry = {'name': gone['name'], 'kind': gone['kind'], 'status': 'removed', 'specification': gone['specification'],
                  'changed_in': gone['on'], 'note': gone['note']}
         if gone.get('type'): entry['type'] = gone['type']
-        if gone.get('replaced_by'): entry['replaced_by'] = gone['replaced_by']
+        if gone.get('replaced_by'):
+            # removed.json keeps the successor the registry declared when the name went; it may be gone by now too.
+            target = gone['replaced_by']
+            valid = target if is_current(gone['kind'], target) else successor(gone['kind'], target)
+            if valid: entry['replaced_by'] = valid
+            if valid != target:
+                entry['note'] += f' `{target}` is not valid any more either' + (f'; its successor is `{valid}`.' if valid else '.')
         entries[key] = entry
 
     bullets = list(changelog_bullets(changelog))
@@ -200,20 +206,27 @@ def build(raw, normalized, schema, removed, changelog, sources, schema_urls):
 
 def vanished(before, after, raw, pins, sources, known, upstream_subjects):
     """The names the registry before a pin move defined and the pinned sources after it do not mention any more, as
-    entries for removed.json. A definition that became a pointer (`raw`) has moved, not vanished.
-    `upstream_subjects(source, name)` gives the upstream commit subjects of the move that name it."""
+    entries for removed.json. A definition that became a pointer (`raw`) has moved, not vanished, and nami's own names
+    are not the conventions' to remove. What the registry said about a name before it went, a successor or a note,
+    goes along. `upstream_subjects(source, name)` gives the upstream commit subjects of the move that name it."""
     defined = {(kind, name) for kind, name, _ in definitions(after)} | {(kind, name) for kind, name, _ in pointers(raw)}
     # A span type is an identifier of the registry, not a name telemetry carries, and upstream reorganizes them often.
     listed = {(gone['kind'], gone['name']) for gone in known}
     for kind, name, definition in definitions(before):
         if kind == 'span' or (kind, name) in defined or (kind, name) in listed: continue
-        source = 'core' if re.fullmatch(r'https://opentelemetry\.io/schemas/\d+\.\d+\.\d+', definition['annotations']['nami.source_schema']) else 'genai'
+        schema = definition['annotations']['nami.source_schema']
+        if schema == before.get('schema_url'): continue
+        source = 'core' if re.fullmatch(r'https://opentelemetry\.io/schemas/\d+\.\d+\.\d+', schema) else 'genai'
         kind_of_value = definition.get('type') if kind == 'attribute' and isinstance(definition.get('type'), str) else None
-        note = f"Removed from the {source} conventions between {pins[source][:8]} and {sources[source]['commit'][:8]}; the registry declares no successor."
+        deprecated = definition.get('deprecated') or {}
+        renamed_to, last_note = deprecated.get('renamed_to'), one_line(deprecated.get('note'))
+        note = f"Removed from the {source} conventions between {pins[source][:8]} and {sources[source]['commit'][:8]}; " + (
+            f"it was deprecated before, renamed to `{renamed_to}`." if renamed_to else "the registry declares no successor.")
+        if last_note: note += ' Its last note: ' + last_note
         said = upstream_subjects(source, name)
         if said: note += ' Upstream commit: ' + ' / '.join(said)
         yield {'kind': kind, 'name': name, 'specification': source, 'on': sources[source]['as_of'], 'note': note,
-               **({'type': kind_of_value} if kind_of_value else {})}
+               **({'replaced_by': renamed_to} if renamed_to else {}), **({'type': kind_of_value} if kind_of_value else {})}
 
 
 def render(sources, entries):

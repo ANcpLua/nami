@@ -37,8 +37,11 @@ public sealed record ConventionSource(
     DateOnly LatestReleasedOn,
     int TrustedDays)
 {
-    /// <summary>Everything that changed upstream since the pinned state.</summary>
-    public string ChangesUrl => $"https://github.com/{Repository}/compare/{Commit}...main";
+    /// <summary>
+    ///     Everything that changed upstream since the pinned state. Twelve hex digits name the commit as surely as forty
+    ///     and keep the answer's specifications short enough to stand on every page of a small one.
+    /// </summary>
+    public string ChangesUrl => $"https://github.com/{Repository}/compare/{Commit[..Math.Min(12, Commit.Length)]}...main";
 
     /// <summary>The release that overtook the pinned state, or null.</summary>
     public string? NewerRelease => LatestRelease != "v" + Version && LatestReleasedOn > AsOf ? LatestRelease : null;

@@ -177,9 +177,8 @@ model SpecificationState {
   specification: "core" | "genai";
 
   version: string;
-  commit: string;
 
-  @doc("The day of that commit. Nothing later is in the answer.")
+  @doc("The day of the pinned commit, which changes_url names. Nothing later is in the answer.")
   @encodedName("application/json", "as_of")
   asOf: CalendarDay;
 
@@ -196,7 +195,7 @@ model SpecificationState {
   @encodedName("application/json", "newer_since")
   newerSince?: CalendarDay;
 
-  @doc("Shows every upstream change since this state.")
+  @doc("Shows every upstream change since this state: a compare from the pinned commit, abbreviated to 12 hex digits, to main.")
   @encodedName("application/json", "changes_url")
   changesUrl: string;
 }

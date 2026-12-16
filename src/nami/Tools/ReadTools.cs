@@ -431,12 +431,16 @@ internal static class ToolValues
 
     private static IReadOnlyList<Attribute> AttributeModels(string? json)
     {
-        return [.. StoredAttributeJson.Attributes(json).Select(static attribute => new Attribute
+        return [.. StoredAttributeJson.Attributes(json).Select(static attribute =>
         {
-            Key = attribute.Key,
-            Value = attribute.Value,
-            Stability = StabilityOf(Conventions.Attribute(attribute.Key)),
-            ReplacedBy = Conventions.Attribute(attribute.Key)?.ReplacedBy
+            var convention = Conventions.Attribute(attribute.Key);
+            return new Attribute
+            {
+                Key = attribute.Key,
+                Value = attribute.Value,
+                Stability = StabilityOf(convention),
+                ReplacedBy = convention?.ReplacedBy
+            };
         })];
     }
 

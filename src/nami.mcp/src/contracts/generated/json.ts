@@ -468,7 +468,6 @@ export interface ConventionsCheckResult extends ToolResult {
 export interface SpecificationState {
   "specification": "core" | "genai";
   "version": string;
-  "commit": string;
   "as_of": string;
   "age_days": number;
   "status": "current" | "check_upstream" | "superseded";
