@@ -1,5 +1,28 @@
 # Registry changes
 
+## 0.5.0 — 2026-12-16 (GenAI c88deb28)
+
+- Core: `open-telemetry/semantic-conventions` tag `v1.45.0`, commit
+  `fb30ca17193b551473b1f43c315482918ab6987c` (unchanged, imported through GenAI).
+- GenAI: `open-telemetry/semantic-conventions-genai` commit
+  `c88deb2806025eff4778cf9e5ab09994072f0c47` (was `e6658f14c9d9ea0760825f029cb82e7673f48fab`,
+  86 commits later). GenAI's own `schema_url` is now
+  `https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased` (was `gen-ai-dev/1.42.0-dev`),
+  so `registry/source/manifest.yaml` declares that URL with the new commit.
+- Weaver: `0.29.0` (unchanged).
+- `weaver registry diff` against 0.5.0: attributes 4 added, 3 removed; metrics, spans, events,
+  entities and attribute groups unchanged.
+- Attributes 1038 -> 1039 (stable 125, unchanged); entities, events, metrics and spans unchanged.
+  Added: `gen_ai.agent.invocation.root`, `gen_ai.prompt.variables` (`any`, replaces the template
+  `gen_ai.prompt.variable.<key>`), `gen_ai.request.service_tier` and `gen_ai.response.service_tier`
+  (replace `openai.request.service_tier` and `openai.response.service_tier`). No nami code used the
+  removed keys; `ContentPersistenceTests` now stores `gen_ai.prompt.variables`.
+- `generate.py` takes the expected GenAI schema URL from the pinned GenAI manifest instead of the
+  prefix `https://opentelemetry.io/schemas/gen-ai`, which the rename no longer matches.
+- Core v1.46.0 stays out until GenAI imports it: since semantic-conventions #4221 (2026-11-26) a
+  release tag's `model/manifest.yaml` declares `semconv-dev/{version}-dev`, and GenAI's open update
+  to v1.46.0 (#846, 2026-12-14) still declares `schemas/1.46.0` and fails its checks.
+
 ## 0.5.0 — 2026-12-04 (Weaver 0.29.0)
 
 - Core: `open-telemetry/semantic-conventions` tag `v1.45.0`, commit

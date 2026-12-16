@@ -4,5 +4,5 @@ description: nami conventions for agent-facing observability; nami's own keys ar
 schema_url: https://ancplua.github.io/nami/schemas/0.5.0
 stability: development
 dependencies:
-  - schema_url: https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev
-    registry_path: https://github.com/open-telemetry/semantic-conventions-genai.git@e6658f14c9d9ea0760825f029cb82e7673f48fab[model]
+  - schema_url: https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased
+    registry_path: https://github.com/open-telemetry/semantic-conventions-genai.git@c88deb2806025eff4778cf9e5ab09994072f0c47[model]

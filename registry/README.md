@@ -74,8 +74,10 @@ entry match both exact pinned commits and the selected Weaver version. It valida
 current materialization, publication, policies, and generated outputs without requiring
 historical registry copies or stored diff reports. Earlier versions remain in Git history.
 
-The current GenAI pin is `e6658f14c9d9ea0760825f029cb82e7673f48fab`, the head of upstream
-`main` on 14 Nov 2026; GenAI imports core v1.45.0 since `f4219d1` (#675). The 0.3.0
+The current GenAI pin is `c88deb2806025eff4778cf9e5ab09994072f0c47`, the head of upstream
+`main` on 16 Dec 2026; GenAI imports core v1.45.0 since `f4219d1` (#675), and its schema URL is
+`semconv-genai-dev/0.2.0-unreleased` since #733 and #742. Core v1.46.0 waits until GenAI imports
+it; `CHANGELOG.md` says why. The 0.3.0
 publication follows core v1.45.0 and adds GenAI realtime sessions, exception events for the
 client operations, the internal retrieval span and the `gen_ai.execute_tool` span type.
 Inspect the exact upstream comparison when reviewing a pin update, including refinements,

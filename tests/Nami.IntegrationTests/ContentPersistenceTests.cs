@@ -28,7 +28,7 @@ public sealed class ContentPersistenceTests(TestContext context)
     [DataRow("gen_ai.retrieval.query.text", DisplayName = "Retrieval query: gen_ai.retrieval.query.text")]
     [DataRow("gen_ai.memory.query.text", DisplayName = "Memory query: gen_ai.memory.query.text")]
     [DataRow("gen_ai.memory.records", DisplayName = "Memory records: gen_ai.memory.records")]
-    [DataRow("gen_ai.prompt.variable.city", DisplayName = "Prompt variable: gen_ai.prompt.variable.<key>")]
+    [DataRow("gen_ai.prompt.variables", DisplayName = "Prompt variables: gen_ai.prompt.variables")]
     [DataRow("http.request.body.content", DisplayName = "Request body: http.request.body.content")]
     [DataRow("http.response.body.content", DisplayName = "Response body: http.response.body.content")]
     public async Task Ingest_ContentKey_IsStoredAsSent(string key)

@@ -3,43 +3,43 @@
     {
       "deprecated": null,
       "key": "a2a.message.id",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "a2a.message.reference_task_ids",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "a2a.method.name",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "a2a.protocol.version",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "a2a.task.id",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "a2a.task.state",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "a2a.tenant",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
@@ -319,13 +319,13 @@
     {
       "deprecated": null,
       "key": "aws.bedrock.guardrail.id",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "aws.bedrock.knowledge_base.id",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
@@ -2459,511 +2459,529 @@
     {
       "deprecated": null,
       "key": "gen_ai.agent.description",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.agent.id",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
+      "stability": "development"
+    },
+    {
+      "deprecated": null,
+      "key": "gen_ai.agent.invocation.root",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.agent.name",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.agent.version",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.conversation.compacted",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.conversation.id",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.data_source.id",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.embeddings.dimension.count",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.evaluation.explanation",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.evaluation.name",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.evaluation.score.label",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.evaluation.score.value",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.input.messages",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.input.messages_ref",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.main_agent.description",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.main_agent.id",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.main_agent.name",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.memory.query.text",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.memory.record.count",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.memory.record.id",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.memory.records",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.memory.store.id",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.operation.name",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.output.messages",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.output.messages_ref",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.output.type",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.prompt.name",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
-      "key": "gen_ai.prompt.variable",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "key": "gen_ai.prompt.variables",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.prompt.version",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.provider.name",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.realtime_session.id",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.request.choice.count",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.request.encoding_formats",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.request.frequency_penalty",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.request.max_tokens",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.request.model",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.request.presence_penalty",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.request.previous_response.id",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.request.reasoning.level",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.request.seed",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
+      "stability": "development"
+    },
+    {
+      "deprecated": null,
+      "key": "gen_ai.request.service_tier",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.request.stop_sequences",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.request.stream",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.request.stream_cursor",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.request.temperature",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.request.top_k",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.request.top_p",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.response.finish_reasons",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.response.id",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.response.model",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
+      "stability": "development"
+    },
+    {
+      "deprecated": null,
+      "key": "gen_ai.response.service_tier",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.response.status",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.response.time_to_first_chunk",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.retrieval.documents",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.retrieval.query.text",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.retrieval.top_k",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.skill.description",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.skill.name",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.skill.resource.name",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.skill.source.uri",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.system_instructions",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.system_instructions_ref",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.token.modality",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.tool.call.arguments",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.tool.call.id",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.tool.call.result",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.tool.definitions",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.tool.definitions_ref",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.tool.description",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.tool.name",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.tool.type",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.transfer.mode",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.transfer.target.name",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.usage.audio.cache_read.input_tokens",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.usage.audio.input_tokens",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.usage.audio.output_tokens",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.usage.cache_read.input_tokens",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.usage.cache_write.input_tokens",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.usage.image.cache_read.input_tokens",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.usage.image.input_tokens",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.usage.image.output_tokens",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.usage.input_tokens",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.usage.output_tokens",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.usage.reasoning.output_tokens",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.usage.text.cache_read.input_tokens",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.usage.text.input_tokens",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "gen_ai.usage.text.output_tokens",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
@@ -4262,25 +4280,25 @@
     {
       "deprecated": null,
       "key": "mcp.method.name",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "mcp.protocol.version",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "mcp.resource.uri",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "mcp.session.id",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
@@ -5118,25 +5136,13 @@
     {
       "deprecated": null,
       "key": "openai.api.type",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
-      "stability": "development"
-    },
-    {
-      "deprecated": null,
-      "key": "openai.request.service_tier",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
-      "stability": "development"
-    },
-    {
-      "deprecated": null,
-      "key": "openai.response.service_tier",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
       "deprecated": null,
       "key": "openai.response.system_fingerprint",
-      "source_schema": "https://opentelemetry.io/schemas/gen-ai-dev/1.42.0-dev",
+      "source_schema": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
       "stability": "development"
     },
     {
@@ -6866,7 +6872,7 @@
     "attributes": {
       "stable": 125,
       "stable_refinements": 0,
-      "total": 1038
+      "total": 1039
     },
     "entities": {
       "stable": 5,
@@ -6889,7 +6895,7 @@
       "total": 45
     }
   },
-  "genai_commit": "e6658f14c9d9ea0760825f029cb82e7673f48fab",
+  "genai_commit": "c88deb2806025eff4778cf9e5ab09994072f0c47",
   "schema_url": "https://ancplua.github.io/nami/schemas/0.5.0",
   "weaver": "0.29.0"
 }
