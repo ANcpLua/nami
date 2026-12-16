@@ -45,6 +45,11 @@ public sealed class InstrumentationExportTests(TestContext context)
                                             Console.WriteLine("started");
                                             """;
 
+    /// <summary>Runs another application's Main, as the OpenAPI step of a build does (GetDocument.Insider).</summary>
+    private const string ToolProgram = """
+                                       System.Reflection.Assembly.LoadFrom(args[0]).EntryPoint!.Invoke(null, [Array.Empty<string>()]);
+                                       """;
+
     /// <summary>Headers the exporter rejects, with a key nobody may see.</summary>
     private const string Secret = "authorization a-key-in-no-pair";
 
@@ -119,23 +124,45 @@ public sealed class InstrumentationExportTests(TestContext context)
 
         Assert.AreEqual(0, build.ExitCode, build.Output + build.Error);
         Assert.Contains("Program.cs(3,1): warning NAMI003: nami starts no export", build.Output);
-        Assert.IsFalse(await StartsNamiAsync(build));
+        Assert.IsFalse(await StartsNamiAsync("OwnExport", build.AssemblyPath));
 
         var asked = await project.WithProperty("NamiExport", "true").BuildAsync(context.CancellationToken);
 
         Assert.AreEqual(0, asked.ExitCode, asked.Output + asked.Error);
         Assert.DoesNotContain("NAMI003", asked.Output);
-        Assert.IsTrue(await StartsNamiAsync(asked));
+        Assert.IsTrue(await StartsNamiAsync("OwnExport", asked.AssemblyPath));
+    }
 
-        // With headers the exporter rejects, nami names itself on standard error wherever it starts.
-        async Task<bool> StartsNamiAsync(FixtureBuildResult application)
-        {
-            var run = await RunAsync(new ProcessStartInfo(ChildProcess.DotnetHost, [application.AssemblyPath]),
-                [("OTEL_EXPORTER_OTLP_HEADERS", Secret)]);
-            Assert.AreEqual(0, run.ExitCode, run.Output + run.Error);
-            return run.Error.Contains("nami exports no telemetry of OwnExport", StringComparison.Ordinal) &&
-                   run.Error.Contains("Set here: OTEL_EXPORTER_OTLP_HEADERS", StringComparison.Ordinal);
-        }
+    [TestMethod]
+    [Timeout(300_000, CooperativeCancellation = true)]
+    public async Task ApplicationLoadedByATool_SendsNothing_UnlessItAsks()
+    {
+        await using var toolProject = new FixtureProject("Tool");
+        var tool = await toolProject.AddSource("Program.cs", ToolProgram).BuildAsync(context.CancellationToken);
+        Assert.AreEqual(0, tool.ExitCode, tool.Output + tool.Error);
+        await using var project = new FixtureProject("Loaded");
+
+        var build = await Application(project, """Console.WriteLine("started");""").BuildAsync(context.CancellationToken);
+
+        Assert.AreEqual(0, build.ExitCode, build.Output + build.Error);
+        Assert.IsTrue(await StartsNamiAsync("Loaded", build.AssemblyPath));
+        Assert.IsFalse(await StartsNamiAsync("Loaded", tool.AssemblyPath, build.AssemblyPath));
+
+        var asked = await project.WithProperty("NamiExport", "true").BuildAsync(context.CancellationToken);
+
+        Assert.AreEqual(0, asked.ExitCode, asked.Output + asked.Error);
+        Assert.IsTrue(await StartsNamiAsync("Loaded", tool.AssemblyPath, asked.AssemblyPath));
+    }
+
+    /// <summary>With headers the exporter rejects, nami names itself on standard error wherever it starts.</summary>
+    private async Task<bool> StartsNamiAsync(string application, params string[] command)
+    {
+        var run = await RunAsync(new ProcessStartInfo(ChildProcess.DotnetHost, command),
+            [("OTEL_EXPORTER_OTLP_HEADERS", Secret)]);
+        Assert.AreEqual(0, run.ExitCode, run.Output + run.Error);
+        Assert.Contains("started", run.Output);
+        return run.Error.Contains($"nami exports no telemetry of {application}", StringComparison.Ordinal) &&
+               run.Error.Contains("Set here: OTEL_EXPORTER_OTLP_HEADERS", StringComparison.Ordinal);
     }
 
     private static FixtureProject Application(FixtureProject project, string program) =>
