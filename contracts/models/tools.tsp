@@ -19,7 +19,7 @@ model SourceStatus {
 }
 // Spread into both signal states; an alias of a model expression, so nothing is generated for it.
 alias SignalStatusFields = {
-  signal: "traces" | "metrics" | "logs";
+  signal: TelemetrySignal;
 };
 model ActiveSignalStatus {
   ...SignalStatusFields;
@@ -234,7 +234,7 @@ model CheckedName {
 @doc("How often one service sent a name in one signal.")
 model NameUse {
   service: string;
-  signal: "traces" | "metrics" | "logs";
+  signal: TelemetrySignal;
 
   @doc("Spans, log records or metric series that carried it.")
   count: Count;

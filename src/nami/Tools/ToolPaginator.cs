@@ -54,14 +54,40 @@ internal static class ToolPaginator
             : result.Items.Count;
         var offset = ParseCursorOffset(input, snapshotId, name, queryHash, maxOffset);
 
-        var watermarks = result.Signals.Select(signal =>
-            snapshotSignals.Where(s => s.Signal == signal && window.Matches(s.ServiceName))
-                .Select(static s => s.WatermarkUnixNano).DefaultIfEmpty(0UL).Max()).ToArray();
-        var watermark = watermarks.Length == 0 ? 0 : watermarks.Min();
+        var windowEnd = NamiTimeConversions.ToUnixNanoUnsigned(window.End);
+        ulong? observedWatermark = null;
+        List<string>? unobserved = null;
+        List<string>? lagging = null;
+        foreach (var signal in result.Signals)
+        {
+            var observed = false;
+            ulong signalWatermark = 0;
+            foreach (var row in snapshotSignals)
+            {
+                if (row.Signal != signal || !window.Matches(row.ServiceName)) continue;
+                if (row.WatermarkUnixNano > signalWatermark) signalWatermark = row.WatermarkUnixNano;
+                observed = true;
+            }
+
+            if (!observed)
+            {
+                (unobserved ??= []).Add(signal);
+                continue;
+            }
+
+            observedWatermark = observedWatermark is { } current
+                ? Math.Min(current, signalWatermark)
+                : signalWatermark;
+            if (signalWatermark < windowEnd)
+                (lagging ??= []).Add(signal);
+        }
+
         var freshness = ToolValues.Json(new Freshness
         {
-            Watermark = ToolDispatcher.Timestamp(watermark),
-            Complete = NamiTimeConversions.ToUnixNanoUnsigned(window.End) <= watermark,
+            Watermark = observedWatermark is { } wm ? ToolDispatcher.Timestamp(wm) : null,
+            Complete = result.Signals.Count > 0 && unobserved is null && lagging is null,
+            UnobservedSignals = unobserved,
+            LaggingSignals = lagging,
             Examined = result.Examined,
             Matched = matches,
             Returned = 0,

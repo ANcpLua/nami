@@ -350,12 +350,61 @@
             "type": "object",
             "properties": {
                 "watermark": {
-                    "$ref": "#/$defs/Timestamp",
-                    "description": "Ingest is complete through this instant for every signal read."
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/Timestamp"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "Ingest is complete through this instant for every observed signal read, or null when none of the read signals have arrived yet."
                 },
                 "complete": {
                     "type": "boolean",
-                    "description": "True only when the requested window ends at or before the watermark."
+                    "description": "True only when every signal read has been observed and the requested window ends at or before the watermark."
+                },
+                "unobservedSignals": {
+                    "type": "array",
+                    "items": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "const": "traces"
+                            },
+                            {
+                                "type": "string",
+                                "const": "metrics"
+                            },
+                            {
+                                "type": "string",
+                                "const": "logs"
+                            }
+                        ]
+                    },
+                    "minItems": 1,
+                    "description": "Signals this tool reads that have never sent telemetry in scope (nothing arrived). Omitted when every read signal has been observed."
+                },
+                "laggingSignals": {
+                    "type": "array",
+                    "items": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "const": "traces"
+                            },
+                            {
+                                "type": "string",
+                                "const": "metrics"
+                            },
+                            {
+                                "type": "string",
+                                "const": "logs"
+                            }
+                        ]
+                    },
+                    "minItems": 1,
+                    "description": "Observed signals this tool reads whose watermark is still behind the end of the requested window. Omitted when no observed signal lags."
                 },
                 "examined": {
                     "anyOf": [
@@ -406,7 +455,7 @@
             "unevaluatedProperties": {
                 "not": {}
             },
-            "description": "Evidence completeness for the requested window. Unknown counts remain null."
+            "description": "Evidence completeness for the requested window. Unknown counts and an unobserved watermark remain null."
         },
         "SnapshotId": {
             "type": "string",

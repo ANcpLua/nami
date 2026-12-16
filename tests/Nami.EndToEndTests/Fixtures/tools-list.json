@@ -98,13 +98,42 @@
             ],
             "properties": {
               "watermark": {
-                "type": "string",
+                "type": [
+                  "string",
+                  "null"
+                ],
                 "pattern": "^(?:[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|02-(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)[Tt](?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]+)?(?:[Zz]|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$",
-                "description": "Ingest is complete through this instant for every signal read."
+                "description": "Ingest is complete through this instant for every observed signal read, or null when none of the read signals have arrived yet."
               },
               "complete": {
                 "type": "boolean",
-                "description": "True only when the requested window ends at or before the watermark."
+                "description": "True only when every signal read has been observed and the requested window ends at or before the watermark."
+              },
+              "unobserved_signals": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "traces",
+                    "metrics",
+                    "logs"
+                  ]
+                },
+                "minItems": 1,
+                "description": "Signals this tool reads that have never sent telemetry in scope (nothing arrived). Omitted when every read signal has been observed."
+              },
+              "lagging_signals": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "traces",
+                    "metrics",
+                    "logs"
+                  ]
+                },
+                "minItems": 1,
+                "description": "Observed signals this tool reads whose watermark is still behind the end of the requested window. Omitted when no observed signal lags."
               },
               "examined": {
                 "type": [
@@ -138,7 +167,7 @@
                 "description": "True when a row limit, page limit or byte budget omitted matching items."
               }
             },
-            "description": "Evidence completeness for the requested window. Unknown counts remain null.",
+            "description": "Evidence completeness for the requested window. Unknown counts and an unobserved watermark remain null.",
             "additionalProperties": false
           },
           "snapshot_id": {
@@ -313,13 +342,42 @@
             ],
             "properties": {
               "watermark": {
-                "type": "string",
+                "type": [
+                  "string",
+                  "null"
+                ],
                 "pattern": "^(?:[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|02-(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)[Tt](?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]+)?(?:[Zz]|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$",
-                "description": "Ingest is complete through this instant for every signal read."
+                "description": "Ingest is complete through this instant for every observed signal read, or null when none of the read signals have arrived yet."
               },
               "complete": {
                 "type": "boolean",
-                "description": "True only when the requested window ends at or before the watermark."
+                "description": "True only when every signal read has been observed and the requested window ends at or before the watermark."
+              },
+              "unobserved_signals": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "traces",
+                    "metrics",
+                    "logs"
+                  ]
+                },
+                "minItems": 1,
+                "description": "Signals this tool reads that have never sent telemetry in scope (nothing arrived). Omitted when every read signal has been observed."
+              },
+              "lagging_signals": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "traces",
+                    "metrics",
+                    "logs"
+                  ]
+                },
+                "minItems": 1,
+                "description": "Observed signals this tool reads whose watermark is still behind the end of the requested window. Omitted when no observed signal lags."
               },
               "examined": {
                 "type": [
@@ -353,7 +411,7 @@
                 "description": "True when a row limit, page limit or byte budget omitted matching items."
               }
             },
-            "description": "Evidence completeness for the requested window. Unknown counts remain null.",
+            "description": "Evidence completeness for the requested window. Unknown counts and an unobserved watermark remain null.",
             "additionalProperties": false
           },
           "snapshot_id": {
@@ -654,13 +712,42 @@
             ],
             "properties": {
               "watermark": {
-                "type": "string",
+                "type": [
+                  "string",
+                  "null"
+                ],
                 "pattern": "^(?:[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|02-(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)[Tt](?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]+)?(?:[Zz]|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$",
-                "description": "Ingest is complete through this instant for every signal read."
+                "description": "Ingest is complete through this instant for every observed signal read, or null when none of the read signals have arrived yet."
               },
               "complete": {
                 "type": "boolean",
-                "description": "True only when the requested window ends at or before the watermark."
+                "description": "True only when every signal read has been observed and the requested window ends at or before the watermark."
+              },
+              "unobserved_signals": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "traces",
+                    "metrics",
+                    "logs"
+                  ]
+                },
+                "minItems": 1,
+                "description": "Signals this tool reads that have never sent telemetry in scope (nothing arrived). Omitted when every read signal has been observed."
+              },
+              "lagging_signals": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "traces",
+                    "metrics",
+                    "logs"
+                  ]
+                },
+                "minItems": 1,
+                "description": "Observed signals this tool reads whose watermark is still behind the end of the requested window. Omitted when no observed signal lags."
               },
               "examined": {
                 "type": [
@@ -694,7 +781,7 @@
                 "description": "True when a row limit, page limit or byte budget omitted matching items."
               }
             },
-            "description": "Evidence completeness for the requested window. Unknown counts remain null.",
+            "description": "Evidence completeness for the requested window. Unknown counts and an unobserved watermark remain null.",
             "additionalProperties": false
           },
           "snapshot_id": {
@@ -880,13 +967,42 @@
             ],
             "properties": {
               "watermark": {
-                "type": "string",
+                "type": [
+                  "string",
+                  "null"
+                ],
                 "pattern": "^(?:[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|02-(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)[Tt](?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]+)?(?:[Zz]|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$",
-                "description": "Ingest is complete through this instant for every signal read."
+                "description": "Ingest is complete through this instant for every observed signal read, or null when none of the read signals have arrived yet."
               },
               "complete": {
                 "type": "boolean",
-                "description": "True only when the requested window ends at or before the watermark."
+                "description": "True only when every signal read has been observed and the requested window ends at or before the watermark."
+              },
+              "unobserved_signals": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "traces",
+                    "metrics",
+                    "logs"
+                  ]
+                },
+                "minItems": 1,
+                "description": "Signals this tool reads that have never sent telemetry in scope (nothing arrived). Omitted when every read signal has been observed."
+              },
+              "lagging_signals": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "traces",
+                    "metrics",
+                    "logs"
+                  ]
+                },
+                "minItems": 1,
+                "description": "Observed signals this tool reads whose watermark is still behind the end of the requested window. Omitted when no observed signal lags."
               },
               "examined": {
                 "type": [
@@ -920,7 +1036,7 @@
                 "description": "True when a row limit, page limit or byte budget omitted matching items."
               }
             },
-            "description": "Evidence completeness for the requested window. Unknown counts remain null.",
+            "description": "Evidence completeness for the requested window. Unknown counts and an unobserved watermark remain null.",
             "additionalProperties": false
           },
           "snapshot_id": {
@@ -1093,13 +1209,42 @@
             ],
             "properties": {
               "watermark": {
-                "type": "string",
+                "type": [
+                  "string",
+                  "null"
+                ],
                 "pattern": "^(?:[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|02-(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)[Tt](?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]+)?(?:[Zz]|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$",
-                "description": "Ingest is complete through this instant for every signal read."
+                "description": "Ingest is complete through this instant for every observed signal read, or null when none of the read signals have arrived yet."
               },
               "complete": {
                 "type": "boolean",
-                "description": "True only when the requested window ends at or before the watermark."
+                "description": "True only when every signal read has been observed and the requested window ends at or before the watermark."
+              },
+              "unobserved_signals": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "traces",
+                    "metrics",
+                    "logs"
+                  ]
+                },
+                "minItems": 1,
+                "description": "Signals this tool reads that have never sent telemetry in scope (nothing arrived). Omitted when every read signal has been observed."
+              },
+              "lagging_signals": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "traces",
+                    "metrics",
+                    "logs"
+                  ]
+                },
+                "minItems": 1,
+                "description": "Observed signals this tool reads whose watermark is still behind the end of the requested window. Omitted when no observed signal lags."
               },
               "examined": {
                 "type": [
@@ -1133,7 +1278,7 @@
                 "description": "True when a row limit, page limit or byte budget omitted matching items."
               }
             },
-            "description": "Evidence completeness for the requested window. Unknown counts remain null.",
+            "description": "Evidence completeness for the requested window. Unknown counts and an unobserved watermark remain null.",
             "additionalProperties": false
           },
           "snapshot_id": {
@@ -1649,13 +1794,42 @@
             ],
             "properties": {
               "watermark": {
-                "type": "string",
+                "type": [
+                  "string",
+                  "null"
+                ],
                 "pattern": "^(?:[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|02-(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)[Tt](?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]+)?(?:[Zz]|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$",
-                "description": "Ingest is complete through this instant for every signal read."
+                "description": "Ingest is complete through this instant for every observed signal read, or null when none of the read signals have arrived yet."
               },
               "complete": {
                 "type": "boolean",
-                "description": "True only when the requested window ends at or before the watermark."
+                "description": "True only when every signal read has been observed and the requested window ends at or before the watermark."
+              },
+              "unobserved_signals": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "traces",
+                    "metrics",
+                    "logs"
+                  ]
+                },
+                "minItems": 1,
+                "description": "Signals this tool reads that have never sent telemetry in scope (nothing arrived). Omitted when every read signal has been observed."
+              },
+              "lagging_signals": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "traces",
+                    "metrics",
+                    "logs"
+                  ]
+                },
+                "minItems": 1,
+                "description": "Observed signals this tool reads whose watermark is still behind the end of the requested window. Omitted when no observed signal lags."
               },
               "examined": {
                 "type": [
@@ -1689,7 +1863,7 @@
                 "description": "True when a row limit, page limit or byte budget omitted matching items."
               }
             },
-            "description": "Evidence completeness for the requested window. Unknown counts remain null.",
+            "description": "Evidence completeness for the requested window. Unknown counts and an unobserved watermark remain null.",
             "additionalProperties": false
           },
           "snapshot_id": {
@@ -1915,13 +2089,42 @@
             ],
             "properties": {
               "watermark": {
-                "type": "string",
+                "type": [
+                  "string",
+                  "null"
+                ],
                 "pattern": "^(?:[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|02-(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)[Tt](?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]+)?(?:[Zz]|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$",
-                "description": "Ingest is complete through this instant for every signal read."
+                "description": "Ingest is complete through this instant for every observed signal read, or null when none of the read signals have arrived yet."
               },
               "complete": {
                 "type": "boolean",
-                "description": "True only when the requested window ends at or before the watermark."
+                "description": "True only when every signal read has been observed and the requested window ends at or before the watermark."
+              },
+              "unobserved_signals": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "traces",
+                    "metrics",
+                    "logs"
+                  ]
+                },
+                "minItems": 1,
+                "description": "Signals this tool reads that have never sent telemetry in scope (nothing arrived). Omitted when every read signal has been observed."
+              },
+              "lagging_signals": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "traces",
+                    "metrics",
+                    "logs"
+                  ]
+                },
+                "minItems": 1,
+                "description": "Observed signals this tool reads whose watermark is still behind the end of the requested window. Omitted when no observed signal lags."
               },
               "examined": {
                 "type": [
@@ -1955,7 +2158,7 @@
                 "description": "True when a row limit, page limit or byte budget omitted matching items."
               }
             },
-            "description": "Evidence completeness for the requested window. Unknown counts remain null.",
+            "description": "Evidence completeness for the requested window. Unknown counts and an unobserved watermark remain null.",
             "additionalProperties": false
           },
           "snapshot_id": {
@@ -2181,13 +2384,42 @@
             ],
             "properties": {
               "watermark": {
-                "type": "string",
+                "type": [
+                  "string",
+                  "null"
+                ],
                 "pattern": "^(?:[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|02-(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)[Tt](?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]+)?(?:[Zz]|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$",
-                "description": "Ingest is complete through this instant for every signal read."
+                "description": "Ingest is complete through this instant for every observed signal read, or null when none of the read signals have arrived yet."
               },
               "complete": {
                 "type": "boolean",
-                "description": "True only when the requested window ends at or before the watermark."
+                "description": "True only when every signal read has been observed and the requested window ends at or before the watermark."
+              },
+              "unobserved_signals": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "traces",
+                    "metrics",
+                    "logs"
+                  ]
+                },
+                "minItems": 1,
+                "description": "Signals this tool reads that have never sent telemetry in scope (nothing arrived). Omitted when every read signal has been observed."
+              },
+              "lagging_signals": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "traces",
+                    "metrics",
+                    "logs"
+                  ]
+                },
+                "minItems": 1,
+                "description": "Observed signals this tool reads whose watermark is still behind the end of the requested window. Omitted when no observed signal lags."
               },
               "examined": {
                 "type": [
@@ -2221,7 +2453,7 @@
                 "description": "True when a row limit, page limit or byte budget omitted matching items."
               }
             },
-            "description": "Evidence completeness for the requested window. Unknown counts remain null.",
+            "description": "Evidence completeness for the requested window. Unknown counts and an unobserved watermark remain null.",
             "additionalProperties": false
           },
           "snapshot_id": {
@@ -3595,13 +3827,42 @@
             ],
             "properties": {
               "watermark": {
-                "type": "string",
+                "type": [
+                  "string",
+                  "null"
+                ],
                 "pattern": "^(?:[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|02-(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)[Tt](?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]+)?(?:[Zz]|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$",
-                "description": "Ingest is complete through this instant for every signal read."
+                "description": "Ingest is complete through this instant for every observed signal read, or null when none of the read signals have arrived yet."
               },
               "complete": {
                 "type": "boolean",
-                "description": "True only when the requested window ends at or before the watermark."
+                "description": "True only when every signal read has been observed and the requested window ends at or before the watermark."
+              },
+              "unobserved_signals": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "traces",
+                    "metrics",
+                    "logs"
+                  ]
+                },
+                "minItems": 1,
+                "description": "Signals this tool reads that have never sent telemetry in scope (nothing arrived). Omitted when every read signal has been observed."
+              },
+              "lagging_signals": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "traces",
+                    "metrics",
+                    "logs"
+                  ]
+                },
+                "minItems": 1,
+                "description": "Observed signals this tool reads whose watermark is still behind the end of the requested window. Omitted when no observed signal lags."
               },
               "examined": {
                 "type": [
@@ -3635,7 +3896,7 @@
                 "description": "True when a row limit, page limit or byte budget omitted matching items."
               }
             },
-            "description": "Evidence completeness for the requested window. Unknown counts remain null.",
+            "description": "Evidence completeness for the requested window. Unknown counts and an unobserved watermark remain null.",
             "additionalProperties": false
           },
           "snapshot_id": {

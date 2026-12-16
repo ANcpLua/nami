@@ -5,7 +5,7 @@ public static class ContractFields
     public static IReadOnlyList<string> For<T>() => typeof(T) switch
     {
         var type when type == typeof(global::Nami.Api.Contracts.Tools.ProjectedChange) => ["observed_at", "service", "kind", "from", "to", "source_key"],
-        var type when type == typeof(global::Nami.Api.Contracts.Common.Freshness) => ["watermark", "complete", "examined", "matched", "returned", "truncated"],
+        var type when type == typeof(global::Nami.Api.Contracts.Common.Freshness) => ["watermark", "complete", "unobserved_signals", "lagging_signals", "examined", "matched", "returned", "truncated"],
         var type when type == typeof(global::Nami.Api.Contracts.Tools.SpecificationState) => ["specification", "version", "as_of", "age_days", "status", "newer_version", "newer_since", "changes_url"],
         var type when type == typeof(global::Nami.Api.Contracts.Tools.ProjectedCheckedName) => ["name", "kind", "status", "replaced_by", "changed_in", "note", "stability", "specification", "brief", "type", "values", "sent_by"],
         var type when type == typeof(global::Nami.Api.Contracts.Tools.ProjectedErrorGroup) => ["error_type", "operation", "first_seen", "last_seen", "count", "example_trace_id", "source"],

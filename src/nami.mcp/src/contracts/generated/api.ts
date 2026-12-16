@@ -139,8 +139,10 @@ export interface ToolError {
 }
 
 export interface Freshness {
-  "watermark": string;
+  "watermark": string | null;
   "complete": boolean;
+  "unobservedSignals"?: ("traces" | "metrics" | "logs")[];
+  "laggingSignals"?: ("traces" | "metrics" | "logs")[];
   "examined": number | null;
   "matched": number | null;
   "returned": number | null;
