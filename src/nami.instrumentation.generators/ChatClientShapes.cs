@@ -26,6 +26,20 @@ internal static class ChatClientShapes
     public static bool IsOrDeliversChatClient(ITypeSymbol? type) =>
         IsChatClient(type) || (type is INamedTypeSymbol { Name: "Task" or "ValueTask", TypeArguments.Length: 1 } task && IsChatClient(task.TypeArguments[0]));
 
+    /// <summary>A layer around another client, which Microsoft.Extensions.AI gives a base class.</summary>
+    public static bool IsLayer(ITypeSymbol? type) => DerivesFrom(type, "DelegatingChatClient");
+
+    /// <summary>The layer that runs tools and asks the model again with their results.</summary>
+    public static bool InvokesTools(ITypeSymbol? type) => DerivesFrom(type, "FunctionInvokingChatClient");
+
+    private static bool DerivesFrom(ITypeSymbol? type, string name)
+    {
+        for (var current = type; current is not null; current = current.BaseType)
+            if (Is(current, name))
+                return true;
+        return false;
+    }
+
     private static bool Is(ITypeSymbol? type, string name) =>
         type is not null && type.Name == name && type.ContainingNamespace?.ToDisplayString() == Namespace;
 }

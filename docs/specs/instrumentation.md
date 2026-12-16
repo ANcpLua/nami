@@ -135,7 +135,7 @@ mit `Dispose` enden im SDK 1.22.0 auch die Metriken aller anderen Clients, weil 
 
 | Vorgang | Besitzer | Wie ein zweiter verhindert wird |
 | --- | --- | --- |
-| Modellaufruf `chat` | Microsoft.Extensions.AI, von nami eingeschaltet | Meldet der Client darunter selbst, schaltet nami nicht ein: Anthropic (solange `OpenTelemetry.Traces.Enabled` nicht `false` ist) und OpenAI mit Schalter `OpenAI.Experimental.EnableOpenTelemetry` oder, wenn der nicht gesetzt ist, mit der Variable `OPENAI_EXPERIMENTAL_ENABLE_OPEN_TELEMETRY` (`1` oder `true` in beliebiger Schreibung; so liest OpenAI 2.15.0 beide). Hat die Anwendung `.UseOpenTelemetry()` selbst gerufen, am selben Builder oder an einem späteren um den gebauten Client, tritt namis Schicht nach dem Bauen zur Seite, beim späteren nur für die Aufrufe, die durch ihn kommen: Wer den ersten Client weiter direkt ruft, behält seinen Span, auch ein Werkzeug, das ihn während eines solchen Aufrufs fragt. Wer einen Aufruf schon meldet, vermerkt die Bibliothek `Nami.Instrumentation` im Ablauf (`ReportedModelCall`); so sehen sich auch Schichten, die in verschiedene Projekte erzeugt sind oder die ein Client der Anwendung verdeckt, etwa ein Router. Die äußerste meldet. Beantwortet eine Schicht der Anwendung `GetService` nicht, bleibt namis Schicht an. Gefragt wird über `GetService` und öffentliche Eigenschaften |
+| Modellaufruf `chat` | Microsoft.Extensions.AI, von nami eingeschaltet | Meldet der Client darunter selbst, schaltet nami nicht ein: Anthropic (solange `OpenTelemetry.Traces.Enabled` nicht `false` ist) und OpenAI mit Schalter `OpenAI.Experimental.EnableOpenTelemetry` oder, wenn der nicht gesetzt ist, mit der Variable `OPENAI_EXPERIMENTAL_ENABLE_OPEN_TELEMETRY` (`1` oder `true` in beliebiger Schreibung; so liest OpenAI 2.15.0 beide). Hat die Anwendung `.UseOpenTelemetry()` selbst gerufen, am selben Builder oder an einem späteren um den gebauten Client, tritt namis Schicht nach dem Bauen zur Seite, beim späteren nur für die Aufrufe, die durch ihn kommen: Wer den ersten Client weiter direkt ruft, behält seinen Span, auch ein Werkzeug, das ihn während eines solchen Aufrufs fragt. namis Schicht sitzt direkt auf dem Modell und vermerkt für die Dauer des Aufrufs, dass er gemeldet ist, ob von ihr oder von der Anwendung (`ReportedModelCall` in der Bibliothek). Weitere Schichten darunter schweigen dann, auch wenn sie in einem anderen Projekt erzeugt sind oder ein Client der Anwendung sie verdeckt, etwa ein Router. Was ein Werkzeug das Modell fragt, ist ein eigener Aufruf; erkannt wird es am Trace. Beantwortet eine Schicht der Anwendung `GetService` nicht, bleibt namis Schicht an. Gefragt wird über `GetService` und öffentliche Eigenschaften |
 | `execute_tool`, `orchestrate_tools` | Microsoft.Extensions.AI (`UseFunctionInvocation` der Anwendung) | – |
 | MCP-Aufruf, Clientseite | ModelContextProtocol 2.4.1 schreibt `mcp.*` an den `execute_tool`-Span und öffnet keinen eigenen | von der Bibliothek gelöst |
 | MCP-Aufruf, Serverseite `tools/call` | ModelContextProtocol, als Kind von `execute_tool`, auch über die Prozessgrenze | – |
@@ -159,10 +159,11 @@ Anwendung: durch Variablen, Felder, Eigenschaften, Parameter, Rückgabewerte, Sc
 und Schichten. Wird eine Variable im selben Block neu beschrieben (`chat = chat.AsBuilder().Build();`), zählt danach
 der neue Client. Geht ein Client überall in einen Builder, bleibt der Build still. Wird er direkt gerufen, heißt es
 „Not reported by nami". Kann der Build es nicht sehen, heißt es „Perhaps not reported by nami": Der Client verlässt den
-Quelltext (eine Liste, ein Konstruktor einer Bibliothek, ein `out`-Parameter), seine Variable wird mehrfach
+Quelltext (eine Liste, ein Konstruktor einer Bibliothek, ein `out`-Parameter, eine generische Methode), seine Variable wird mehrfach
 beschrieben, oder der Container erzeugt ihn (`AddSingleton<IChatClient, …>`, `AddSingleton(typeof(…))` und ihre
 Verwandten). Sicher genannt werden `AddChatClient` und `AddKeyedChatClient` (dort baut die Bibliothek die Kette selbst),
-`Build` als Methodenverweis, ein Projekt mit C# vor Version 12 oder ohne Verweis auf `Nami.Instrumentation` und jede
+`Build` als Methodenverweis (baut eine Anwendung denselben Builder im selben Moment darüber und zum ersten Mal direkt, kann der
+Bau scheitern, denn nami trägt sich dann ein), ein Projekt mit C# vor Version 12 oder ohne Verweis auf `Nami.Instrumentation` und jede
 Anwendung, die Microsoft.Agents.AI referenziert (nami schaltet `invoke_agent` noch nicht ein). In diesem Repository
 sind Warnungen im Release-Build Fehler, eine solche Stelle hält den Build also an; `#pragma warning disable NAMI002` an
 der Stelle nimmt sie zurück.
@@ -177,7 +178,8 @@ der Stelle nimmt sie zurück.
 - `./eng/test.sh --suite Integration --filter 'FullyQualifiedName~InstrumentationGeneratorTests'`: nativ genau
   ein `chat`-Span je Modellaufruf, auch gestreamt: nichts eingeschaltet, von der Anwendung selbst eingeschaltet, eine
   Schicht der Anwendung, die `GetService` nicht beantwortet, ein zweiter Builder um den gebauten Client, der erste
-  Client neben diesem zweiten, ein Werkzeug, das den ersten Client fragt, und ein Router über zwei gebauten Clients.
+  Client neben diesem zweiten, ein Werkzeug, das den ersten Client fragt, auch aus einem eigenen Trace, ein Router über zwei
+  gebauten Clients, gemeldet von nami oder der Anwendung, und eine Schicht mit eigenem Worker.
   Vier Threads bauen aus einem erweiterten Builder, ohne dass einer scheitert. 20 000 Bauten eines Builders behalten
   weniger als 1 MiB, 51 Clients teilen sich ein Instrument. Unter dem JIT: Anthropic 13.21.0 und OpenAI 2.15.0 melden
   den Aufruf, wenn sie eingeschaltet sind, sonst Microsoft.Extensions.AI, nie beide; ein Client aus einem zweiten
@@ -234,7 +236,14 @@ der Stelle nimmt sie zurück.
 - Fragt ein Router der Anwendung mehrere Modelle für eine Antwort, und liegt um ihn ein weiterer Builder, steht dafür ein
   Span: Für nami ist der Router dann der Client.
 - Ein Werkzeug erkennt nami am Span `execute_tool` von Microsoft.Extensions.AI. Ruft eine eigene Schicht der Anwendung
-  Werkzeuge ohne diesen Span, zählt deren Modellaufruf zum Aufruf außen herum.
+  Werkzeuge ohne diesen Span, zählt deren Modellaufruf zum Aufruf außen herum. Für `FunctionInvokingChatClient` direkt um
+  das Modell gilt das nicht: Dort meldet nami, was die Werkzeuge fragen, aber die wiederholten Fragen an das Modell
+  stehen in einem Span. Der Build nennt diese Form.
+- Gibt eine Schicht der Anwendung Aufrufe an einen eigenen Worker ab, geht der Ablauf verloren, in dem der Vermerk steht:
+  Meldet ein späterer Builder den Aufruf selbst, können zwei Spans entstehen.
+- Den Schalter von OpenAI liest nami beim Bau der Kette, OpenAI beim Erzeugen seines Clients. Stellt die Anwendung ihn
+  dazwischen um, stimmen beide nicht überein.
+- Der Span über einem Router trägt keinen Anbieter und kein angefragtes Modell, wenn der Router sie nicht nennt.
 - Wickelt die Anwendung einen gebauten Client von Hand in `new OpenTelemetryChatClient(…)`, entstehen zwei
   `chat`-Spans.
 - `NAMI002` für Microsoft.Agents.AI ist geschrieben, aber von keinem Test ausgeführt.
@@ -246,5 +255,5 @@ der Stelle nimmt sie zurück.
   Span besitzen soll, ist nicht entschieden.
 - Das Paket selbst: Der Durchstich benutzt Projektverweise; gepackt und veröffentlicht ist nichts.
 - Was der Build kostet, ist an einer erzeugten Anwendung gemessen (1500 Dateien, 15 000 Methoden, 2026-12-16): der
-  Generator 0,8 s, der Analyzer 2,0 bis 2,3 s Rechenzeit. Solange der Generator auch die Meldungen schrieb und dafür
+  Generator 0,8 s, der Analyzer 1,5 bis 2,4 s Rechenzeit. Solange der Generator auch die Meldungen schrieb und dafür
   jeden Aufruf befragte, waren es 15 s. An einer echten großen Anwendung ist es nicht gemessen.

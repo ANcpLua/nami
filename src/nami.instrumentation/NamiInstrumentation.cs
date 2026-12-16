@@ -88,7 +88,7 @@ public static class NamiInstrumentation
         if (!SettingNames().Any(static name => name is "OTEL_EXPORTER_OTLP_CERTIFICATE"
                 or "OTEL_EXPORTER_OTLP_CLIENT_CERTIFICATE" or "OTEL_EXPORTER_OTLP_CLIENT_KEY"))
             builder.Services.ConfigureAll<OtlpExporterOptions>(static options =>
-                options.HttpClientFactory = () => ExportMeters.CreateClient(options.TimeoutMilliseconds));
+                options.HttpClientFactory = () => ExportMeters.CreateClient(options));
         // "*" subscribes to every ActivitySource and Meter, also of a library or version nobody has tried:
         // its telemetry is passed on as the library reports it.
         builder.ConfigureResource(resource => resource.Clear()
@@ -158,8 +158,14 @@ public static class NamiInstrumentation
         {
         }
 
-        /// <summary>The client the exporter makes by default (OpenTelemetry 1.22.0), with these meters.</summary>
-        public static HttpClient CreateClient(int timeoutMilliseconds) =>
-            new(s_handler, disposeHandler: false) { Timeout = TimeSpan.FromMilliseconds(timeoutMilliseconds) };
+        /// <summary>
+        ///     The client the exporter makes by default (OpenTelemetry 1.22.0), with these meters. Its one addition is left
+        ///     out: after a server refuses HTTP/2 the exporter replaces its own client, and not one it was given.
+        /// </summary>
+        public static HttpClient CreateClient(OtlpExporterOptions options) => new(s_handler, disposeHandler: false)
+        {
+            Timeout = TimeSpan.FromMilliseconds(options.TimeoutMilliseconds),
+            MaxResponseContentBufferSize = options.MaxResponseSizeBytes
+        };
     }
 }

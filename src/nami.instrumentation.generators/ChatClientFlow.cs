@@ -36,8 +36,13 @@ internal sealed class ChatClientFlow(IAssemblySymbol application, bool isLibrary
     {
         if (value.Parent is IAssignmentOperation assignment && assignment.Target == value) AddWrite(holder);
         if (value.Parent is ISimpleAssignmentOperation simple && simple.Target == value) return;
-        var at = value.Syntax.SpanStart;
-        var captured = holder is ILocalSymbol or IParameterSymbol && IsCaptured(holder, value.Syntax);
+        if (value.Parent is IArgumentOperation { Parameter.RefKind: RefKind.Ref or RefKind.Out } argument)
+        {
+            AddWrite(holder);
+            if (argument.Parameter.RefKind == RefKind.Out) return;
+        }
+
+        var (at, captured) = holder is ILocalSymbol or IParameterSymbol ? ReadOf(holder, value.Syntax) : (0, false);
         Follow(value, member, use =>
         {
             foreach (var read in WithBase(holder))
@@ -163,6 +168,8 @@ internal sealed class ChatClientFlow(IAssemblySymbol application, bool isLibrary
                     return;
                 case IArgumentOperation { Parent: IObjectCreationOperation creation } argument:
                     if (ChatClientShapes.IsBuilder(creation.Type)) return;
+                    // Around the model itself, outside a builder: it asks the model beneath every layer of nami.
+                    if (ChatClientShapes.InvokesTools(creation.Type)) add(new Use(Reach.Unseen));
                     if (ChatClientShapes.IsChatClient(creation.Type))
                     {
                         value = creation;
@@ -262,14 +269,39 @@ internal sealed class ChatClientFlow(IAssemblySymbol application, bool isLibrary
         _ => []
     };
 
-    /// <summary>Read in a lambda or local function that lies within the one the variable belongs to.</summary>
-    private static bool IsCaptured(ISymbol variable, SyntaxNode read)
+    /// <summary>
+    ///     Where a variable is read, and whether a function within the variable's own reads it. A lambda may run any time
+    ///     after its place; a local function runs where it is called, wherever it is written.
+    /// </summary>
+    private static (int At, bool Captured) ReadOf(ISymbol variable, SyntaxNode read)
     {
-        var declaration = variable.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax();
-        return declaration is not null && FunctionAround(read) is { } function && !function.Span.Contains(declaration.Span);
+        if (variable.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() is not { } declaration) return (read.SpanStart, false);
+        var captured = false;
+        var at = read.SpanStart;
+        foreach (var function in read.Ancestors().Where(static ancestor => ancestor is AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax))
+        {
+            if (function.Span.Contains(declaration.Span)) break;
+            captured = true;
+            at = function is LocalFunctionStatementSyntax local ? FirstCall(local, []) : function.SpanStart;
+        }
 
-        static SyntaxNode? FunctionAround(SyntaxNode node) =>
-            node.Ancestors().FirstOrDefault(static ancestor => ancestor is AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax);
+        return (at, captured);
+    }
+
+    private static int FirstCall(LocalFunctionStatementSyntax function, HashSet<SyntaxNode> seen)
+    {
+        if (!seen.Add(function)) return int.MaxValue;
+        var scope = function.Parent is GlobalStatementSyntax { Parent: { } unit } ? unit : function.Parent;
+        var first = int.MaxValue;
+        foreach (var name in scope?.DescendantNodes().OfType<IdentifierNameSyntax>() ?? [])
+        {
+            if (name.Identifier.ValueText != function.Identifier.ValueText || function.Span.Contains(name.Span)) continue;
+            // Called by another local function, it runs where that one is called.
+            var caller = name.Ancestors().TakeWhile(node => node != scope).OfType<LocalFunctionStatementSyntax>().LastOrDefault();
+            first = Math.Min(first, caller is null ? name.SpanStart : FirstCall(caller, seen));
+        }
+
+        return first;
     }
 
     /// <summary>
