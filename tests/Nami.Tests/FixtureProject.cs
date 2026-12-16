@@ -154,15 +154,28 @@ public sealed class FixtureProject : IAsyncDisposable
     }
 }
 
-/// <summary>Compiler diagnostics and the output directory of one build.</summary>
+/// <summary>
+///     Compiler diagnostics and the output directory of one build. A class, not a record: nothing compares two
+///     results, and a record would compare <see cref="RecordedProperties" /> by reference (Ward WD6002).
+/// </summary>
 [PublicAPI]
-public sealed record FixtureBuildResult(
-    int ExitCode,
-    string Output,
-    string Error,
-    string OutputDirectory,
-    string AssemblyName)
+public sealed class FixtureBuildResult(
+    int exitCode,
+    string output,
+    string error,
+    string outputDirectory,
+    string assemblyName)
 {
+    public int ExitCode { get; } = exitCode;
+
+    public string Output { get; } = output;
+
+    public string Error { get; } = error;
+
+    public string OutputDirectory { get; } = outputDirectory;
+
+    public string AssemblyName { get; } = assemblyName;
+
     public ImmutableDictionary<string, string> RecordedProperties { get; init; } =
         ImmutableDictionary<string, string>.Empty;
 
