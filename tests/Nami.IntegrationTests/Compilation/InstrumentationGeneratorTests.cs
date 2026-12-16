@@ -72,7 +72,13 @@ public sealed class InstrumentationGeneratorTests(TestContext context)
                                            using Microsoft.Extensions.AI;
 
                                            Spans.Listen();
-                                           using var chat = args[0] == "own" ? Own() : new SilentModel().AsBuilder().UseFunctionInvocation().Build();
+                                           using var chat = args[0] switch
+                                           {
+                                               "own" => Own(),
+                                               "opaque" => new SilentModel().AsBuilder().Use(inner => new Opaque(inner)).Build(),
+                                               "later" => new SilentModel().AsBuilder().Build().AsBuilder().UseOpenTelemetry().Build(),
+                                               _ => new SilentModel().AsBuilder().UseFunctionInvocation().Build()
+                                           };
                                            Console.WriteLine((await chat.GetResponseAsync("hello")).Text);
 
                                            static IChatClient Own()
@@ -81,6 +87,23 @@ public sealed class InstrumentationGeneratorTests(TestContext context)
                                                var builder = new ChatClientBuilder(new SilentModel());
                                                builder.UseOpenTelemetry();
                                                return builder.Build();
+                                           }
+
+                                           /// A layer of the application that answers no question about what lies beneath it.
+                                           internal sealed class Opaque(IChatClient inner) : IChatClient
+                                           {
+                                               public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages,
+                                                   ChatOptions? options = null, CancellationToken cancellationToken = default) =>
+                                                   inner.GetResponseAsync(messages, options, cancellationToken);
+
+                                               public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
+                                                   IEnumerable<ChatMessage> messages, ChatOptions? options = null,
+                                                   CancellationToken cancellationToken = default) =>
+                                                   inner.GetStreamingResponseAsync(messages, options, cancellationToken);
+
+                                               public object? GetService(Type serviceType, object? serviceKey = null) => null;
+
+                                               public void Dispose() => inner.Dispose();
                                            }
                                            """;
 
@@ -136,6 +159,12 @@ public sealed class InstrumentationGeneratorTests(TestContext context)
         // The application switched it on itself: its telemetry reports and nami's steps aside, so there is no second span.
         var own = await RunAsync(build.NativePath, "own");
         Assert.AreEqual(1, Count(own, ChatSpan), own);
+        // A layer of the application hides what lies beneath: nami's telemetry stays on, the call is not lost.
+        var opaque = await RunAsync(build.NativePath, "opaque");
+        Assert.AreEqual(1, Count(opaque, ChatSpan), opaque);
+        // The application switches it on in a second builder around the built client: still one span.
+        var later = await RunAsync(build.NativePath, "later");
+        Assert.AreEqual(1, Count(later, ChatSpan), later);
     }
 
     [TestMethod]
