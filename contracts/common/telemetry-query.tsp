@@ -11,13 +11,26 @@ scalar TimeSpec extends string;
 @maxLength(256)
 scalar SnapshotId extends string;
 
-@doc("Evidence completeness for the requested window. Unknown counts remain null.")
-model Freshness {
-  @doc("Ingest is complete through this instant for every signal read.")
-  watermark: Timestamp;
+// Signal names shared by freshness and tool contracts; alias emits no separate type.
+alias TelemetrySignal = "traces" | "metrics" | "logs";
 
-  @doc("True only when the requested window ends at or before the watermark.")
+@doc("Evidence completeness for the requested window. Unknown counts and an unobserved watermark remain null.")
+model Freshness {
+  @doc("Ingest is complete through this instant for every observed signal read, or null when none of the read signals have arrived yet.")
+  watermark: Timestamp | null;
+
+  @doc("True only when every signal read has been observed and the requested window ends at or before the watermark.")
   complete: boolean;
+
+  @doc("Signals this tool reads that have never sent telemetry in scope (nothing arrived). Omitted when every read signal has been observed.")
+  @encodedName("application/json", "unobserved_signals")
+  @minItems(1)
+  unobservedSignals?: TelemetrySignal[];
+
+  @doc("Observed signals this tool reads whose watermark is still behind the end of the requested window. Omitted when no observed signal lags.")
+  @encodedName("application/json", "lagging_signals")
+  @minItems(1)
+  laggingSignals?: TelemetrySignal[];
 
   @doc("Records examined, or null when unknown.")
   examined: Count | null;

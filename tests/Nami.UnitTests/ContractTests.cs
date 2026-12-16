@@ -92,6 +92,61 @@ public sealed class ContractTests
     }
 
     [TestMethod]
+    public void Freshness_NullableWatermarkAndSignalLists_ValidateAndRoundTrip()
+    {
+        var unobservedOnly = new Freshness
+        {
+            Watermark = null,
+            Complete = false,
+            UnobservedSignals = ["logs"],
+            Examined = 0,
+            Matched = 0,
+            Returned = 0,
+            Truncated = false
+        };
+        var unobservedJson = ContractJson.Serialize(unobservedOnly);
+        Assert.AreEqual(JsonValueKind.Null, unobservedJson.GetProperty("watermark").ValueKind);
+        Assert.AreSequenceEqual(["logs"],
+            unobservedJson.GetProperty("unobserved_signals").EnumerateArray().Select(static s => s.GetString()).ToArray());
+        Assert.IsFalse(unobservedJson.TryGetProperty("lagging_signals", out _));
+        var roundTripped = ContractJson.Deserialize<Freshness>(unobservedJson);
+        Assert.IsNotNull(roundTripped);
+        Assert.IsNull(roundTripped.Watermark);
+        Assert.IsNotNull(roundTripped.UnobservedSignals);
+        Assert.AreSequenceEqual(["logs"], roundTripped.UnobservedSignals);
+        Assert.IsNull(roundTripped.LaggingSignals);
+
+        var mixed = new Freshness
+        {
+            Watermark = "2026-12-16T12:00:00Z",
+            Complete = false,
+            UnobservedSignals = ["metrics", "logs"],
+            LaggingSignals = ["traces"],
+            Examined = 4,
+            Matched = 2,
+            Returned = 2,
+            Truncated = false
+        };
+        var mixedJson = ContractJson.Serialize(mixed);
+        Assert.AreEqual("2026-12-16T12:00:00Z", mixedJson.GetProperty("watermark").GetString());
+        Assert.AreSequenceEqual(["metrics", "logs"],
+            mixedJson.GetProperty("unobserved_signals").EnumerateArray().Select(static s => s.GetString()).ToArray());
+        Assert.AreSequenceEqual(["traces"],
+            mixedJson.GetProperty("lagging_signals").EnumerateArray().Select(static s => s.GetString()).ToArray());
+
+        foreach (var invalid in new[]
+                 {
+                     """{"watermark":null,"complete":false,"unobserved_signals":[],"examined":0,"matched":0,"returned":0,"truncated":false}""",
+                     """{"watermark":null,"complete":false,"lagging_signals":["profiles"],"examined":0,"matched":0,"returned":0,"truncated":false}""",
+                     """{"watermark":"not-a-timestamp","complete":true,"examined":0,"matched":0,"returned":0,"truncated":false}"""
+                 })
+        {
+            using var doc = JsonDocument.Parse(invalid);
+            Assert.IsNotNull(ContractJson.Validate("Common.Freshness", doc.RootElement), invalid);
+        }
+    }
+
+    [TestMethod]
     [DataRow("9007199254740992", DisplayName = "Too large integer")]
     [DataRow("9007199254740990.5", DisplayName = "Rounded fractional integer")]
     [DataRow("1e-1000", DisplayName = "Underflowed fraction")]

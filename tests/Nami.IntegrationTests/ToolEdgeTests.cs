@@ -264,6 +264,105 @@ public sealed class ToolEdgeTests(TestContext context)
     }
 
     [TestMethod]
+    public async Task Freshness_ObservedSignalLaggingBehindWindowEnd_ReportsLaggingSignalsAndPreservesWatermark()
+    {
+        var clock = new FakeTimeProvider(TestData.s_now);
+        var path = Path.Combine(context.TestTempDirectory ?? throw new InvalidOperationException("No test directory"),
+            "lagging-watermark.duckdb");
+        string snapshotId;
+        var laggedAt = TestData.s_now;
+        var laggedNano = TestData.Nanos(laggedAt);
+        await using (var initial = new DuckDbStore(path, timeProvider: clock))
+        {
+            await StorageTestData.SeedTraces(initial, OtlpData.Traces(TestData.Nanos(TestData.s_now.AddSeconds(-5))),
+                context.CancellationToken);
+            clock.Advance(TimeSpan.FromSeconds(10));
+            var created = await initial.ReadSnapshotAsync("default", ct: context.CancellationToken);
+            snapshotId = created.Id;
+        }
+
+        using (var connection = new DuckDBConnection(
+                   new DuckDBConnectionStringBuilder { DataSource = path }.ConnectionString))
+        {
+            connection.Open();
+            string existingJson;
+            using (var read = connection.CreateCommand())
+            {
+                read.CommandText = "SELECT watermarks_json FROM read_snapshots WHERE snapshot_id = $1";
+                read.Parameters.Add(new DuckDBParameter { Value = snapshotId });
+                existingJson = (string)read.ExecuteScalar()!;
+            }
+
+            var watermarks = JsonNode.Parse(existingJson)!.AsArray();
+            Assert.IsNotEmpty(watermarks);
+            foreach (var entry in watermarks)
+            {
+                var obj = entry!.AsObject();
+                Assert.IsTrue(obj.ContainsKey("watermarkUnixNano"), existingJson);
+                obj["watermarkUnixNano"] = laggedNano;
+            }
+            using var update = connection.CreateCommand();
+            update.CommandText = "UPDATE read_snapshots SET watermarks_json = $1 WHERE snapshot_id = $2";
+            update.Parameters.Add(new DuckDBParameter { Value = watermarks.ToJsonString() });
+            update.Parameters.Add(new DuckDBParameter { Value = snapshotId });
+            Assert.AreEqual(1, update.ExecuteNonQuery());
+        }
+
+        await using var store = new DuckDbStore(path, timeProvider: clock);
+        var snapshot = await store.ReadSnapshotAsync("default", snapshotId, context.CancellationToken);
+        var expectedWatermark = ContractJson.FormatTimestamp(laggedAt);
+
+        var tracesOnly = await RunAsync(store, snapshot, "traces_slowest", "{}");
+        Assert.IsFalse(tracesOnly.IsError, tracesOnly.Content.GetRawText());
+        var tracesFreshness = tracesOnly.Content.GetProperty("freshness");
+        Assert.AreEqual(expectedWatermark, tracesFreshness.GetProperty("watermark").GetString());
+        Assert.IsFalse(tracesFreshness.GetProperty("complete").GetBoolean());
+        Assert.IsFalse(tracesFreshness.TryGetProperty("unobserved_signals", out _));
+        Assert.AreSequenceEqual(["traces"],
+            tracesFreshness.GetProperty("lagging_signals").EnumerateArray().Select(static s => s.GetString()).ToArray());
+
+        var mixed = await RunAsync(store, snapshot, "errors_recent", "{}");
+        Assert.IsFalse(mixed.IsError, mixed.Content.GetRawText());
+        var mixedFreshness = mixed.Content.GetProperty("freshness");
+        Assert.AreEqual(expectedWatermark, mixedFreshness.GetProperty("watermark").GetString());
+        Assert.IsFalse(mixedFreshness.GetProperty("complete").GetBoolean());
+        Assert.AreSequenceEqual(["logs"],
+            mixedFreshness.GetProperty("unobserved_signals").EnumerateArray().Select(static s => s.GetString()).ToArray());
+        Assert.AreSequenceEqual(["traces"],
+            mixedFreshness.GetProperty("lagging_signals").EnumerateArray().Select(static s => s.GetString()).ToArray());
+    }
+
+    [TestMethod]
+    public async Task Freshness_ServiceFilter_UsesOnlyFilteredServiceSignals()
+    {
+        var clock = new FakeTimeProvider(TestData.s_now);
+        await using var store = new DuckDbStore(":memory:", timeProvider: clock);
+        var time = TestData.Nanos(TestData.s_now.AddSeconds(-2));
+        await StorageTestData.SeedTraces(store, OtlpData.Traces(time, service: "alpha", offset: 0),
+            context.CancellationToken);
+        await StorageTestData.SeedLogs(store, OtlpData.Logs(time, service: "alpha"), clock, context.CancellationToken);
+        await StorageTestData.SeedTraces(store, OtlpData.Traces(time, service: "beta", offset: 10),
+            context.CancellationToken);
+        var snapshot = await store.ReadSnapshotAsync("default", ct: context.CancellationToken);
+        var expectedWatermark = ContractJson.FormatTimestamp(snapshot.CapturedAt);
+
+        var beta = await RunAsync(store, snapshot, "errors_recent", "{\"service\":\"beta\"}");
+        Assert.IsFalse(beta.IsError, beta.Content.GetRawText());
+        var betaFreshness = beta.Content.GetProperty("freshness");
+        Assert.AreEqual(expectedWatermark, betaFreshness.GetProperty("watermark").GetString());
+        Assert.IsFalse(betaFreshness.GetProperty("complete").GetBoolean());
+        Assert.AreSequenceEqual(["logs"],
+            betaFreshness.GetProperty("unobserved_signals").EnumerateArray().Select(static s => s.GetString()).ToArray());
+
+        var alpha = await RunAsync(store, snapshot, "errors_recent", "{\"service\":\"alpha\"}");
+        Assert.IsFalse(alpha.IsError, alpha.Content.GetRawText());
+        var alphaFreshness = alpha.Content.GetProperty("freshness");
+        Assert.IsTrue(alphaFreshness.GetProperty("complete").GetBoolean());
+        Assert.IsFalse(alphaFreshness.TryGetProperty("unobserved_signals", out _));
+        Assert.IsFalse(alphaFreshness.TryGetProperty("lagging_signals", out _));
+    }
+
+    [TestMethod]
     public async Task Fields_TraceProjection_OmitsUnrequestedData()
     {
         var clock = new FakeTimeProvider(TestData.s_now);

@@ -185,6 +185,19 @@ export function createServer(engine: Engine, credential: string | null = null): 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
+function signalNames(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
+}
+/** Distinguishes never-sent signals ("nothing arrived") from observed signals lagging behind the window end. */
+function windowStatus(freshness: Record<string, unknown>): string {
+  if (freshness.complete === true) return "complete window";
+  const unobserved = signalNames(freshness.unobserved_signals);
+  const lagging = signalNames(freshness.lagging_signals);
+  const parts: string[] = [];
+  if (unobserved.length > 0) parts.push(`no ${unobserved.join(", ")} received yet (nothing arrived)`);
+  if (lagging.length > 0) parts.push(`${lagging.join(", ")} behind window; ask again after ingestion catches up`);
+  return parts.length > 0 ? `incomplete window: ${parts.join(", and ")}` : "incomplete window; ask again after ingestion catches up";
+}
 /** The age of the answer comes first: a name that is valid in an old state may not be valid today. */
 function conventionsHeadline(result: Record<string, unknown>): string {
   const rows = (value: unknown) => (Array.isArray(value) ? value : []).filter(isRecord);
@@ -205,8 +218,10 @@ function conventionsHeadline(result: Record<string, unknown>): string {
     : unread === 0 ? "every listed name is current" : "";
   const missing = unread === 0 ? ""
     : `${unread} of ${all.length} rows without name or status, which fields left out; ask with both to judge them`;
+  const freshness = isRecord(result.freshness) ? result.freshness : {};
+  const incomplete = freshness.complete === true ? "" : windowStatus(freshness);
   const next = result.next_cursor ? " Repeat conventions_check with next_cursor as cursor." : "";
-  return `conventions_check: ${[verdict, missing].filter(Boolean).join("; ")}. Judged by ${states.join("; ")}.${next}`;
+  return `conventions_check: ${[verdict, missing, incomplete].filter(Boolean).join("; ")}. Judged by ${states.join("; ")}.${next}`;
 }
 function headline(name: string, result: Record<string, unknown>, error: boolean): string {
   if (error) return typeof result.message === "string" ? result.message : "Tool failed.";
@@ -223,5 +238,5 @@ function headline(name: string, result: Record<string, unknown>, error: boolean)
     : name === "sessions_search" ? "Next: sessions_get for a listed session_id."
     : name === "sessions_get" ? "Next: sessions_search for other sessions, or traces_get for a recorded trace_id."
     : "Next: traces_get for a listed trace_id.";
-  return `${name}: ${freshness.returned} results; ${freshness.complete ? "complete window" : "incomplete window; ask again after ingestion catches up"}. ${details.join("; ")} ${next}`;
+  return `${name}: ${freshness.returned} results; ${windowStatus(freshness)}. ${details.join("; ")} ${next}`;
 }

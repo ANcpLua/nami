@@ -266,6 +266,90 @@ public sealed class ToolContractTests(TestContext context)
     }
 
     [TestMethod]
+    public async Task Freshness_TracesOnlyStore_MultiSignalToolsPreserveRealWatermarkAndListUnobservedSignals()
+    {
+        var clock = new FakeTimeProvider(TestData.s_now);
+        await using var store = new DuckDbStore(":memory:", timeProvider: clock);
+        await StorageTestData.SeedTraces(store, OtlpData.Traces(TestData.Nanos(TestData.s_now.AddSeconds(-2))),
+            context.CancellationToken);
+        clock.Advance(TimeSpan.FromSeconds(1));
+        var snapshot = await store.ReadSnapshotAsync("default", ct: context.CancellationToken);
+        var expectedWatermark = ContractJson.FormatTimestamp(snapshot.CapturedAt);
+
+        foreach (var (tool, expectedUnobserved) in new (string Tool, string[] Unobserved)[]
+                 {
+                     ("sources_status", ["metrics", "logs"]),
+                     ("errors_recent", ["logs"]),
+                     ("changes_recent", ["metrics", "logs"]),
+                     ("conventions_check", ["metrics", "logs"])
+                 })
+        {
+            var result = await RunAsync(store, tool, snapshot);
+            Assert.IsFalse(result.IsError, tool + ": " + result.Content.GetRawText());
+            var freshness = result.Content.GetProperty("freshness");
+            Assert.AreEqual(expectedWatermark, freshness.GetProperty("watermark").GetString(), tool);
+            Assert.IsFalse(freshness.GetProperty("complete").GetBoolean(), tool);
+            Assert.AreSequenceEqual(expectedUnobserved,
+                freshness.GetProperty("unobserved_signals").EnumerateArray().Select(static s => s.GetString()).ToArray(),
+                tool);
+            Assert.IsFalse(freshness.TryGetProperty("lagging_signals", out _), tool);
+        }
+
+        var tracesOnly = await RunAsync(store, "traces_slowest", snapshot);
+        Assert.IsFalse(tracesOnly.IsError, tracesOnly.Content.GetRawText());
+        var tracesFreshness = tracesOnly.Content.GetProperty("freshness");
+        Assert.AreEqual(expectedWatermark, tracesFreshness.GetProperty("watermark").GetString());
+        Assert.IsTrue(tracesFreshness.GetProperty("complete").GetBoolean());
+        Assert.IsFalse(tracesFreshness.TryGetProperty("unobserved_signals", out _));
+        Assert.IsFalse(tracesFreshness.TryGetProperty("lagging_signals", out _));
+    }
+
+    [TestMethod]
+    public async Task Freshness_TracesAndMetricsOnlyStore_ListsLogsUnobservedAndPreservesWatermark()
+    {
+        var clock = new FakeTimeProvider(TestData.s_now);
+        await using var store = new DuckDbStore(":memory:", timeProvider: clock);
+        var time = TestData.Nanos(TestData.s_now.AddSeconds(-2));
+        await StorageTestData.SeedTraces(store, OtlpData.Traces(time), context.CancellationToken);
+        await StorageTestData.SeedMetrics(store, OtlpData.Metrics(time), context.CancellationToken);
+        clock.Advance(TimeSpan.FromSeconds(1));
+        var snapshot = await store.ReadSnapshotAsync("default", ct: context.CancellationToken);
+        var expectedWatermark = ContractJson.FormatTimestamp(snapshot.CapturedAt);
+
+        foreach (var tool in new[] { "sources_status", "errors_recent", "changes_recent", "conventions_check" })
+        {
+            var result = await RunAsync(store, tool, snapshot);
+            Assert.IsFalse(result.IsError, tool + ": " + result.Content.GetRawText());
+            var freshness = result.Content.GetProperty("freshness");
+            Assert.AreEqual(expectedWatermark, freshness.GetProperty("watermark").GetString(), tool);
+            Assert.IsFalse(freshness.GetProperty("complete").GetBoolean(), tool);
+            Assert.AreSequenceEqual(["logs"],
+                freshness.GetProperty("unobserved_signals").EnumerateArray().Select(static s => s.GetString()).ToArray(),
+                tool);
+            Assert.IsFalse(freshness.TryGetProperty("lagging_signals", out _), tool);
+        }
+    }
+
+    [TestMethod]
+    public async Task Freshness_LogsSearchOnTracesOnlyStore_ReportsNullWatermarkAndLogsUnobserved()
+    {
+        var clock = new FakeTimeProvider(TestData.s_now);
+        await using var store = new DuckDbStore(":memory:", timeProvider: clock);
+        await StorageTestData.SeedTraces(store, OtlpData.Traces(TestData.Nanos(TestData.s_now.AddSeconds(-2))),
+            context.CancellationToken);
+        var snapshot = await store.ReadSnapshotAsync("default", ct: context.CancellationToken);
+
+        var result = await RunAsync(store, "logs_search", snapshot, "{\"query\":\"order\"}");
+        Assert.IsFalse(result.IsError, result.Content.GetRawText());
+        var freshness = result.Content.GetProperty("freshness");
+        Assert.AreEqual(JsonValueKind.Null, freshness.GetProperty("watermark").ValueKind);
+        Assert.IsFalse(freshness.GetProperty("complete").GetBoolean());
+        Assert.AreSequenceEqual(["logs"],
+            freshness.GetProperty("unobserved_signals").EnumerateArray().Select(static s => s.GetString()).ToArray());
+        Assert.IsFalse(freshness.TryGetProperty("lagging_signals", out _));
+    }
+
+    [TestMethod]
     public async Task Since_Boundaries_HalfOpenAgainstWatermark()
     {
         var clock = new FakeTimeProvider(TestData.s_now);

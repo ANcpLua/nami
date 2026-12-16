@@ -382,10 +382,17 @@ public sealed class Freshness
     public const long MatchedMaximum = 9007199254740991;
     public const long ReturnedMinimum = 0;
     public const long ReturnedMaximum = 9007199254740991;
+    [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
     [JsonPropertyName("watermark")]
-    public required string Watermark { get; init; }
+    public required string? Watermark { get; init; }
     [JsonPropertyName("complete")]
     public required bool Complete { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("unobserved_signals")]
+    public IReadOnlyList<string>? UnobservedSignals { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("lagging_signals")]
+    public IReadOnlyList<string>? LaggingSignals { get; init; }
     [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<long>))]
     [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
     [JsonPropertyName("examined")]

@@ -721,4 +721,158 @@ public sealed class HostTransportTests(TestContext context)
         var svc = Assert.ContainsSingle(sources.GetProperty("services").EnumerateArray().ToArray());
         Assert.AreEqual("checkout", svc.GetProperty("service").GetString());
     }
+
+    [TestMethod]
+    [Timeout(90000, CooperativeCancellation = true)]
+    public async Task Freshness_TracesOnlyStore_PreservesWatermarkAndHeadlineNamesUnobservedSignals()
+    {
+        await using var host = await McpHarness.StartAsync(TestData.HostBinary, false,
+            context.TestTempDirectory ?? throw new InvalidOperationException("Missing test temp directory"),
+            context.CancellationToken);
+        var before = TimeProvider.System.GetUtcNow().AddSeconds(-1);
+        using var response = await host.SendJsonAsync("traces",
+            OtlpData.Traces(TestData.Nanos(before)), context.CancellationToken);
+        Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+
+        foreach (var (tool, expectedUnobserved) in new (string Tool, string[] Unobserved)[]
+                 {
+                     ("sources_status", ["metrics", "logs"]),
+                     ("errors_recent", ["logs"]),
+                     ("changes_recent", ["metrics", "logs"]),
+                     ("conventions_check", ["metrics", "logs"])
+                 })
+        {
+            var call = await host.CallAsync(tool, "{}", context.CancellationToken);
+            Assert.AreNotEqual(true, call.IsError, tool);
+            var freshness = Content(call).GetProperty("freshness");
+            var watermarkText = freshness.GetProperty("watermark").GetString();
+            Assert.IsNotNull(watermarkText, tool);
+            Assert.IsTrue(DateTimeOffset.Parse(watermarkText, CultureInfo.InvariantCulture) >= before,
+                $"{tool}: watermark {watermarkText} preceded send time {before}");
+            Assert.IsFalse(freshness.GetProperty("complete").GetBoolean(), tool);
+            Assert.AreSequenceEqual(expectedUnobserved,
+                freshness.GetProperty("unobserved_signals").EnumerateArray().Select(static s => s.GetString()).ToArray(),
+                tool);
+            Assert.IsFalse(freshness.TryGetProperty("lagging_signals", out _), tool);
+
+            var headline = Assert.IsExactInstanceOfType<TextContentBlock>(call.Content[0]).Text;
+            Assert.Contains("nothing arrived", headline, tool + ": " + headline);
+            Assert.Contains(string.Join(", ", expectedUnobserved), headline, tool + ": " + headline);
+            Assert.DoesNotContain("ask again after ingestion catches up", headline, tool + ": " + headline);
+        }
+
+        var logs = await host.CallAsync("logs_search", """{"query":"order"}""", context.CancellationToken);
+        Assert.AreNotEqual(true, logs.IsError);
+        var logsFreshness = Content(logs).GetProperty("freshness");
+        Assert.AreEqual(JsonValueKind.Null, logsFreshness.GetProperty("watermark").ValueKind);
+        Assert.IsFalse(logsFreshness.GetProperty("complete").GetBoolean());
+        Assert.AreSequenceEqual(["logs"],
+            logsFreshness.GetProperty("unobserved_signals").EnumerateArray().Select(static s => s.GetString()).ToArray());
+        Assert.IsFalse(logsFreshness.TryGetProperty("lagging_signals", out _));
+        var logsHeadline = Assert.IsExactInstanceOfType<TextContentBlock>(logs.Content[0]).Text;
+        Assert.Contains("no logs received yet (nothing arrived)", logsHeadline);
+        Assert.DoesNotContain("ask again after ingestion catches up", logsHeadline);
+
+        var traces = await host.CallAsync("traces_slowest", "{}", context.CancellationToken);
+        Assert.AreNotEqual(true, traces.IsError);
+        var tracesFreshness = Content(traces).GetProperty("freshness");
+        Assert.IsTrue(tracesFreshness.GetProperty("complete").GetBoolean());
+        Assert.IsFalse(tracesFreshness.TryGetProperty("unobserved_signals", out _));
+        Assert.IsFalse(tracesFreshness.TryGetProperty("lagging_signals", out _));
+        Assert.Contains("complete window", Assert.IsExactInstanceOfType<TextContentBlock>(traces.Content[0]).Text);
+    }
+
+    [TestMethod]
+    [Timeout(90000, CooperativeCancellation = true)]
+    public async Task Freshness_LaggingObservedSignal_HeadlineStillAdvisesRetry()
+    {
+        var directory = context.TestTempDirectory ?? throw new InvalidOperationException("Missing test temp directory");
+        string snapshotId;
+        await using (var initial = await McpHarness.StartAsync(TestData.HostBinary, false, directory,
+                         context.CancellationToken))
+        {
+            using var response = await initial.SendJsonAsync("traces",
+                OtlpData.Traces(TestData.Nanos(TimeProvider.System.GetUtcNow().AddSeconds(-5))),
+                context.CancellationToken);
+            Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+            var seedCall = await initial.CallAsync("traces_slowest", "{}", context.CancellationToken);
+            Assert.AreNotEqual(true, seedCall.IsError);
+            snapshotId = Content(seedCall).GetProperty("snapshot_id").GetString()!;
+        }
+
+        ulong laggedNano;
+        using (var connection = new DuckDB.NET.Data.DuckDBConnection(
+                   new DuckDB.NET.Data.DuckDBConnectionStringBuilder
+                   {
+                       DataSource = Path.Combine(directory, "nami.duckdb")
+                   }.ConnectionString))
+        {
+            connection.Open();
+            ulong capturedAt;
+            string existingJson;
+            using (var read = connection.CreateCommand())
+            {
+                read.CommandText =
+                    "SELECT CAST(captured_at_unix_nano AS VARCHAR), watermarks_json FROM read_snapshots WHERE snapshot_id = $1";
+                read.Parameters.Add(new DuckDB.NET.Data.DuckDBParameter { Value = snapshotId });
+                using var reader = read.ExecuteReader();
+                Assert.IsTrue(reader.Read());
+                capturedAt = ulong.Parse(reader.GetString(0), CultureInfo.InvariantCulture);
+                existingJson = reader.GetString(1);
+            }
+
+            laggedNano = capturedAt - 30_000_000_000UL;
+            var watermarks = JsonNode.Parse(existingJson)!.AsArray();
+            Assert.IsNotEmpty(watermarks);
+            foreach (var entry in watermarks)
+            {
+                var obj = entry!.AsObject();
+                Assert.IsTrue(obj.ContainsKey("watermarkUnixNano"), existingJson);
+                obj["watermarkUnixNano"] = laggedNano;
+            }
+            using var update = connection.CreateCommand();
+            update.CommandText = "UPDATE read_snapshots SET watermarks_json = $1 WHERE snapshot_id = $2";
+            update.Parameters.Add(new DuckDB.NET.Data.DuckDBParameter { Value = watermarks.ToJsonString() });
+            update.Parameters.Add(new DuckDB.NET.Data.DuckDBParameter { Value = snapshotId });
+            Assert.AreEqual(1, update.ExecuteNonQuery());
+        }
+
+        var expectedWatermark = ContractJson.FormatTimestamp(DateTimeOffset.UnixEpoch.AddTicks((long)(laggedNano / 100)));
+        await using var host = await McpHarness.StartAsync(TestData.HostBinary, false, directory,
+            context.CancellationToken);
+        var snapshotArg = new JsonObject { ["snapshot_id"] = snapshotId }.ToJsonString();
+
+        var laggingOnly = await host.CallAsync("traces_slowest", snapshotArg, context.CancellationToken);
+        Assert.AreNotEqual(true, laggingOnly.IsError);
+        var laggingFreshness = Content(laggingOnly).GetProperty("freshness");
+        Assert.AreEqual(expectedWatermark, laggingFreshness.GetProperty("watermark").GetString());
+        Assert.IsFalse(laggingFreshness.GetProperty("complete").GetBoolean());
+        Assert.IsFalse(laggingFreshness.TryGetProperty("unobserved_signals", out _));
+        Assert.AreSequenceEqual(["traces"],
+            laggingFreshness.GetProperty("lagging_signals").EnumerateArray().Select(static s => s.GetString()).ToArray());
+        var laggingHeadline = Assert.IsExactInstanceOfType<TextContentBlock>(laggingOnly.Content[0]).Text;
+        Assert.Contains("traces behind window", laggingHeadline);
+        Assert.Contains("ask again after ingestion catches up", laggingHeadline);
+
+        var mixed = await host.CallAsync("errors_recent", snapshotArg, context.CancellationToken);
+        Assert.AreNotEqual(true, mixed.IsError);
+        var mixedFreshness = Content(mixed).GetProperty("freshness");
+        Assert.AreEqual(expectedWatermark, mixedFreshness.GetProperty("watermark").GetString());
+        Assert.IsFalse(mixedFreshness.GetProperty("complete").GetBoolean());
+        Assert.AreSequenceEqual(["logs"],
+            mixedFreshness.GetProperty("unobserved_signals").EnumerateArray().Select(static s => s.GetString()).ToArray());
+        Assert.AreSequenceEqual(["traces"],
+            mixedFreshness.GetProperty("lagging_signals").EnumerateArray().Select(static s => s.GetString()).ToArray());
+        var mixedHeadline = Assert.IsExactInstanceOfType<TextContentBlock>(mixed.Content[0]).Text;
+        Assert.Contains("no logs received yet (nothing arrived)", mixedHeadline);
+        Assert.Contains("traces behind window", mixedHeadline);
+        Assert.Contains("ask again after ingestion catches up", mixedHeadline);
+
+        var conventions = await host.CallAsync("conventions_check", snapshotArg, context.CancellationToken);
+        Assert.AreNotEqual(true, conventions.IsError);
+        var conventionsHeadline = Assert.IsExactInstanceOfType<TextContentBlock>(conventions.Content[0]).Text;
+        Assert.Contains("no metrics, logs received yet (nothing arrived)", conventionsHeadline);
+        Assert.Contains("traces behind window", conventionsHeadline);
+        Assert.Contains("ask again after ingestion catches up", conventionsHeadline);
+    }
 }
