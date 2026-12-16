@@ -22,5 +22,7 @@
     <ProjectReference Include="../../src/nami.instrumentation.generators/nami.instrumentation.generators.csproj" ReferenceOutputAssembly="false" OutputItemType="Content" CopyToOutputDirectory="PreserveNewest" SetTargetFramework="TargetFramework=netstandard2.0"/>
     <PackageReference Include="Anthropic"/>
     <PackageReference Include="Microsoft.Extensions.AI"/>
+    <PackageReference Include="Microsoft.Extensions.AI.OpenAI"/>
+    <PackageReference Include="OpenAI"/>
   </ItemGroup>
 </Project>
