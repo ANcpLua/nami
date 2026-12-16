@@ -7,7 +7,7 @@ RUN bun install --frozen-lockfile
 COPY src/nami.mcp/ ./
 RUN bun run build
 
-FROM mcr.microsoft.com/dotnet/sdk:11.0.101@sha256:c1d04c8abb2a222dbf822f04d7bdf9d7a5149d28ca58f3be4309d101b3b3ce65 AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0.101@sha256:2a660309f71c98a08ed4f643fa97af262918c1ceb692121c05b08ad9b5e36e01 AS build
 WORKDIR /source
 RUN apt-get update && apt-get install -y --no-install-recommends clang zlib1g-dev && rm -rf /var/lib/apt/lists/*
 COPY . .
