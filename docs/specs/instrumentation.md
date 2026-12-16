@@ -110,8 +110,8 @@ nach einer unbehandelten Ausnahme und bei SIGTERM, SIGINT und SIGHUP. Für die l
 gestoppt wurde (gemessen am 2026-12-16). Ein Signal, das die Anwendung selbst behandelt, bleibt ihres. Antwortet der
 Empfänger nicht, wartet der Prozess höchstens fünf Sekunden.
 
-**Testprojekte.** Testprojekte bleiben ohne `NamiExport=true` still (Entscheidung Alexander, 2026-12-16): nichts wird
-ungefragt instrumentiert, und `NAMI003` wird dort nicht gemeldet. Gemessen am 2026-12-16 mit .NET SDK 11.0.101 auf
+**Testprojekte.** In Testprojekten startet nami ohne `NamiExport=true` keinen Export (`NamiStartup`) und meldet kein
+`NAMI003` (Entscheidung Alexander, 2026-12-16). Gemessen am 2026-12-16 mit .NET SDK 11.0.101 auf
 `net11.0`: `xunit.v3.mtp-v2` 4.0.4 mit `Microsoft.Testing.Platform` 2.5.3 setzt `IsTestProject=true` und
 `IsTestingPlatformApplication=true`; `MSTest.Sdk` 4.5.2 und `MSTest` 4.5.3 mit `Microsoft.Testing.Platform` 2.5.3
 lassen `IsTestProject` leer und setzen `IsTestingPlatformApplication=true`. Der Generator prüft daher beide
