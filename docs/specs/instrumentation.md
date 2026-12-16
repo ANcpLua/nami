@@ -180,8 +180,9 @@ der Stelle nimmt sie zurück.
   nativ veröffentlicht (Warnungen sind dort Fehler, also ohne IL-Warnung) und läuft gegen das veröffentlichte nami
   und ein lokales Modell. `traces_get` liefert einen Trace: `orchestrate_tools` als Wurzel, zwei `chat`, darunter
   je ein `POST`, `execute_tool get_forecast` und darunter `tools/call get_forecast` aus dem Serverprozess.
-- `./eng/test.sh --suite Integration --filter 'FullyQualifiedName~InstrumentationGeneratorTests'`: alle Fixture-Apps
-  konsumieren das gepackte `Nami.Instrumentation`-Paket. Nativ genau ein `chat`-Span je Modellaufruf, auch gestreamt:
+- `./eng/test.sh --suite Integration --filter 'FullyQualifiedName~InstrumentationGeneratorTests'`: die Paket-Fixtures
+  konsumieren das gepackte `Nami.Instrumentation`-Paket (nur der ABI-Fehltest referenziert Bibliotheks- und
+  Generator-Assembly getrennt). Nativ genau ein `chat`-Span je Modellaufruf, auch gestreamt:
   nichts eingeschaltet, von der Anwendung selbst eingeschaltet, eine Schicht der Anwendung, die `GetService` nicht
   beantwortet, ein zweiter Builder um den gebauten Client, der erste Client neben diesem zweiten, ein Werkzeug, das
   den ersten Client fragt, auch aus einem eigenen Trace, ein Router über zwei gebauten Clients, gemeldet von nami oder

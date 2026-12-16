@@ -15,9 +15,9 @@
     <PackageReference Include="Grpc.Net.Client"/>
   </ItemGroup>
   <ItemGroup>
-    <!-- InstrumentationGeneratorTests and InstrumentationExportTests: the fixture applications take nami's library
-         and generator from this output directory and the versions of their packages from the assemblies referenced
-         here, so the pins stay in one place. -->
+    <!-- InstrumentationGeneratorTests and InstrumentationExportTests: fixture applications consume the packed
+         Nami.Instrumentation package; the ABI mismatch test loads Nami.Instrumentation.Generators.dll from this
+         output directory, and the remaining package references keep tested library versions pinned in one place. -->
     <ProjectReference Include="../../src/nami.instrumentation/nami.instrumentation.csproj"/>
     <ProjectReference Include="../../src/nami.instrumentation.generators/nami.instrumentation.generators.csproj" ReferenceOutputAssembly="false" OutputItemType="Content" CopyToOutputDirectory="PreserveNewest" SetTargetFramework="TargetFramework=netstandard2.0"/>
     <PackageReference Include="Anthropic"/>

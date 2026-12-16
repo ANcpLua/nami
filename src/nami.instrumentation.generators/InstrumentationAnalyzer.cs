@@ -63,12 +63,14 @@ public sealed class InstrumentationAnalyzer : DiagnosticAnalyzer
     {
         context.EnableConcurrentExecution();
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
-        context.RegisterCompilationAction(NameLibraries);
         context.RegisterCompilationStartAction(static start =>
         {
-            if (RuntimeAbi.From(start.Compilation).State == RuntimeAbiState.Mismatched) return;
+            var abi = RuntimeAbi.From(start.Compilation);
+            if (abi.State == RuntimeAbiState.Mismatched) return;
+            var referencesRuntime = abi.State == RuntimeAbiState.Matched;
+            start.RegisterCompilationEndAction(NameLibraries);
             if (start.Compilation.Options.OutputKind is OutputKind.ConsoleApplication or OutputKind.WindowsApplication &&
-                ChatClientShapes.ReferencesRuntime(start.Compilation) &&
+                referencesRuntime &&
                 ExportChoice.From(start.Options.AnalyzerConfigOptionsProvider.GlobalOptions) is null)
                 start.RegisterOperationAction(NameOwnExport, OperationKind.Invocation);
             if (start.Compilation.GetTypeByMetadataName("Microsoft.Extensions.AI.ChatClientBuilder") is null) return;
@@ -77,7 +79,7 @@ public sealed class InstrumentationAnalyzer : DiagnosticAnalyzer
             var clients = new ConcurrentDictionary<ITypeSymbol, bool>(SymbolEqualityComparer.Default);
             var flow = new ChatClientFlow(start.Compilation.Assembly, start.Compilation.Options.OutputKind == OutputKind.DynamicallyLinkedLibrary);
             var builders = new ConcurrentBag<BuilderUse>();
-            var canIntercept = ChatClientShapes.CanIntercept(start.Compilation);
+            var canIntercept = ChatClientShapes.CanIntercept(start.Compilation, referencesRuntime);
             var origins = new ConcurrentBag<(IOperation Client, ISymbol Member, string Name, Sureness Sure)>();
             start.RegisterOperationAction(operation => ReadBuilder(operation, builders, canIntercept), OperationKind.Invocation,
                 OperationKind.LocalReference, OperationKind.ParameterReference, OperationKind.FieldReference, OperationKind.PropertyReference);
@@ -135,7 +137,6 @@ public sealed class InstrumentationAnalyzer : DiagnosticAnalyzer
 
     private static void NameLibraries(CompilationAnalysisContext context)
     {
-        if (RuntimeAbi.From(context.Compilation).State == RuntimeAbiState.Mismatched) return;
         foreach (var assembly in context.Compilation.SourceModule.ReferencedAssemblySymbols)
         {
             var (library, tried, how) = s_tried.FirstOrDefault(entry => entry.Assembly == assembly.Identity.Name);

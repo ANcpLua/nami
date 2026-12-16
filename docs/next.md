@@ -75,6 +75,10 @@ Alexander prefers a plain list of what works, what does not and what nobody has 
   publish workflow yet). No real application has used it.
 - `NAMI004` checks generator/library ABI compatibility at compile time only: nothing checks a pre-compiled third-party
   library built against an older ABI when loaded at runtime beside a newer `Nami.Instrumentation.dll`.
+- Direct CLI builds of `samples/Nami.Uninstrumented` read `artifacts/package/release` (with an isolated
+  `artifacts/sample-packages` cache in `samples/Nami.Uninstrumented/NuGet.Config`), so packing Release first is
+  required before building the sample directly; `UninstrumentedApplicationTests` passes the active build configuration's
+  package folder and a temporary cache.
 - Nobody has tried `Nami.Instrumentation` in an external repository outside this checkout (only `samples/Nami.Uninstrumented`
   and isolated `FixtureProject` builds against a local directory feed), on Windows, on any target framework other than
   `net11.0` (`lib/net11.0` only), or through a transitive `ProjectReference` chain where only a library project sets

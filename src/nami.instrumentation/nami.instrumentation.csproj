@@ -9,7 +9,10 @@
     <Description>Automatic OpenTelemetry instrumentation for .NET applications reporting to nami: subscribes to every ActivitySource and Meter, exports over OTLP, and enables Microsoft.Extensions.AI telemetry at compile time without runtime IL rewriting (NativeAOT-compatible).</Description>
     <IsAotCompatible>true</IsAotCompatible>
     <IsPackable>true</IsPackable>
-    <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
+    <!-- Gate on explicit `dotnet pack` (_IsPacking=true): NuGet omits Build from GenerateNuspecDependsOn whenever
+         GeneratePackageOnBuild is true, which would otherwise break standalone `dotnet pack` on a clean tree or
+         repack a stale assembly after edits (SDK 11.0.101 NuGet.Build.Tasks.Pack.targets:54-60). -->
+    <GeneratePackageOnBuild Condition="'$(_IsPacking)' != 'true'">true</GeneratePackageOnBuild>
     <IncludeSymbols>true</IncludeSymbols>
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
   </PropertyGroup>
