@@ -45,6 +45,9 @@ public sealed class InstrumentationExportTests(TestContext context)
                                             Console.WriteLine("started");
                                             """;
 
+    /// <summary>Headers the exporter rejects, with a key nobody may see.</summary>
+    private const string Secret = "authorization a-key-in-no-pair";
+
     private static readonly string[] s_everything = [Metrics, Traces];
 
     [TestMethod]
@@ -55,7 +58,7 @@ public sealed class InstrumentationExportTests(TestContext context)
         var build = await Application(project, EndingsProgram).PublishAsync(true, context.CancellationToken);
         Assert.AreEqual(0, build.ExitCode, build.Output + build.Error);
 
-        var requests = new ConcurrentQueue<string>();
+        var requests = new ConcurrentQueue<(string Path, string Body)>();
         var builder = LoopbackHost.CreateBuilder();
         builder.WebHost.ConfigureKestrel(static kestrel =>
         {
@@ -65,8 +68,9 @@ public sealed class InstrumentationExportTests(TestContext context)
         var collector = builder.Build();
         collector.MapPost("/{**path}", async http =>
         {
-            await http.Request.Body.CopyToAsync(Stream.Null, http.RequestAborted);
-            requests.Enqueue(http.Request.Path);
+            // The names in a protobuf message are plain UTF-8.
+            using var body = new StreamReader(http.Request.Body);
+            requests.Enqueue((http.Request.Path, await body.ReadToEndAsync(http.RequestAborted)));
         });
         await collector.StartAsync(context.CancellationToken);
         try
@@ -81,7 +85,7 @@ public sealed class InstrumentationExportTests(TestContext context)
             Assert.AreSequenceEqual(new[] { GrpcTraces, Metrics }, await ReceivedAfterAsync("plain", 0,
                 ("OTEL_EXPORTER_OTLP_TRACES_PROTOCOL", "grpc"), ("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", endpoints[1])));
             // The exporter rejects these headers with an exception, in a module initializer.
-            Assert.IsEmpty(await ReceivedAfterAsync("plain", 0, ("OTEL_EXPORTER_OTLP_HEADERS", "no pair")));
+            Assert.IsEmpty(await ReceivedAfterAsync("plain", 0, ("OTEL_EXPORTER_OTLP_HEADERS", Secret)));
 
             async Task<string[]> ReceivedAfterAsync(string ending, int exitCode, params (string Name, string Value)[] settings)
             {
@@ -90,7 +94,10 @@ public sealed class InstrumentationExportTests(TestContext context)
                     [("OTEL_EXPORTER_OTLP_ENDPOINT", endpoints[0]), .. settings]);
                 Assert.AreEqual(exitCode, run.ExitCode, run.Output + run.Error);
                 Assert.Contains("started", run.Output);
-                return requests.Distinct().Order(StringComparer.Ordinal).ToArray();
+                // The application makes no HTTP request: nami's own export is not its traffic.
+                foreach (var (path, body) in requests) Assert.DoesNotContain("System.Net.Http", body, path);
+                Assert.DoesNotContain(Secret, run.Output + run.Error);
+                return requests.Select(static request => request.Path).Distinct().Order(StringComparer.Ordinal).ToArray();
             }
         }
         finally
@@ -124,9 +131,10 @@ public sealed class InstrumentationExportTests(TestContext context)
         async Task<bool> StartsNamiAsync(FixtureBuildResult application)
         {
             var run = await RunAsync(new ProcessStartInfo(ChildProcess.DotnetHost, [application.AssemblyPath]),
-                [("OTEL_EXPORTER_OTLP_HEADERS", "no pair")]);
+                [("OTEL_EXPORTER_OTLP_HEADERS", Secret)]);
             Assert.AreEqual(0, run.ExitCode, run.Output + run.Error);
-            return run.Error.Contains("nami exports no telemetry of OwnExport", StringComparison.Ordinal);
+            return run.Error.Contains("nami exports no telemetry of OwnExport", StringComparison.Ordinal) &&
+                   run.Error.Contains("Set here: OTEL_EXPORTER_OTLP_HEADERS", StringComparison.Ordinal);
         }
     }
 
