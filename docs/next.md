@@ -126,7 +126,7 @@ Alexander prefers a plain list of what works, what does not and what nobody has 
    the PRD keeps the analysis tools read-only; and nami may run on another machine than the code, so it diagnoses
    coverage gaps and names the minimal change while the agent or developer edits locally. Alexander confirmed all 7
    design forks (`1A`–`7A`) on 2026-12-16 in [specs/agent-tools.md](specs/agent-tools.md), and Slice 1
-   (`instrumentation_status`) is in progress. Build-time `NAMI001`–`NAMI003` over OTLP (Option B in
+   (`instrumentation_status`) is in progress. Build-time `NAMI001`–`NAMI003` over OTLP (Fork 4, Option B in
    [specs/agent-tools.md](specs/agent-tools.md)) is the first candidate after Sunday, because the directory connector
    is remote-only and its users never see build diagnostics; decide it then, not now.
 2. ~~**A package, with a version between generator and library.**~~ Done on 2026-12-16 (local pack, not published to
