@@ -173,12 +173,16 @@ public sealed class InstrumentationAnalyzer : DiagnosticAnalyzer
         }
 
         if (!ChatClientShapes.IsBuilder(context.Operation.Type) || HolderOf(context.Operation) is not { } builder) return;
-        var call = context.Operation.Parent is IArgumentOperation argument ? argument.Parent : context.Operation.Parent as IInvocationOperation;
+        var argument = context.Operation.Parent as IArgumentOperation;
+        var call = argument is not null ? argument.Parent : context.Operation.Parent as IInvocationOperation;
         if (call is not (IInvocationOperation or IObjectCreationOperation)) return;
         var builds = call is IInvocationOperation invocation && ChatClientShapes.IsBuild(invocation.TargetMethod);
-        // A method of the application that takes the builder builds it if it builds its parameter.
-        var taken = (context.Operation.Parent as IArgumentOperation)?.Parameter;
-        builders.Add(new BuilderUse(builder, call, builds, builds || ChatClientShapes.IsBuilder(call.Type) ? null : taken));
+        // A method of the application that takes the builder builds or extends it if it does so to its parameter.
+        var taken = argument?.Parameter is { } parameter &&
+                    SymbolEqualityComparer.Default.Equals(parameter.ContainingAssembly, context.Compilation.Assembly)
+            ? parameter
+            : null;
+        builders.Add(new BuilderUse(builder, call, builds, taken));
     }
 
     private static ISymbol? HolderOf(IOperation operation) => operation switch
@@ -196,14 +200,19 @@ public sealed class InstrumentationAnalyzer : DiagnosticAnalyzer
     /// </summary>
     private static IEnumerable<IOperation> LateLayers(ConcurrentBag<BuilderUse> builders)
     {
-        return builders.Where(layer => !layer.Builds && layer.PassedTo is null && builders.Any(build =>
-                SymbolEqualityComparer.Default.Equals(build.Builder, layer.Builder) && IsBefore(build.Call.Syntax, layer.Call.Syntax) &&
-                (build.Builds || IsBuilt(build.PassedTo, []))))
+        return builders.Where(layer => Adds(layer) && builders.Any(build =>
+                SymbolEqualityComparer.Default.Equals(build.Builder, layer.Builder) && IsBefore(build.Call.Syntax, layer.Call.Syntax) && Built(build)))
             .Select(static layer => layer.Call);
 
-        bool IsBuilt(ISymbol? parameter, HashSet<ISymbol> seen) =>
-            parameter is not null && seen.Add(parameter) &&
-            builders.Any(use => SymbolEqualityComparer.Default.Equals(use.Builder, parameter) && (use.Builds || IsBuilt(use.PassedTo, seen)));
+        bool Built(BuilderUse use, HashSet<ISymbol>? seen = null) =>
+            use.Builds || (use.PassedTo is { } parameter && (seen ??= new HashSet<ISymbol>(SymbolEqualityComparer.Default)).Add(parameter) &&
+                           builders.Any(next => SymbolEqualityComparer.Default.Equals(next.Builder, parameter) && Built(next, seen)));
+
+        bool Adds(BuilderUse use, HashSet<ISymbol>? seen = null) =>
+            !use.Builds && (use.PassedTo is not { } parameter
+                ? ChatClientShapes.IsBuilder(use.Call.Type)
+                : (seen ??= new HashSet<ISymbol>(SymbolEqualityComparer.Default)).Add(parameter) &&
+                  builders.Any(next => SymbolEqualityComparer.Default.Equals(next.Builder, parameter) && Adds(next, seen)));
     }
 
     private static bool IsBefore(SyntaxNode build, SyntaxNode layer) =>

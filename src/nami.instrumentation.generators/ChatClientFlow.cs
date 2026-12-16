@@ -196,7 +196,11 @@ internal sealed class ChatClientFlow(IAssemblySymbol application, bool isLibrary
 
                     return;
                 case IMethodReferenceOperation reference when reference.Instance == value:
-                    if (Ask(reference.Method.Name) == Reach.Called || IsOwn(reference.Method)) add(new Use(Reach.Unseen));
+                    if (Ask(reference.Method.Name) is { } doesReference)
+                    {
+                        if (doesReference == Reach.Called) add(new Use(Reach.Unseen));
+                    }
+                    else if (IsOwn(reference.Method)) add(new Use(Reach.Unseen));
                     return;
                 case IMemberReferenceOperation:
                     return;
@@ -307,7 +311,9 @@ internal sealed class ChatClientFlow(IAssemblySymbol application, bool isLibrary
         foreach (var name in scope?.DescendantNodes().OfType<IdentifierNameSyntax>() ?? [])
         {
             if (name.Identifier.ValueText != function.Identifier.ValueText || function.Span.Contains(name.Span) ||
-                (name.Parent is MemberAccessExpressionSyntax access && access.Name == name) || name.Parent is MemberBindingExpressionSyntax) continue;
+                (name.Parent is MemberAccessExpressionSyntax access && access.Name == name) ||
+                name.Parent is MemberBindingExpressionSyntax or NameColonSyntax or NameEqualsSyntax ||
+                (name.Parent is AssignmentExpressionSyntax { Parent: InitializerExpressionSyntax } assignment && assignment.Left == name)) continue;
             // Called by another local function, it runs where that one is called.
             var caller = name.Ancestors().TakeWhile(node => node != scope).OfType<LocalFunctionStatementSyntax>().LastOrDefault();
             first = Math.Min(first, caller is null ? name.SpanStart : FirstCall(caller, seen));
