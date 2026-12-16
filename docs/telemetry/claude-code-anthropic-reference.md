@@ -3,12 +3,30 @@
 **Core OpenTelemetry Semantic Conventions:**
 [`v1.45.0`](https://github.com/open-telemetry/semantic-conventions/releases/tag/v1.45.0)  
 **GenAI Semantic Conventions:**
-[`open-telemetry/semantic-conventions-genai`](https://github.com/open-telemetry/semantic-conventions-genai). The core
-repository deprecated every `gen_ai.*` definition and moved it there. The GenAI repository publishes no release tags,
-so pin it by commit; using it together with core v1.45.0 is this project's choice, not a pairing that upstream
-publishes. Every `gen_ai.*` name below has Development stability.  
+[`open-telemetry/semantic-conventions-genai`](https://github.com/open-telemetry/semantic-conventions-genai) commit
+[`c88deb28`](https://github.com/open-telemetry/semantic-conventions-genai/tree/c88deb2806025eff4778cf9e5ab09994072f0c47)
+(15 Dec 2026), the commit `registry/generate.py` pins. The core repository deprecated every `gen_ai.*` definition and moved it there. Every `gen_ai.*` name
+below has Development stability.
+- The GenAI repository's only release is [`v0.1.0`](https://github.com/open-telemetry/semantic-conventions-genai/tree/v0.1.0)
+  (21 Nov 2026); the changes after it used here are unreleased, and their dates name the day they reached `main`.
+- `v0.1.0`, `c88deb28` and `main` declare core v1.45.0 as their dependency (`model/manifest.yaml`), so this pairing is the
+  one upstream declares.
+- **Why not core v1.46.0** (14 Dec 2026), as of 16 Dec: GenAI `main` has not moved to it. Renovate's upgrade
+  ([#846](https://github.com/open-telemetry/semantic-conventions-genai/pull/846)) is open with a failing required
+  check, and a maintainer's upgrade ([#859](https://github.com/open-telemetry/semantic-conventions-genai/pull/859))
+  was closed unmerged on 16 Dec. They name two breaks:
+  - v1.46.0 renamed span ids to `{area}.{kind}.{name}`, so refinements of `http.server` and `rpc.grpc.call.server`
+    must now name `http.server.request` and `grpc.server.call`;
+  - Weaver v0.29.0 does not load the published `semconv-dev/1.46.0-dev` schema URL without a `registry_path`.
+
+  v1.46.0 changes no GenAI definition. It does deprecate `session.id`, which Claude Code sends (§3.2), and moves it
+  to [semantic-conventions-client-side](https://github.com/open-telemetry/semantic-conventions-client-side).
+- The next commit on `main`, `45c88dc` (#797, 16 Dec), moved the GenAI docs: the registry page is now
+  `docs/gen-ai/registry/README.md` and the Anthropic page `docs/anthropic/README.md`. Links to `main` under the old
+  paths no longer resolve, which is why every link here names `c88deb28`. It changed no attribute definition and no
+  JSON schema.  
 **Protocol:** [OpenTelemetry Protocol (OTLP)](https://opentelemetry.io/docs/specs/otlp/)  
-**Vendor sources, read on 16 Nov 2026:**
+**Vendor sources, read on 16 Dec 2026:**
 - Claude Code: [Monitoring](https://code.claude.com/docs/en/monitoring-usage).
 - Claude API: [OpenTelemetry span reference](https://platform.claude.com/docs/en/api/opentelemetry/spans) and
   [OpenTelemetry tracing](https://platform.claude.com/docs/en/manage-claude/opentelemetry).
@@ -24,7 +42,8 @@ publishes. Every `gen_ai.*` name below has Development stability.
   that README describes under "Sessions outside the fixture". The background Bash command and
   `claude_code.skill_activated` in §3.2 come from it.
 
-Claude Code traces and Claude API tracing are both beta, and their names can change between versions.
+Claude Code traces are beta, and Claude API tracing follows development-stability GenAI conventions (§3.3), so
+attribute and span names can still change between versions.
 
 This document separates three kinds of name: **standard OTLP fields**, **OpenTelemetry semantic-convention
 attributes**, and **vendor-defined fields**. The vendor fields come from two emitters: the **Claude Code CLI**, and the
@@ -69,8 +88,10 @@ v1.45.0. The sources are
 [Mapping to non-OTLP formats](https://opentelemetry.io/docs/specs/otel/common/mapping-to-non-otlp/) and
 [OTLP JSON Protobuf Encoding](https://opentelemetry.io/docs/specs/otlp/#json-protobuf-encoding).
 
-In the v1.45.0 baseline, a standard attribute value is a primitive or a homogeneous array of primitives. The value
-length limit applies to strings, and to each string in an array. Maps and arbitrarily nested `AnyValue` structures can
+Semantic-convention attributes are not limited to primitives and homogeneous arrays of primitives: core v1.45.0
+already types `http.request.body.content`, `http.response.body.content` and `feature_flag.result.value` as `any`, and
+the GenAI repository types its nine content attributes (§2) as `any`. Older SDKs applied the value length limit only to
+strings and string arrays; maps and arbitrarily nested `AnyValue` structures can
 be written in the OTLP protobuf model, and the newer Common Specification defines limits for them recursively. A
 receiver that accepts them chooses its own handling and budget. That is the receiver's policy, not a v1.45.0
 requirement.
@@ -111,34 +132,58 @@ requirement.
 
 The following names are defined by the OpenTelemetry semantic-convention repositories. The `gen_ai.*` conventions are
 maintained in
-the [dedicated GenAI repository](https://github.com/open-telemetry/semantic-conventions-genai/blob/main/docs/registry/attributes/gen-ai.md).
+the [dedicated GenAI repository](https://github.com/open-telemetry/semantic-conventions-genai/blob/c88deb2806025eff4778cf9e5ab09994072f0c47/docs/registry/attributes/gen-ai.md).
 
 | Area                             | Standard attribute names                                                                                                                                                           |
 |:---------------------------------|:-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | Provider, model, and operation   | `gen_ai.provider.name`, `gen_ai.operation.name`, `gen_ai.request.model`, `gen_ai.response.model`, `gen_ai.request.reasoning.level`, `gen_ai.request.max_tokens`, `gen_ai.request.stream` |
-| Conversation and agent           | `gen_ai.conversation.id`, `gen_ai.conversation.compacted`, `gen_ai.agent.id`, `gen_ai.agent.name`                                                                                  |
+| Service tier                     | `gen_ai.request.service_tier`, `gen_ai.response.service_tier` (since 24 Nov)                                                                                                       |
+| Conversation and agent           | `gen_ai.conversation.id`, `gen_ai.conversation.compacted`, `gen_ai.agent.id`, `gen_ai.agent.name`, `gen_ai.agent.invocation.root` (since 4 Dec)                                    |
 | Token usage                      | `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`, `gen_ai.usage.cache_read.input_tokens`, `gen_ai.usage.cache_write.input_tokens`, `gen_ai.usage.reasoning.output_tokens` |
 | Tool calls                       | `gen_ai.tool.name`, `gen_ai.tool.call.id`, `gen_ai.tool.type`, `gen_ai.tool.definitions`                                                                                           |
 | Message content                  | `gen_ai.input.messages`, `gen_ai.output.messages`                                                                                                                                  |
 | Response details                 | `gen_ai.response.id`, `gen_ai.response.finish_reasons`, `gen_ai.response.time_to_first_chunk`                                                                                      |
 | Resource identity (core semconv) | `service.name`, `service.instance.id`                                                                                                                                              |
+| Session (core semconv)           | `session.id` (development in v1.45.0; deprecated in v1.46.0 and moved to `semantic-conventions-client-side`)                                                                       |
 | Errors and peers (core semconv)  | `error.type`, `server.address`, `server.port`, all stable                                                                                                                         |
 
-- **Messages.** `gen_ai.input.messages` and `gen_ai.output.messages` are defined as structured `AnyValue`
-  attributes (type `any`) following the GenAI message schema, on spans as on events.
-  - On spans, a JSON string is allowed only as a fallback where an instrumentation cannot record structured
-    values. On events it is not allowed.
-  - The Claude API's spans use that fallback: JSON strings in the GenAI message format.
+- **Messages and other content.** `gen_ai.system_instructions`, `gen_ai.input.messages`, `gen_ai.output.messages`,
+  `gen_ai.tool.definitions`, `gen_ai.tool.call.arguments`, `gen_ai.tool.call.result`, `gen_ai.retrieval.documents`,
+  `gen_ai.memory.records` and `gen_ai.prompt.variables` have type `any`
+  ([Recording content on attributes](https://github.com/open-telemetry/semantic-conventions-genai/blob/c88deb2806025eff4778cf9e5ab09994072f0c47/docs/README.md#recording-content-on-attributes)).
+  - They MUST be recorded as `AnyValue` values that conform to the JSON schemas. Since 9 Dec, instrumentations
+    SHOULD NOT serialize them to JSON strings; the text names no fallback for spans or events.
+  - Properties without a value SHOULD be omitted rather than set to `null`, except optionally in user-provided objects
+    such as tool call arguments; `null` elements in arrays SHOULD be kept. Consumers SHOULD NOT rely on `null` and
+    absent properties being distinguished (since 9 Dec).
+  - Custom message parts, tool definitions, and server tool calls and responses documented by provider conventions SHOULD
+    prefix `type` with `gen_ai.provider.name` (for example `anthropic.search_result`). Those that the conventions don't
+    document SHOULD be recorded with `type` `_OTHER` and `type_original` set to the provider's wire discriminator, or the
+    object's fully qualified type name when none is available (since 9 Dec). `blob` parts may carry additional properties,
+    like every other part (since 14 Dec).
+  - The Claude API's spans and Claude Code's `gen_ai.tool.definitions` (§3.2) send JSON strings in the schema's
+    format. That deviates from the `AnyValue` requirement and SHOULD NOT rule above; the value is still a string, as sent.
   - A vendor string payload under some other key is not a form of the convention.
 - **Provider.** `gen_ai.provider.name` identifies the provider and is `anthropic` for Anthropic. `gen_ai.system` is
   the deprecated name it replaced; the GenAI repository does not define `gen_ai.system`.
 - **Anthropic's token rule** (GenAI conventions, Anthropic page):
   `gen_ai.usage.input_tokens = input_tokens + cache_read_input_tokens + cache_write_input_tokens`. Anthropic's own
   `input_tokens` excludes cached tokens.
+  - `cache_write_input_tokens` is the conventions' wording. The Messages API field is `cache_creation_input_tokens`,
+    and the repository's Anthropic reference scenario reads that field (since 13 Dec, #805).
   - `gen_ai.usage.cache_read.input_tokens` counts tokens read from the provider-managed cache.
   - `gen_ai.usage.cache_write.input_tokens` counts tokens written to it.
-  - Reasoning tokens are part of the output tokens.
+  - Reasoning tokens are part of the output tokens. `gen_ai.usage.reasoning.output_tokens` corresponds to
+    `usage.output_tokens_details.thinking_tokens` (since 15 Dec), the field §3.2 observed in the CLI's own result.
   - Compaction tokens are outside `gen_ai.usage.*` (see §3.3).
+- **Streaming** (since 15 Dec). A streaming inference span ends when the stream completes, fails or is closed by the
+  caller; its `gen_ai.usage.*` attributes and token metrics are recorded once when the operation ends from the usage
+  reported up to then (including usage reported after the last output chunk), and can be lower than the tokens used if
+  the stream ended early.
+- **Tool errors** (since 4 Dec). On an `execute_tool` span (and its duration metric) whose tool result indicates an
+  error, `error.type` SHOULD be the result's error code when it has one and `_OTHER` otherwise; the conventions name
+  Anthropic's `is_error` on a `tool_result` block as such a signal and changed MCP's `CallToolResult.isError` from
+  `tool_error` to `_OTHER`.
 - Vendor keys containing `cache_creation` remain vendor-specific and are **not** renamed; §4 gives their relation to
   `gen_ai.usage.cache_write.input_tokens`.
 
@@ -151,9 +196,9 @@ OpenTelemetry-defined attribute names.
 
 | Emitter                    | How to recognise it                                                                                                                                                                                                                                                                       |
 |:---------------------------|:------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Claude Code CLI            | `service.name` is `claude-code` unless the user overrides it. Observed instrumentation scopes (Claude Code 2.1.331 and 2.1.346): `com.anthropic.claude_code` for metrics, `com.anthropic.claude_code.events` for log events, `com.anthropic.claude_code.tracing` for spans. Span, event and metric names start with `claude_code.` |
-| Anthropic SDK              | Span names start with `anthropic.`; kind CLIENT for requests, INTERNAL for the tools its tool runner executes. Instrumentation scope per the supplied inventory: `com.anthropic.sdk.*` (not checked against a primary source here)                                                                |
-| Claude API (server side)   | Span names start with `anthropic.`; kind SERVER for requests, INTERNAL for the steps inside. Delivered through a telemetry destination registered in the Console, parented under the SDK span through `traceparent`. Instrumentation scope per the supplied inventory: `com.anthropic.claude-platform` (not checked) |
+| Claude Code CLI            | `service.name` is `claude-code`, or `claude-code-desktop` for local sessions from the Code tab of the Claude Desktop app (vendor page, 16 Dec 2026), unless the user overrides it. Observed instrumentation scopes (Claude Code 2.1.331 and 2.1.346): `com.anthropic.claude_code` for metrics, `com.anthropic.claude_code.events` for log events, `com.anthropic.claude_code.tracing` for spans. Span, event and metric names start with `claude_code.` |
+| Anthropic SDK              | Span names start with `anthropic.`; kind CLIENT for requests, INTERNAL otherwise. Instrumentation scope `com.anthropic.sdk.<language>` or `com.anthropic.sdk.cli`, plus `.<platform>` on a cloud platform's client (span reference, 16 Dec 2026); `service.name` is the application's |
+| Claude API (server side)   | Span names start with `anthropic.`, except the MCP client spans, named by MCP method; kind SERVER for requests, CLIENT for MCP client spans, INTERNAL for the steps inside. Delivered through a telemetry destination registered in the Console, parented under the SDK span through `traceparent`. Instrumentation scope `com.anthropic.claude-platform`, `service.name` `claude-platform` (span reference, 16 Dec 2026) |
 
 `app.entrypoint` and `app.version` are opt-in and off by default in Claude Code, so they cannot identify the emitter.
 
@@ -174,13 +219,13 @@ and `claude_code.tool` spans, not on its `claude_code.tool.execution` and `claud
 `claude_code.llm_request` and two `claude_code.tool` spans under the Agent call's `claude_code.tool.execution`, none
 under its `claude_code.tool`, and `agent_id` on 4 of its 8 spans.
 
-**GenAI attributes on the spans** (observed in 2.1.346). Every span carries `gen_ai.provider.name` and
+**GenAI attributes on the spans** (observed in 2.1.346 and 2.1.348). Every span carries `gen_ai.provider.name` and
 `gen_ai.conversation.id`, and a copy of each resource attribute set through `OTEL_RESOURCE_ATTRIBUTES`, such as
 `gen_ai.agent.name`.
 
 | Span | `gen_ai.operation.name` | Further `gen_ai.*` attributes |
 |:-----|:------------------------|:------------------------------|
-| `claude_code.interaction` | `invoke_agent` | |
+| `claude_code.interaction` | `invoke_agent` | none; `gen_ai.agent.invocation.root`, which the conventions add for the outermost invocation since 4 Dec, is not in the capture |
 | `claude_code.llm_request` | `chat` (since 2.1.331) | `gen_ai.system`, `gen_ai.request.model`. When the request got an answer: `gen_ai.response.id` (since 2.1.347 the API's message id, `msg_…`; before, the request id), `gen_ai.response.finish_reasons` and, since 2.1.331, `gen_ai.response.model`, `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`, `gen_ai.usage.cache_read.input_tokens` and `gen_ai.usage.cache_write.input_tokens`, all integers. Since 2.1.346 on every request: `gen_ai.request.max_tokens`, `gen_ai.request.reasoning.level`, `gen_ai.request.stream` and, with `OTEL_LOG_TOOL_DETAILS`, `gen_ai.tool.definitions` (see Gates); on an answered request also `gen_ai.response.time_to_first_chunk`, and `gen_ai.usage.reasoning.output_tokens` when the answer had reasoning |
 | `claude_code.tool` | `execute_tool` | `gen_ai.tool.name`, `gen_ai.tool.call.id`; since 2.1.346 `gen_ai.tool.type` (`function` on all 16) |
 | `claude_code.tool.execution` | | `gen_ai.tool.call.id` |
@@ -217,13 +262,20 @@ dashboards and alerts that count it")
   also carries `error.type` `tool_error` (s1's failing `python3 -m unittest -q`).
 - `error.type` is the core conventions' stable attribute (§2). A count of error spans per session changes with this
   release: A and B have two each instead of one.
+- `tool_error` does not follow the current GenAI rule: for a tool result that indicates an error, the conventions ask
+  for the result's error code or `_OTHER` on the `execute_tool` span (since 4 Dec, §2; `tool_error` was MCP's older
+  convention value, and Anthropic's SDK/API spans also still emit it, §3.3). In the capture `error.type` also sits on
+  `claude_code.tool.execution`, not on the `claude_code.tool` span that carries `execute_tool`.
 
 **Span events**
 
 - `gen_ai.request.attempt` on `claude_code.llm_request`: one per retry attempt.
 - `tool.output` on `claude_code.tool`, with `OTEL_LOG_TOOL_CONTENT=1`.
 
-**Log events.** This list is incomplete:
+**Log events.** The table lists the events from the original inventory. The vendor page of 16 Dec 2026 lists
+these twelve further ones, all prefixed `claude_code.`: `api_retries_exhausted`, `permission_mode_changed`,
+`hook_registered`, `hook_execution_start`, `subagent_completed`, `compaction`, `mcp_server_connection`,
+`managed_settings_resolved`, `auth`, `internal_error`, `feedback_survey` and `retention_sweep`.
 
 | Group           | Events                                                                                                                                                                                                                                |
 |:----------------|:--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -258,7 +310,7 @@ carries `model`.
 
 | Key                                 | Meaning                                                                                                              |
 |:------------------------------------|:---------------------------------------------------------------------------------------------------------------------|
-| `session.id`                        | Claude Code's own session; `/clear` replaces it                                                                       |
+| `session.id`                        | Core semconv attribute (§2), used for Claude Code's own session; `/clear` replaces it                                |
 | `ccr.session.id`                    | The cloud session                                                                                                    |
 | `tool_use_id`                       | The model's tool-use block id. It joins `claude_code.tool` spans (and, since 2.1.346, `claude_code.tool.blocked_on_user` spans) to `tool_result` and `tool_decision` events and to hook payloads |
 | `request_id`, `client_request_id`, `message.uuid` | Request and message identity                                                                           |
@@ -270,11 +322,12 @@ carries `model`.
 **Gates**
 
 - Content and details come only with `OTEL_LOG_USER_PROMPTS`, `OTEL_LOG_ASSISTANT_RESPONSES`, `OTEL_LOG_TOOL_DETAILS`,
-  `OTEL_LOG_TOOL_CONTENT`, `OTEL_LOG_RAW_API_BODIES` or, since 2.1.346, `OTEL_LOG_SYSTEM_PROMPTS`.
+  `OTEL_LOG_TOOL_CONTENT`, `OTEL_LOG_MANAGED_SETTINGS`, `OTEL_LOG_RAW_API_BODIES` or, since 2.1.346,
+  `OTEL_LOG_SYSTEM_PROMPTS`.
 - Since 2.1.346 `OTEL_LOG_TOOL_DETAILS` also puts the tools offered to the model on `claude_code.llm_request` as
   `gen_ai.tool.definitions`: a JSON string of `{"type":"function","name":…}` entries, names only, 414 characters
-  for the main agent's eleven tools in the capture. The conventions define the attribute as structured `any`; a JSON
-  string is the fallback that §2 describes for messages.
+  for the main agent's eleven tools in the capture. The conventions define the attribute as structured `any`; sending a
+  JSON string deviates from §2.
 - `OTEL_LOG_SYSTEM_PROMPTS` (2.1.346, off by default) puts custom and appended system prompts on trace spans in
   terminal and SDK sessions. The capture leaves it unset, so their form is not observed here.
 - Content is truncated at `CLAUDE_CODE_OTEL_CONTENT_MAX_LENGTH`: 61,440 UTF-16 code units by default, the
@@ -300,15 +353,29 @@ the command's outcome.
 | Span name                                                      | Kind                         | Notes                                                                                         |
 |:---------------------------------------------------------------|:-----------------------------|:----------------------------------------------------------------------------------------------|
 | `anthropic.messages.create`                                    | CLIENT (SDK), SERVER (API)   | token usage                                                                                   |
+| `anthropic.chat.completions.create`                            | SERVER (API)                 | OpenAI-compatible `POST /v1/chat/completions`; token usage; `gen_ai.response.finish_reasons` instead of `anthropic.message.stop_reason` (span reference, 16 Dec 2026) |
 | `anthropic.model_request`                                      | INTERNAL (API)               | token usage                                                                                   |
-| `anthropic.compaction`                                         | INTERNAL (API)               | token usage                                                                                   |
+| `anthropic.compaction`                                         | INTERNAL (API)               | compaction's model and token usage sit on its child `anthropic.model_request` spans (span reference, 16 Dec 2026); the tracing guide's "Counting tokens" still lists `anthropic.compaction` alongside `anthropic.model_request` and `anthropic.session.outcome_evaluation` |
 | `anthropic.session.outcome_evaluation`                         | INTERNAL (API)               | token usage                                                                                   |
-| `anthropic.messages.tool_runner`                               | INTERNAL (SDK)               |                                                                                               |
-| `anthropic.tool_use`, `anthropic.mcp_tool_use`, `anthropic.custom_tool_use` | INTERNAL        | `gen_ai.operation.name` = `execute_tool`                                                      |
-| `anthropic.sessions.create`, `anthropic.<resources>.<method>`  | CLIENT (SDK)                 | resource ids as `anthropic.<resource>.id`                                                     |
-| `anthropic.environment.work`                                   |                              |                                                                                               |
-| `anthropic.session.turn`                                       | INTERNAL (API)               | from the supplied inventory; the tracing guide describes per-turn spans, name not confirmed here |
-| `anthropic.sessions.*`                                         |                              | from the supplied inventory                                                                   |
+| `anthropic.messages.tool_runner`                               | INTERNAL (SDK)               | `gen_ai.operation.name` = `invoke_agent`; no usage attributes                                 |
+| `anthropic.tool_use`, `anthropic.mcp_tool_use`, `anthropic.custom_tool_use` | INTERNAL (SDK, API) | `gen_ai.operation.name` = `execute_tool` (`anthropic.custom_tool_use` is SDK only)        |
+| `anthropic.<resources>.<method>`                               | CLIENT (SDK)                 | other SDK request methods; resource ids as `anthropic.<resource>.id`                          |
+| `anthropic.environment.work`                                   | INTERNAL (SDK, Anthropic CLI `ant`) | self-hosted sandbox work items (span reference, 16 Dec 2026)                           |
+| `anthropic.session.turn`                                       | INTERNAL (API)               | `gen_ai.operation.name` = `invoke_agent`, `gen_ai.agent.*`, `anthropic.session.turn.stop_reason` (span reference, 16 Dec 2026) |
+| `anthropic.sessions.<method>`                                  | CLIENT (SDK), SERVER (API)   | for example `anthropic.sessions.create`, `anthropic.sessions.events.send`, `anthropic.sessions.update` |
+| `anthropic.messages.count_tokens`, `anthropic.messages.batches.<method>` | CLIENT (SDK), SERVER (API) | `anthropic.message.count_tokens.input_tokens` (SDK span only) is a count, not usage |
+| MCP client spans: `initialize`, `tools/list`, `tools/call <tool>` | CLIENT (API)              | `mcp.method.name`, `mcp.protocol.version`, `anthropic.mcp.server.name`, `gen_ai.tool.name`, `jsonrpc.request.id`, `rpc.status_code` |
+
+The span reference of 16 Dec 2026 still follows the GenAI conventions at commit `e57c543b` of 24 Sep 2026. Against
+`c88deb28` it differs in these points: content as JSON strings; service tier as `anthropic.request.service_tier` and
+`anthropic.response.service_tier`; `anthropic.message.stop_reason` (string) on `anthropic.messages.create` instead of
+`gen_ai.response.finish_reasons` (array); `anthropic.tool_result.content` (JSON string) on tool spans instead of
+`gen_ai.tool.call.result` (`any`); server tool calls as `tool_call` and `tool_call_response`, not `server_tool_call`
+and `server_tool_call_response`; other blocks as `anthropic_<type>` with no other fields on the part, instead of
+`_OTHER` with `type_original` (for undocumented parts) or dot-separated `anthropic.<type>` (for provider-documented
+custom parts); `error.type` set to `tool_error` on SDK/agent tool failures and MCP `tools/call` failures rather than
+the result's error code or `_OTHER` (Messages API server tools do put the result's `error_code` in `error.type`, and
+MCP JSON-RPC errors put the JSON-RPC error code in `error.type`).
 
 **Counting tokens without counting twice**
 
@@ -316,7 +383,9 @@ the command's outcome.
   `anthropic.messages.create`; the CLIENT one is the SDK's and its SERVER child is the API's.
 - On SDK spans, add `anthropic.usage.compaction.input_tokens` and `.output_tokens`, because `gen_ai.usage.*` leaves
   compaction out.
-- On API spans, add the `anthropic.compaction` spans instead, never both.
+- On API spans, sum `anthropic.model_request` (including those under `anthropic.compaction`) and
+  `anthropic.session.outcome_evaluation` — or add compaction's child `anthropic.model_request` spans to
+  `anthropic.messages.create` SERVER spans — never both SDK and API spans.
 
 ### 3.4 Vendor attribute inventory
 
@@ -380,7 +449,7 @@ The relation describes the values, not a renaming. Data keeps its original key.
 | `cache_creation_tokens`, `type=cacheCreation` (Claude Code) | `gen_ai.usage.cache_write.input_tokens`                | same quantity, different name; Claude Code adds the 5-minute and 1-hour writes together; both on `claude_code.llm_request` since 2.1.331                          |
 | `cache_creation_5m_tokens`, `cache_creation_1h_tokens` (Claude Code) | `anthropic.usage.cache_creation.ephemeral_5m_input_tokens`, `…_1h_…` (API) | vendor to vendor, same split; no GenAI counterpart                                                                                         |
 | `effort` (Claude Code)                                 | `gen_ai.request.reasoning.level`                            | same setting (Anthropic's `output_config.effort`), different name; since 2.1.346 Claude Code sends both on `claude_code.llm_request`, `medium` on all 19 in the capture |
-| `first_content_ms` (Claude Code)                       | `gen_ai.response.time_to_first_chunk`                       | related, not equal: milliseconds against seconds, and different start points (Claude Code: the successful attempt; the SDK: its first send). Since 2.1.346 Claude Code sends both on an answered `claude_code.llm_request`: they agreed within 1 ms on the 14 requests without reasoning tokens, and the convention's value was 147 to 238 ms later on the 3 with reasoning tokens (capture of 2.1.348; 200 to 243 ms on 4 in that of 2.1.346) |
+| `first_content_ms` (Claude Code)                       | `gen_ai.response.time_to_first_chunk`                       | related, not equal: milliseconds against seconds, and different start points (Claude Code: the successful attempt; the SDK: its first send). Since 2.1.346 Claude Code sends both on an answered `claude_code.llm_request`: they agreed within 1 ms on the 14 requests without reasoning tokens, and the convention's value was 147 to 238 ms later on the 3 with reasoning tokens (capture of 2.1.348; 200 to 243 ms on 4 in that of 2.1.346). The conventions count reasoning output, opaque payloads included, as a chunk, so a later value on exactly the requests with reasoning suggests that Claude Code's convention value skips the reasoning chunks |
 | `duration_ms` on `claude_code.llm_request`             | the span's own start and end                                | Claude Code's value includes retries; each retry is a `gen_ai.request.attempt` span event                                                                        |
 | `event.timestamp` (Claude Code)                        | the log record's `time_unix_nano`                           | a copy as an ISO 8601 string                                                                                                                                     |
 | `event.name` = `tool_result` (Claude Code)             | the event name `claude_code.tool_result`                    | same event, unprefixed in the attribute                                                                                                                          |
@@ -388,17 +457,23 @@ The relation describes the values, not a renaming. Data keeps its original key.
 | `organization.id` (Claude Code)                        | `anthropic.organization.id` (API)                           | vendor to vendor, the same organization; compare the value formats before joining                                                                                |
 | `cost_usd`, `cost_usd_micros` (Claude Code)            | none among the names checked                                | vendor only: the same estimate in dollars and in millionths. Since 2.1.346 `cost_usd` is also on `claude_code.llm_request`; in the capture its sum over the spans equals the sum over the `api_request` events and the CLI's total (0.011182935 USD in the capture of 2.1.348) |
 | `canonical_model` (Claude Code)                        | none among the names checked                                | vendor only: the model named the same way on every provider (changelog 2.1.345); equal to `model` throughout the capture, on Anthropic's own API |
+| `anthropic.request.service_tier`, `anthropic.response.service_tier` (SDK, API) | `gen_ai.request.service_tier`, `gen_ai.response.service_tier` | same values (the request's `service_tier`, the response's `usage.service_tier`), different names |
+| `anthropic.message.stop_reason` (SDK, API)             | `gen_ai.response.finish_reasons`                            | related: one string against an array (the API's `anthropic.chat.completions.create` sends `gen_ai.response.finish_reasons` instead) |
 | `tool_name` (Claude Code)                              | `gen_ai.tool.name`                                          | same value on `claude_code.tool`; `claude_code.tool.execution` and `claude_code.tool.blocked_on_user` carry only `tool_name` and `tool_name_safe` (since 2.1.346) |
 | `cache_outcome`, `cache_ttl`, `context_window_size` (Claude Code) | none among the names checked                     | vendor only, since 2.1.346                                                                                                                                       |
 
 ## 5. Upstream References
 
 1. [OpenTelemetry Semantic Conventions v1.45.0 release](https://github.com/open-telemetry/semantic-conventions/releases/tag/v1.45.0)
-2. [OpenTelemetry GenAI Semantic Conventions — attribute registry](https://github.com/open-telemetry/semantic-conventions-genai/blob/main/docs/registry/attributes/gen-ai.md)
-3. [OpenTelemetry GenAI Semantic Conventions — Anthropic](https://github.com/open-telemetry/semantic-conventions-genai/blob/main/docs/gen-ai/anthropic.md)
-4. [Core registry: deprecated GenAI attributes (`gen_ai.system`)](https://github.com/open-telemetry/semantic-conventions/blob/main/docs/registry/attributes/gen-ai.md)
+2. [OpenTelemetry GenAI Semantic Conventions — attribute registry](https://github.com/open-telemetry/semantic-conventions-genai/blob/c88deb2806025eff4778cf9e5ab09994072f0c47/docs/registry/attributes/gen-ai.md)
+3. [OpenTelemetry GenAI Semantic Conventions — Anthropic](https://github.com/open-telemetry/semantic-conventions-genai/blob/c88deb2806025eff4778cf9e5ab09994072f0c47/docs/gen-ai/anthropic.md)
+4. [Core registry: deprecated GenAI attributes (`gen_ai.system`)](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/gen-ai.md).
+   Its text, which allows JSON strings on spans as a fallback, is the deprecated core wording, not the GenAI repository's.
 5. [OTLP Specification](https://opentelemetry.io/docs/specs/otlp/)
 6. [OTLP common.proto (`AnyValue`)](https://github.com/open-telemetry/opentelemetry-proto/blob/main/opentelemetry/proto/common/v1/common.proto)
 7. [Claude Code: Monitoring](https://code.claude.com/docs/en/monitoring-usage)
 8. [Claude API: OpenTelemetry span reference](https://platform.claude.com/docs/en/api/opentelemetry/spans)
 9. [Claude API: OpenTelemetry tracing](https://platform.claude.com/docs/en/manage-claude/opentelemetry)
+10. [OpenTelemetry GenAI Semantic Conventions — README: recording content, aggregating token usage](https://github.com/open-telemetry/semantic-conventions-genai/blob/c88deb2806025eff4778cf9e5ab09994072f0c47/docs/README.md)
+11. [OpenTelemetry GenAI Semantic Conventions — v0.1.0](https://github.com/open-telemetry/semantic-conventions-genai/tree/v0.1.0) and the [unreleased changelog fragments](https://github.com/open-telemetry/semantic-conventions-genai/tree/c88deb2806025eff4778cf9e5ab09994072f0c47/changelog.d)
+12. Core v1.46.0 upgrade of the GenAI repository: [#846](https://github.com/open-telemetry/semantic-conventions-genai/pull/846) (open) and [#859](https://github.com/open-telemetry/semantic-conventions-genai/pull/859) (closed unmerged), read on 16 Dec 2026
