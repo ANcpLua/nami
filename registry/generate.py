@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import textwrap
 
 from materialize import materialize
 
@@ -20,7 +21,16 @@ ROOT = Path(__file__).resolve().parent.parent
 CORE_TAG = 'v1.45.0'
 CORE_COMMIT = 'fb30ca17193b551473b1f43c315482918ab6987c'
 GENAI_COMMIT = 'c88deb2806025eff4778cf9e5ab09994072f0c47'
-WEAVER_VERSION = '0.29.0'
+
+
+def pinned_weaver_version():
+    """mise.toml is the one place that names the Weaver version; everything else reads it from there."""
+    match=re.search(r'^"github:open-telemetry/weaver"\s*=\s*"([^"]+)"\s*$',(ROOT/'mise.toml').read_text(),re.M)
+    if not match: raise RuntimeError('mise.toml pins no "github:open-telemetry/weaver" version.')
+    return match.group(1)
+
+
+WEAVER_VERSION = pinned_weaver_version()
 CORE_URL = 'https://github.com/open-telemetry/semantic-conventions.git'
 GENAI_URL = 'https://github.com/open-telemetry/semantic-conventions-genai.git'
 
@@ -203,6 +213,7 @@ def main():
             else:
                 canonical.write_bytes(expected_bytes)
         run([weaver,'--future','registry','check','--v2','-r',str(ROOT/'registry'),'-p',str(ROOT/'registry/policies')])
+        if not args.check: record_registry_diff(weaver,{'core':core,'genai':genai},temp)
         # Every attribute records the schema it came from; the schema constants of the generated
         # catalog are taken from those records, so a move of a pinned registry moves them too.
         sources={v.get('annotations',{}).get('nami.source_schema') for v in normalized['attribute_catalog']}
@@ -216,7 +227,7 @@ def main():
         destinations=[('csharp','internal/nami.semconv/Generated'),('markdown','docs/semconv')]
         for target,destination in destinations:
             output=temp/target
-            run([weaver,'registry','generate','--v2','-r',str(materialized),'-p',str(ROOT/'registry/policies'),'-t',str(ROOT/'templates/registry'),'-D','core_commit='+core,'-D','genai_commit='+genai,'-D','core_schema_url='+core_schemas[0],'-D','genai_schema_url='+genai_schemas[0],target,str(output)])
+            run([weaver,'registry','generate','--v2','-r',str(materialized),'-p',str(ROOT/'registry/policies'),'-t',str(ROOT/'templates/registry'),'-D','core_commit='+core,'-D','genai_commit='+genai,'-D','core_schema_url='+core_schemas[0],'-D','genai_schema_url='+genai_schemas[0],'-D','weaver_version='+WEAVER_VERSION,target,str(output)])
             actual=ROOT/destination
             files={p.relative_to(output):p.read_bytes() for p in output.rglob('*') if p.is_file()}
             if target == 'csharp':
@@ -241,6 +252,49 @@ def main():
                 for path in actual.rglob('*'):
                     if path.is_file() and path.relative_to(actual) not in files:path.unlink()
         print(f'Registry verified; core={core}, genai={genai}; {len(diagnostics)} known format migration diagnostics; generated outputs '+('match.' if args.check else 'updated.'))
+
+# Weaver's diff groups, named as the CHANGELOG names them, and its change types in a fixed order.
+DIFF_GROUPS=(('registry_attributes','attributes'),('metrics','metrics'),('spans','spans'),('events','events'),('resources','entities'),('attribute_groups','attribute groups'))
+DIFF_TYPES=('added','renamed','deprecated','obsoleted','uncategorized','removed')
+
+def diff_summary(changes):
+    unknown=sorted(set(changes)-{key for key,_ in DIFF_GROUPS})
+    if unknown: raise RuntimeError('weaver registry diff reported unknown change groups: '+', '.join(unknown))
+    parts,unchanged=[],[]
+    for key,name in DIFF_GROUPS:
+        counts={}
+        for change in changes.get(key) or []:
+            kind=change.get('type','changed');counts[kind]=counts.get(kind,0)+1
+        order=sorted(counts,key=lambda kind:(DIFF_TYPES.index(kind) if kind in DIFF_TYPES else len(DIFF_TYPES),kind))
+        if counts: parts.append(name+' '+', '.join(f'{counts[kind]} {kind}' for kind in order))
+        else: unchanged.append(name)
+    if not parts: return '0 changes'
+    return '; '.join(parts)+('; unchanged: '+', '.join(unchanged) if unchanged else '')
+
+def record_registry_diff(weaver,pins,temp):
+    """When a pin moved against HEAD, write `weaver registry diff` against HEAD's registry into the
+    current CHANGELOG entry, compared with the previous entry's version. An unmoved pin leaves the
+    entry as it is, so a second run after the commit keeps the summary of the move."""
+    head=subprocess.run(['git','-C',str(ROOT),'show','HEAD:registry/source-pins.json'],capture_output=True,text=True)
+    if head.returncode: return
+    if {k:json.loads(head.stdout).get(k) for k in pins}==pins: return
+    baseline=temp/'baseline';baseline.mkdir()
+    archive=subprocess.run(['git','-C',str(ROOT),'archive','HEAD','registry'],check=True,capture_output=True).stdout
+    with tarfile.open(fileobj=io.BytesIO(archive)) as tar: tar.extractall(baseline,filter='data')
+    diff=run([weaver,'--future','registry','diff','--v2','-r',str(ROOT/'registry'),'--baseline-registry',str(baseline/'registry'),'--diff-format','json'])
+    summary=diff_summary(json.loads(diff.stdout)['changes'])
+    path=ROOT/'registry/CHANGELOG.md';text=path.read_text()
+    head_text,_,rest=text.partition('\n## ');current,sep,older=rest.partition('\n## ')
+    previous=re.match(r'(\d+\.\d+\.\d+)',older)
+    if not previous: raise RuntimeError('The CHANGELOG needs a previous entry to name the diff baseline.')
+    line=textwrap.fill(f'- `weaver registry diff` against {previous.group(1)}: {summary}.',width=100,subsequent_indent='  ',break_long_words=False,break_on_hyphens=False)
+    existing=re.compile(r'^- `weaver registry diff` against [^\n]*(?:\n  [^\n]*)*',re.M)
+    if existing.search(current): current=existing.sub(lambda _:line,current,count=1)
+    else:
+        weaver_line=re.search(r'^- Weaver: [^\n]*(?:\n  [^\n]*)*',current,re.M)
+        if not weaver_line: raise RuntimeError('The current CHANGELOG entry needs a "- Weaver:" line to place the diff after.')
+        current=current[:weaver_line.end()]+'\n'+line+current[weaver_line.end():]
+    path.write_text(head_text+'\n## '+current+sep+older)
 
 if __name__=='__main__':
     try:main()

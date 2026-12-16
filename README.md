@@ -373,7 +373,7 @@ implementations.
 ## Build
 
 `mise install` installs the pinned toolchain: the .NET SDK `11.0.101` (.NET 11,
-pinned in `global.json` too), Weaver `0.29.0` and Bun. The build is Fallout, and
+pinned in `global.json` too), Weaver and Bun. The build is Fallout, and
 `./eng/build.sh --help` lists every target.
 
 `nami.slnx` builds eleven .NET projects and `src/nami.mcp/nami.mcp.esproj`. The JavaScript SDK
