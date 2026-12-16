@@ -29,6 +29,28 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      # 2026-12-16: GitHub Actions shared runner IPs hit Docker Hub 401/429 pulling oven/bun.
+      # Route docker.io pulls through Google's mirror without changing the pinned Dockerfile reference.
+      - name: Configure Docker Hub mirror
+        run: |
+          sudo python3 - <<'PY'
+          import json, pathlib
+
+          mirror = "https://mirror.gcr.io"
+          path = pathlib.Path("/etc/docker/daemon.json")
+          raw = path.read_text().strip() if path.exists() else ""
+          data = json.loads(raw) if raw else {}
+          mirrors = list(data.get("registry-mirrors") or [])
+          if all(m.rstrip("/") != mirror for m in mirrors):
+              mirrors.insert(0, mirror)
+          data["registry-mirrors"] = mirrors
+          path.parent.mkdir(parents=True, exist_ok=True)
+          path.write_text(json.dumps(data, indent=2) + "\n")
+          PY
+          sudo systemctl restart docker
+          mirrors=$(docker info --format '{{.RegistryConfig.Mirrors}}')
+          echo "registry mirrors: $mirrors"
+          echo "$mirrors" | grep -q 'mirror.gcr.io'
       - name: Build
         env:
           PLATFORM: ${{ matrix.platform }}
