@@ -23,7 +23,7 @@ internal sealed record ContentMarkers(string Content, string Detail, string Cont
 internal sealed record PlantedCapture(IReadOnlyList<ClaudeCodeExport> Exports, int Logs, int Spans, int ToolOutputs);
 
 /// <summary>
-///     Every place where Claude Code 2.1.346 can send prompt, response, file or tool content, and the tool details,
+///     Every place where Claude Code 2.1.346 and 2.1.348 can send prompt, response, file or tool content, and the tool details,
 ///     after code.claude.com/docs/en/monitoring-usage (read 15 Nov 2026) and the research ledger, "Claude Code
 ///     telemetry as sent". The content events that a capture without content variables lacks are added the way
 ///     Claude Code sends them, a log record whose <c>event.name</c> attribute is <c>{name}</c>, with the standard

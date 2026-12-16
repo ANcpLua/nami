@@ -36,7 +36,7 @@
           {
             "key": "service.version",
             "value": {
-              "stringValue": "2.1.346"
+              "stringValue": "2.1.348"
             }
           }
         ]
@@ -54,8 +54,8 @@
               "parentSpanId": "fade000000000049",
               "name": "claude_code.tool.blocked_on_user",
               "kind": 1,
-              "startTimeUnixNano": "1797024653054000000",
-              "endTimeUnixNano": "1797024653057357708",
+              "startTimeUnixNano": "1797391353830000000",
+              "endTimeUnixNano": "1797391353832200042",
               "attributes": [
                 {
                   "key": "gen_ai.agent.name",
@@ -168,7 +168,7 @@
                 {
                   "key": "duration_ms",
                   "value": {
-                    "intValue": "3"
+                    "intValue": "2"
                   }
                 },
                 {
@@ -193,8 +193,8 @@
               "parentSpanId": "fade000000000034",
               "name": "claude_code.llm_request",
               "kind": 1,
-              "startTimeUnixNano": "1797024651973000000",
-              "endTimeUnixNano": "1797024653066584291",
+              "startTimeUnixNano": "1797391352907000000",
+              "endTimeUnixNano": "1797391353850145042",
               "attributes": [
                 {
                   "key": "gen_ai.agent.name",
@@ -331,7 +331,7 @@
                 {
                   "key": "duration_ms",
                   "value": {
-                    "intValue": "1093"
+                    "intValue": "943"
                   }
                 },
                 {
@@ -343,19 +343,19 @@
                 {
                   "key": "output_tokens",
                   "value": {
-                    "intValue": "110"
+                    "intValue": "111"
                   }
                 },
                 {
                   "key": "cache_read_tokens",
                   "value": {
-                    "intValue": "22115"
+                    "intValue": "22277"
                   }
                 },
                 {
                   "key": "cache_creation_tokens",
                   "value": {
-                    "intValue": "853"
+                    "intValue": "791"
                   }
                 },
                 {
@@ -379,7 +379,7 @@
                 {
                   "key": "gen_ai.response.id",
                   "value": {
-                    "stringValue": "req_011FIXTURE00000000000013"
+                    "stringValue": "msg_01FIXTURE000000000000013"
                   }
                 },
                 {
@@ -391,13 +391,13 @@
                 {
                   "key": "ttft_ms",
                   "value": {
-                    "intValue": "828"
+                    "intValue": "673"
                   }
                 },
                 {
                   "key": "first_content_ms",
                   "value": {
-                    "intValue": "828"
+                    "intValue": "674"
                   }
                 },
                 {
@@ -457,31 +457,31 @@
                 {
                   "key": "gen_ai.response.time_to_first_chunk",
                   "value": {
-                    "doubleValue": 0.828
+                    "doubleValue": 0.674
                   }
                 },
                 {
                   "key": "gen_ai.usage.input_tokens",
                   "value": {
-                    "intValue": "22970"
+                    "intValue": "23070"
                   }
                 },
                 {
                   "key": "gen_ai.usage.output_tokens",
                   "value": {
-                    "intValue": "110"
+                    "intValue": "111"
                   }
                 },
                 {
                   "key": "gen_ai.usage.cache_read.input_tokens",
                   "value": {
-                    "intValue": "22115"
+                    "intValue": "22277"
                   }
                 },
                 {
                   "key": "gen_ai.usage.cache_write.input_tokens",
                   "value": {
-                    "intValue": "853"
+                    "intValue": "791"
                   }
                 },
                 {
@@ -511,13 +511,13 @@
                 {
                   "key": "cost_usd",
                   "value": {
-                    "doubleValue": 0.00044695000000000005
+                    "doubleValue": 0.00043667
                   }
                 }
               ],
               "events": [
                 {
-                  "timeUnixNano": "1797024651974516291",
+                  "timeUnixNano": "1797391352907615292",
                   "name": "gen_ai.request.attempt",
                   "attributes": [
                     {
@@ -559,8 +559,8 @@
               "parentSpanId": "fade000000000049",
               "name": "claude_code.tool.execution",
               "kind": 1,
-              "startTimeUnixNano": "1797024653057000000",
-              "endTimeUnixNano": "1797024653417999417",
+              "startTimeUnixNano": "1797391353832000000",
+              "endTimeUnixNano": "1797391354263498542",
               "attributes": [
                 {
                   "key": "gen_ai.agent.name",
@@ -673,7 +673,7 @@
                 {
                   "key": "duration_ms",
                   "value": {
-                    "intValue": "361"
+                    "intValue": "431"
                   }
                 },
                 {
@@ -692,8 +692,8 @@
               "parentSpanId": "fade000000000034",
               "name": "claude_code.tool",
               "kind": 1,
-              "startTimeUnixNano": "1797024653054000000",
-              "endTimeUnixNano": "1797024653418538667",
+              "startTimeUnixNano": "1797391353830000000",
+              "endTimeUnixNano": "1797391354263868833",
               "attributes": [
                 {
                   "key": "gen_ai.agent.name",
@@ -836,7 +836,7 @@
                 {
                   "key": "duration_ms",
                   "value": {
-                    "intValue": "364"
+                    "intValue": "434"
                   }
                 },
                 {

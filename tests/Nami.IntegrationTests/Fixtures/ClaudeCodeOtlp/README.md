@@ -1,14 +1,16 @@
 # Claude Code OTLP captures, scrubbed
 
-Two captures of the OTLP/HTTP export bodies that the Claude Code CLI 2.1.346 sent to a local
-sink on 11 Dec 2026, scrubbed. They replaced the capture of 2.1.331 of 23 Nov 2026. The tests
+Two captures of the OTLP/HTTP export bodies that the Claude Code CLI 2.1.348 sent to a local
+sink on 16 Dec 2026, scrubbed. They replaced the capture of 2.1.346 of 11 Dec 2026, which had
+replaced the one of 2.1.331 of 23 Nov 2026. 2.1.348 sent the same records and keys as 2.1.346;
+since 2.1.347 `gen_ai.response.id` holds the API's message id instead of the request id. The tests
 post them to nami's OTLP/HTTP ingest and read the stored rows back
 (`tests/Nami.IntegrationTests/ClaudeCode/`), and M2's acceptance tests expect its session tools
 to answer from them (`tests/Nami.EndToEndTests/Sessions/`).
 
 | Folder | Sessions | What it shows |
 | --- | --- | --- |
-| `signed-in/`, the main fixture | 3 sessions, 40 bodies: 16 logs, 11 metrics, 13 traces | a failing and a passing test run, edits, two commits, a background subagent, cost and tokens |
+| `signed-in/`, the main fixture | 3 sessions, 41 bodies: 16 logs, 12 metrics, 13 traces | a failing and a passing test run, edits, two commits, a background subagent, cost and tokens |
 | `not-signed-in/` | 2 sessions, 6 bodies: 2 logs, 2 metrics, 2 traces | a session that never reached the API: `session.count`, `user_prompt`, `api_error`, an interaction span and an `llm_request` span, both with status error and `error.type` `client_error` |
 
 Both were recorded on the observer's Mac (macOS, arm64) by `eng/capture/capture.sh` and scrubbed
@@ -33,7 +35,8 @@ printed for each session, reduced to numbers: turns, durations, `total_cost_usd`
 cost per model, subagents spawned, and the scrubbed session id. The result text and the other
 ids are left out.
 
-The exporter was `OTel-OTLP-Exporter-JavaScript/0.208.0`, without compression. Metrics are
+The exporter was `OTel-OTLP-Exporter-JavaScript/0.300.0` (0.208.0 in the capture of 2.1.346),
+without compression. Metrics are
 delta sums.
 
 ## Sessions
@@ -49,9 +52,9 @@ Each session was a fresh process in a clean environment: `env -i` with `HOME`, `
 
 | Set | Session | Task (`eng/capture/prompts/`) | Turns | `total_cost_usd` |
 | --- | --- | --- | --- | --- |
-| signed-in | s1 | run the tests (they fail), read and fix `add` with Edit, run the tests again (they pass), commit | 6 | 0.00342766 |
-| signed-in | s2 | start one `general-purpose` subagent that reads both files, add `sub` with a test, run the tests, commit | 8 | 0.00626806 |
-| signed-in | s3 | run the tests once more and report the count | 2 | 0.00148993 |
+| signed-in | s1 | run the tests (they fail), read and fix `add` with Edit, run the tests again (they pass), commit | 6 | 0.00330028 |
+| signed-in | s2 | start one `general-purpose` subagent that reads both files, add `sub` with a test, run the tests, commit | 8 | 0.00637228 |
+| signed-in | s3 | run the tests once more and report the count | 2 | 0.00151038 |
 | not-signed-in | A | the s1 task; printed `Not logged in · Please run /login` | 1 | 0 |
 | not-signed-in | B | the s1 task with a `TRACEPARENT`; printed the same | 1 | 0 |
 
@@ -59,7 +62,11 @@ Each session was a fresh process in a clean environment: `env -i` with `HOME`, `
   completion started a second interaction in the same session, so s2 has two `user_prompt`
   events and two traces. Two of s2's ten tool calls and two of its nine requests are the
   subagent's.
-- In s3 the model ran `python3 -m unittest -q 2>&1` (in the capture of 2.1.331, `… 2>&1 | tail -n 5`).
+- In s3 the model ran `python3 -m unittest -q 2>&1 | tail -n 5`, as in the capture of 2.1.331 (2.1.346:
+  `python3 -m unittest -q 2>&1`).
+- s2 committed with `git commit -am "Add sub to calc.py" && git log --oneline -1`, without the
+  `Co-Authored-By` trailer that s1's commit and both commits of 2.1.346 carry. The model writes the
+  command, so this can differ between recordings.
 - Sessions A and B started with `CLAUDE_CONFIG_DIR` pointing at an empty folder, so Claude Code
   found no credential and no account: their records carry `user.id` but no `user.email`,
   `user.account_uuid`, `user.account_id`, `organization.id` or `anthropic.plan`. B inherited
@@ -152,7 +159,7 @@ is numbered in the order its real value is first met, `not-signed-in` first.
 | `user.account_id` | `user_scrubbedNNNN` |
 | Every UUID: `session.id`, `gen_ai.conversation.id`, `user.account_uuid`, `organization.id`, `prompt.id`, `message.uuid`, `client_request_id` | `00000000-0000-4000-8000-00000000000N` |
 | The subagent id: `agent_id`, and `gen_ai.conversation.id` on the subagent's spans | `afade…N`, 17 characters |
-| Request ids (`request_id`, `gen_ai.response.id`) and tool use ids (`tool_use_id`, `gen_ai.tool.call.id`) | `req_011FIXTURE…N` and `toolu_01FIXTURE…N`, same length |
+| Request ids (`request_id`; `gen_ai.response.id` until 2.1.346), message ids (`gen_ai.response.id` since 2.1.347) and tool use ids (`tool_use_id`, `gen_ai.tool.call.id`) | `req_011FIXTURE…N`, `msg_01FIXTURE…N` and `toolu_01FIXTURE…N`, same length |
 | Commit SHAs, whole or abbreviated: `vcs.ref.head.revision` and `git_commit_id` in `tool_parameters` | `c0ffee…N`, 40 hex digits |
 | Trace and span ids, also those of span links | `fade…N` of the same length; parent links and the log-to-span correlation are kept |
 | The repository's path, the temporary directory, the home directory | `/workspace/calc`, `/scratch`, `/home/fixture` |
@@ -193,9 +200,9 @@ this folder; run it after changing either script.
 
 | Session | `api_request` events | sum of `cost_usd` | sum of `cost_usd_micros` | sum of `claude_code.cost.usage` | CLI `total_cost_usd` |
 | --- | --- | --- | --- | --- | --- |
-| s1 | 6 | 0.00342766 | 3426 | 0.00342766 | 0.00342766 |
-| s2 | 9, 2 of them from the subagent | 0.006268065 | 6268 | 0.006268065 (main 0.00450388, subagent 0.001764185) | 0.00626806 |
-| s3 | 2 | 0.00148993 | 1490 | 0.00148993 | 0.00148993 |
+| s1 | 6 | 0.00330028 | 3300 | 0.00330028 | 0.00330028 |
+| s2 | 9, 2 of them from the subagent | 0.006372275 | 6374 | 0.006372275 (main 0.00459519, subagent 0.001777085) | 0.00637228 |
+| s3 | 2 | 0.00151038 | 1510 | 0.00151038 | 0.00151038 |
 
 `cost_usd` is a double and `cost_usd_micros` an integer on the wire. Each `cost_usd_micros` is
 `cost_usd` times one million, rounded, so their sum differs from the total by less than one
@@ -220,9 +227,9 @@ by design.
 | `gen_ai.operation.name` | `chat` | none |
 
 All six are integers or strings as the conventions define them. A failed request (A and B) has
-`gen_ai.operation.name` and `gen_ai.request.model` and no usage. Since 2.1.346, 4 of the 17 also
-carry `gen_ai.usage.reasoning.output_tokens`, a part of their `output_tokens`; 2.1.331 sent it on
-none. nami copies the six into the span columns
+`gen_ai.operation.name` and `gen_ai.request.model` and no usage. Since 2.1.346 an answer with reasoning
+also carries `gen_ai.usage.reasoning.output_tokens`, a part of its `output_tokens`: 3 of the 17 in
+this capture, 4 in that of 2.1.346; 2.1.331 sent it on none. nami copies the six into the span columns
 `gen_ai_operation_name`, `gen_ai_response_model`, `gen_ai_input_tokens`, `gen_ai_output_tokens`,
 `gen_ai_cache_read_input_tokens` and `gen_ai_cache_write_input_tokens`
 (`Ingest_ClaudeCodeCapture_LlmRequestSpansFillTheGenAiColumns`). The `api_request` events and
@@ -311,7 +318,8 @@ where `claude` is signed in. It costs about one cent (Haiku).
    `tests/Nami.EndToEndTests/Sessions/SignedInSessions.cs` (session ids, tokens, cost, tool
    calls, commands, duration bounds, the window start),
    `tests/Nami.EndToEndTests/Sessions/SessionsSearchAcceptanceTests.cs` (the window starts
-   between and after the sessions) and `tests/Nami.EndToEndTests/Sessions/ContentAtIngestTests.cs`
+   between and after the sessions), `tests/Nami.IntegrationTests/SessionToolsTests.cs` (its clock
+   must stand after the capture, or no session is retained) and `tests/Nami.EndToEndTests/Sessions/ContentAtIngestTests.cs`
    (the 16 `tool_result` events and a sentence of the subagent's prompt). The runs that
    `ClaimCheckAcceptanceTests.cs` plants use the event sequences 101 and 103, which must stay
    above s1's highest `event.sequence` (24 now). The version or date is also named in

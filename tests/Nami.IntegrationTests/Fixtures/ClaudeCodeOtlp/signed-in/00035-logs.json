@@ -36,7 +36,7 @@
           {
             "key": "service.version",
             "value": {
-              "stringValue": "2.1.346"
+              "stringValue": "2.1.348"
             }
           }
         ]
@@ -45,11 +45,11 @@
         {
           "scope": {
             "name": "com.anthropic.claude_code.events",
-            "version": "2.1.346"
+            "version": "2.1.348"
           },
           "logRecords": [
             {
-              "timeUnixNano": "1797024655905000000",
+              "timeUnixNano": "1797391357823000000",
               "body": {
                 "stringValue": "claude_code.api_request"
               },
@@ -129,7 +129,7 @@
                 {
                   "key": "event.timestamp",
                   "value": {
-                    "stringValue": "2026-12-11T21:30:55.905Z"
+                    "stringValue": "2026-12-16T03:22:37.822Z"
                   }
                 },
                 {
@@ -159,19 +159,19 @@
                 {
                   "key": "output_tokens",
                   "value": {
-                    "intValue": "170"
+                    "intValue": "398"
                   }
                 },
                 {
                   "key": "cache_read_tokens",
                   "value": {
-                    "intValue": "23167"
+                    "intValue": "23264"
                   }
                 },
                 {
                   "key": "cache_creation_tokens",
                   "value": {
-                    "intValue": "249"
+                    "intValue": "244"
                   }
                 },
                 {
@@ -183,31 +183,31 @@
                 {
                   "key": "cache_creation_1h_tokens",
                   "value": {
-                    "intValue": "249"
+                    "intValue": "244"
                   }
                 },
                 {
                   "key": "cost_usd",
                   "value": {
-                    "doubleValue": 0.00036667000000000004
+                    "doubleValue": 0.00048064
                   }
                 },
                 {
                   "key": "cost_usd_micros",
                   "value": {
-                    "intValue": "367"
+                    "intValue": "481"
                   }
                 },
                 {
                   "key": "duration_ms",
                   "value": {
-                    "intValue": "1411"
+                    "intValue": "2444"
                   }
                 },
                 {
                   "key": "ttft_ms",
                   "value": {
-                    "intValue": "642"
+                    "intValue": "678"
                   }
                 },
                 {
@@ -268,10 +268,10 @@
               "flags": 1,
               "traceId": "fade000000000000000000000000000f",
               "spanId": "fade000000000034",
-              "observedTimeUnixNano": "1797024655905000000"
+              "observedTimeUnixNano": "1797391357823000000"
             },
             {
-              "timeUnixNano": "1797024655905000000",
+              "timeUnixNano": "1797391357823000000",
               "body": {
                 "stringValue": "claude_code.assistant_response"
               },
@@ -351,7 +351,7 @@
                 {
                   "key": "event.timestamp",
                   "value": {
-                    "stringValue": "2026-12-11T21:30:55.905Z"
+                    "stringValue": "2026-12-16T03:22:37.823Z"
                   }
                 },
                 {
@@ -369,7 +369,7 @@
                 {
                   "key": "response_length",
                   "value": {
-                    "intValue": "197"
+                    "intValue": "186"
                   }
                 },
                 {
@@ -412,7 +412,7 @@
               "flags": 1,
               "traceId": "fade000000000000000000000000000f",
               "spanId": "fade000000000034",
-              "observedTimeUnixNano": "1797024655905000000"
+              "observedTimeUnixNano": "1797391357823000000"
             }
           ]
         }

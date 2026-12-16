@@ -32,8 +32,8 @@ internal static class SignedInSessions
     internal const string Model = "claude-haiku-5-5";
     internal const string Effort = "medium";
 
-    /// <summary>A window start before the capture (21:30:32 to 21:31:03 UTC on 11 Dec 2026).</summary>
-    internal const string WindowStart = "2026-12-11T21:30:00Z";
+    /// <summary>A window start before the capture (03:22:13 to 03:22:45 UTC on 16 Dec 2026).</summary>
+    internal const string WindowStart = "2026-12-16T03:22:00Z";
 
     internal const string FirstCommit = "c0ffee0000000000000000000000000000000001";
     internal const string SecondCommit = "c0ffee0000000000000000000000000000000002";
@@ -44,7 +44,7 @@ internal static class SignedInSessions
     private const string UnitTests = "python3 -m unittest -q";
 
     internal static readonly ExpectedSession S1 = new("s1", "00000000-0000-4000-8000-000000000009",
-        12, 797, 115316, 9374, 3426,
+        12, 535, 115898, 9363, 3300,
         [
             new("Bash", false), new("Read", true), new("Edit", true), new("Bash", true), new("Bash", true)
         ],
@@ -56,23 +56,23 @@ internal static class SignedInSessions
 
     /// <summary>Two of s2's ten tool calls and two of its nine requests belong to its background subagent.</summary>
     internal static readonly ExpectedSession S2 = new("s2", "00000000-0000-4000-8000-000000000015",
-        18, 1774, 153624, 23888, 6268,
+        18, 1931, 154525, 24006, 6374,
         [
             new("Agent", true), new("Read", true), new("Read", true), new("Read", true), new("Read", true),
             new("Edit", true), new("Edit", true), new("Edit", true), new("Bash", true), new("Bash", true)
         ],
         [
             new(UnitTests, true),
-            new("git commit -am \"Add sub to calc.py\n\nCo-Authored-By: Claude Haiku 5.5 <scrubbed-email-2>\"", true)
+            new("git commit -am \"Add sub to calc.py\" && git log --oneline -1", true)
         ],
-        [SecondCommit], 7000, 11500);
+        [SecondCommit], 8000, 12700);
 
-    /// <summary>s3 ran its test run once, with standard error into standard output, and made no commit.</summary>
+    /// <summary>s3 ran its test run once, with standard error into standard output and through <c>tail -n 5</c>, and made no commit.</summary>
     internal static readonly ExpectedSession S3 = new("s3", "00000000-0000-4000-8000-000000000027",
-        4, 118, 34753, 5415, 1490,
+        4, 127, 34948, 5485, 1510,
         [new("Bash", true)],
-        [new(UnitTests + " 2>&1", true)],
-        [], 1500, 2400);
+        [new(UnitTests + " 2>&1 | tail -n 5", true)],
+        [], 2200, 2700);
 
     internal static IReadOnlyList<ExpectedSession> All { get; } = [S1, S2, S3];
 

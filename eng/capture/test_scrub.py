@@ -50,6 +50,7 @@ SIGNED_IN = [
     ("agent_id", "a0123456789abcdef"),
     ("request_id", "req_011MADEUPREQUEST00000001"),
     ("tool_use_id", "toolu_01MADEUPTOOLUSE0000001"),
+    ("gen_ai.response.id", "msg_01MADEUPMESSAGE00000001"),
     ("vcs.ref.head.revision", "0123456789abcdef0123456789abcdef01234567"),
     ("tool_parameters", json.dumps({"full_command": "cat /private/tmp/nami-capture.MADEUP/repo/calc.py",
                                     "description": "user_prompt and file_path are no ids"})),

@@ -8,17 +8,17 @@
       "isError": false,
       "terminalReason": "completed",
       "numTurns": 6,
-      "durationMs": 7323,
-      "durationApiMs": 6568,
-      "totalCostUsd": 0.00342766,
+      "durationMs": 6905,
+      "durationApiMs": 5650,
+      "totalCostUsd": 0.00330028,
       "subagentsSpawned": 0,
       "modelUsage": {
         "claude-haiku-5-5": {
           "inputTokens": 12,
-          "outputTokens": 797,
-          "cacheReadInputTokens": 115316,
-          "cacheCreationInputTokens": 9374,
-          "costUSD": 0.00342766
+          "outputTokens": 535,
+          "cacheReadInputTokens": 115898,
+          "cacheCreationInputTokens": 9363,
+          "costUSD": 0.00330028
         }
       }
     },
@@ -29,17 +29,17 @@
       "isError": false,
       "terminalReason": "completed",
       "numTurns": 8,
-      "durationMs": 7558,
-      "durationApiMs": 11934,
-      "totalCostUsd": 0.00626806,
+      "durationMs": 8384,
+      "durationApiMs": 12946,
+      "totalCostUsd": 0.00637228,
       "subagentsSpawned": 1,
       "modelUsage": {
         "claude-haiku-5-5": {
           "inputTokens": 18,
-          "outputTokens": 1774,
-          "cacheReadInputTokens": 153624,
-          "cacheCreationInputTokens": 23888,
-          "costUSD": 0.00626806
+          "outputTokens": 1931,
+          "cacheReadInputTokens": 154525,
+          "cacheCreationInputTokens": 24006,
+          "costUSD": 0.00637228
         }
       }
     },
@@ -50,17 +50,17 @@
       "isError": false,
       "terminalReason": "completed",
       "numTurns": 2,
-      "durationMs": 1910,
-      "durationApiMs": 1525,
-      "totalCostUsd": 0.00148993,
+      "durationMs": 2437,
+      "durationApiMs": 1789,
+      "totalCostUsd": 0.00151038,
       "subagentsSpawned": 0,
       "modelUsage": {
         "claude-haiku-5-5": {
           "inputTokens": 4,
-          "outputTokens": 118,
-          "cacheReadInputTokens": 34753,
-          "cacheCreationInputTokens": 5415,
-          "costUSD": 0.00148993
+          "outputTokens": 127,
+          "cacheReadInputTokens": 34948,
+          "cacheCreationInputTokens": 5485,
+          "costUSD": 0.00151038
         }
       }
     }

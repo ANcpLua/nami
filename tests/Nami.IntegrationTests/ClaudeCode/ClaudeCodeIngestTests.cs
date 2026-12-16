@@ -210,12 +210,12 @@ public sealed class ClaudeCodeIngestTests(TestContext context)
     ///     those names. A request that got an answer fills the operation, both models and the four token counts.
     ///     <c>gen_ai.usage.input_tokens</c> follows the conventions' rule for Anthropic: it holds the vendor key
     ///     <c>input_tokens</c> plus the cache tokens read and written. Since 2.1.346 an answer with reasoning also
-    ///     carries <c>gen_ai.usage.reasoning.output_tokens</c> (4 of the 17 answered requests), which fills the
+    ///     carries <c>gen_ai.usage.reasoning.output_tokens</c> (3 of the 17 answered requests in the capture of 2.1.348), which fills the
     ///     reasoning column; the other spans leave it empty. A request that never reached the API (the capture without
     ///     a credential) has the operation and the requested model, and neither a response model nor a token count.
     /// </summary>
     [TestMethod]
-    [DataRow(ClaudeCodeCapture.SignedIn, 17, 17, 4)]
+    [DataRow(ClaudeCodeCapture.SignedIn, 17, 17, 3)]
     [DataRow(ClaudeCodeCapture.NotSignedIn, 2, 0, 0)]
     public async Task Ingest_ClaudeCodeCapture_LlmRequestSpansFillTheGenAiColumns(string capture, int requests, int answered,
         int reasoning)

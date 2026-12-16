@@ -36,7 +36,7 @@
           {
             "key": "service.version",
             "value": {
-              "stringValue": "2.1.346"
+              "stringValue": "2.1.348"
             }
           }
         ]
@@ -45,7 +45,7 @@
         {
           "scope": {
             "name": "com.anthropic.claude_code",
-            "version": "2.1.346"
+            "version": "2.1.348"
           },
           "metrics": [
             {
@@ -55,9 +55,9 @@
               "sum": {
                 "dataPoints": [
                   {
-                    "startTimeUnixNano": "1797024655006000000",
-                    "timeUnixNano": "1797024655918000000",
-                    "asDouble": 0.00036667000000000004,
+                    "startTimeUnixNano": "1797391357820000000",
+                    "timeUnixNano": "1797391357833000000",
+                    "asDouble": 0.00048064,
                     "attributes": [
                       {
                         "key": "gen_ai.agent.name",
@@ -163,8 +163,8 @@
               "sum": {
                 "dataPoints": [
                   {
-                    "startTimeUnixNano": "1797024655006000000",
-                    "timeUnixNano": "1797024655918000000",
+                    "startTimeUnixNano": "1797391357820000000",
+                    "timeUnixNano": "1797391357833000000",
                     "asDouble": 2.0,
                     "attributes": [
                       {
@@ -266,9 +266,9 @@
                     ]
                   },
                   {
-                    "startTimeUnixNano": "1797024655006000000",
-                    "timeUnixNano": "1797024655918000000",
-                    "asDouble": 170.0,
+                    "startTimeUnixNano": "1797391357820000000",
+                    "timeUnixNano": "1797391357833000000",
+                    "asDouble": 398.0,
                     "attributes": [
                       {
                         "key": "gen_ai.agent.name",
@@ -369,9 +369,9 @@
                     ]
                   },
                   {
-                    "startTimeUnixNano": "1797024655006000000",
-                    "timeUnixNano": "1797024655918000000",
-                    "asDouble": 23167.0,
+                    "startTimeUnixNano": "1797391357820000000",
+                    "timeUnixNano": "1797391357833000000",
+                    "asDouble": 23264.0,
                     "attributes": [
                       {
                         "key": "gen_ai.agent.name",
@@ -472,9 +472,9 @@
                     ]
                   },
                   {
-                    "startTimeUnixNano": "1797024655006000000",
-                    "timeUnixNano": "1797024655918000000",
-                    "asDouble": 249.0,
+                    "startTimeUnixNano": "1797391357820000000",
+                    "timeUnixNano": "1797391357833000000",
+                    "asDouble": 244.0,
                     "attributes": [
                       {
                         "key": "gen_ai.agent.name",
@@ -586,9 +586,9 @@
               "sum": {
                 "dataPoints": [
                   {
-                    "startTimeUnixNano": "1797024655911000000",
-                    "timeUnixNano": "1797024655918000000",
-                    "asDouble": 7.561,
+                    "startTimeUnixNano": "1797391357827000000",
+                    "timeUnixNano": "1797391357833000000",
+                    "asDouble": 8.386,
                     "attributes": [
                       {
                         "key": "gen_ai.agent.name",
