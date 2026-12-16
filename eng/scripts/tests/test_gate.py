@@ -232,6 +232,25 @@ class GateTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "fetch --depth 1 origin " + moved):
                 generate.pinned_model(unreachable, moved, sibling, cache, temporary / "moved")
 
+    def test_a_definition_that_became_a_pointer_has_moved_and_not_vanished(self):
+        # Core v1.46.0 moves session.id to another repository this way; "removed, no successor" would be wrong.
+        sys.dont_write_bytecode = True
+        sys.path.insert(0, str(ROOT / "registry"))
+        import conventions
+        core = "https://opentelemetry.io/schemas/1.45.0"
+        def registry(*keys):
+            catalog = [{"key": key, "type": "string", "annotations": {"nami.source_schema": core}} for key in keys]
+            return {"attribute_catalog": catalog, "registry": {"attributes": list(range(len(keys))), "metrics": [], "spans": [], "events": []}}
+        moved = {"key": "session.id", "deprecated": {"reason": "uncategorized", "note": "Moved."},
+                 "annotations": {"dependency_resolution": {"exclude": True}}}
+        raw = {"dependencies": {core: {"registry": {"attributes": [moved]}}}}
+        states = {"core": {"commit": "b" * 40, "as_of": "2026-12-14"}}
+
+        gone = list(conventions.vanished(registry("session.id", "quiet.one", "kept"), registry("kept"), raw,
+                                         {"core": "a" * 40}, states, [], lambda source, name: []))
+
+        self.assertEqual([("quiet.one", "core", "2026-12-14")], [(g["name"], g["specification"], g["on"]) for g in gone])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -256,7 +256,7 @@ def main():
         states={
             'core':{'version':CORE_TAG.removeprefix('v'),'commit':core,'as_of':commit_date(core_source,core)},
             'genai':{'version':genai_schemas[0].rsplit('/',1)[-1],'commit':genai,'as_of':commit_date(genai_source,genai)}}
-        if not args.check: record_removed_names(normalized,{'core':core,'genai':genai},states)
+        if not args.check: record_removed_names(normalized,source,{'core':core,'genai':genai},states,{'core':core_source,'genai':genai_source})
         names=conventions.build(source,normalized,rename_history(core_source,core),json.loads(REMOVED.read_text()),
                                 genai_changelog(genai_source,genai),states,
                                 {core_schemas[0]:'core',genai_schemas[0]:'genai',normalized['schema_url']:'nami'})
@@ -308,7 +308,13 @@ def diff_summary(changes):
     if not parts: return '0 changes'
     return '; '.join(parts)+('; unchanged: '+', '.join(unchanged) if unchanged else '')
 
-def record_removed_names(normalized,pins,states):
+def upstream_subjects(checkouts,before,after,source,name):
+    """The subjects of the upstream commits in a pin move that name the name. The registry may say nothing about a
+    removal that its commit explains; a cache without the history between the pins has none to offer."""
+    log=subprocess.run(['git','-C',str(checkouts[source]),'log','--format=%h %s',f'{before[source]}..{after[source]}','--','model'],capture_output=True,text=True)
+    return [line for line in log.stdout.splitlines() if re.search(rf'(?<![\w.]){re.escape(name)}(?![\w.])',line)] if not log.returncode else []
+
+def record_removed_names(normalized,raw,pins,states,checkouts):
     """When a pin moved against HEAD, remember the names that went without a declared successor. The registry itself
     forgets them, and an agent that still knows one would otherwise only hear that nami has never seen it."""
     head=subprocess.run(['git','-C',str(ROOT),'show','HEAD:registry/source-pins.json'],capture_output=True,text=True)
@@ -317,7 +323,8 @@ def record_removed_names(normalized,pins,states):
     if before==pins: return
     registry=json.loads(run(['git','-C',str(ROOT),'show','HEAD:registry/resolved.json']).stdout)
     known=json.loads(REMOVED.read_text())
-    known+=conventions.vanished(registry,normalized,before,states,known)
+    known+=conventions.vanished(registry,normalized,raw,before,states,known,
+                                lambda source,name:upstream_subjects(checkouts,before,pins,source,name))
     REMOVED.write_text(json.dumps(sorted(known,key=lambda gone:(gone['name'],gone['kind'])),ensure_ascii=False,indent=2)+'\n')
 
 def record_registry_diff(weaver,pins,temp):

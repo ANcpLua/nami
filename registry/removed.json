@@ -1,56 +1,17 @@
 [
   {
-    "kind": "attribute",
-    "name": "enduser.id",
-    "specification": "core",
-    "on": "2026-11-01",
-    "note": "Removed from the core conventions between e10a9308 and fb30ca17; no successor is declared.",
-    "type": "string"
-  },
-  {
-    "kind": "attribute",
-    "name": "enduser.pseudo.id",
-    "specification": "core",
-    "on": "2026-11-01",
-    "note": "Removed from the core conventions between e10a9308 and fb30ca17; no successor is declared.",
-    "type": "string"
-  },
-  {
     "kind": "metric",
     "name": "gen_ai.invoke_workflow.duration",
     "specification": "genai",
     "on": "2026-11-06",
-    "note": "Removed from the genai conventions between 3fe84604 and e6658f14; no successor is declared."
+    "note": "Removed from the genai conventions between 3fe84604 and e6658f14; the registry declares no successor."
   },
   {
     "kind": "attribute",
     "name": "gen_ai.prompt.variable",
     "specification": "genai",
     "on": "2026-12-15",
-    "note": "Removed from the genai conventions between e6658f14 and c88deb28; no successor is declared.",
+    "note": "Removed from the genai conventions between e6658f14 and c88deb28; the registry declares no successor. Upstream commit: 2e5c892a Replace gen_ai.prompt.variable with structured gen_ai.prompt.variables object attribute (#696)",
     "type": "template[string]"
-  },
-  {
-    "kind": "attribute",
-    "name": "gen_ai.workflow.name",
-    "specification": "genai",
-    "on": "2026-11-06",
-    "note": "Removed from the genai conventions between 3fe84604 and e6658f14; no successor is declared.",
-    "type": "string"
-  },
-  {
-    "kind": "attribute",
-    "name": "openai.request.service_tier",
-    "specification": "genai",
-    "on": "2026-12-15",
-    "note": "Removed from the genai conventions between e6658f14 and c88deb28; no successor is declared."
-  },
-  {
-    "kind": "attribute",
-    "name": "openai.response.service_tier",
-    "specification": "genai",
-    "on": "2026-12-15",
-    "note": "Removed from the genai conventions between e6658f14 and c88deb28; no successor is declared.",
-    "type": "string"
   }
 ]
