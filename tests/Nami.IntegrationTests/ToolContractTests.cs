@@ -125,6 +125,7 @@ public sealed class ToolContractTests(TestContext context)
     [DataRow("traces_slowest", DisplayName = "Tail same snapshot")]
     [DataRow("logs_search", DisplayName = "Logs same snapshot")]
     [DataRow("changes_recent", DisplayName = "Changes same snapshot")]
+    [DataRow("conventions_check", DisplayName = "Conventions same snapshot")]
     public async Task AnyTool_SameSnapshot_ByteIdentical(string name)
     {
         var clock = new FakeTimeProvider(TestData.s_now);
@@ -144,6 +145,7 @@ public sealed class ToolContractTests(TestContext context)
     [DataRow("traces_slowest", DisplayName = "Restart tail")]
     [DataRow("logs_search", DisplayName = "Restart logs")]
     [DataRow("changes_recent", DisplayName = "Restart changes")]
+    [DataRow("conventions_check", DisplayName = "Restart conventions")]
     public async Task AnyTool_AfterRestart_SameAnswer(string name)
     {
         var path = Path.Combine(

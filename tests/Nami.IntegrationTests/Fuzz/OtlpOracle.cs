@@ -284,6 +284,7 @@ internal sealed partial class OtlpOracle(TimeProvider clock)
             ("errors_recent", $"{{{since},\"max_bytes\":262144}}"),
             ("traces_slowest", $"{{{since},\"limit\":100,\"max_bytes\":262144}}"),
             ("changes_recent", $"{{{since},\"max_bytes\":262144}}"),
+            ("conventions_check", $"{{{since},\"max_bytes\":262144}}"),
             ("logs_search", $"{{{since},\"query\":\"e\",\"max_bytes\":262144}}"),
             ("errors_recent", $"{{\"snapshot_id\":\"{snapshot.Id}\",\"max_bytes\":1024}}")
         };

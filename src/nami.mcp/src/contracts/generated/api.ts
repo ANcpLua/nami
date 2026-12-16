@@ -104,7 +104,8 @@ export interface AttributeKeyValueListValue {
 export interface Attribute {
   "key": string;
   "value": AttributeValue;
-  "stability"?: "stable" | "development" | "alpha" | "beta" | "release_candidate" | "deprecated" | "unknown";
+  "stability"?: "stable" | "development" | "alpha" | "beta" | "release_candidate" | "deprecated" | "removed" | "unknown";
+  "replacedBy"?: string;
 }
 
 export interface Attributes {
@@ -453,6 +454,64 @@ export interface Change {
   "from"?: string;
   "to": string;
   "sourceKey": string;
+}
+
+export interface ConventionsCheckInput extends ToolReadInput {
+  "names"?: string[];
+}
+
+export interface ConventionsCheckResult extends ToolResult {
+  "specifications": SpecificationState[];
+  "names": ProjectedCheckedName[];
+}
+
+export interface SpecificationState {
+  "specification": "core" | "genai";
+  "version": string;
+  "commit": string;
+  "asOf": string;
+  "ageDays": number;
+  "status": "current" | "check_upstream" | "superseded";
+  "newerVersion"?: string;
+  "newerSince"?: string;
+  "changesUrl": string;
+}
+
+export interface ProjectedCheckedName {
+  "name"?: string;
+  "kind"?: "attribute" | "metric" | "span" | "event";
+  "status"?: "current" | "deprecated" | "removed" | "unknown";
+  "replacedBy"?: string;
+  "changedIn"?: string;
+  "note"?: string;
+  "stability"?: "stable" | "development" | "alpha" | "beta" | "release_candidate";
+  "specification"?: "core" | "genai" | "nami";
+  "brief"?: string;
+  "type"?: string;
+  "values"?: string[];
+  "sentBy"?: NameUse[];
+}
+
+export interface NameUse {
+  "service": string;
+  "signal": "traces" | "metrics" | "logs";
+  "count": number;
+  "lastSeen": string;
+}
+
+export interface CheckedName {
+  "name": string;
+  "kind"?: "attribute" | "metric" | "span" | "event";
+  "status": "current" | "deprecated" | "removed" | "unknown";
+  "replacedBy"?: string;
+  "changedIn"?: string;
+  "note"?: string;
+  "stability"?: "stable" | "development" | "alpha" | "beta" | "release_candidate";
+  "specification"?: "core" | "genai" | "nami";
+  "brief"?: string;
+  "type"?: string;
+  "values"?: string[];
+  "sentBy"?: NameUse[];
 }
 
 export interface SessionsSearchInput extends ToolReadInput {

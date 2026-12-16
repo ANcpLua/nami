@@ -473,6 +473,7 @@ internal sealed partial class DuckDbStore
             TracesGetQuery q => q.Window,
             SessionsSearchQuery q => q.Window,
             SessionsGetQuery q => q.Window,
+            NamesSentQuery q => q.Window,
             null => throw new UnreachableException()
         };
 
@@ -515,6 +516,8 @@ internal sealed partial class DuckDbStore
             SessionsSearchQuery => RunSessionsSearchSql(connection, tx, handle, windowSpec.Service,
                 windowSpec.Attributes, startNano, logsEnd, ct),
             SessionsGetQuery q => RunSessionsGetSql(connection, tx, handle, q.SessionId, logsEnd, ct),
+            NamesSentQuery => RunNamesSentSql(connection, tx, handle, windowSpec.Service, windowSpec.Attributes,
+                startNano, tracesEnd, logsEnd, endNano, ct),
             null => throw new UnreachableException()
         };
 

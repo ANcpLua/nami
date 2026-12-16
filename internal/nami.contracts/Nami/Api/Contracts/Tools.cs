@@ -581,6 +581,176 @@ public sealed class Change
     public required string SourceKey { get; init; }
 }
 
+public sealed class ConventionsCheckInput
+{
+    public const string SinceDefault = "-60m";
+    public const int MaxBytesDefault = 32768;
+    public const int MaxBytesMinimum = 1024;
+    public const int MaxBytesMaximum = 262144;
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("service")]
+    public string? Service { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("session_id")]
+    public string? SessionId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("attributes")]
+    public IReadOnlyList<Nami.Api.Contracts.Common.AttributeFilter>? Attributes { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("since")]
+    public string? Since { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("fields")]
+    public IReadOnlyList<string>? Fields { get; init; }
+    [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<int>))]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("max_bytes")]
+    public int? MaxBytes { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("snapshot_id")]
+    public string? SnapshotId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("cursor")]
+    public string? Cursor { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("names")]
+    public IReadOnlyList<string>? Names { get; init; }
+}
+
+public sealed class ConventionsCheckResult
+{
+    [JsonPropertyName("freshness")]
+    public required Nami.Api.Contracts.Common.Freshness Freshness { get; init; }
+    [JsonPropertyName("snapshot_id")]
+    public required string SnapshotId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("next_cursor")]
+    public string? NextCursor { get; init; }
+    [JsonPropertyName("specifications")]
+    public required IReadOnlyList<Nami.Api.Contracts.Tools.SpecificationState> Specifications { get; init; }
+    [JsonPropertyName("names")]
+    public required IReadOnlyList<Nami.Api.Contracts.Tools.ProjectedCheckedName> Names { get; init; }
+}
+
+public sealed class SpecificationState
+{
+    public const int AgeDaysMinimum = 0;
+    [JsonPropertyName("specification")]
+    public required string Specification { get; init; }
+    [JsonPropertyName("version")]
+    public required string Version { get; init; }
+    [JsonPropertyName("commit")]
+    public required string Commit { get; init; }
+    [JsonPropertyName("as_of")]
+    public required string AsOf { get; init; }
+    [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<int>))]
+    [JsonPropertyName("age_days")]
+    public required int AgeDays { get; init; }
+    [JsonPropertyName("status")]
+    public required string Status { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("newer_version")]
+    public string? NewerVersion { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("newer_since")]
+    public string? NewerSince { get; init; }
+    [JsonPropertyName("changes_url")]
+    public required string ChangesUrl { get; init; }
+}
+
+public sealed class ProjectedCheckedName
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("name")]
+    public string? Name { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("kind")]
+    public string? Kind { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("status")]
+    public string? Status { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("replaced_by")]
+    public string? ReplacedBy { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("changed_in")]
+    public string? ChangedIn { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("note")]
+    public string? Note { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("stability")]
+    public string? Stability { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("specification")]
+    public string? Specification { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("brief")]
+    public string? Brief { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("type")]
+    public string? Type { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("values")]
+    public IReadOnlyList<string>? Values { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("sent_by")]
+    public IReadOnlyList<Nami.Api.Contracts.Tools.NameUse>? SentBy { get; init; }
+}
+
+public sealed class NameUse
+{
+    public const long CountMinimum = 0;
+    public const long CountMaximum = 9007199254740991;
+    [JsonPropertyName("service")]
+    public required string Service { get; init; }
+    [JsonPropertyName("signal")]
+    public required string Signal { get; init; }
+    [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<long>))]
+    [JsonPropertyName("count")]
+    public required long Count { get; init; }
+    [JsonPropertyName("last_seen")]
+    public required string LastSeen { get; init; }
+}
+
+public sealed class CheckedName
+{
+    [JsonPropertyName("name")]
+    public required string Name { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("kind")]
+    public string? Kind { get; init; }
+    [JsonPropertyName("status")]
+    public required string Status { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("replaced_by")]
+    public string? ReplacedBy { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("changed_in")]
+    public string? ChangedIn { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("note")]
+    public string? Note { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("stability")]
+    public string? Stability { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("specification")]
+    public string? Specification { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("brief")]
+    public string? Brief { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("type")]
+    public string? Type { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("values")]
+    public IReadOnlyList<string>? Values { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("sent_by")]
+    public IReadOnlyList<Nami.Api.Contracts.Tools.NameUse>? SentBy { get; init; }
+}
+
 public sealed class SessionsSearchInput
 {
     public const string SinceDefault = "-60m";

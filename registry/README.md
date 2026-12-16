@@ -24,7 +24,7 @@ registry/generate.sh          # validate source and regenerate the publication, 
 registry/generate.sh --check  # validate source and compare all outputs without editing them
 ```
 
-The script requires Python 3, git, and the Weaver version `mise.toml` pins. It reads exact git objects from existing
+The script requires Python 3, git, bun, and the Weaver version `mise.toml` pins. It reads exact git objects from existing
 sibling checkouts when available; otherwise it fetches the pinned public repositories into
 `artifacts/registry-source-cache`. Uncommitted changes in sibling checkouts are never used.
 Edit files under `source/`, a template, or a pin; do not edit the publication by hand.
@@ -77,6 +77,27 @@ and writes its summary into the current CHANGELOG entry as the line
 run with unmoved pins leaves that line as it is. It validates the
 current materialization, publication, policies, and generated outputs without requiring
 historical registry copies or stored diff reports. Earlier versions remain in Git history.
+
+## What became of a name
+
+`registry/conventions.py` writes `internal/nami.semconv/Generated/conventions.json`, one name a line:
+every name valid today, and every one that stopped being valid, with its successor and the
+conventions' own words. Its docstring names the four sources and why the newer one wins. The inputs are
+the pinned git objects, so `--check` compares it like the other outputs. It needs `bun` to read
+OpenTelemetry's schema file. Two files beside it are inputs:
+
+- `removed.json`: names that vanished at a pin move without any declaration. `generate.sh` appends to
+  it when a pin moved against `HEAD`; nobody edits it.
+- `upstream.json`: the newest release of each convention repository. Renovate updates it and the pull
+  request merges itself. It moves no pin: it lets `conventions_check` say `superseded`.
+
+### When `conventions_check` says superseded or check_upstream
+
+1. Open `changes_url` and read what changed under `model/`.
+2. Move the pin in `generate.py` and `source/manifest.yaml`, start a CHANGELOG entry, run
+   `registry/generate.sh`. Core follows GenAI's import; a release GenAI does not import yet waits, and
+   the CHANGELOG says why.
+3. Read the diff of `conventions.json` and `removed.json`: those lines are what agents will be told.
 
 The current GenAI pin is `c88deb2806025eff4778cf9e5ab09994072f0c47`, the head of upstream
 `main` on 16 Dec 2026; GenAI imports core v1.45.0 since `f4219d1` (#675), and its schema URL is

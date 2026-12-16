@@ -20,7 +20,7 @@ internal sealed class ToolInputMutator(Random random)
     internal static IReadOnlyList<string> Tools { get; } =
     [
         "sources_status", "errors_recent", "traces_get", "traces_slowest", "logs_search", "sessions_search",
-        "sessions_get", "changes_recent"
+        "sessions_get", "changes_recent", "conventions_check"
     ];
 
     private static readonly string[] s_since =
@@ -119,6 +119,7 @@ internal sealed class ToolInputMutator(Random random)
             "sessions_search" => ContractFields.For<Nami.Api.Contracts.Tools.ProjectedSessionSummary>(),
             "sessions_get" => ContractFields.For<Nami.Api.Contracts.Tools.ProjectedSessionDetail>(),
             "changes_recent" => ContractFields.For<Nami.Api.Contracts.Tools.ProjectedChange>(),
+            "conventions_check" => ContractFields.For<Nami.Api.Contracts.Tools.ProjectedCheckedName>(),
             _ => ContractFields.For<Nami.Api.Contracts.Tools.ProjectedTrace>()
         };
         var fields = new JsonArray();

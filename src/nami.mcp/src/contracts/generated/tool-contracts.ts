@@ -2,6 +2,7 @@
 import type * as Json from "./json.js";
 export interface ToolContracts {
   "changes_recent": { input: Json.ChangesRecentInput; result: Json.ChangesRecentResult; error: Json.ToolError };
+  "conventions_check": { input: Json.ConventionsCheckInput; result: Json.ConventionsCheckResult; error: Json.ToolError };
   "errors_recent": { input: Json.ErrorsRecentInput; result: Json.ErrorsRecentResult; error: Json.ToolError };
   "logs_search": { input: Json.LogsSearchInput; result: Json.LogsSearchResult; error: Json.ToolError };
   "sessions_get": { input: Json.SessionsGetInput; result: Json.SessionsGetResult; error: Json.ToolError };
@@ -15,6 +16,7 @@ export type ValidatedToolCall = { [N in ToolName]: { name: N; input: ToolContrac
 export type ToolReply<N extends ToolName> = { isError: false; result: ToolContracts[N]["result"] } | { isError: true; result: ToolContracts[N]["error"] };
 export function validateToolCall(name: string, input: unknown, valid: (name: ToolName, input: unknown) => boolean): ValidatedToolCall | undefined {
   if (name === "changes_recent" && valid(name, input)) return {name, input: input as ToolContracts["changes_recent"]["input"]};
+  if (name === "conventions_check" && valid(name, input)) return {name, input: input as ToolContracts["conventions_check"]["input"]};
   if (name === "errors_recent" && valid(name, input)) return {name, input: input as ToolContracts["errors_recent"]["input"]};
   if (name === "logs_search" && valid(name, input)) return {name, input: input as ToolContracts["logs_search"]["input"]};
   if (name === "sessions_get" && valid(name, input)) return {name, input: input as ToolContracts["sessions_get"]["input"]};

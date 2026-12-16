@@ -54,9 +54,14 @@
               "beta",
               "release_candidate",
               "deprecated",
+              "removed",
               "unknown"
             ],
-            "description": "Registry stability of this key, when recorded at ingestion."
+            "description": "What nami's state of the OpenTelemetry conventions says about this key. deprecated and removed keys are not valid any more; unknown keys are custom, misspelled or newer than that state. conventions_check says how old the state is and what is known about the key."
+          },
+          "replaced_by": {
+            "type": "string",
+            "description": "The valid key to use instead, when this key is deprecated or removed and the conventions declare one successor."
           }
         },
         "unevaluatedProperties": {
@@ -1625,6 +1630,11 @@
           "not": {}
         }
       },
+      "Tools.CalendarDay": {
+        "type": "string",
+        "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+        "description": "A calendar day in UTC."
+      },
       "Tools.Change": {
         "type": "object",
         "required": [
@@ -1701,12 +1711,156 @@
         ],
         "description": "Observed revision, version, environment and pipeline changes."
       },
+      "Tools.CheckedName": {
+        "type": "object",
+        "required": [
+          "name",
+          "status"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "attribute",
+              "metric",
+              "span",
+              "event"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "current",
+              "deprecated",
+              "removed",
+              "unknown"
+            ]
+          },
+          "replaced_by": {
+            "type": "string",
+            "description": "The valid name to use instead. Absent when the conventions declare none or more than one; note then says what they do say."
+          },
+          "changed_in": {
+            "type": "string",
+            "description": "The core release that renamed it, or the day of the GenAI state that no longer had it."
+          },
+          "note": {
+            "type": "string",
+            "description": "The conventions' own words about the change."
+          },
+          "stability": {
+            "type": "string",
+            "enum": [
+              "stable",
+              "development",
+              "alpha",
+              "beta",
+              "release_candidate"
+            ],
+            "description": "Of a current name: stable names do not change any more, all others still may."
+          },
+          "specification": {
+            "type": "string",
+            "enum": [
+              "core",
+              "genai",
+              "nami"
+            ]
+          },
+          "brief": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "description": "Value type of an attribute; enum lists its members in values."
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "sent_by": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Tools.NameUse"
+            },
+            "description": "The services of this project that sent the name in the window. Absent when none did."
+          }
+        },
+        "unevaluatedProperties": {
+          "not": {}
+        },
+        "description": "What a name means in that state. A name can have one row for each kind."
+      },
       "Tools.CommitSha": {
         "type": "string",
         "minLength": 40,
         "maxLength": 64,
         "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$",
         "description": "A full git commit revision: 40 lowercase hex digits (SHA-1) or 64 lowercase hex digits (SHA-256)."
+      },
+      "Tools.ConventionText": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 256,
+        "description": "An exact, case-sensitive attribute key, metric name, span type or event name."
+      },
+      "Tools.ConventionsCheckInput": {
+        "type": "object",
+        "properties": {
+          "names": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Tools.ConventionText"
+            },
+            "minItems": 1,
+            "maxItems": 64,
+            "description": "Names to look up, 1 to 64, for example [\"gen_ai.system\", \"http.server.duration\"]. Omit to check what the services sent."
+          }
+        },
+        "unevaluatedProperties": {
+          "not": {}
+        },
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Common.ToolReadInput"
+          }
+        ],
+        "description": "Check OpenTelemetry names before you write, read or correct instrumentation: what you know from training may be outdated, because the conventions rename and remove attributes, metrics, spans and events. With names, says for each one whether it is current, deprecated, removed or unknown, which valid name replaces it (replaced_by), the release that changed it and its definition. Without names, lists the deprecated and removed attribute keys and metric names the services of this project sent in the window (since, default the last hour), with service and count, so they can be corrected at the source. The answer is only as new as specifications says: superseded means a newer release exists, check_upstream means the state is so old that one has to be expected. In both cases read changes_url before you rely on a name. unknown means this state does not define the name: it is custom, misspelled or newer."
+      },
+      "Tools.ConventionsCheckResult": {
+        "type": "object",
+        "required": [
+          "specifications",
+          "names"
+        ],
+        "properties": {
+          "specifications": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Tools.SpecificationState"
+            }
+          },
+          "names": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Tools.ProjectedCheckedName"
+            }
+          }
+        },
+        "unevaluatedProperties": {
+          "not": {}
+        },
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Common.ToolResult"
+          }
+        ],
+        "description": "Names judged by the conventions nami carries, and how old those are."
       },
       "Tools.CostUsdMicros": {
         "type": "integer",
@@ -1912,6 +2066,39 @@
         ],
         "description": "Log records containing the literal query."
       },
+      "Tools.NameUse": {
+        "type": "object",
+        "required": [
+          "service",
+          "signal",
+          "count",
+          "last_seen"
+        ],
+        "properties": {
+          "service": {
+            "type": "string"
+          },
+          "signal": {
+            "type": "string",
+            "enum": [
+              "traces",
+              "metrics",
+              "logs"
+            ]
+          },
+          "count": {
+            "$ref": "#/components/schemas/Common.Count",
+            "description": "Spans, log records or metric series that carried it."
+          },
+          "last_seen": {
+            "$ref": "#/components/schemas/Common.Timestamp"
+          }
+        },
+        "unevaluatedProperties": {
+          "not": {}
+        },
+        "description": "How often one service sent a name in one signal."
+      },
       "Tools.ProjectedChange": {
         "type": "object",
         "properties": {
@@ -1945,6 +2132,87 @@
           "not": {}
         },
         "description": "A field projection of Change; omitted members were not requested."
+      },
+      "Tools.ProjectedCheckedName": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "attribute",
+              "metric",
+              "span",
+              "event"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "current",
+              "deprecated",
+              "removed",
+              "unknown"
+            ]
+          },
+          "replaced_by": {
+            "type": "string",
+            "description": "The valid name to use instead. Absent when the conventions declare none or more than one; note then says what they do say."
+          },
+          "changed_in": {
+            "type": "string",
+            "description": "The core release that renamed it, or the day of the GenAI state that no longer had it."
+          },
+          "note": {
+            "type": "string",
+            "description": "The conventions' own words about the change."
+          },
+          "stability": {
+            "type": "string",
+            "enum": [
+              "stable",
+              "development",
+              "alpha",
+              "beta",
+              "release_candidate"
+            ],
+            "description": "Of a current name: stable names do not change any more, all others still may."
+          },
+          "specification": {
+            "type": "string",
+            "enum": [
+              "core",
+              "genai",
+              "nami"
+            ]
+          },
+          "brief": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "description": "Value type of an attribute; enum lists its members in values."
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "sent_by": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Tools.NameUse"
+            },
+            "description": "The services of this project that sent the name in the window. Absent when none did."
+          }
+        },
+        "unevaluatedProperties": {
+          "not": {}
+        },
+        "description": "A field projection of CheckedName; omitted members were not requested."
       },
       "Tools.ProjectedErrorGroup": {
         "type": "object",
@@ -2810,6 +3078,66 @@
           }
         ],
         "description": "Recorded service and signal activity."
+      },
+      "Tools.SpecificationState": {
+        "type": "object",
+        "required": [
+          "specification",
+          "version",
+          "commit",
+          "as_of",
+          "age_days",
+          "status",
+          "changes_url"
+        ],
+        "properties": {
+          "specification": {
+            "type": "string",
+            "enum": [
+              "core",
+              "genai"
+            ],
+            "description": "core: OpenTelemetry semantic conventions. genai: the GenAI conventions, with agents, tools and MCP."
+          },
+          "version": {
+            "type": "string"
+          },
+          "commit": {
+            "type": "string"
+          },
+          "as_of": {
+            "$ref": "#/components/schemas/Tools.CalendarDay",
+            "description": "The day of that commit. Nothing later is in the answer."
+          },
+          "age_days": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "current",
+              "check_upstream",
+              "superseded"
+            ],
+            "description": "superseded: newer_version exists. check_upstream: no newer release was known when this nami was built, but the state is older than these conventions usually stay unchanged. current: neither."
+          },
+          "newer_version": {
+            "type": "string"
+          },
+          "newer_since": {
+            "$ref": "#/components/schemas/Tools.CalendarDay"
+          },
+          "changes_url": {
+            "type": "string",
+            "description": "Shows every upstream change since this state."
+          }
+        },
+        "unevaluatedProperties": {
+          "not": {}
+        },
+        "description": "One set of conventions at the state this nami was built with."
       },
       "Tools.TestClaim": {
         "type": "object",

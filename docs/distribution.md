@@ -136,7 +136,7 @@ From Anthropic's submission pages, read 10 November 2026:
   developer portal is an accepted way ("Anthropic-held client credentials"); the
   redirect address is `https://claude.ai/api/mcp/auth_callback`. Claude Code does not
   use that client and needs client metadata documents or dynamic registration.
-- Every tool carries a `title` and a read-only or destructive hint. The eight tools
+- Every tool carries a `title` and a read-only or destructive hint. The tools
   have the hint and no title today.
 - Test credentials for a fully populated account, a privacy policy, public
   documentation, a support contact and an icon.

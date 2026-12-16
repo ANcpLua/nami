@@ -6,6 +6,8 @@ public static class ContractFields
     {
         var type when type == typeof(global::Nami.Api.Contracts.Tools.ProjectedChange) => ["observed_at", "service", "kind", "from", "to", "source_key"],
         var type when type == typeof(global::Nami.Api.Contracts.Common.Freshness) => ["watermark", "complete", "examined", "matched", "returned", "truncated"],
+        var type when type == typeof(global::Nami.Api.Contracts.Tools.SpecificationState) => ["specification", "version", "commit", "as_of", "age_days", "status", "newer_version", "newer_since", "changes_url"],
+        var type when type == typeof(global::Nami.Api.Contracts.Tools.ProjectedCheckedName) => ["name", "kind", "status", "replaced_by", "changed_in", "note", "stability", "specification", "brief", "type", "values", "sent_by"],
         var type when type == typeof(global::Nami.Api.Contracts.Tools.ProjectedErrorGroup) => ["error_type", "operation", "first_seen", "last_seen", "count", "example_trace_id", "source"],
         var type when type == typeof(global::Nami.Api.Contracts.Tools.ProjectedLogHit) => ["timestamp", "severity", "body", "trace_id", "span_id", "service"],
         var type when type == typeof(global::Nami.Api.Contracts.Tools.ProjectedSessionDetail) => ["tool_calls", "commands", "commits", "test_claims", "session_id", "agent_name", "model", "models", "effort", "efforts", "input_tokens", "output_tokens", "cache_read_tokens", "cache_creation_tokens", "cost_usd_micros", "tool_call_count", "tool_failure_count", "duration_ms", "first_seen", "last_seen"],

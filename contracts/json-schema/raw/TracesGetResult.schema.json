@@ -360,10 +360,18 @@
                         },
                         {
                             "type": "string",
+                            "const": "removed"
+                        },
+                        {
+                            "type": "string",
                             "const": "unknown"
                         }
                     ],
-                    "description": "Registry stability of this key, when recorded at ingestion."
+                    "description": "What nami's state of the OpenTelemetry conventions says about this key. deprecated and removed keys are not valid any more; unknown keys are custom, misspelled or newer than that state. conventions_check says how old the state is and what is known about the key."
+                },
+                "replacedBy": {
+                    "type": "string",
+                    "description": "The valid key to use instead, when this key is deprecated or removed and the conventions declare one successor."
                 }
             },
             "required": [

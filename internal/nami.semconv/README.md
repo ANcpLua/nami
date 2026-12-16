@@ -28,5 +28,9 @@ class of a deprecated metric or span carry `[Obsolete]`. The message names the s
 note. Code that uses one gets CS0618; the runtime catalog (`AttributeCatalog`, `Metrics.All`,
 `Spans.All`) still lists every definition.
 
+`Conventions` answers what `AttributeCatalog` cannot: what became of a name that is gone, and how old
+the pinned state is (`Conventions.Find`, `Conventions.Sources`). It reads the embedded
+`Generated/conventions.json` and `registry/upstream.json`.
+
 The embedded `Nami.SemanticConventions.RegistryInventory.json` resource records the exact source
 commits and inventory counts. It is generated with the code, not maintained separately.

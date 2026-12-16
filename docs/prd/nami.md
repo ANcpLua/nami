@@ -132,6 +132,7 @@ Diese Invarianten laufen ohne nami-Prozess: Weaver gegen die Registry, Roslyn ge
 | G6 | Enum-Attribute kennen nur Werte des Schemas: `db.system.name` ∈ {mariadb, microsoft.sql\_server, mysql, postgresql} stable, alle anderen Werte development; `http.request.method` ohne `QUERY`. | Generierte Werteklassen gegen Schema |
 | G7 | Generierter C#-Code ist AOT-sauber: keine Reflection, kein `dynamic`; `IsAotCompatible=true` mit Warnungen als Fehler. | 0 × IL2xxx/IL3xxx im Build |
 | G8 | Die Registry steuert den Ingest nicht: Keine Annotation entscheidet, was gespeichert, umgewandelt oder gekürzt wird (`nami.persisted`, `nami.token_exempt`, `nami.producer`, `nami.instrumentation_scope`, `nami.wire_type`, `nami.wire_container` und `nami.max_utf8_bytes` sind entfernt, ebenso die Definitionen der Claude-Code-Telemetrie). Die verbleibende Registry-Regel: Eine `nami.*`-Definition ohne Brief oder ohne Stabilität bricht die Generierung. Was Claude Code und die Claude API senden, steht ohne nami-Regeln in `docs/telemetry/claude-code-anthropic-reference.md`. | Negativtest: `nami.project.id` ohne Brief |
+| G10 | nami gibt keinen alten Spezifikationsstand als heutigen aus: Jeder Name, den eine gepinnte Quelle als umbenannt, umgezogen oder entfernt kennt, ist mit Nachfolger oder Originalhinweis abrufbar; jeder genannte Nachfolger gilt im selben Stand; die Auskunft trägt Version, Tag und Alter, und allein das Datum senkt ihr Vertrauen. | `ConventionsCheckTests`, Regeneration über `registry/conventions.py` |
 | G9 | Ein Pin-Wechsel von Core oder GenAI erzeugt einen `weaver registry diff`-Eintrag im Änderungsprotokoll der Registry, sonst schlägt das Gate fehl. | Protokoll-Datei enthält den neuen Commit |
 
 ## R: Ingest und Store
@@ -179,6 +180,7 @@ Sechs Lese-Tools für Agenten, unabhängig von Zielanwendung und Agentenhost. Wi
 | `traces_slowest` | Der langsame Tail, nicht der Durchschnitt | `service`, `operation?`, `since` | `list_traces` (sortiert) + `aggregate_telemetry` |
 | `logs_search` | Diese Logzeile, literal | `query`, `service`, `since` | `search_logs` |
 | `changes_recent` | Was hat sich seit wann geändert | `service`, `since` | `list_releases` + `ci_log`, aus `vcs.*`, `cicd.*` und `deployment.*` der Resource |
+| `conventions_check` (seit 2026-12-16, [Entscheidung 0005](../decisions/0005-every-answer-says-how-old-its-conventions-are.md)) | Gilt dieser OpenTelemetry-Name noch, was ersetzt ihn, und wie alt ist diese Auskunft | `names?` | Katalog und Namensgeschichte der Registry, dazu die gesendeten Keys und Metriknamen |
 
 Jedes Tool nimmt zusätzlich `session_id`, `attributes` (`[{ key, value }]`, exaktes case-sensitives UND auf Record- und Resource-Attributen), `fields`, `max_bytes` und relative Zeiten (`-15m`). Jedes Ergebnis trägt den Freshness-Block, `ToolCoverage` um die Wasserlinie erweitert:
 

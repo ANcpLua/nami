@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import datetime
 import io
 import json
 import os
@@ -15,6 +16,7 @@ import tarfile
 import tempfile
 import textwrap
 
+import conventions
 from materialize import materialize
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -33,6 +35,7 @@ def pinned_weaver_version():
 WEAVER_VERSION = pinned_weaver_version()
 CORE_URL = 'https://github.com/open-telemetry/semantic-conventions.git'
 GENAI_URL = 'https://github.com/open-telemetry/semantic-conventions-genai.git'
+REMOVED = ROOT/'registry/removed.json'
 
 # Signal groups of core v1.45.0 that Weaver 0.29 reports without a requirement level, with the
 # authored file of each. Only these groups, in these files, at that commit are accepted.
@@ -81,7 +84,33 @@ def pinned_model(url, ref, sibling, cache, destination):
     destination.mkdir(parents=True,exist_ok=True)
     with tarfile.open(fileobj=io.BytesIO(data)) as archive:
         archive.extractall(destination,filter='data')
-    return commit
+    return commit,source
+
+
+def commit_date(source,commit):
+    """The UTC day of a pinned commit: the day nami's knowledge of that registry ends."""
+    seconds=int(run(['git','-C',str(source),'show','-s','--format=%ct',commit]).stdout)
+    return datetime.datetime.fromtimestamp(seconds,datetime.timezone.utc).date().isoformat()
+
+
+def genai_changelog(source,commit):
+    """GenAI's released changelog and its fragments of the release in the making, the newest last."""
+    fragments=run(['git','-C',str(source),'ls-tree','--name-only',commit,'changelog.d/']).stdout.split('\n')
+    return [run(['git','-C',str(source),'show',f'{commit}:{path}']).stdout
+            for path in ['CHANGELOG.md']+sorted(path for path in fragments if path.endswith('.breaking.md'))]
+
+
+def rename_history(source,commit):
+    """The schema file OpenTelemetry publishes with the pinned core release, read from the same git objects."""
+    version=CORE_TAG.removeprefix('v')
+    text=run(['git','-C',str(source),'show',f'{commit}:schemas/{version}']).stdout
+    bun=shutil.which('bun')
+    if not bun: raise RuntimeError('bun is required to read the schema file; run mise install.')
+    parsed=run([bun,'-e','console.log(JSON.stringify(Bun.YAML.parse(await Bun.stdin.text())))'],input=text)
+    schema=json.loads(parsed.stdout)
+    if schema.get('file_format')!='1.1.0' or version not in schema['versions']:
+        raise RuntimeError(f'schemas/{version} is not the schema file format this generator reads.')
+    return schema
 
 
 def leaf_errors(error):
@@ -170,8 +199,8 @@ def main():
     cache=ROOT/'artifacts/registry-source-cache'
     with tempfile.TemporaryDirectory(prefix='nami-registry-') as temp:
         temp=Path(temp)
-        core=pinned_model(CORE_URL,CORE_COMMIT,'semantic-conventions',cache,temp/'core')
-        genai=pinned_model(GENAI_URL,GENAI_COMMIT,'semantic-conventions-genai',cache,temp/'genai')
+        core,core_source=pinned_model(CORE_URL,CORE_COMMIT,'semantic-conventions',cache,temp/'core')
+        genai,genai_source=pinned_model(GENAI_URL,GENAI_COMMIT,'semantic-conventions-genai',cache,temp/'genai')
         genai_manifest=(temp/'genai/model/manifest.yaml').read_text()
         if CORE_URL+'@'+CORE_TAG+'[model]' not in genai_manifest:
             raise RuntimeError('The pinned GenAI registry no longer refers to the expected core '+CORE_TAG+'.')
@@ -224,6 +253,13 @@ def main():
         genai_schemas=sorted(s for s in sources if s==genai_schema_url)
         if core_schemas!=['https://opentelemetry.io/schemas/'+CORE_TAG.removeprefix('v')] or len(genai_schemas)!=1:
             raise RuntimeError('Unexpected source schemas in the resolved catalog: '+json.dumps(sorted(s for s in sources if s)))
+        states={
+            'core':{'version':CORE_TAG.removeprefix('v'),'commit':core,'as_of':commit_date(core_source,core)},
+            'genai':{'version':genai_schemas[0].rsplit('/',1)[-1],'commit':genai,'as_of':commit_date(genai_source,genai)}}
+        if not args.check: record_removed_names(normalized,{'core':core,'genai':genai},states)
+        names=conventions.build(source,normalized,rename_history(core_source,core),json.loads(REMOVED.read_text()),
+                                genai_changelog(genai_source,genai),states,
+                                {core_schemas[0]:'core',genai_schemas[0]:'genai',normalized['schema_url']:'nami'})
         destinations=[('csharp','internal/nami.semconv/Generated'),('markdown','docs/semconv')]
         for target,destination in destinations:
             output=temp/target
@@ -240,6 +276,7 @@ def main():
                     counts[kind]['stable_refinements']=sum(v.get('stability')=='stable' and not v.get('deprecated') for v in shapes)
                 inventory={'core_commit':core,'genai_commit':genai,'weaver':WEAVER_VERSION,'schema_url':normalized['schema_url'],'counts':counts,'attributes':[{'key':v['key'],'stability':v.get('stability'),'deprecated':v.get('deprecated'),'source_schema':v.get('annotations',{}).get('nami.source_schema')} for v in attributes]}
                 files[Path('registry-inventory.json')]=(json.dumps(inventory,sort_keys=True,ensure_ascii=False,indent=2)+'\n').encode()
+                files[Path('conventions.json')]=conventions.render(states,names).encode()
             if args.check:
                 differences=[str(actual/name) for name,data in files.items() if not (actual/name).exists() or (actual/name).read_bytes()!=data]
                 existing={p.relative_to(actual) for p in actual.rglob('*') if p.is_file()} if actual.exists() else set()
@@ -270,6 +307,18 @@ def diff_summary(changes):
         else: unchanged.append(name)
     if not parts: return '0 changes'
     return '; '.join(parts)+('; unchanged: '+', '.join(unchanged) if unchanged else '')
+
+def record_removed_names(normalized,pins,states):
+    """When a pin moved against HEAD, remember the names that went without a declared successor. The registry itself
+    forgets them, and an agent that still knows one would otherwise only hear that nami has never seen it."""
+    head=subprocess.run(['git','-C',str(ROOT),'show','HEAD:registry/source-pins.json'],capture_output=True,text=True)
+    if head.returncode: return
+    before={k:json.loads(head.stdout).get(k) for k in pins}
+    if before==pins: return
+    registry=json.loads(run(['git','-C',str(ROOT),'show','HEAD:registry/resolved.json']).stdout)
+    known=json.loads(REMOVED.read_text())
+    known+=conventions.vanished(registry,normalized,before,states,known)
+    REMOVED.write_text(json.dumps(sorted(known,key=lambda gone:(gone['name'],gone['kind'])),ensure_ascii=False,indent=2)+'\n')
 
 def record_registry_diff(weaver,pins,temp):
     """When a pin moved against HEAD, write `weaver registry diff` against HEAD's registry into the

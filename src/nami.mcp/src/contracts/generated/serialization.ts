@@ -97,7 +97,7 @@ export const AttributeObjectValueJson = {
   toJson: (value: Model.AttributeObjectValue): Json.AttributeObjectValue => convert(value, AttributeObjectValueShape, true) as Json.AttributeObjectValue,
   fromJson: (value: Json.AttributeObjectValue): Model.AttributeObjectValue => convert(value, AttributeObjectValueShape, false) as Model.AttributeObjectValue,
 };
-const AttributeShape: Shape = { fields: [["key", "key", "string"], ["value", "value", () => AttributeValueShape], ["stability", "stability", { union: [{ literal: "stable" }, { literal: "development" }, { literal: "alpha" }, { literal: "beta" }, { literal: "release_candidate" }, { literal: "deprecated" }, { literal: "unknown" }] }]] };
+const AttributeShape: Shape = { fields: [["key", "key", "string"], ["value", "value", () => AttributeValueShape], ["stability", "stability", { union: [{ literal: "stable" }, { literal: "development" }, { literal: "alpha" }, { literal: "beta" }, { literal: "release_candidate" }, { literal: "deprecated" }, { literal: "removed" }, { literal: "unknown" }] }], ["replacedBy", "replaced_by", "string"]] };
 export const AttributeJson = {
   toJson: (value: Model.Attribute): Json.Attribute => convert(value, AttributeShape, true) as Json.Attribute,
   fromJson: (value: Json.Attribute): Model.Attribute => convert(value, AttributeShape, false) as Model.Attribute,
@@ -356,6 +356,36 @@ const ChangeShape: Shape = { fields: [["observedAt", "observed_at", "string"], [
 export const ChangeJson = {
   toJson: (value: Model.Change): Json.Change => convert(value, ChangeShape, true) as Json.Change,
   fromJson: (value: Json.Change): Model.Change => convert(value, ChangeShape, false) as Model.Change,
+};
+const ConventionsCheckInputShape: Shape = { fields: [["names", "names", { array: "string" }], ["service", "service", "string"], ["sessionId", "session_id", "string"], ["attributes", "attributes", { array: () => AttributeFilterShape }], ["since", "since", "string"], ["fields", "fields", { array: "string" }], ["maxBytes", "max_bytes", "number"], ["snapshotId", "snapshot_id", "string"], ["cursor", "cursor", "string"]] };
+export const ConventionsCheckInputJson = {
+  toJson: (value: Model.ConventionsCheckInput): Json.ConventionsCheckInput => convert(value, ConventionsCheckInputShape, true) as Json.ConventionsCheckInput,
+  fromJson: (value: Json.ConventionsCheckInput): Model.ConventionsCheckInput => convert(value, ConventionsCheckInputShape, false) as Model.ConventionsCheckInput,
+};
+const ConventionsCheckResultShape: Shape = { fields: [["specifications", "specifications", { array: () => SpecificationStateShape }], ["names", "names", { array: () => ProjectedCheckedNameShape }], ["freshness", "freshness", () => FreshnessShape], ["snapshotId", "snapshot_id", "string"], ["nextCursor", "next_cursor", "string"]] };
+export const ConventionsCheckResultJson = {
+  toJson: (value: Model.ConventionsCheckResult): Json.ConventionsCheckResult => convert(value, ConventionsCheckResultShape, true) as Json.ConventionsCheckResult,
+  fromJson: (value: Json.ConventionsCheckResult): Model.ConventionsCheckResult => convert(value, ConventionsCheckResultShape, false) as Model.ConventionsCheckResult,
+};
+const SpecificationStateShape: Shape = { fields: [["specification", "specification", { union: [{ literal: "core" }, { literal: "genai" }] }], ["version", "version", "string"], ["commit", "commit", "string"], ["asOf", "as_of", "string"], ["ageDays", "age_days", "number"], ["status", "status", { union: [{ literal: "current" }, { literal: "check_upstream" }, { literal: "superseded" }] }], ["newerVersion", "newer_version", "string"], ["newerSince", "newer_since", "string"], ["changesUrl", "changes_url", "string"]] };
+export const SpecificationStateJson = {
+  toJson: (value: Model.SpecificationState): Json.SpecificationState => convert(value, SpecificationStateShape, true) as Json.SpecificationState,
+  fromJson: (value: Json.SpecificationState): Model.SpecificationState => convert(value, SpecificationStateShape, false) as Model.SpecificationState,
+};
+const ProjectedCheckedNameShape: Shape = { fields: [["name", "name", "string"], ["kind", "kind", { union: [{ literal: "attribute" }, { literal: "metric" }, { literal: "span" }, { literal: "event" }] }], ["status", "status", { union: [{ literal: "current" }, { literal: "deprecated" }, { literal: "removed" }, { literal: "unknown" }] }], ["replacedBy", "replaced_by", "string"], ["changedIn", "changed_in", "string"], ["note", "note", "string"], ["stability", "stability", { union: [{ literal: "stable" }, { literal: "development" }, { literal: "alpha" }, { literal: "beta" }, { literal: "release_candidate" }] }], ["specification", "specification", { union: [{ literal: "core" }, { literal: "genai" }, { literal: "nami" }] }], ["brief", "brief", "string"], ["type", "type", "string"], ["values", "values", { array: "string" }], ["sentBy", "sent_by", { array: () => NameUseShape }]] };
+export const ProjectedCheckedNameJson = {
+  toJson: (value: Model.ProjectedCheckedName): Json.ProjectedCheckedName => convert(value, ProjectedCheckedNameShape, true) as Json.ProjectedCheckedName,
+  fromJson: (value: Json.ProjectedCheckedName): Model.ProjectedCheckedName => convert(value, ProjectedCheckedNameShape, false) as Model.ProjectedCheckedName,
+};
+const NameUseShape: Shape = { fields: [["service", "service", "string"], ["signal", "signal", { union: [{ literal: "traces" }, { literal: "metrics" }, { literal: "logs" }] }], ["count", "count", "number"], ["lastSeen", "last_seen", "string"]] };
+export const NameUseJson = {
+  toJson: (value: Model.NameUse): Json.NameUse => convert(value, NameUseShape, true) as Json.NameUse,
+  fromJson: (value: Json.NameUse): Model.NameUse => convert(value, NameUseShape, false) as Model.NameUse,
+};
+const CheckedNameShape: Shape = { fields: [["name", "name", "string"], ["kind", "kind", { union: [{ literal: "attribute" }, { literal: "metric" }, { literal: "span" }, { literal: "event" }] }], ["status", "status", { union: [{ literal: "current" }, { literal: "deprecated" }, { literal: "removed" }, { literal: "unknown" }] }], ["replacedBy", "replaced_by", "string"], ["changedIn", "changed_in", "string"], ["note", "note", "string"], ["stability", "stability", { union: [{ literal: "stable" }, { literal: "development" }, { literal: "alpha" }, { literal: "beta" }, { literal: "release_candidate" }] }], ["specification", "specification", { union: [{ literal: "core" }, { literal: "genai" }, { literal: "nami" }] }], ["brief", "brief", "string"], ["type", "type", "string"], ["values", "values", { array: "string" }], ["sentBy", "sent_by", { array: () => NameUseShape }]] };
+export const CheckedNameJson = {
+  toJson: (value: Model.CheckedName): Json.CheckedName => convert(value, CheckedNameShape, true) as Json.CheckedName,
+  fromJson: (value: Json.CheckedName): Model.CheckedName => convert(value, CheckedNameShape, false) as Model.CheckedName,
 };
 const SessionsSearchInputShape: Shape = { fields: [["agentName", "agent_name", "string"], ["service", "service", "string"], ["sessionId", "session_id", "string"], ["attributes", "attributes", { array: () => AttributeFilterShape }], ["since", "since", "string"], ["fields", "fields", { array: "string" }], ["maxBytes", "max_bytes", "number"], ["snapshotId", "snapshot_id", "string"], ["cursor", "cursor", "string"]] };
 export const SessionsSearchInputJson = {
