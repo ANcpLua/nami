@@ -217,6 +217,17 @@ der Stelle nimmt sie zurück.
   In Testprojekten (`IsTestProject=true` oder `IsTestingPlatformApplication=true`,
   `TestProject_SendsNothing_UnlessItAsks`, 2026-12-16) startet nami ohne `NamiExport=true` nicht und meldet kein
   `NAMI003`, auch bei eigenem `AddOpenTelemetry()`.
+- Externer Praxislauf an `ANcpLua/Paperless` (`145b2c8`, 2026-12-16, .NET SDK `11.0.101`, Laufzeit / ASP.NET Core /
+  EF Core `11.0.1`, `ANcpLua.NET.Sdk` `6.2.10`, `Nami.Instrumentation` `0.1.0`, `OpenTelemetry` `1.22.0`,
+  `Microsoft.Extensions.ApiDescription.Server` `11.0.1`, `Npgsql` `11.0.0`, `RabbitMQ.Client` `7.3.1`,
+  `Yarp.ReverseProxy` `2.3.0`, `xunit.v3.mtp-v2` `4.0.4`, `Microsoft.Testing.Platform` `2.5.3`):
+  Zero-Code-Release-Build der gesamten Lösung (`Paperless.slnx`, `TreatWarningsAsErrors`) mit 0 Warnungen und
+  0 Fehlern; HTTP-200/404-Traces (`PaperlessUI.Vanilla` mit `Yarp.ReverseProxy` `2.3.0`, `PaperlessUI.Blazor` mit
+  Razor Components), Startup-Crash-Ausnahmen und Metrik-Flushes (`PaperlessREST` ohne Postgres / `Npgsql` `11.0.0`,
+  `PaperlessServices` ohne RabbitMQ / `RabbitMQ.Client` `7.3.1`), periodische Metriken (`OTEL_METRIC_EXPORT_INTERVAL`
+  live bei 5 s und bei `SIGTERM`) sowie `conventions_check` mit 0 veralteten/entfernten Namen über 194 geprüfte Namen.
+  Der Lauf brachte drei Korrekturen hervor: PR #47 (`dddbbbf`, `GetDocument.Insider`), PR #51 (`f5a6102`,
+  Testprojekte) und PR #52 (`d183026`, `Freshness.watermark` nullable und `unobserved_signals`/`lagging_signals`).
 
 ### Widerlegt
 
@@ -291,3 +302,16 @@ der Stelle nimmt sie zurück.
 - Was der Build kostet, ist an einer erzeugten Anwendung gemessen (1500 Dateien, 15 000 Methoden, 2026-12-16): der
   Generator 0,8 s, der Analyzer 1,5 bis 2,4 s Rechenzeit. Solange der Generator auch die Meldungen schrieb und dafür
   jeden Aufruf befragte, waren es 15 s. An einer echten großen Anwendung ist es nicht gemessen.
+- Keine `ILogger`-Brücke: `Nami.Instrumentation` `0.1.0` verdrahtet nur Traces (`AddSource("*")`) und Metriken
+  (`AddMeter("*")`), sodass `logs` bei Anwendungen ohne eigenen Log-Exporter dauerhaft `silent` bleibt (gemessen an
+  Paperless am 2026-12-16).
+- Standard-Metrikintervall 60 s: `OTEL_METRIC_EXPORT_INTERVAL` steht in `OpenTelemetry` `1.22.0` standardmäßig auf
+  60 s; kurzlebige Läufe (< 60 s) wirken ohne niedrigere Einstellung bis zum Prozessende `silent` (2026-12-16).
+- Laute interne Meter bei `AddMeter("*")`: Auf .NET `11.0.1` / `OpenTelemetry` `1.22.0` exportiert `*` interne
+  Diagnose-Meter (`Private.InternalDiagnostics.System.Net.Quic.MsQuic` mit 32 Metriken, `otel.sdk.experimental` mit
+  1 Metrik; gemessen an Paperless am 2026-12-16).
+- Ungeprüft im Praxislauf (2026-12-16): vollständiger Paperless-Stack mit Docker-Abhängigkeiten (PostgreSQL 19,
+  RabbitMQ 4.4.2, MinIO, Elasticsearch 9.6.0, Hangfire, echtes PDF-OCR und Gemini-GenAI-Worker), interaktiver
+  Blazor-Server-SignalR-Circuit, NativeAOT-Publish der Paperless-Apps, Windows, andere Ziel-Frameworks als `net11.0`,
+  OTLP/gRPC oder `ApiKey`-Auth mit Paperless sowie transitive `ProjectReference` über eine Bibliothek mit
+  `PrivateAssets="none"`.
