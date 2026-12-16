@@ -4,6 +4,25 @@ As of 2026-12-16, `main` at 3ada416. Written for the next agent, whichever model
 old chat to go on. When you finish a step, change this file in the same pull request: a list that is wrong is
 worse than none.
 
+## The whole goal: five points Alexander set on 2026-12-16
+
+Every step below serves one of them. A change that serves none is not needed.
+
+1. **Public, for every Claude user.** nami is listed in the Claude Directory. Its connector form takes remote servers
+   only, so nami cannot reach the user's files. The portal says a review "can take a few weeks, and approval isn't
+   guaranteed" (read 2026-11-26): the date below is for nami, not for the listing. Only Alexander can submit.
+2. **It does what it promises and no more.** If nami is bad at something, it says so. "Nothing arrived" is an answer
+   nami can give; "nothing happened" is not, because it sees only what was sent.
+3. **It takes from the agent what the agent would otherwise make up.** An agent has no sense of time and adds up long
+   lists badly. nami measures and calculates, and returns the result with what it was calculated from.
+4. **An agent can look at itself.** What it did, how long it took, what it cost, what failed. Measured facts about a
+   session, nothing about an inner life.
+5. **Agents can extend nami without making it drift.** What an agent adds comes from a source that is checked by a
+   machine and carries its version and date. A conclusion someone wrote down by hand is what drifts.
+
+Alexander calls all five impossible. One to four are work. Five is the hard one, and how an agent extends a hosted nami
+is not designed.
+
 ## What nami is for, in Alexander's words (2026-12-16)
 
 - "es gint nur ein ziel mach das es für agenten ein nützliches tool ist"
