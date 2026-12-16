@@ -3,6 +3,20 @@
   "extends": [
     "github>ANcpLua/renovate-config"
   ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "registry/upstream.json: the newest release of each OpenTelemetry convention repository. conventions_check compares it with the pinned state, so nami tells agents that a newer release exists before anyone has moved the pin. The release date is part of the entry.",
+      "managerFilePatterns": [
+        "/^registry/upstream\\.json$/"
+      ],
+      "matchStrings": [
+        "\"(?<depName>open-telemetry/[a-z-]+)\": \\{ \"latest\": \"(?<currentValue>v[^\"]+)\", \"released\": \"[^\"]*\" \\}"
+      ],
+      "datasourceTemplate": "github-releases",
+      "autoReplaceStringTemplate": "\"{{{depName}}}\": { \"latest\": \"{{{newValue}}}\", \"released\": \"{{{releaseTimestamp}}}\" }"
+    }
+  ],
   "packageRules": [
     {
       "description": "The .NET release train moves in one pull request with the preset's dotnet-sdk group (global.json, the Dockerfile's images): mise.toml's dotnet and Version.props' DotNetRuntimeVersion, read through Microsoft.Extensions.Hosting. test_toolchain_pins.py requires them to agree.",
@@ -44,6 +58,15 @@
         "contracts/package.json"
       ],
       "groupName": "typescript",
+      "automerge": true,
+      "automergeType": "pr"
+    },
+    {
+      "description": "A new release of the conventions is a fact to record, whatever its version number: merged by itself on a green gate. Moving the pin stays a change of its own (registry/README.md).",
+      "matchFileNames": [
+        "registry/upstream.json"
+      ],
+      "groupName": "conventions-upstream",
       "automerge": true,
       "automergeType": "pr"
     }

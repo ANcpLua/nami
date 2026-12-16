@@ -201,7 +201,7 @@ model Attribute {
   @doc("Attribute value")
   value: AttributeValue;
 
-  @doc("Registry stability of this key, when recorded at ingestion.")
+  @doc("What nami's state of the OpenTelemetry conventions says about this key. deprecated and removed keys are not valid any more; unknown keys are custom, misspelled or newer than that state. conventions_check says how old the state is and what is known about the key.")
   stability?:
     | "stable"
     | "development"
@@ -209,7 +209,12 @@ model Attribute {
     | "beta"
     | "release_candidate"
     | "deprecated"
+    | "removed"
     | "unknown";
+
+  @doc("The valid key to use instead, when this key is deprecated or removed and the conventions declare one successor.")
+  @encodedName("application/json", "replaced_by")
+  replacedBy?: string;
 }
 
 @doc("Collection of attributes")

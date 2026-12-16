@@ -110,6 +110,12 @@ using Nami.Api.Schema.Emit.CSharp;
   Nami.Api.Contracts.Tools.ChangesRecentResult,
   Nami.Api.Contracts.Common.ToolError
 );
+@@tool(
+  Nami.Api.Contracts.Tools.ConventionsCheckInput,
+  "conventions_check",
+  Nami.Api.Contracts.Tools.ConventionsCheckResult,
+  Nami.Api.Contracts.Common.ToolError
+);
 @@wireRoot(Nami.Api.Contracts.Engine.EngineResponse);
 @@wireRoot(Nami.Api.Contracts.Engine.EngineLimits);
 

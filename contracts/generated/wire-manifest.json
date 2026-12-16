@@ -40,6 +40,8 @@
     "Engine.EngineResponse",
     "Tools.ChangesRecentInput",
     "Tools.ChangesRecentResult",
+    "Tools.ConventionsCheckInput",
+    "Tools.ConventionsCheckResult",
     "Tools.ErrorsRecentInput",
     "Tools.ErrorsRecentResult",
     "Tools.LogsSearchInput",
@@ -60,6 +62,12 @@
       "name": "changes_recent",
       "input": "Tools.ChangesRecentInput",
       "output": "Tools.ChangesRecentResult",
+      "error": "Common.ToolError"
+    },
+    {
+      "name": "conventions_check",
+      "input": "Tools.ConventionsCheckInput",
+      "output": "Tools.ConventionsCheckResult",
       "error": "Common.ToolError"
     },
     {

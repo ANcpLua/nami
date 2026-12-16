@@ -56,7 +56,10 @@ internal sealed record SessionsSearchQuery(WindowSpec Window, string? AgentName)
 
 internal sealed record SessionsGetQuery(WindowSpec Window, string SessionId);
 
-/// <summary>C# 15 union describing one of the eight analytical read-tool queries executed on DuckDB.</summary>
+/// <summary>The attribute keys and metric names the services sent in the window.</summary>
+internal sealed record NamesSentQuery(WindowSpec Window);
+
+/// <summary>C# 15 union describing the analytical query of one read tool executed on DuckDB.</summary>
 internal readonly union AnalyticalQuery(
     SourcesStatusQuery,
     ErrorsRecentQuery,
@@ -65,7 +68,8 @@ internal readonly union AnalyticalQuery(
     ChangesRecentQuery,
     TracesGetQuery,
     SessionsSearchQuery,
-    SessionsGetQuery);
+    SessionsGetQuery,
+    NamesSentQuery);
 
 internal sealed record SignalActivity(
     string ServiceName,
@@ -172,6 +176,21 @@ internal sealed record SessionsGetQueryResult(
     SnapshotHandle Snapshot,
     IReadOnlyList<SessionLogCandidate> SessionLogs,
     IReadOnlyList<SessionLogCandidate> ExternalGateLogs);
+
+/// <summary>How many spans, log records or metric series (<paramref name="Signal" />) of one service carried a name, and the latest.</summary>
+internal sealed record SentName(
+    string Kind,
+    string Name,
+    string Service,
+    string Signal,
+    long Count,
+    ulong LastSeenUnixNano);
+
+internal sealed record NamesSentQueryResult(
+    SnapshotHandle Snapshot,
+    IReadOnlyList<SentName> Names,
+    long EvidenceCount);
+
 internal sealed record UnknownServiceResult(string Service, IReadOnlyList<string> KnownServices);
 
 internal sealed record InvalidSinceResult(string Message);
@@ -186,5 +205,6 @@ internal readonly union AnalyticalResult(
     TracesGetQueryResult,
     SessionsSearchQueryResult,
     SessionsGetQueryResult,
+    NamesSentQueryResult,
     UnknownServiceResult,
     InvalidSinceResult);

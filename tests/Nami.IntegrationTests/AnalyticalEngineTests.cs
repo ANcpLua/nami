@@ -182,6 +182,8 @@ public sealed class AnalyticalEngineTests(TestContext context)
             ("logs_search", """{"query":"4242"}"""),
             ("changes_recent", "{}"),
             ("changes_recent", """{"service":"checkout"}"""),
+            ("conventions_check", "{}"),
+            ("conventions_check", """{"service":"checkout","names":["exception.type","service.name","no.such.name"]}"""),
             ("traces_get", $$$"""{"trace_id":"{{{traceNormal}}}"}"""),
             ("traces_get", $$$"""{"trace_id":"{{{traceNormal}}}","service":"payments"}"""),
             ("traces_get", $$$"""{"trace_id":"{{{traceCyclic}}}"}"""),

@@ -14,7 +14,7 @@ exception event) and, with every batch, 200 log records. At each size it measure
 
   writes  exports only. No tool is called, so no snapshot is ever live: a 2,000-span export, a one-span export
           and a one-record log export.
-  tools   each of the six tools that read any sender's telemetry, without snapshot_id (it takes a snapshot,
+  tools   each of the seven tools that read any sender's telemetry, without snapshot_id (it takes a snapshot,
           which is a write of its own) and with the snapshot_id of an earlier call (it reads what that snapshot
           read, after later writes); a one-span export directly after a tool call; and one-span exports while
           those snapshots live. sessions_search and sessions_get need Claude Code's telemetry and are not timed.
@@ -170,7 +170,7 @@ def measure(publish, label, which, sizes, emit):
                    "export_1_log": stats([export(otlp, "logs", logs(1)) for _ in range(25)])}
             if which == "tools":
                 calls = {"sources_status": {}, "errors_recent": {}, "traces_slowest": {"limit": 5},
-                         "changes_recent": {}, "traces_get": {"trace_id": trace}, "logs_search": {"query": "payment"}}
+                         "changes_recent": {}, "conventions_check": {}, "traces_get": {"trace_id": trace}, "logs_search": {"query": "payment"}}
                 kept = None
                 for name, arguments in calls.items():
                     took = []

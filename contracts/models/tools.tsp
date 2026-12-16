@@ -148,6 +148,101 @@ model Change {
   @encodedName("application/json", "source_key") sourceKey: string;
 }
 
+@doc("An exact, case-sensitive attribute key, metric name, span type or event name.")
+@minLength(1)
+@maxLength(256)
+scalar ConventionText extends string;
+
+@doc("A calendar day in UTC.")
+@pattern("^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
+scalar CalendarDay extends string;
+
+@doc("Check OpenTelemetry names before you write, read or correct instrumentation: what you know from training may be outdated, because the conventions rename and remove attributes, metrics, spans and events. With names, says for each one whether it is current, deprecated, removed or unknown, which valid name replaces it (replaced_by), the release that changed it and its definition. Without names, lists the deprecated and removed attribute keys and metric names the services of this project sent in the window (since, default the last hour), with service and count, so they can be corrected at the source. The answer is only as new as specifications says: superseded means a newer release exists, check_upstream means the state is so old that one has to be expected. In both cases read changes_url before you rely on a name. unknown means this state does not define the name: it is custom, misspelled or newer.")
+@jsonSchema
+model ConventionsCheckInput extends ToolReadInput {
+  @doc("Names to look up, 1 to 64, for example [\"gen_ai.system\", \"http.server.duration\"]. Omit to check what the services sent.")
+  @minItems(1)
+  @maxItems(64)
+  names?: ConventionText[];
+}
+@doc("Names judged by the conventions nami carries, and how old those are.")
+@jsonSchema
+model ConventionsCheckResult extends ToolResult {
+  specifications: SpecificationState[];
+  names: ProjectedCheckedName[];
+}
+@doc("One set of conventions at the state this nami was built with.")
+model SpecificationState {
+  @doc("core: OpenTelemetry semantic conventions. genai: the GenAI conventions, with agents, tools and MCP.")
+  specification: "core" | "genai";
+
+  version: string;
+  commit: string;
+
+  @doc("The day of that commit. Nothing later is in the answer.")
+  @encodedName("application/json", "as_of")
+  asOf: CalendarDay;
+
+  @encodedName("application/json", "age_days")
+  @minValue(0)
+  ageDays: int32;
+
+  @doc("superseded: newer_version exists. check_upstream: no newer release was known when this nami was built, but the state is older than these conventions usually stay unchanged. current: neither.")
+  status: "current" | "check_upstream" | "superseded";
+
+  @encodedName("application/json", "newer_version")
+  newerVersion?: string;
+
+  @encodedName("application/json", "newer_since")
+  newerSince?: CalendarDay;
+
+  @doc("Shows every upstream change since this state.")
+  @encodedName("application/json", "changes_url")
+  changesUrl: string;
+}
+@doc("What a name means in that state. A name can have one row for each kind.")
+model CheckedName {
+  name: string;
+  kind?: "attribute" | "metric" | "span" | "event";
+  status: "current" | "deprecated" | "removed" | "unknown";
+
+  @doc("The valid name to use instead. Absent when the conventions declare none or more than one; note then says what they do say.")
+  @encodedName("application/json", "replaced_by")
+  replacedBy?: string;
+
+  @doc("The core release that renamed it, or the day of the GenAI state that no longer had it.")
+  @encodedName("application/json", "changed_in")
+  changedIn?: string;
+
+  @doc("The conventions' own words about the change.")
+  note?: string;
+
+  @doc("Of a current name: stable names do not change any more, all others still may.")
+  stability?: "stable" | "development" | "alpha" | "beta" | "release_candidate";
+
+  specification?: "core" | "genai" | "nami";
+  brief?: string;
+
+  @doc("Value type of an attribute; enum lists its members in values.")
+  type?: string;
+
+  values?: string[];
+
+  @doc("The services of this project that sent the name in the window. Absent when none did.")
+  @encodedName("application/json", "sent_by")
+  sentBy?: NameUse[];
+}
+@doc("How often one service sent a name in one signal.")
+model NameUse {
+  service: string;
+  signal: "traces" | "metrics" | "logs";
+
+  @doc("Spans, log records or metric series that carried it.")
+  count: Count;
+
+  @encodedName("application/json", "last_seen") lastSeen: Timestamp;
+}
+
 @doc("A field projection of SourceStatus; omitted members were not requested.")
 model ProjectedSourceStatus {
   ...OptionalProperties<SourceStatus>;
@@ -171,4 +266,9 @@ model ProjectedLogHit {
 @doc("A field projection of Change; omitted members were not requested.")
 model ProjectedChange {
   ...OptionalProperties<Change>;
+}
+
+@doc("A field projection of CheckedName; omitted members were not requested.")
+model ProjectedCheckedName {
+  ...OptionalProperties<CheckedName>;
 }

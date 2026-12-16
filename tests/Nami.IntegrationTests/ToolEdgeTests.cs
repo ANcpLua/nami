@@ -44,6 +44,7 @@ public sealed class ToolEdgeTests(TestContext context)
     [DataRow("traces_slowest", "{}", DisplayName = "traces_slowest")]
     [DataRow("logs_search", "{\"query\":\"declined\"}", DisplayName = "logs_search")]
     [DataRow("changes_recent", "{}", DisplayName = "changes_recent")]
+    [DataRow("conventions_check", "{}", DisplayName = "conventions_check")]
     [DataRow("traces_get", "{\"trace_id\":\"00000000000000000000000000000001\"}", DisplayName = "traces_get")]
     public async Task Service_ThatSentNothing_RefusedWithTheServicesThatExist(string tool, string arguments)
     {

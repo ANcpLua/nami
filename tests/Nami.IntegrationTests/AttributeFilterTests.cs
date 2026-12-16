@@ -290,6 +290,12 @@ public sealed class AttributeFilterTests(TestContext context)
             ("changes_recent", """{"session_id":"sess-resource-only"}"""),
             ("changes_recent", """{"attributes":[{"key":"deployment.environment.name","value":"prod"}]}"""),
             ("changes_recent", """{"session_id":"sess-1"}"""),
+            // conventions_check, whose names are read by SQL and, for a filter SQL cannot decide, from the rows
+            ("conventions_check", """{"names":["http.method","tool_name","session.id"],"session_id":"sess-1"}"""),
+            ("conventions_check", """{"names":["service.name"],"session_id":"sess-resource-only"}"""),
+            ("conventions_check", """{"names":["cost_usd","service.name"],"attributes":[{"key":"cost_usd","value":"0.125"}]}"""),
+            ("conventions_check", """{"names":["tags","service.name"],"attributes":[{"key":"tags","value":"[\"a\",\"b\"]"}]}"""),
+            ("conventions_check", """{"names":["odd\"key\\x"],"attributes":[{"key":"odd\"key\\x","value":"hit-quoted"}]}"""),
             // traces_get (matching and non-matching)
             ("traces_get", $$$"""{"trace_id":"{{{traceSess1}}}","session_id":"sess-1","attributes":[{"key":"tool_name","value":"Bash"}]}"""),
             ("traces_get", $$$"""{"trace_id":"{{{traceResSess}}}","session_id":"sess-resource-only"}"""),

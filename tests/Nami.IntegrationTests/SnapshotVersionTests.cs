@@ -416,7 +416,7 @@ public sealed partial class SnapshotVersionTests(TestContext context)
     };
 
     /// <summary>
-    ///     The answers of all eight tools, and of sources_status with an attribute filter (the read of the metric
+    ///     The answers of every tool, and of sources_status with an attribute filter (the read of the metric
     ///     series), on one snapshot: the named one, or the one the first call takes.
     /// </summary>
     private async Task<(string Snapshot, Dictionary<string, string> Answers)> ReadAllAsync(NamiToolService tools,
@@ -433,6 +433,7 @@ public sealed partial class SnapshotVersionTests(TestContext context)
             ("traces_get", "traces_get", $"\"trace_id\":\"{trace ?? s_trace}\","),
             ("logs_search", "logs_search", "\"query\":\"or\","),
             ("changes_recent", "changes_recent", ""),
+            ("conventions_check", "conventions_check", "\"names\":[\"service.name\"],"),
             ("sessions_search", "sessions_search", ""),
             ("sessions_get", "sessions_get", $"\"session_id\":\"{session ?? "session-checkout"}\",")
         };

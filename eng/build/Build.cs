@@ -27,7 +27,7 @@ sealed class Build : FalloutBuild, IHasConfiguration
     public Target Registry => d => d.Description("Validate the pinned registry and verify deterministic generated conventions")
         .Before(VerifyContracts).Before(Compile)
         .Executes(() => Run("bash", "registry/generate.sh --check"));
-    public Target Contracts => d => d.Description("Generate C# contracts and the eight tools' JSON Schemas")
+    public Target Contracts => d => d.Description("Generate C# contracts and the tools' JSON Schemas")
         .Executes(() => Run("bash", "eng/contracts.sh generate"));
     public Target VerifyContracts => d => d.Description("Verify committed contract generation is current")
         .Before(Compile)

@@ -68,6 +68,8 @@ internal static class ToolPaginator
             Truncated = limited
         });
         var envelope = new JsonObject { ["snapshot_id"] = snapshotId, ["freshness"] = freshness };
+        foreach (var (member, value) in result.Context ?? [])
+            envelope[member] = value?.DeepClone();
         var scope = new CursorScope(snapshotId, name, queryHash);
 
         if (result.Single)

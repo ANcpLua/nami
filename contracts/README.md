@@ -112,7 +112,7 @@ projection reaches; look for a hand-written use of each before removing it.
 
 ## Contract generation
 
-The TypeSpec sources define Nami's eight read-only tool inputs and results, the health report, the private engine
+The TypeSpec sources define Nami's read-only tool inputs and results, the health report, the private engine
 protocol,
 and the OpenTelemetry projections used by ingestion and storage. No REST analysis route or
 write-tool contract is emitted. The only HTTP route described here is `/health`.

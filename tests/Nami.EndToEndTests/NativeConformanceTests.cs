@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using ModelContextProtocol.Protocol;
+using Nami.Api.Contracts;
 using Nami.Tests.Infrastructure;
 
 namespace Nami.EndToEndTests;
@@ -34,7 +35,7 @@ public sealed class NativeConformanceTests(TestContext context)
             }
 
             var tools = await host.Client.ListToolsAsync(cancellationToken: context.CancellationToken);
-            Assert.HasCount(8, tools);
+            Assert.HasCount(ContractTypes.Tools.Count, tools);
             foreach (var tool in tools)
             {
                 var input = tool.Name switch
@@ -59,6 +60,7 @@ public sealed class NativeConformanceTests(TestContext context)
                 {
                     case "traces_get": Assert.AreEqual(1, content.GetProperty("trace").GetProperty("span_count").GetInt32()); break;
                     case "logs_search": Assert.AreEqual(1, content.GetProperty("records").GetArrayLength()); break;
+                    case "conventions_check": Assert.AreEqual(2, content.GetProperty("specifications").GetArrayLength()); break;
                     case "sessions_search": Assert.AreEqual(1, content.GetProperty("sessions").GetArrayLength()); break;
                     case "sessions_get": Assert.AreEqual("session-native-1", content.GetProperty("session").GetProperty("session_id").GetString()); break;
                 }

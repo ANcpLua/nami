@@ -8,11 +8,12 @@ namespace Nami.Api.Contracts;
 public static class ContractTypes
 {
     public static IJsonTypeInfoResolver Resolver => GeneratedContractJsonContext.Default;
-    public static IReadOnlyList<string> Tools { get; } = ["changes_recent", "errors_recent", "logs_search", "sessions_get", "sessions_search", "sources_status", "traces_get", "traces_slowest"];
+    public static IReadOnlyList<string> Tools { get; } = ["changes_recent", "conventions_check", "errors_recent", "logs_search", "sessions_get", "sessions_search", "sources_status", "traces_get", "traces_slowest"];
     public static JsonTypeInfo<T> TypeInfo<T>() => GeneratedContractJsonContext.Default.Options.GetTypeInfo<T>();
     public static (string Input, string Output) Analysis(string operation) => operation switch
     {
         "changes_recent" => ("Tools.ChangesRecentInput", "Tools.ChangesRecentResult"),
+        "conventions_check" => ("Tools.ConventionsCheckInput", "Tools.ConventionsCheckResult"),
         "errors_recent" => ("Tools.ErrorsRecentInput", "Tools.ErrorsRecentResult"),
         "logs_search" => ("Tools.LogsSearchInput", "Tools.LogsSearchResult"),
         "sessions_get" => ("Tools.SessionsGetInput", "Tools.SessionsGetResult"),
@@ -72,6 +73,9 @@ public static class ContractTypes
         _ when type == typeof(global::Nami.Api.Contracts.Tools.Change) => "Tools.Change",
         _ when type == typeof(global::Nami.Api.Contracts.Tools.ChangesRecentInput) => "Tools.ChangesRecentInput",
         _ when type == typeof(global::Nami.Api.Contracts.Tools.ChangesRecentResult) => "Tools.ChangesRecentResult",
+        _ when type == typeof(global::Nami.Api.Contracts.Tools.CheckedName) => "Tools.CheckedName",
+        _ when type == typeof(global::Nami.Api.Contracts.Tools.ConventionsCheckInput) => "Tools.ConventionsCheckInput",
+        _ when type == typeof(global::Nami.Api.Contracts.Tools.ConventionsCheckResult) => "Tools.ConventionsCheckResult",
         _ when type == typeof(global::Nami.Api.Contracts.Tools.ErrorGroup) => "Tools.ErrorGroup",
         _ when type == typeof(global::Nami.Api.Contracts.Tools.ErrorsRecentInput) => "Tools.ErrorsRecentInput",
         _ when type == typeof(global::Nami.Api.Contracts.Tools.ErrorsRecentResult) => "Tools.ErrorsRecentResult",
@@ -79,7 +83,9 @@ public static class ContractTypes
         _ when type == typeof(global::Nami.Api.Contracts.Tools.LogHit) => "Tools.LogHit",
         _ when type == typeof(global::Nami.Api.Contracts.Tools.LogsSearchInput) => "Tools.LogsSearchInput",
         _ when type == typeof(global::Nami.Api.Contracts.Tools.LogsSearchResult) => "Tools.LogsSearchResult",
+        _ when type == typeof(global::Nami.Api.Contracts.Tools.NameUse) => "Tools.NameUse",
         _ when type == typeof(global::Nami.Api.Contracts.Tools.ProjectedChange) => "Tools.ProjectedChange",
+        _ when type == typeof(global::Nami.Api.Contracts.Tools.ProjectedCheckedName) => "Tools.ProjectedCheckedName",
         _ when type == typeof(global::Nami.Api.Contracts.Tools.ProjectedErrorGroup) => "Tools.ProjectedErrorGroup",
         _ when type == typeof(global::Nami.Api.Contracts.Tools.ProjectedLogHit) => "Tools.ProjectedLogHit",
         _ when type == typeof(global::Nami.Api.Contracts.Tools.ProjectedSessionDetail) => "Tools.ProjectedSessionDetail",
@@ -102,6 +108,7 @@ public static class ContractTypes
         _ when type == typeof(global::Nami.Api.Contracts.Tools.SourcesStatusInput) => "Tools.SourcesStatusInput",
         _ when type == typeof(global::Nami.Api.Contracts.Tools.SourcesStatusResult) => "Tools.SourcesStatusResult",
         _ when type == typeof(global::Nami.Api.Contracts.Tools.SourceStatus) => "Tools.SourceStatus",
+        _ when type == typeof(global::Nami.Api.Contracts.Tools.SpecificationState) => "Tools.SpecificationState",
         _ when type == typeof(global::Nami.Api.Contracts.Tools.TestClaim) => "Tools.TestClaim",
         _ when type == typeof(global::Nami.Api.Contracts.Tools.TracesGetInput) => "Tools.TracesGetInput",
         _ when type == typeof(global::Nami.Api.Contracts.Tools.TracesGetResult) => "Tools.TracesGetResult",
@@ -159,6 +166,9 @@ public static class ContractTypes
         "Tools.Change" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.Change))!,
         "Tools.ChangesRecentInput" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.ChangesRecentInput))!,
         "Tools.ChangesRecentResult" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.ChangesRecentResult))!,
+        "Tools.CheckedName" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.CheckedName))!,
+        "Tools.ConventionsCheckInput" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.ConventionsCheckInput))!,
+        "Tools.ConventionsCheckResult" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.ConventionsCheckResult))!,
         "Tools.ErrorGroup" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.ErrorGroup))!,
         "Tools.ErrorsRecentInput" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.ErrorsRecentInput))!,
         "Tools.ErrorsRecentResult" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.ErrorsRecentResult))!,
@@ -166,7 +176,9 @@ public static class ContractTypes
         "Tools.LogHit" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.LogHit))!,
         "Tools.LogsSearchInput" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.LogsSearchInput))!,
         "Tools.LogsSearchResult" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.LogsSearchResult))!,
+        "Tools.NameUse" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.NameUse))!,
         "Tools.ProjectedChange" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.ProjectedChange))!,
+        "Tools.ProjectedCheckedName" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.ProjectedCheckedName))!,
         "Tools.ProjectedErrorGroup" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.ProjectedErrorGroup))!,
         "Tools.ProjectedLogHit" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.ProjectedLogHit))!,
         "Tools.ProjectedSessionDetail" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.ProjectedSessionDetail))!,
@@ -189,6 +201,7 @@ public static class ContractTypes
         "Tools.SourcesStatusInput" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.SourcesStatusInput))!,
         "Tools.SourcesStatusResult" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.SourcesStatusResult))!,
         "Tools.SourceStatus" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.SourceStatus))!,
+        "Tools.SpecificationState" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.SpecificationState))!,
         "Tools.TestClaim" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.TestClaim))!,
         "Tools.TracesGetInput" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.TracesGetInput))!,
         "Tools.TracesGetResult" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.TracesGetResult))!,
@@ -248,6 +261,9 @@ public static class ContractTypes
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.Change))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.ChangesRecentInput))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.ChangesRecentResult))]
+[JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.CheckedName))]
+[JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.ConventionsCheckInput))]
+[JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.ConventionsCheckResult))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.ErrorGroup))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.ErrorsRecentInput))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.ErrorsRecentResult))]
@@ -255,7 +271,9 @@ public static class ContractTypes
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.LogHit))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.LogsSearchInput))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.LogsSearchResult))]
+[JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.NameUse))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.ProjectedChange))]
+[JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.ProjectedCheckedName))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.ProjectedErrorGroup))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.ProjectedLogHit))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.ProjectedSessionDetail))]
@@ -278,6 +296,7 @@ public static class ContractTypes
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.SourcesStatusInput))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.SourcesStatusResult))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.SourceStatus))]
+[JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.SpecificationState))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.TestClaim))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.TracesGetInput))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.TracesGetResult))]

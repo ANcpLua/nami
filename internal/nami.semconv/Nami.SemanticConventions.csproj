@@ -7,5 +7,7 @@
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="Generated/registry-inventory.json" LogicalName="Nami.SemanticConventions.RegistryInventory.json"/>
+    <EmbeddedResource Include="Generated/conventions.json" LogicalName="Nami.SemanticConventions.Conventions.json"/>
+    <EmbeddedResource Include="../../registry/upstream.json" Link="Generated/upstream.json" LogicalName="Nami.SemanticConventions.Upstream.json"/>
   </ItemGroup>
 </Project>

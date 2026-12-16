@@ -1,0 +1,4 @@
+{
+  "open-telemetry/semantic-conventions": { "latest": "v1.46.0", "released": "2026-12-14T17:01:54.000Z" },
+  "open-telemetry/semantic-conventions-genai": { "latest": "v0.1.0", "released": "2026-11-21T00:29:01.000Z" }
+}

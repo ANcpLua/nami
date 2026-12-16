@@ -7,6 +7,7 @@ using Nami.Api.Contracts.OTel.Traces;
 using Nami.Api.Contracts.Common;
 using Nami.Api.Contracts.Tools;
 using Nami.Collector.Storage;
+using Nami.SemanticConventions;
 using Attribute = Nami.Api.Contracts.Common.Attribute;
 using Trace = Nami.Api.Contracts.OTel.Traces.Trace;
 
@@ -362,7 +363,7 @@ internal static class ToolValues
 
     // Derived at read time: telemetry is stored as it was sent, so a tool that needs one name reads the keys a sender
     // may have used for it. The registry's successor table says which deprecated keys mean the same as a key.
-    private static readonly Dictionary<string, string[]> s_deprecatedKeysOf = Nami.SemanticConventions.AttributeCatalog.All
+    private static readonly Dictionary<string, string[]> s_deprecatedKeysOf = AttributeCatalog.All
         .Where(static definition => definition.Successor is not null &&
                                     !definition.Type.StartsWith("template[", StringComparison.Ordinal))
         .GroupBy(static definition => definition.Successor!, StringComparer.Ordinal)
@@ -434,9 +435,15 @@ internal static class ToolValues
         {
             Key = attribute.Key,
             Value = attribute.Value,
-            Stability = AttributeStabilityWire.Name(attribute.Key)
+            Stability = StabilityOf(Conventions.Attribute(attribute.Key)),
+            ReplacedBy = Conventions.Attribute(attribute.Key)?.ReplacedBy
         })];
     }
+
+    // Judged when the answer is made, by the conventions this build carries: what a row recorded at ingest would keep
+    // the verdict of the build that stored it.
+    private static string StabilityOf(ConventionName? attribute) =>
+        attribute is null ? "unknown" : attribute.IsCurrent ? attribute.Stability! : attribute.Status;
 
     internal static Span SpanModel(SpanStorageRow span)
     {

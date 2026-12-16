@@ -20,6 +20,9 @@ model ToolRows {
   allowedFields: string[];
   single: boolean = false;
   pagedArrayMember: string | null = null;
+
+  /** Further members of the answer beside the rows; every page carries them. */
+  context: ProjectedJsonObject | null = null;
 }
 @csharpForm("internal readonly partial record struct")
 model ToolWindow {

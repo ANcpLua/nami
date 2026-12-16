@@ -337,6 +337,7 @@ internal sealed class NamiToolService(INamiStore store)
                 "sessions_get" => new SessionsGetQuery(windowSpec, ToolDispatcher.RequiredText(input, "session_id")),
                 "changes_recent" => new ChangesRecentQuery(windowSpec),
                 "traces_get" => new TracesGetQuery(windowSpec, ToolDispatcher.RequiredText(input, "trace_id")),
+                "conventions_check" => new NamesSentQuery(windowSpec),
                 _ => throw new InvalidOperationException(
                     $"Tool '{name}' is in Tools but has no case in NamiToolService.InvokeAsync.")
             };
@@ -377,6 +378,8 @@ internal sealed class NamiToolService(INamiStore store)
                     window => ChangesRecentTool.RunFromQuery(changes, window)),
                 TracesGetQueryResult trace => PageWithWindow(trace.Snapshot,
                     window => TracesGetTool.RunFromQuery(trace, window, ToolDispatcher.RequiredText(input, "trace_id"))),
+                NamesSentQueryResult sent => PageWithWindow(sent.Snapshot,
+                    window => ConventionsCheckTool.RunFromQuery(sent, window, ConventionsCheckTool.RequestedNames(input))),
                 null => throw new InvalidOperationException("Unexpected empty analytical result.")
             };
         }

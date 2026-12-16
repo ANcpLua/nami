@@ -1,0 +1,91 @@
+{
+  "type": "object",
+  "description": "Check OpenTelemetry names before you write, read or correct instrumentation: what you know from training may be outdated, because the conventions rename and remove attributes, metrics, spans and events. With names, says for each one whether it is current, deprecated, removed or unknown, which valid name replaces it (replaced_by), the release that changed it and its definition. Without names, lists the deprecated and removed attribute keys and metric names the services of this project sent in the window (since, default the last hour), with service and count, so they can be corrected at the source. The answer is only as new as specifications says: superseded means a newer release exists, check_upstream means the state is so old that one has to be expected. In both cases read changes_url before you rely on a name. unknown means this state does not define the name: it is custom, misspelled or newer.",
+  "properties": {
+    "service": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "description": "Only telemetry from the service with exactly this service.name (case-sensitive). sources_status lists the names; an unknown name is refused with the known ones."
+    },
+    "session_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9._~-]*[A-Za-z0-9_~-][A-Za-z0-9._~-]*$",
+      "description": "Only telemetry carrying this session.id on the record or its resource. Shorthand for an attributes filter on session.id; combined with attributes when both are passed."
+    },
+    "attributes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "key",
+          "value"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "description": "Exact, case-sensitive attribute key, for example session.id, gen_ai.agent.name, or http.request.method."
+          },
+          "value": {
+            "type": "string",
+            "maxLength": 4096,
+            "description": "Exact, case-sensitive attribute value matched against the attribute's text form (plain text for strings, booleans and numbers; canonical JSON for arrays, maps and bytes)."
+          }
+        },
+        "description": "Exact, case-sensitive key-value predicate matched against record or resource attributes.",
+        "additionalProperties": false
+      },
+      "maxItems": 32,
+      "description": "Only telemetry whose record or resource attributes match every key-value pair (exact, case-sensitive AND; at most 32 pairs). Spans, logs and metrics check record and resource attributes; changes_recent checks resource attributes; sources_status reports services and signals with matching telemetry."
+    },
+    "since": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "description": "Start of the window: a negative duration relative to now (-30s, -15m, -2h, -7d) or a past RFC 3339 time (2026-11-22T13:00:00Z). The window ends now (when the snapshot was taken). Default -60m. traces_get reads a trace whole whatever since says.",
+      "default": "-60m"
+    },
+    "fields": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 128,
+      "description": "Return only these members of each result row (of the trace for traces_get). Default: all members. Unknown fields are refused with the allowed field names."
+    },
+    "max_bytes": {
+      "type": "integer",
+      "minimum": 1024,
+      "maximum": 262144,
+      "description": "Size budget for one page, in UTF-8 bytes of JSON, 1024 to 262144, default 32768. Rows that do not fit move to the next page (see next_cursor). Raise it only when a single row or span does not fit.",
+      "default": 32768
+    },
+    "snapshot_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "description": "ID of the frozen view of the data an earlier answer returned. Pass it to get byte-identical answers across tools in one investigation. Expires 30 minutes after it was taken; then call without it. With cursor, snapshot_id is optional: the cursor carries its snapshot."
+    },
+    "cursor": {
+      "type": "string",
+      "description": "Opaque next_cursor from the preceding page; keep all other arguments unchanged."
+    },
+    "names": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 256,
+        "description": "An exact, case-sensitive attribute key, metric name, span type or event name."
+      },
+      "minItems": 1,
+      "maxItems": 64,
+      "description": "Names to look up, 1 to 64, for example [\"gen_ai.system\", \"http.server.duration\"]. Omit to check what the services sent."
+    }
+  },
+  "additionalProperties": false
+}

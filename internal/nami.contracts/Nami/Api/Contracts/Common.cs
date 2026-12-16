@@ -302,6 +302,9 @@ public sealed class Attribute
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("stability")]
     public string? Stability { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("replaced_by")]
+    public string? ReplacedBy { get; init; }
 }
 
 public sealed class Attributes

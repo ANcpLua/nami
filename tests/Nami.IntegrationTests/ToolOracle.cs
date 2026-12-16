@@ -5,12 +5,13 @@ using Nami.Api.Contracts;
 using Nami.Api.Contracts.Common;
 using Nami.Api.Contracts.Tools;
 using Nami.Collector.Storage;
+using Nami.Tests.Infrastructure;
 using Nami.Tools;
 
 namespace Nami.IntegrationTests;
 
 /// <summary>
-///     The eight tools computed in memory over every stored row of a snapshot
+///     Every tool computed in memory over every stored row of a snapshot
 ///     (<see cref="DuckDbStore.ReadSnapshotAsync" />): the oracle the product's answers are compared with, byte for
 ///     byte. The product answers a call with statements that read what the answer needs (NamiToolService,
 ///     DuckDbStore.Analytics.cs, DuckDbStore.Sessions.cs); the oracle chooses the records with loops over all rows.
@@ -77,6 +78,7 @@ internal static class ToolOracle
                 "sessions_get" => SessionsGet(snapshot, window, ToolDispatcher.RequiredText(input, "session_id")),
                 "changes_recent" => ChangesRecentTool.ComputeChanges(snapshot.Resources, snapshot.Resources.Count, window),
                 "traces_get" => TracesGet(snapshot, window, ToolDispatcher.RequiredText(input, "trace_id")),
+                "conventions_check" => ConventionsCheck(snapshot, window, ConventionsCheckTool.RequestedNames(input)),
                 _ => throw new InvalidOperationException($"Tool '{name}' is in Tools but has no case in ToolOracle.Run.")
             };
             return ToolPaginator.Page(name, outputSchema, snapshot.Id, snapshot.Signals, input, result, fields,
@@ -113,6 +115,54 @@ internal static class ToolOracle
 
     private static ulong? EffectiveTime(LogStorageRow log) => log.TimeUnixNano is > 0 ? log.TimeUnixNano :
         log.ObservedTimeUnixNano is > 0 ? log.ObservedTimeUnixNano : null;
+
+    private static ToolRows ConventionsCheck(StorageSnapshot snapshot, ToolWindow window, string[]? requested)
+    {
+        var sent = new Dictionary<(string Kind, string Name, string Service, string Signal), (long Count, ulong LastSeen)>();
+        long examined = 0;
+        foreach (var span in snapshot.Spans)
+            Record("traces", span.ServiceName, span.StartTimeUnixNano, span.AttributesJson, span.ResourceJson, span.SessionId, null,
+            [
+                span.ScopeAttributesJson,
+                .. (SpanChildStorage.DeserializeEvents(span.EventsJson) ?? []).Select(static value => value.AttributesJson)
+            ]);
+        foreach (var log in snapshot.Logs)
+            Record("logs", log.ServiceName,
+                ToolValues.EffectiveLogTime(log.TimeUnixNano, log.ObservedTimeUnixNano, log.ReceivedTimeUnixNano),
+                log.AttributesJson, log.ResourceJson, log.SessionId, null, [log.ScopeAttributesJson]);
+        foreach (var series in snapshot.Metrics)
+            Record(null, series.ServiceName, series.LastSeenUnixNano, series.AttributesJson, series.ResourceJson, null,
+                series.MetricName, []);
+        return ConventionsCheckTool.RunFromQuery(new NamesSentQueryResult(
+            new SnapshotHandle(snapshot.Id, snapshot.ProjectId, snapshot.CapturedAt, snapshot.Signals, 0),
+            [
+                .. sent.Select(static use => new SentName(use.Key.Kind, use.Key.Name, use.Key.Service, use.Key.Signal,
+                    use.Value.Count, use.Value.LastSeen))
+            ], examined), window, requested);
+
+        void Record(string? signal, string? service, ulong time, string? attributes, string? resource, string? session,
+            string? metric, string?[] further)
+        {
+            // A metric series is active up to its last point, not to the signal's watermark.
+            var inWindow = signal is null
+                ? time >= TestData.Nanos(window.Start) && time < TestData.Nanos(window.End)
+                : window.Contains(time, signal);
+            if (!inWindow || !window.Matches(service ?? "unknown")) return;
+            examined++;
+            if (!window.MatchesAttributes(attributes, resource, session)) return;
+            foreach (var name in ((string?[])[attributes, resource, .. further])
+                     .SelectMany(static json => StoredAttributeJson.Attributes(json)).Select(static pair => pair.Key)
+                     .Distinct(StringComparer.Ordinal))
+                Count(("attribute", name, service ?? "unknown", signal ?? "metrics"), time);
+            if (metric is not null) Count(("metric", metric, service ?? "unknown", "metrics"), time);
+        }
+
+        void Count((string, string, string, string) use, ulong time)
+        {
+            var before = sent.GetValueOrDefault(use);
+            sent[use] = (before.Count + 1, Math.Max(before.LastSeen, time));
+        }
+    }
 
     private static ToolRows SourcesStatus(StorageSnapshot snapshot, ToolWindow window)
     {

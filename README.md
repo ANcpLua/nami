@@ -2,7 +2,7 @@
 
 nami is an agent-operated application debugging stack: compile-time instrumentation,
 configured observation lifetimes, its own OpenTelemetry collector, DuckDB-backed analysis
-and eight read-only MCP tools. The product is a remote Claude connector
+and read-only MCP tools. The product is a remote Claude connector
 ([decision 0001](docs/decisions/0001-remote-connector-and-who-pays.md)). The sign-in that Claude on
 the web and in the desktop app needs
 ([decision 0002](docs/decisions/0002-sign-in-is-built-into-nami.md)) is not built yet: today nami
@@ -34,7 +34,7 @@ summarizes progress, including the outstanding evidence for the Claude connector
 | Surface | Used by | What it is |
 | --- | --- | --- |
 | OTLP | Instrumented OpenTelemetry producers | Standard OTLP/HTTP (protobuf or JSON) and OTLP/gRPC; ingestion requires no Nami-specific producer SDK. |
-| MCP | Agents | Eight read-only tools over stdio or Streamable HTTP; MCP `2026-07-28`, stateless, no protocol session. |
+| MCP | Agents | Read-only tools over stdio or Streamable HTTP; MCP `2026-07-28`, stateless, no protocol session. |
 
 The TypeScript supervisor starts the native engine and owns its private, bounded JSONL streams.
 MCP uses stdio or Streamable HTTP; the engine exposes OTLP. No internal REST analysis endpoint is needed.
@@ -292,7 +292,8 @@ projects to keys, and a resource whose `nami.project.id` names another project i
 
 ## Tools
 
-Eight read-only tools for agents investigating supported applications and Claude Code sessions:
+Read-only tools for agents investigating supported applications and Claude Code sessions, and one that
+keeps their OpenTelemetry names up to date:
 
 | Tool | Answers | Extra arguments |
 | --- | --- | --- |
@@ -304,6 +305,7 @@ Eight read-only tools for agents investigating supported applications and Claude
 | `changes_recent` | Revisions, versions, environments and pipeline runs that changed in the window. | |
 | `sessions_search` | Claude Code sessions (`session.id`, subagents included) with models, effort, token totals, `cost_usd_micros`, tool call/failure counts and duration. | `agent_name` |
 | `sessions_get` | One Claude Code session with ordered `tool_calls`, Bash `commands`, git `commits` and test-gate `test_claims` (`verified` / `contradicted` / `unverified` with `evidence`). | `session_id` |
+| `conventions_check` | Are these OpenTelemetry names still valid, and how old is that answer? Without `names`: which deprecated or removed names the services still send, where and how often. | `names` |
 
 Every tool also takes `service`, `since` (`-15m` or RFC 3339, default `-60m`), `fields` and
 `max_bytes` (default 32768, at most 262144). The window is `[since, now)`. An unknown field is
@@ -329,6 +331,14 @@ A snapshot costs one row, and nothing is copied to keep it: every write numbers 
 a snapshot reads the rows up to the number of the last write before it. A row that a later export
 replaces, or that retention removes, is kept in a history table for as long as a live snapshot can
 read it. `VersionedTable` in `src/nami.collector.storage` declares the tables this holds for.
+
+`conventions_check` never passes an old state off as today's. Its `specifications` name the version of the
+core and GenAI conventions nami was built with, its day and its age; `superseded` means a newer release
+exists, `check_upstream` that the state is older than these conventions usually stay unchanged, and
+`changes_url` shows every change since. A name that is gone keeps its history: `replaced_by` is the valid
+successor where the conventions declare one, and `note` quotes them where they declare none or several.
+`traces_get` gives the same verdict for every attribute (`stability`, `replaced_by`). Why it works this way:
+[decision 0005](docs/decisions/0005-every-answer-says-how-old-its-conventions-are.md).
 
 Every result carries the freshness block:
 

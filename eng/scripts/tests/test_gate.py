@@ -220,7 +220,9 @@ class GateTests(unittest.TestCase):
             unreachable = (temporary / "unreachable.git").as_uri()
             git("-C", str(cache / sibling), "remote", "set-url", "origin", unreachable)
 
-            self.assertEqual(pinned, generate.pinned_model(unreachable, pinned, sibling, cache, temporary / "pinned"))
+            self.assertEqual((pinned, cache / sibling),
+                             generate.pinned_model(unreachable, pinned, sibling, cache, temporary / "pinned"))
+            self.assertRegex(generate.commit_date(cache / sibling, pinned), r"^\d{4}-\d{2}-\d{2}$")
             self.assertEqual("groups: []\n", (temporary / "pinned/model/registry.yaml").read_text())
 
             # A pin the cache lacks is still fetched, so against the unreachable remote it fails.
