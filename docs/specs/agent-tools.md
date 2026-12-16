@@ -1,6 +1,6 @@
 # Agent tools
 
-Status: Confirmed by Alexander on 2026-12-16 (all 7 forks: 1A–7A; Slice 1 implementation in progress).
+Status: Confirmed by Alexander on 2026-12-16 (all 7 forks: `1A`–`7A`); Slice 1 (`instrumentation_status`, `skills/nami-debug/SKILL.md`, and compact MCP `instructions`) shipped in PR #56 (`fcec15c`, 2026-12-17).
 
 Audience: Alexander and the agent implementing [docs/next.md](../next.md) step 1 ("Instrumentation an agent can ask for") under the confirmed decisions in [Product forks for Alexander's confirmation](#product-forks-for-alexanders-confirmation). Unless noted otherwise, every repository, schema, and library claim below was verified on 2026-12-16 against commit `671c929` of `ANcpLua/nami`.
 
@@ -323,14 +323,14 @@ To counter Quote 1's failure mode (*"a model with good tools and no playbook sti
 
 Recorded per `writing-documents` so open checks stay explicit:
 
-1. **Query latency of scope grouping at scale:** Grouping `spans_at`, `logs_at`, and `metric_series_at` by `(scope_name, scope_version, scope_schema_url)` plus top-3 `sample_names` has not been timed on DuckDB `2.0.1`. Note that [`eng/scripts/tool_latency.py`](../../eng/scripts/tool_latency.py) as of 2026-12-16 hardcodes 7 tools, emits a single scope (`"tool_latency"`), and seeds zero metrics. *What settles it:* extend `tool_latency.py` with multi-scope spans and metric series and benchmark `instrumentation_status` at 20,000 / 60,000 / 120,000 spans during Saturday implementation.
+1. **Query latency of scope grouping at scale:** Grouping `spans_at`, `logs_at`, and `metric_series_at` by `(scope_name, scope_version, scope_schema_url)` plus top-3 `sample_names` has not been timed on DuckDB `2.0.1`. Note that [`eng/scripts/tool_latency.py`](../../eng/scripts/tool_latency.py) as of 2026-12-16 hardcodes 7 tools, emits a single scope (`"tool_latency"`), and seeds zero metrics. *What settles it:* extend `tool_latency.py` with multi-scope spans and metric series and benchmark `instrumentation_status` at 20,000 / 60,000 / 120,000 spans in a follow-up benchmark.
 2. **High scope cardinality once `ILogger` is bridged:** In .NET's OpenTelemetry logging bridge, each `ILogger<T>` category commonly becomes an OTLP `InstrumentationScope.name`, so a real ASP.NET Core app can emit dozens to hundreds of distinct log scopes. Pagination via `PagedArrayMember: "scopes"`, `signal`, and `scope_prefix` are designed for this, and should be exercised against an `ILogger`-enabled app once logs export is wired.
 3. **Remote connector toolset selection in Claude.ai:** MCP `2026-07-28` is stateless; how Anthropic's directory connector surface supports switching toolsets (endpoint path/query parameters, OAuth scopes, or multiple connectors) has not been checked against Anthropic's connector docs as of 2026-12-16. *What settles it:* read Anthropic's current connector docs before building toolset toggles (not blocking Slice 1 if Slice 1 joins the default menu).
 4. **Build-time coverage gaps on remote-only Claude.ai chat:** Because `NAMI001`-`NAMI003` are not carried over OTLP ([Goal 2 honesty](#goal-2-honesty-observed-vs-silent-vs-build-time-gaps)), remote Claude.ai sessions without local repo access rely on Slice 1's `build_diagnostics_unavailable` notice until [Fork 4, Option B](#product-forks-for-alexanders-confirmation) (first candidate after Sunday) is decided.
 
 ## Product forks for Alexander's confirmation
 
-Confirmed by Alexander on 2026-12-16 (**all 7 forks: `1A`–`7A`**; Slice 1 implementation in progress):
+Confirmed by Alexander on 2026-12-16 (**all 7 forks: `1A`–`7A`**; Slice 1 shipped in PR #56, `fcec15c`, 2026-12-17):
 
 1. **Tool wire name — Confirmed: Option A (`1A`)**
    - **Option A (confirmed, 2026-12-16):** `instrumentation_status` — parallels `sources_status`, directly answers the coverage question, and naturally holds scopes, silent signals, SDK identity, and any future Slice-2 build metadata. **Requirement for Goal 2:** the tool description must explicitly state `"as observed over OTLP"` so agents do not mistake it for source-code inspection.
