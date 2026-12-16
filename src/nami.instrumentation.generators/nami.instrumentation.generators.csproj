@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- The build-time half of nami's instrumentation: a module initializer that starts the export, one
-       interceptor where the application builds a chat client, and the diagnostics that name what is not
-       supported. docs/specs/instrumentation.md has the design and its evidence. -->
+  <!-- The build-time half of nami's instrumentation: a generator for the module initializer that starts the
+       export and for the interceptor where the application builds a chat client, and an analyzer that names what
+       is not supported. docs/specs/instrumentation.md has the design and its evidence. -->
   <PropertyGroup>
     <TargetFramework>netstandard2.0</TargetFramework>
     <RootNamespace>Nami.Instrumentation.Generators</RootNamespace>
@@ -16,6 +16,11 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all"/>
+  </ItemGroup>
+
+  <!-- What records need on netstandard2.0; one copy for nami's two generator projects. -->
+  <ItemGroup>
+    <Compile Include="../../internal/nami.collector.storage.generators/Polyfills/IsExternalInit.cs" Link="IsExternalInit.cs"/>
   </ItemGroup>
 
   <ItemGroup>

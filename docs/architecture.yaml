@@ -53,7 +53,7 @@ components:
   src/nami.collector.ingestion/: OTLP decoding, the credential stage and the size bounds
   src/nami.collector.storage/: Project-bound DuckDB, watermarks and immutable snapshots
   src/nami.instrumentation/: What an application gets at run time, the OpenTelemetry SDK listening to every source and exporting over OTLP
-  src/nami.instrumentation.generators/: The application's module initializer, the interceptor at ChatClientBuilder.Build and the NAMI diagnostics
+  src/nami.instrumentation.generators/: The application's module initializer, the interceptor at ChatClientBuilder.Build and the analyzer behind NAMI001 to NAMI003
   internal/nami.collector.storage.generators/: DuckDB schema and row generation
   tests/: MSTest/MTP contract, instrumentation, transport and published-stack evidence
 flow:

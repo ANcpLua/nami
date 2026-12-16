@@ -11,65 +11,51 @@ namespace Nami.Instrumentation.Generators;
 ///     Gives an application nami's instrumentation without a line written by its developer
 ///     (docs/specs/instrumentation.md): a module initializer that starts the export, and one interceptor where the
 ///     application builds a chat client, which switches on the telemetry Microsoft.Extensions.AI already has unless
-///     the model call has an owner. What it does not cover it names: NAMI001 for a library version nobody has
-///     tried, NAMI002 for a call shape that is not reported.
+///     the model call has an owner. What it does not cover is named by <see cref="InstrumentationAnalyzer" />.
 /// </summary>
 [Generator]
 public sealed class InstrumentationGenerator : IIncrementalGenerator
 {
-    private const string ChatClient = "Microsoft.Extensions.AI.IChatClient";
-    private const string ChatClientBuilder = "Microsoft.Extensions.AI.ChatClientBuilder";
-    private const string ServiceRegistration = "Microsoft.Extensions.DependencyInjection.ChatClientBuilderServiceCollectionExtensions";
-
-    /// <summary>The day the versions of <see cref="s_tried" /> were published with NativeAOT and executed.</summary>
-    private const string TriedOn = "2026-12-16";
-
-    /// <summary>
-    ///     The libraries whose telemetry was read in a trial, by the assembly that reports, with the version tried.
-    ///     Another version is reported as NAMI001: what it sends is passed on, and nobody has looked at it.
-    /// </summary>
-    private static readonly (string Assembly, string Version)[] s_tried =
-    [
-        ("A2A", "1.0.0-preview4"),
-        ("Anthropic", "13.21.0"),
-        ("Microsoft.Agents.AI", "1.29.0"),
-        ("Microsoft.Extensions.AI", "11.1.0"),
-        ("ModelContextProtocol.Core", "2.4.1"),
-        ("OpenAI", "2.15.0")
-    ];
-
-    private static readonly DiagnosticDescriptor s_untriedVersion = new("NAMI001",
-        "A library version nobody has tried with nami",
-        "{0} {1} has not been tried with nami (tried: {2} on " + TriedOn +
-        "); its telemetry is passed on as the library reports it, unverified",
-        "Nami.Instrumentation", DiagnosticSeverity.Warning, true);
-
-    private static readonly DiagnosticDescriptor s_unsupportedShape = new("NAMI002",
-        "A call shape nami does not report",
-        "Not reported by nami: {0}",
-        "Nami.Instrumentation", DiagnosticSeverity.Warning, true);
-
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         var application = context.CompilationProvider.Select(static (compilation, _) => Application.From(compilation));
-        context.RegisterSourceOutput(application, static (production, app) => EmitStartup(production, app));
+        var choice = context.AnalyzerConfigOptionsProvider.Select(static (options, _) => ExportChoice.From(options.GlobalOptions));
+        var ownExport = context.SyntaxProvider.CreateSyntaxProvider(
+                static (node, _) => node is InvocationExpressionSyntax call && OpenTelemetrySetup.MayBe(NameOf(call)),
+                static (syntax, cancellationToken) =>
+                    syntax.SemanticModel.GetSymbolInfo(syntax.Node, cancellationToken).Symbol is IMethodSymbol method &&
+                    OpenTelemetrySetup.Is(method))
+            .Where(static found => found)
+            .Collect()
+            .Select(static (found, _) => found.Length != 0);
+        context.RegisterSourceOutput(application.Combine(choice).Combine(ownExport), static (production, input) =>
+        {
+            var ((app, export), own) = input;
+            // One owner of the export, as of every span: a second provider in the process would send each span
+            // twice and override the application's sampling. The developer's own word goes first.
+            if (export ?? !own) EmitStartup(production, app);
+        });
 
-        var sites = context.SyntaxProvider.CreateSyntaxProvider(
-                static (node, _) => node is InvocationExpressionSyntax or BaseObjectCreationExpressionSyntax,
-                static (syntax, cancellationToken) => Site.From(syntax, cancellationToken))
-            .Where(static site => site.Kind != SiteKind.None)
+        var builds = context.SyntaxProvider.CreateSyntaxProvider(
+                static (node, _) => node is InvocationExpressionSyntax { ArgumentList.Arguments.Count: <= 1 } call &&
+                                    NameOf(call) == "Build",
+                static (syntax, cancellationToken) => Build.From(syntax, cancellationToken))
+            .Where(static build => build.Data.Length != 0)
             .Collect();
-        context.RegisterSourceOutput(sites.Combine(application),
+        context.RegisterSourceOutput(builds.Combine(application),
             static (production, input) => EmitChatClients(production, input.Left, input.Right));
     }
 
+    private static string? NameOf(InvocationExpressionSyntax call) => call.Expression switch
+    {
+        MemberAccessExpressionSyntax access => access.Name.Identifier.ValueText,
+        MemberBindingExpressionSyntax binding => binding.Name.Identifier.ValueText,
+        SimpleNameSyntax name => name.Identifier.ValueText,
+        _ => null
+    };
+
     private static void EmitStartup(SourceProductionContext production, Application app)
     {
-        foreach (var (library, version, tried) in app.Untried)
-            production.ReportDiagnostic(Diagnostic.Create(s_untriedVersion, Location.None, library, version, tried));
-        if (app.ReferencesAgentFramework)
-            production.ReportDiagnostic(Diagnostic.Create(s_unsupportedShape, Location.None,
-                "agent invocations of Microsoft.Agents.AI. It reports invoke_agent only after UseOpenTelemetry on the agent, and nami does not switch that on"));
         if (!app.IsExecutable || !app.ReferencesRuntime) return;
 
         production.AddSource("NamiStartup.g.cs", $$"""
@@ -88,15 +74,9 @@ public sealed class InstrumentationGenerator : IIncrementalGenerator
             """);
     }
 
-    private static void EmitChatClients(SourceProductionContext production, ImmutableArray<Site> sites, Application app)
+    private static void EmitChatClients(SourceProductionContext production, ImmutableArray<Build> builds, Application app)
     {
-        foreach (var site in sites)
-            if (site.Kind == SiteKind.Unsupported)
-                production.ReportDiagnostic(Diagnostic.Create(s_unsupportedShape, site.Location, site.Text));
-
-        var builds = sites.Where(static site => site.Kind == SiteKind.Build)
-            .OrderBy(static site => site.Data, StringComparer.Ordinal).ToArray();
-        if (builds.Length == 0) return;
+        if (builds.IsEmpty) return;
 
         var source = new StringBuilder("""
             // <auto-generated/>
@@ -120,39 +100,125 @@ public sealed class InstrumentationGenerator : IIncrementalGenerator
 
                 file static class NamiChatClients
                 {
+                    private static readonly global::System.Runtime.CompilerServices.ConditionalWeakTable<ChatClientBuilder, NamiBuilder> s_builders = new();
+
 
             """);
-        foreach (var build in builds)
+        foreach (var build in builds.OrderBy(static build => build.Data, StringComparer.Ordinal))
         {
-            source.Append("        // ").AppendLine(build.Text);
+            source.Append("        // ").AppendLine(build.Display);
             source.Append("        [global::System.Runtime.CompilerServices.InterceptsLocation(")
                 .Append(build.Version.ToString(CultureInfo.InvariantCulture)).Append(", ")
                 .Append(SymbolDisplay.FormatLiteral(build.Data, true)).AppendLine(")]");
         }
 
         source.Append("""
-                    internal static IChatClient Build(this ChatClientBuilder builder, global::System.IServiceProvider? services)
+                    internal static IChatClient Build(this ChatClientBuilder builder, global::System.IServiceProvider? services) =>
+                        s_builders.GetValue(builder, static key => new NamiBuilder(key)).Build(services);
+                }
+
+                /// <summary>
+                ///     nami's part in one builder of the application, which may be built any number of times. The builder gets
+                ///     nami's factory once: added last, it runs first and sees the client the application wraps. In a Build
+                ///     that nami does not intercept it changes nothing.
+                /// </summary>
+                file sealed class NamiBuilder(ChatClientBuilder builder)
+                {
+                    // The intercepted Build this thread is in; Build calls its factories before it returns.
+                    [global::System.ThreadStatic] private static NamiBuild? t_build;
+
+                    // What the factory has seen while it was the last one added: the types of the clients the application wraps.
+                    private readonly global::System.Collections.Generic.HashSet<global::System.Type> _wrapped = new();
+                    private int _factory;
+                    private bool _added;
+
+                    internal IChatClient Build(global::System.IServiceProvider? services)
                     {
-                        // Added last, the factory runs first: it sees the client the application wraps.
-                        NamiChatGate? gate = null;
-                        builder.Use(inner =>
+                        Add(after: 0);
+                        while (true)
                         {
-                            // A client built earlier already carries nami's layer: this pipeline answers for it too.
-                            if (inner.GetService(typeof(NamiChatGate)) is NamiChatGate earlier)
+                            var build = new NamiBuild(this, global::System.Threading.Volatile.Read(ref _factory));
+                            // A factory of the application may build another client.
+                            var outer = t_build;
+                            t_build = build;
+                            IChatClient client;
+                            try
                             {
-                                gate = earlier;
-                                return inner;
+                                client = builder.Build(services);
+                            }
+                            finally
+                            {
+                                t_build = outer;
                             }
 
-                            return OwnsItsModelCalls(inner) ? inner : gate = new NamiChatGate(inner);
-                        });
-                        var client = builder.Build(services);
-                        // The application switched the telemetry on itself further out: that one reports, this one must not.
-                        // A layer that answers nothing leaves nami's on: a second span shows, a missing one would not.
-                        if (gate is not null && client.GetService(typeof(OpenTelemetryChatClient)) is { } outermost &&
-                            !ReferenceEquals(outermost, gate.Telemetry))
-                            gate.TurnOff();
-                        return client;
+                            if (!build.Displaced)
+                            {
+                                build.StepAsideIn(client);
+                                return client;
+                            }
+
+                            // The application added layers since an earlier Build, and they came between: once more, from beneath them.
+                            Add(after: build.Factory);
+                        }
+                    }
+
+                    private void Add(int after)
+                    {
+                        lock (_wrapped)
+                        {
+                            if (_factory != after) return;
+                            var factory = ++_factory;
+                            _added = true;
+                            builder.Use((inner, _) =>
+                                t_build is { } build && ReferenceEquals(build.Owner, this) && build.Factory == factory && IsInnermost(inner, build)
+                                    ? build.Report(inner)
+                                    : inner);
+                        }
+                    }
+
+                    private bool IsInnermost(IChatClient inner, NamiBuild build)
+                    {
+                        lock (_wrapped)
+                        {
+                            if (_added) _wrapped.Add(inner.GetType());
+                            _added = false;
+                            return !(build.Displaced = !_wrapped.Contains(inner.GetType()));
+                        }
+                    }
+                }
+
+                /// <summary>One intercepted Build: which layer of nami reports the model calls of this pipeline.</summary>
+                file sealed class NamiBuild(NamiBuilder owner, int factory)
+                {
+                    private NamiChatGate? _gate;
+                    private NamiChatMute? _mute;
+
+                    internal NamiBuilder Owner { get; } = owner;
+                    internal int Factory { get; } = factory;
+                    internal bool Displaced { get; set; }
+
+                    internal IChatClient Report(IChatClient inner)
+                    {
+                        // A client built earlier carries nami's layer already, and keeps it for its own callers.
+                        if (inner.GetService(typeof(NamiChatGate)) is NamiChatGate earlier)
+                        {
+                            _gate = earlier;
+                            return _mute = new NamiChatMute(inner, earlier);
+                        }
+
+                        return OwnsItsModelCalls(inner) ? inner : _gate = new NamiChatGate(inner);
+                    }
+
+                    /// <summary>
+                    ///     The application switched the telemetry on itself further out: that one reports, nami's must not.
+                    ///     A layer that answers nothing leaves nami's on: a second span shows, a missing one would not.
+                    /// </summary>
+                    internal void StepAsideIn(IChatClient client)
+                    {
+                        if (_gate is null || client.GetService(typeof(OpenTelemetryChatClient)) is not { } outermost ||
+                            ReferenceEquals(outermost, _gate.Telemetry)) return;
+                        if (_mute is null) _gate.TurnOff();
+                        else _mute.TurnOn();
                     }
 
                     /// <summary>One owner per model call: a client that reports its calls itself is left alone.</summary>
@@ -183,37 +249,133 @@ public sealed class InstrumentationGenerator : IIncrementalGenerator
                     }
                 }
 
-                /// <summary>Microsoft.Extensions.AI's own telemetry client, which can step aside after the pipeline is built.</summary>
-                file sealed class NamiChatGate : IChatClient
+                /// <summary>Hands a model call to Microsoft.Extensions.AI's own telemetry client, or past it once it stepped aside.</summary>
+                file sealed class NamiChatGate(IChatClient inner) : DelegatingChatClient(inner)
                 {
-                    private readonly IChatClient _inner;
-                    private IChatClient _active;
+                    private bool _off;
 
-                    internal NamiChatGate(IChatClient inner)
+                    internal OpenTelemetryChatClient Telemetry { get; } = NamiTelemetry.For(inner);
+
+                    internal void TurnOff() => _off = true;
+
+                    private bool Reports => !_off && !ReferenceEquals(NamiChatMute.Muted, this);
+
+                    public override async global::System.Threading.Tasks.Task<ChatResponse> GetResponseAsync(
+                        global::System.Collections.Generic.IEnumerable<ChatMessage> messages, ChatOptions? options = null,
+                        global::System.Threading.CancellationToken cancellationToken = default)
                     {
-                        _inner = inner;
-                        Telemetry = new OpenTelemetryChatClient(inner);
-                        _active = Telemetry;
+                        if (!Reports) return await InnerClient.GetResponseAsync(messages, options, cancellationToken).ConfigureAwait(false);
+                        NamiTelemetry.Target = InnerClient;
+                        return await Telemetry.GetResponseAsync(messages, options, cancellationToken).ConfigureAwait(false);
                     }
 
-                    internal OpenTelemetryChatClient Telemetry { get; }
+                    public override async global::System.Collections.Generic.IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
+                        global::System.Collections.Generic.IEnumerable<ChatMessage> messages, ChatOptions? options = null,
+                        [global::System.Runtime.CompilerServices.EnumeratorCancellation] global::System.Threading.CancellationToken cancellationToken = default)
+                    {
+                        IChatClient client = InnerClient;
+                        if (Reports)
+                        {
+                            NamiTelemetry.Target = InnerClient;
+                            client = Telemetry;
+                        }
 
-                    internal void TurnOff() => _active = _inner;
+                        // The telemetry client asks for its target in the first step, in which the target is set.
+                        await foreach (var update in client.GetStreamingResponseAsync(messages, options, cancellationToken).ConfigureAwait(false))
+                            yield return update;
+                    }
+
+                    public override object? GetService(global::System.Type serviceType, object? serviceKey = null) =>
+                        !_off && serviceKey is null && (serviceType == typeof(OpenTelemetryChatClient) || serviceType == typeof(global::System.Diagnostics.ActivitySource))
+                            ? Telemetry.GetService(serviceType)
+                            : base.GetService(serviceType, serviceKey);
+                }
+
+                /// <summary>
+                ///     In a later pipeline around a client that carries nami's gate: once that pipeline reports its model
+                ///     calls itself, the gate stays silent for the calls that come this way, and for no others.
+                /// </summary>
+                file sealed class NamiChatMute(IChatClient inner, NamiChatGate gate) : DelegatingChatClient(inner)
+                {
+                    private static readonly global::System.Threading.AsyncLocal<NamiChatGate?> s_muted = new();
+                    private bool _on;
+
+                    internal static NamiChatGate? Muted => s_muted.Value;
+
+                    internal void TurnOn() => _on = true;
+
+                    public override async global::System.Threading.Tasks.Task<ChatResponse> GetResponseAsync(
+                        global::System.Collections.Generic.IEnumerable<ChatMessage> messages, ChatOptions? options = null,
+                        global::System.Threading.CancellationToken cancellationToken = default)
+                    {
+                        if (_on) s_muted.Value = gate;
+                        return await base.GetResponseAsync(messages, options, cancellationToken).ConfigureAwait(false);
+                    }
+
+                    public override async global::System.Collections.Generic.IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
+                        global::System.Collections.Generic.IEnumerable<ChatMessage> messages, ChatOptions? options = null,
+                        [global::System.Runtime.CompilerServices.EnumeratorCancellation] global::System.Threading.CancellationToken cancellationToken = default)
+                    {
+                        await using var updates = base.GetStreamingResponseAsync(messages, options, cancellationToken).GetAsyncEnumerator(cancellationToken);
+                        while (true)
+                        {
+                            // An iterator resumes in its caller's context, so this is said again before every step.
+                            if (_on) s_muted.Value = gate;
+                            if (!await updates.MoveNextAsync().ConfigureAwait(false)) yield break;
+                            yield return updates.Current;
+                        }
+                    }
+                }
+
+                /// <summary>
+                ///     Microsoft.Extensions.AI's telemetry clients, one per provider, endpoint and model for the whole process.
+                ///     Each opens an ActivitySource and a Meter that live until it is disposed, and all meters share one name:
+                ///     disposing one ends the metrics of the others (OpenTelemetry 1.22.0). So nami makes few and disposes none.
+                /// </summary>
+                file sealed class NamiTelemetry(ChatClientMetadata? metadata) : IChatClient
+                {
+                    private static readonly global::System.Collections.Generic.Dictionary<(string?, global::System.Uri?, string?), OpenTelemetryChatClient> s_clients = new();
+                    private static readonly global::System.Threading.AsyncLocal<IChatClient?> s_target = new();
+
+                    /// <summary>The client the model call of this flow goes to.</summary>
+                    internal static IChatClient Target
+                    {
+                        private get
+                        {
+                            var target = s_target.Value ?? throw new global::System.InvalidOperationException(
+                                "This telemetry client belongs to nami and serves the chat clients nami reports. Call the chat client it was asked from.");
+                            s_target.Value = null;
+                            return target;
+                        }
+                        set => s_target.Value = value;
+                    }
+
+                    internal static OpenTelemetryChatClient For(IChatClient inner)
+                    {
+                        var metadata = inner.GetService(typeof(ChatClientMetadata)) as ChatClientMetadata;
+                        var key = (metadata?.ProviderName, metadata?.ProviderUri, metadata?.DefaultModelId);
+                        lock (s_clients)
+                        {
+                            if (!s_clients.TryGetValue(key, out var client))
+                                s_clients.Add(key, client = new OpenTelemetryChatClient(new NamiTelemetry(metadata)));
+                            return client;
+                        }
+                    }
 
                     public global::System.Threading.Tasks.Task<ChatResponse> GetResponseAsync(
                         global::System.Collections.Generic.IEnumerable<ChatMessage> messages, ChatOptions? options = null,
                         global::System.Threading.CancellationToken cancellationToken = default) =>
-                        _active.GetResponseAsync(messages, options, cancellationToken);
+                        Target.GetResponseAsync(messages, options, cancellationToken);
 
                     public global::System.Collections.Generic.IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
                         global::System.Collections.Generic.IEnumerable<ChatMessage> messages, ChatOptions? options = null,
                         global::System.Threading.CancellationToken cancellationToken = default) =>
-                        _active.GetStreamingResponseAsync(messages, options, cancellationToken);
+                        Target.GetStreamingResponseAsync(messages, options, cancellationToken);
 
                     public object? GetService(global::System.Type serviceType, object? serviceKey = null) =>
-                        serviceType == typeof(NamiChatGate) ? this : _active.GetService(serviceType, serviceKey);
+                        serviceType == typeof(ChatClientMetadata) ? metadata : null;
 
-                    public void Dispose() => Telemetry.Dispose();
+                    public void Dispose() { }
                 }
             }
 
@@ -221,176 +383,43 @@ public sealed class InstrumentationGenerator : IIncrementalGenerator
         production.AddSource("NamiChatClients.g.cs", source.ToString());
     }
 
-    private static bool Implements(ITypeSymbol? type, string interfaceName) =>
-        type is not null && (type.ToDisplayString() == interfaceName ||
-                             type.AllInterfaces.Any(candidate => candidate.ToDisplayString() == interfaceName));
-
-    private static bool DerivesFrom(ITypeSymbol? type, string baseName)
+    /// <summary>A <c>ChatClientBuilder.Build</c> of the application, as values that compare; empty data for any other call.</summary>
+    private readonly record struct Build(int Version, string Data, string Display)
     {
-        for (var current = type?.BaseType; current is not null; current = current.BaseType)
-            if (current.ToDisplayString() == baseName)
-                return true;
-        return false;
-    }
-
-    /// <summary>
-    ///     True when the chat client an expression makes goes into a builder: <c>x.AsBuilder()</c>,
-    ///     <c>AsBuilder(x)</c>, <c>new ChatClientBuilder(x)</c>, or a lambda handed to one (<c>Use(inner => …)</c>,
-    ///     <c>new ChatClientBuilder(services => …)</c>). The builder's <c>Build</c> is the place nami intercepts.
-    /// </summary>
-    private static bool GoesIntoABuilder(ExpressionSyntax expression, SemanticModel model, CancellationToken cancellationToken)
-    {
-        SyntaxNode node = expression;
-        while (node.Parent is ParenthesizedExpressionSyntax or PostfixUnaryExpressionSyntax or CastExpressionSyntax)
-            node = node.Parent;
-        if (node.Parent is MemberAccessExpressionSyntax access)
-            return access.Expression == node && access.Name.Identifier.ValueText == "AsBuilder";
-        // As the body of a lambda, the client is what the lambda hands to whoever takes it.
-        if (node.Parent is LambdaExpressionSyntax or ReturnStatementSyntax)
-            node = node.Ancestors().OfType<LambdaExpressionSyntax>().FirstOrDefault() ?? node;
-        return node.Parent is ArgumentSyntax { Parent.Parent: { } owner } && owner switch
+        public static Build From(GeneratorSyntaxContext context, CancellationToken cancellationToken)
         {
-            BaseObjectCreationExpressionSyntax creation =>
-                model.GetTypeInfo(creation, cancellationToken).Type?.ToDisplayString() == ChatClientBuilder,
-            InvocationExpressionSyntax invocation => model.GetSymbolInfo(invocation, cancellationToken).Symbol is IMethodSymbol method &&
-                                                     (method.Name == "AsBuilder" || method.ContainingType?.ToDisplayString() == ChatClientBuilder),
-            _ => false
-        };
-    }
-
-    /// <summary>A chat client that is no layer around another one: the interface or a type that implements it.</summary>
-    private static bool IsChatClient(ITypeSymbol? type)
-    {
-        var plain = type?.WithNullableAnnotation(NullableAnnotation.None);
-        return Implements(plain, ChatClient) && !DerivesFrom(plain, "Microsoft.Extensions.AI.DelegatingChatClient");
-    }
-
-    private enum SiteKind
-    {
-        None,
-        Build,
-        Unsupported
-    }
-
-    /// <summary>A place in the application: a <c>ChatClientBuilder.Build</c> to intercept, or a shape to name.</summary>
-    private readonly struct Site(SiteKind kind, int version, string data, string text, Location? location)
-    {
-        public SiteKind Kind { get; } = kind;
-        public int Version { get; } = version;
-        public string Data { get; } = data;
-        public string Text { get; } = text;
-        public Location? Location { get; } = location;
-
-        private static Site Unsupported(SyntaxNode node, string text) =>
-            new(SiteKind.Unsupported, 0, "", text, node.GetLocation());
-
-        public static Site From(GeneratorSyntaxContext context, CancellationToken cancellationToken)
-        {
-            var model = context.SemanticModel;
-            if (context.Node is BaseObjectCreationExpressionSyntax creation)
-            {
-                var created = model.GetTypeInfo(creation, cancellationToken).Type;
-                return IsChatClient(created) && !GoesIntoABuilder(creation, model, cancellationToken)
-                    ? Unsupported(creation,
-                        $"model calls made on this {created!.Name}. nami switches telemetry on where ChatClientBuilder.Build is called, and this client does not go into a builder here")
-                    : default;
-            }
-
             var invocation = (InvocationExpressionSyntax)context.Node;
-            if (model.GetSymbolInfo(invocation, cancellationToken).Symbol is not IMethodSymbol method) return default;
-            var declaring = method.ContainingType?.ToDisplayString();
-            if (method.Name == "Build" && declaring == ChatClientBuilder)
-            {
-                var location = model.GetInterceptableLocation(invocation, cancellationToken);
-                return location is null
-                    ? Unsupported(invocation, "the chat client built here. The compiler offers no interceptable location for this call")
-                    : new Site(SiteKind.Build, location.Version, location.Data, location.GetDisplayLocation(), null);
-            }
-
-            // Microsoft.Extensions.AI's registration and any other of that name that hands out a builder.
-            if (method.Name is "AddChatClient" or "AddKeyedChatClient" &&
-                (declaring == ServiceRegistration || method.ReturnType.ToDisplayString() == ChatClientBuilder))
-                return Unsupported(invocation,
-                    $"model calls of the chat client registered with {method.Name}. Microsoft.Extensions.AI builds it inside the library, where nami cannot switch its telemetry on");
-
-            return IsChatClient(method.ReturnType) &&
-                   method.OriginalDefinition.ReturnType.TypeKind != TypeKind.TypeParameter &&
-                   !SymbolEqualityComparer.Default.Equals(method.ContainingAssembly, model.Compilation.Assembly) &&
-                   !GoesIntoABuilder(invocation, model, cancellationToken)
-                ? Unsupported(invocation,
-                    $"model calls made on the chat client {method.Name} returns. nami switches telemetry on where ChatClientBuilder.Build is called, and this client does not go into a builder here")
-                : default;
+            return context.SemanticModel.GetSymbolInfo(invocation, cancellationToken).Symbol is IMethodSymbol method &&
+                   ChatClientShapes.IsBuild(method) &&
+                   context.SemanticModel.GetInterceptableLocation(invocation, cancellationToken) is { } location
+                ? new Build(location.Version, location.Data, location.GetDisplayLocation())
+                : new Build(0, "", "");
         }
     }
 
-    /// <summary>What the generator needs to know of the compilation, as values that compare.</summary>
-    private sealed class Application(
-        string name,
-        string version,
-        bool isExecutable,
-        bool referencesRuntime,
-        bool referencesAgentFramework,
-        bool anthropicReportsItself,
-        bool openAiHasSwitch,
-        ImmutableArray<(string Library, string Version, string Tried)> untried) : IEquatable<Application>
+    /// <summary>What the generated code depends on in the compilation, as values that compare.</summary>
+    private readonly record struct Application(
+        string Name,
+        string Version,
+        bool IsExecutable,
+        bool ReferencesRuntime,
+        bool AnthropicReportsItself,
+        bool OpenAiHasSwitch)
     {
-        public string Name { get; } = name;
-        public string Version { get; } = version;
-        public bool IsExecutable { get; } = isExecutable;
-        public bool ReferencesRuntime { get; } = referencesRuntime;
-        public bool ReferencesAgentFramework { get; } = referencesAgentFramework;
-        public bool AnthropicReportsItself { get; } = anthropicReportsItself;
-        public bool OpenAiHasSwitch { get; } = openAiHasSwitch;
-        public ImmutableArray<(string Library, string Version, string Tried)> Untried { get; } = untried;
-
-        public bool Equals(Application? other) =>
-            other is not null && Name == other.Name && Version == other.Version && IsExecutable == other.IsExecutable &&
-            ReferencesRuntime == other.ReferencesRuntime && ReferencesAgentFramework == other.ReferencesAgentFramework &&
-            AnthropicReportsItself == other.AnthropicReportsItself && OpenAiHasSwitch == other.OpenAiHasSwitch &&
-            Untried.SequenceEqual(other.Untried);
-
-        public override bool Equals(object? obj) => Equals(obj as Application);
-
-        public override int GetHashCode() => StringComparer.Ordinal.GetHashCode(Name);
-
         public static Application From(Compilation compilation)
         {
-            var untried = ImmutableArray.CreateBuilder<(string, string, string)>();
-            var agentFramework = false;
-            foreach (var assembly in compilation.SourceModule.ReferencedAssemblySymbols)
-            {
-                var tried = s_tried.FirstOrDefault(entry => entry.Assembly == assembly.Identity.Name).Version;
-                if (tried is null) continue;
-                agentFramework |= assembly.Identity.Name == "Microsoft.Agents.AI";
-                var version = PackageVersion(assembly);
-                if (version != tried) untried.Add((assembly.Identity.Name, version, tried));
-            }
-
-            var version3 = compilation.Assembly.Identity.Version;
+            var version = compilation.Assembly.Identity.Version;
             return new Application(
                 compilation.AssemblyName ?? "application",
-                $"{version3.Major}.{version3.Minor}.{version3.Build}",
+                $"{version.Major}.{version.Minor}.{version.Build}",
                 compilation.Options.OutputKind is OutputKind.ConsoleApplication or OutputKind.WindowsApplication,
                 compilation.GetTypeByMetadataName("Nami.Instrumentation.NamiInstrumentation") is not null,
-                agentFramework,
                 // The generated owner checks are written against public members; a version without them gets none.
                 compilation.GetTypeByMetadataName("Anthropic.IAnthropicClient") is { } anthropic &&
                 anthropic.GetMembers("OpenTelemetry").OfType<IPropertySymbol>().Any(static options =>
                     options.Type.GetMembers("Traces").OfType<IPropertySymbol>().Any(static traces =>
                         traces.Type.GetMembers("Enabled").Length != 0)),
-                compilation.GetTypeByMetadataName("OpenAI.Chat.ChatClient") is not null,
-                untried.ToImmutable());
-        }
-
-        /// <summary>The package version an assembly was built as: its informational version without the commit.</summary>
-        private static string PackageVersion(IAssemblySymbol assembly)
-        {
-            var informational = assembly.GetAttributes()
-                .FirstOrDefault(static attribute => attribute.AttributeClass?.Name == "AssemblyInformationalVersionAttribute")
-                ?.ConstructorArguments.FirstOrDefault().Value as string;
-            if (informational is null) return assembly.Identity.Version.ToString();
-            var commit = informational.IndexOf('+');
-            return commit < 0 ? informational : informational.Substring(0, commit);
+                compilation.GetTypeByMetadataName("OpenAI.Chat.ChatClient") is not null);
         }
     }
 }

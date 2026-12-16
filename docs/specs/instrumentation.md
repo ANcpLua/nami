@@ -84,13 +84,30 @@ OTLP/HTTP an ein lokales nami auf Port 4318, und der Dienst heißt wie die Assem
 
 **Start.** Der Generator schreibt einen Modul-Initialisierer in die Assembly der Anwendung, der
 `NamiInstrumentation.Start` ruft. In der Bibliothek selbst genügt er nicht: Ein Modul-Initialisierer einer
-nur referenzierten Bibliothek lief im nativen Programm nicht (Versuch vom 2026-12-16, SDK 11.0.101). Beim
-Prozessende leert `Start` die Warteschlange; so kam auch der Span des MCP-Servers an, der als Kindprozess
-endet.
+nur referenzierten Bibliothek lief im nativen Programm nicht (Versuch vom 2026-12-16, SDK 11.0.101).
+
+Eine Einstellung, die der Exporter ablehnt, kostet die Telemetrie und nicht die Anwendung: `Start` nennt sie auf
+der Standardfehlerausgabe, und `Main` läuft. Ohne diesen Schutz beendete `OTEL_EXPORTER_OTLP_HEADERS` ohne `=` den
+Prozess vor `Main`. Die Variablen eines einzelnen Signals (`OTEL_EXPORTER_OTLP_TRACES_PROTOCOL`, `…_TRACES_ENDPOINT`)
+gehen den allgemeinen vor; dafür exportiert nami über `UseOtlpExporter`, denn `AddOtlpExporter` liest sie in
+OpenTelemetry 1.22.0 nicht.
+
+**Ende.** Was noch in der Warteschlange steht, geht hinaus, wie auch immer der Prozess endet: beim normalen Ende,
+nach einer unbehandelten Ausnahme und bei SIGTERM, SIGINT und SIGHUP. Für die letzten beiden Fälle ruft .NET 11.0.1
+`ProcessExit` nicht auf; ohne eigene Behandlung fehlte gerade der Lauf, der abgestürzt ist oder dessen Container
+gestoppt wurde (gemessen am 2026-12-16). Ein Signal, das die Anwendung selbst behandelt, bleibt ihres. Antwortet der
+Empfänger nicht, wartet der Prozess höchstens fünf Sekunden.
+
+**Eine Anwendung mit eigenem Export.** Auch der Export hat einen Besitzer. Richtet die Anwendung OpenTelemetry in
+ihrem Quelltext selbst ein (`AddOpenTelemetry`, `Sdk.Create…ProviderBuilder`, `OpenTelemetrySdk.Create`), startet nami
+keinen zweiten, und der Build sagt es an der Stelle mit `NAMI003`. Ein zweiter schickte jeden Span doppelt und setzte
+das Sampling der Anwendung außer Kraft: Von 10 000 Spans bei 10 % Sampling exportierte sie allein 945, mit nami
+daneben alle 10 000 (gemessen am 2026-12-16). Die MSBuild-Eigenschaft `NamiExport` entscheidet anders: `true` startet
+namis Export trotzdem, `false` nie; beide beenden die Meldung.
 
 **Wie Quellen gefunden werden.** Gar nicht einzeln: `AddSource("*")` und `AddMeter("*")` des OpenTelemetry
 SDK 1.22.0 abonnieren jede `ActivitySource` und jeden `Meter` des Prozesses. Die Liste der versuchten
-Versionen steht im Generator und entscheidet nur, was der Build meldet, nicht, was ankommt.
+Versionen steht im Analyzer und entscheidet nur, was der Build meldet, nicht, was ankommt.
 
 **Wo eingeschaltet wird, und was abgefangen wird.** Ein Interceptor, an `ChatClientBuilder.Build`. Er hängt
 den `OpenTelemetryChatClient` von Microsoft.Extensions.AI als innerste Schicht ein und ruft dann das
@@ -99,11 +116,19 @@ der Kette, und einen prozessweiten Schalter hat es nicht (die Assembly verweist 
 am 2026-12-16). Kein Aufruf wird nachgebaut, kein Span selbst angelegt. MCP, A2A, HttpClient und ASP.NET Core
 brauchen nichts davon, für sie genügt das Zuhören.
 
+Der Builder gehört der Anwendung und darf beliebig oft gebaut werden. nami trägt sich einmal ein und ein weiteres
+Mal nur, wenn die Anwendung nach einem Bau Schichten hinzugefügt hat; dieser eine Bau läuft dann zweimal durch ihre
+Fabriken. Ein `Build`, das nami nicht abfängt, bleibt unverändert. Der `OpenTelemetryChatClient` ist einer je
+Anbieter, Endpunkt und Modell für den ganzen Prozess und wird nie geschlossen. Einer je Bau ginge nicht: Jeder öffnet
+eine `ActivitySource` und einen `Meter`, die ohne `Dispose` bleiben (20 000 Bauten behielten 47 MiB, jetzt 1 KiB), und
+mit `Dispose` enden im SDK 1.22.0 auch die Metriken aller anderen Clients, weil ihre Meter gleich heißen (gemessen am
+2026-12-16).
+
 **Wer welchen Span besitzt.** Jeder Span gehört der Bibliothek, die ihn anlegt; nami legt keinen an.
 
 | Vorgang | Besitzer | Wie ein zweiter verhindert wird |
 | --- | --- | --- |
-| Modellaufruf `chat` | Microsoft.Extensions.AI, von nami eingeschaltet | Meldet der Client darunter selbst, schaltet nami nicht ein: Anthropic (solange `OpenTelemetry.Traces.Enabled` nicht `false` ist) und OpenAI mit gesetztem Schalter `OpenAI.Experimental.EnableOpenTelemetry` oder gesetzter Variable `OPENAI_EXPERIMENTAL_ENABLE_OPEN_TELEMETRY` (`true` und `1` schalteten im nativen Versuch ein). Hat die Anwendung `.UseOpenTelemetry()` selbst gerufen, am selben Builder oder an einem späteren um den gebauten Client, tritt namis Schicht nach dem Bauen zur Seite. Beantwortet eine Schicht der Anwendung `GetService` nicht, bleibt namis Schicht an. Gefragt wird über `GetService` und öffentliche Eigenschaften |
+| Modellaufruf `chat` | Microsoft.Extensions.AI, von nami eingeschaltet | Meldet der Client darunter selbst, schaltet nami nicht ein: Anthropic (solange `OpenTelemetry.Traces.Enabled` nicht `false` ist) und OpenAI mit gesetztem Schalter `OpenAI.Experimental.EnableOpenTelemetry` oder gesetzter Variable `OPENAI_EXPERIMENTAL_ENABLE_OPEN_TELEMETRY` (`true` und `1` schalteten im nativen Versuch ein). Hat die Anwendung `.UseOpenTelemetry()` selbst gerufen, am selben Builder oder an einem späteren um den gebauten Client, tritt namis Schicht nach dem Bauen zur Seite, beim späteren nur für die Aufrufe, die durch ihn kommen: Wer den ersten Client weiter direkt ruft, behält seinen Span. Beantwortet eine Schicht der Anwendung `GetService` nicht, bleibt namis Schicht an. Gefragt wird über `GetService` und öffentliche Eigenschaften |
 | `execute_tool`, `orchestrate_tools` | Microsoft.Extensions.AI (`UseFunctionInvocation` der Anwendung) | – |
 | MCP-Aufruf, Clientseite | ModelContextProtocol 2.4.1 schreibt `mcp.*` an den `execute_tool`-Span und öffnet keinen eigenen | von der Bibliothek gelöst |
 | MCP-Aufruf, Serverseite `tools/call` | ModelContextProtocol, als Kind von `execute_tool`, auch über die Prozessgrenze | – |
@@ -114,15 +139,19 @@ nennt sie: `NAMI001: A2A 9.9.9 has not been tried with nami (tried: 1.0.0-previe
 Besitzerprüfung gegen Anthropic und OpenAI erzeugt der Generator nur, wenn die öffentlichen Member da sind,
 gegen die sie geschrieben ist; fehlen sie, schaltet nami ein, und ein doppelter Span wäre dann sichtbar statt
 ein fehlender unsichtbar. Hebt Renovate in diesem Repository Microsoft.Extensions.AI, OpenAI
-oder ModelContextProtocol an, die das Beispiel referenziert, hält `NAMI001` dessen Release-Build an, bis jemand die neue Version versucht und die Liste im Generator
+oder ModelContextProtocol an, die das Beispiel referenziert, hält `NAMI001` dessen Release-Build an, bis jemand die neue Version versucht und die Liste im Analyzer
 nachgezogen hat.
 
-**Eine Aufrufform, die nicht gemeldet wird.** Der Build nennt sie an ihrer Stelle mit `NAMI002`: ein
-Chat-Client, der nicht im selben Ausdruck in einen Builder geht (`new …` oder `AsIChatClient()`; auch dann,
-wenn er erst in einer Variablen liegt und später gebaut wird: Der Generator folgt keiner Variablen und meldet
-lieber zu viel), `AddChatClient` und `AddKeyedChatClient` (dort baut die Bibliothek die Kette selbst) und jede Anwendung, die
-Microsoft.Agents.AI referenziert (nami schaltet `invoke_agent` noch nicht ein). In diesem Repository sind
-Warnungen im Release-Build Fehler, eine solche Stelle hält den Build also an.
+**Eine Aufrufform, die nicht gemeldet wird.** Der Build nennt sie an ihrer Stelle mit `NAMI002`. Ein Analyzer folgt
+jedem Chat-Client, der mit `new …` oder aus einer Bibliothek (`AsIChatClient()`) entsteht, durch den Quelltext der
+Anwendung: durch Variablen, Felder, Eigenschaften, Parameter, Rückgabewerte und Schichten. Geht er überall in einen
+Builder, bleibt der Build still. Wird er direkt gerufen, heißt es „Not reported by nami". Verlässt er den Quelltext,
+den der Build sehen kann (eine Liste, ein Konstruktor einer Bibliothek), heißt es „Perhaps not reported by nami",
+denn mehr weiß der Build dann nicht. Außerdem genannt werden `AddChatClient` und `AddKeyedChatClient` (dort baut die
+Bibliothek die Kette selbst), `AddSingleton<IChatClient, …>` und seine Verwandten (den Client macht der Container),
+`Build` als Methodenverweis und jede Anwendung, die Microsoft.Agents.AI referenziert (nami schaltet `invoke_agent`
+noch nicht ein). In diesem Repository sind Warnungen im Release-Build Fehler, eine solche Stelle hält den Build also
+an; `#pragma warning disable NAMI002` an der Stelle nimmt sie zurück.
 
 ### Belegt durch Tests (2026-12-16, macOS arm64)
 
@@ -132,10 +161,16 @@ Warnungen im Release-Build Fehler, eine solche Stelle hält den Build also an.
   `orchestrate_tools` als Wurzel, zwei `chat`, darunter je ein `POST`, `execute_tool get_forecast` und
   darunter `tools/call get_forecast` aus dem Serverprozess.
 - `./eng/test.sh --suite Integration --filter 'FullyQualifiedName~InstrumentationGeneratorTests'`: nativ genau
-  ein `chat`-Span in vier Formen: nichts eingeschaltet, von der Anwendung selbst eingeschaltet (ohne das
-  Zur-Seite-Treten sind es zwei, der Test schlägt dann fehl), eine Schicht der Anwendung, die `GetService` nicht
-  beantwortet, und ein zweiter Builder um den gebauten Client; unter dem JIT mit Anthropic 13.21.0 genau ein `anthropic.messages.create` und
-  kein `chat` von Microsoft.Extensions.AI; `NAMI001` und `NAMI002` mit Stelle und Wortlaut.
+  ein `chat`-Span je Modellaufruf, auch gestreamt, in sechs Formen: nichts eingeschaltet, von der Anwendung selbst
+  eingeschaltet, eine Schicht der Anwendung, die `GetService` nicht beantwortet, ein zweiter Builder um den gebauten
+  Client, der erste Client neben diesem zweiten und Schichten, die nach einem ersten Bau dazukamen. 20 000 Bauten
+  eines Builders behalten weniger als 1 MiB, 51 Clients teilen sich ein Instrument. Unter dem JIT mit Anthropic
+  13.21.0 genau ein `anthropic.messages.create` und kein `chat` von Microsoft.Extensions.AI. `NAMI001`, und `NAMI002`
+  an genau den Zeilen, die nicht gemeldet werden, mit Wortlaut.
+- `./eng/test.sh --suite Integration --filter 'FullyQualifiedName~InstrumentationExportTests'`: nativ kommen Spans und
+  Metriken nach normalem Ende, Absturz und SIGTERM an, die Einstellungen eines Signals gelten, und abgelehnte
+  Kopfzeilen halten die Anwendung nicht an. Unter dem JIT startet neben dem Export der Anwendung keiner von nami,
+  außer mit `NamiExport=true`.
 
 ### Widerlegt
 
@@ -168,21 +203,28 @@ Warnungen im Release-Build Fehler, eine solche Stelle hält den Build also an.
   meldet es nur mit seinem eigenen Client in der Kette. MCP-Werkzeuge melden sich weiter selbst.
 - Direkte Aufrufe an `OpenAI.Chat.ChatClient` ohne Microsoft.Extensions.AI melden nichts und werden vom Build
   noch nicht genannt. Der Schalter von OpenAI 2.15.0 schriebe das veraltete `gen_ai.system`.
-- Ohne Meldung entgehen dem Generator: ein Builder, der in einer fremden Bibliothek gebaut wird; `Build` als
-  Methodengruppe; ein Client, der über `AddSingleton<IChatClient, …>` registriert und aus dem Container geholt
-  wird; Methoden, die `Task<IChatClient>` liefern. Gefunden in der Durchsicht vom 2026-12-16, nicht behoben.
+- Ohne Meldung entgeht dem Build ein Builder, der in einer fremden Bibliothek gebaut wird: Interceptors und
+  Analyzer sehen nur den Quelltext der Anwendung.
+- Richtet ein anderes Projekt der Lösung OpenTelemetry ein (bei Aspire das Projekt `ServiceDefaults`), sieht der Build
+  der Anwendung das nicht, und beide Exporte laufen. Dort hilft `NamiExport=false`.
+- Stürzt synchroner Code ab, fehlt der Span, der in diesem Moment offen ist: .NET meldet die Ausnahme, bevor
+  `using` ihn schließt. Beendete Spans und die Metriken kommen an, in asynchronem Code auch der offene. Nach SIGKILL
+  und `Environment.FailFast` kommt nichts an.
+- Sind die nach einem Bau hinzugefügten Schichten vom selben Typ wie der Client darunter, bemerkt nami sie nicht und
+  bleibt über ihnen.
 - Wickelt die Anwendung einen gebauten Client von Hand in `new OpenTelemetryChatClient(…)`, entstehen zwei
   `chat`-Spans.
 - Dass die Exportaufrufe des SDK selbst keine Spans erzeugen, ist einmal beobachtet (ein Lauf vom 2026-12-16:
   `traces_get` meldete acht untersuchte Spans, die acht der Anwendung) und von keinem Test geprüft.
 - Die Besitzerprüfung für Anthropic mit abgeschalteten Traces und die für OpenAI mit eigenem Schalter sind
-  geschrieben, aber von keinem Test ausgeführt; ebenso `NAMI002` an `AddChatClient` und für Microsoft.Agents.AI.
-- `NAMI001` und `NAMI002` stehen im Build, nicht in der Telemetrie: Ein Agent, der nur namis Werkzeuge liest,
+  geschrieben, aber von keinem Test ausgeführt; ebenso `NAMI002` für Microsoft.Agents.AI.
+- `NAMI001` bis `NAMI003` stehen im Build, nicht in der Telemetrie: Ein Agent, der nur namis Werkzeuge liest,
   sieht sie nicht.
 - Die PRD-Kriterien I1 bis I18 sind am Durchstich nicht einzeln nachgewiesen (Sampling bei nicht gesampeltem
   Parent, Exportverluste, Streaming).
 - Planung, Gedächtnis, Retrieval und Evaluationen: Die gelesenen Pakete melden nichts (oben). Wer hier einen
   Span besitzen soll, ist nicht entschieden.
 - Das Paket selbst: Der Durchstich benutzt Projektverweise; gepackt und veröffentlicht ist nichts.
-- Der Generator fragt den Compiler zu jedem Aufruf und jeder Objekterzeugung; wie teuer das in einer großen
-  Anwendung ist, ist nicht gemessen.
+- Was der Build kostet, ist an einer erzeugten Anwendung gemessen (1500 Dateien, 15 000 Methoden, 2026-12-16): der
+  Generator 0,7 s, der Analyzer 1,0 bis 1,5 s Rechenzeit. Solange der Generator auch die Meldungen schrieb und dafür
+  jeden Aufruf befragte, waren es 15 s. An einer echten großen Anwendung ist es nicht gemessen.
