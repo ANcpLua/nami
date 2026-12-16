@@ -88,9 +88,7 @@ endet.
 
 **Wie Quellen gefunden werden.** Gar nicht einzeln: `AddSource("*")` und `AddMeter("*")` des OpenTelemetry
 SDK 1.22.0 abonnieren jede `ActivitySource` und jeden `Meter` des Prozesses. Die Liste der versuchten
-Versionen steht im Generator und entscheidet nur, was der Build meldet, nicht, was ankommt. Die eigenen
-Exportaufrufe des SDK erscheinen dabei nicht als Spans (im Test liegen im Speicher genau die Spans der
-Anwendung).
+Versionen steht im Generator und entscheidet nur, was der Build meldet, nicht, was ankommt.
 
 **Wo eingeschaltet wird, und was abgefangen wird.** Ein Interceptor, an `ChatClientBuilder.Build`. Er hängt
 den `OpenTelemetryChatClient` von Microsoft.Extensions.AI als innerste Schicht ein und ruft dann das
@@ -103,7 +101,7 @@ brauchen nichts davon, für sie genügt das Zuhören.
 
 | Vorgang | Besitzer | Wie ein zweiter verhindert wird |
 | --- | --- | --- |
-| Modellaufruf `chat` | Microsoft.Extensions.AI, von nami eingeschaltet | Meldet der Client darunter selbst, schaltet nami nicht ein: Anthropic (solange `OpenTelemetry.Traces.Enabled` nicht `false` ist) und OpenAI mit gesetztem `OpenAI.Experimental.EnableOpenTelemetry`. Hat die Anwendung `.UseOpenTelemetry()` selbst gerufen, tritt namis Schicht nach dem Bauen zur Seite. Gefragt wird über `GetService` und öffentliche Eigenschaften |
+| Modellaufruf `chat` | Microsoft.Extensions.AI, von nami eingeschaltet | Meldet der Client darunter selbst, schaltet nami nicht ein: Anthropic (solange `OpenTelemetry.Traces.Enabled` nicht `false` ist) und OpenAI mit gesetztem Schalter `OpenAI.Experimental.EnableOpenTelemetry` oder gesetzter Variable `OPENAI_EXPERIMENTAL_ENABLE_OPEN_TELEMETRY` (`true` und `1` schalteten im nativen Versuch ein). Hat die Anwendung `.UseOpenTelemetry()` selbst gerufen, am selben Builder oder an einem späteren um den gebauten Client, tritt namis Schicht nach dem Bauen zur Seite. Beantwortet eine Schicht der Anwendung `GetService` nicht, bleibt namis Schicht an. Gefragt wird über `GetService` und öffentliche Eigenschaften |
 | `execute_tool`, `orchestrate_tools` | Microsoft.Extensions.AI (`UseFunctionInvocation` der Anwendung) | – |
 | MCP-Aufruf, Clientseite | ModelContextProtocol 2.4.1 schreibt `mcp.*` an den `execute_tool`-Span und öffnet keinen eigenen | von der Bibliothek gelöst |
 | MCP-Aufruf, Serverseite `tools/call` | ModelContextProtocol, als Kind von `execute_tool`, auch über die Prozessgrenze | – |
@@ -113,13 +111,14 @@ brauchen nichts davon, für sie genügt das Zuhören.
 nennt sie: `NAMI001: A2A 9.9.9 has not been tried with nami (tried: 1.0.0-preview4 on 2026-12-16)`. Die
 Besitzerprüfung gegen Anthropic und OpenAI erzeugt der Generator nur, wenn die öffentlichen Member da sind,
 gegen die sie geschrieben ist; fehlen sie, schaltet nami ein, und ein doppelter Span wäre dann sichtbar statt
-ein fehlender unsichtbar. Hebt Renovate in diesem Repository eine der sechs Bibliotheken an, hält `NAMI001`
-den Release-Build des Beispiels an, bis jemand die neue Version versucht und die Liste im Generator
+ein fehlender unsichtbar. Hebt Renovate in diesem Repository Microsoft.Extensions.AI, OpenAI
+oder ModelContextProtocol an, die das Beispiel referenziert, hält `NAMI001` dessen Release-Build an, bis jemand die neue Version versucht und die Liste im Generator
 nachgezogen hat.
 
 **Eine Aufrufform, die nicht gemeldet wird.** Der Build nennt sie an ihrer Stelle mit `NAMI002`: ein
-Chat-Client, der nicht in einen Builder geht (`new …` oder `AsIChatClient()` und dann direkt benutzt),
-`AddChatClient` und `AddKeyedChatClient` (dort baut die Bibliothek die Kette selbst) und jede Anwendung, die
+Chat-Client, der nicht im selben Ausdruck in einen Builder geht (`new …` oder `AsIChatClient()`; auch dann,
+wenn er erst in einer Variablen liegt und später gebaut wird: Der Generator folgt keiner Variablen und meldet
+lieber zu viel), `AddChatClient` und `AddKeyedChatClient` (dort baut die Bibliothek die Kette selbst) und jede Anwendung, die
 Microsoft.Agents.AI referenziert (nami schaltet `invoke_agent` noch nicht ein). In diesem Repository sind
 Warnungen im Release-Build Fehler, eine solche Stelle hält den Build also an.
 
@@ -131,8 +130,9 @@ Warnungen im Release-Build Fehler, eine solche Stelle hält den Build also an.
   `orchestrate_tools` als Wurzel, zwei `chat`, darunter je ein `POST`, `execute_tool get_forecast` und
   darunter `tools/call get_forecast` aus dem Serverprozess.
 - `./eng/test.sh --suite Integration --filter 'FullyQualifiedName~InstrumentationGeneratorTests'`: nativ genau
-  ein `chat`-Span, auch wenn die Anwendung selbst eingeschaltet hat (ohne das Zur-Seite-Treten sind es zwei,
-  der Test schlägt dann fehl); unter dem JIT mit Anthropic 13.21.0 genau ein `anthropic.messages.create` und
+  ein `chat`-Span in vier Formen: nichts eingeschaltet, von der Anwendung selbst eingeschaltet (ohne das
+  Zur-Seite-Treten sind es zwei, der Test schlägt dann fehl), eine Schicht der Anwendung, die `GetService` nicht
+  beantwortet, und ein zweiter Builder um den gebauten Client; unter dem JIT mit Anthropic 13.21.0 genau ein `anthropic.messages.create` und
   kein `chat` von Microsoft.Extensions.AI; `NAMI001` und `NAMI002` mit Stelle und Wortlaut.
 
 ### Widerlegt
@@ -166,7 +166,15 @@ Warnungen im Release-Build Fehler, eine solche Stelle hält den Build also an.
   meldet es nur mit seinem eigenen Client in der Kette. MCP-Werkzeuge melden sich weiter selbst.
 - Direkte Aufrufe an `OpenAI.Chat.ChatClient` ohne Microsoft.Extensions.AI melden nichts und werden vom Build
   noch nicht genannt. Der Schalter von OpenAI 2.15.0 schriebe das veraltete `gen_ai.system`.
-- Ein Builder, der in eine fremde Bibliothek wandert und dort gebaut wird, entgeht dem Interceptor ohne Meldung.
+- Ohne Meldung entgehen dem Generator: ein Builder, der in einer fremden Bibliothek gebaut wird; `Build` als
+  Methodengruppe; ein Client, der über `AddSingleton<IChatClient, …>` registriert und aus dem Container geholt
+  wird; Methoden, die `Task<IChatClient>` liefern. Gefunden in der Durchsicht vom 2026-12-16, nicht behoben.
+- Wickelt die Anwendung einen gebauten Client von Hand in `new OpenTelemetryChatClient(…)`, entstehen zwei
+  `chat`-Spans.
+- Dass die Exportaufrufe des SDK selbst keine Spans erzeugen, ist einmal beobachtet (ein Lauf vom 2026-12-16:
+  `traces_get` meldete acht untersuchte Spans, die acht der Anwendung) und von keinem Test geprüft.
+- Die Besitzerprüfung für Anthropic mit abgeschalteten Traces und die für OpenAI mit eigenem Schalter sind
+  geschrieben, aber von keinem Test ausgeführt; ebenso `NAMI002` an `AddChatClient` und für Microsoft.Agents.AI.
 - `NAMI001` und `NAMI002` stehen im Build, nicht in der Telemetrie: Ein Agent, der nur namis Werkzeuge liest,
   sieht sie nicht.
 - Die PRD-Kriterien I1 bis I18 sind am Durchstich nicht einzeln nachgewiesen (Sampling bei nicht gesampeltem
