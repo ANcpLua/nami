@@ -366,6 +366,10 @@ the command's outcome.
 | `anthropic.messages.count_tokens`, `anthropic.messages.batches.<method>` | CLIENT (SDK), SERVER (API) | `anthropic.message.count_tokens.input_tokens` (SDK span only) is a count, not usage |
 | MCP client spans: `initialize`, `tools/list`, `tools/call <tool>` | CLIENT (API)              | `mcp.method.name`, `mcp.protocol.version`, `anthropic.mcp.server.name`, `gen_ai.tool.name`, `jsonrpc.request.id`, `rpc.status_code` |
 
+`anthropic.chat.completions.create` is listed for completeness: the Claude API emits this span for its
+OpenAI-compatible endpoint. nami still serves Claude only
+([decision 0004](../decisions/0004-nami-serves-claude-only.md)) and models no OpenAI client.
+
 The span reference of 16 Dec 2026 still follows the GenAI conventions at commit `e57c543b` of 24 Sep 2026. Against
 `c88deb28` it differs in these points: content as JSON strings; service tier as `anthropic.request.service_tier` and
 `anthropic.response.service_tier`; `anthropic.message.stop_reason` (string) on `anthropic.messages.create` instead of
