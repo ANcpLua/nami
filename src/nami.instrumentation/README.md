@@ -12,7 +12,7 @@ Add one package reference and write no telemetry setup code:
 </ItemGroup>
 ```
 
-The package bundles the runtime library (`Nami.Instrumentation`), the Roslyn source generator and analyzer (`Nami.Instrumentation.Generators`), and the MSBuild `buildTransitive` targets that enable the generated interceptor namespace and `NamiExport` property.
+The package bundles the runtime library (`Nami.Instrumentation`), the Roslyn source generator and analyzer (`Nami.Instrumentation.Generators`), and the MSBuild `buildTransitive` targets that enable the generated interceptor namespace and expose `NamiExport`, `IsTestProject`, and `IsTestingPlatformApplication`.
 
 Export settings follow the standard OpenTelemetry environment variables (`OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_EXPORTER_OTLP_PROTOCOL`, `OTEL_SERVICE_NAME`, and their signal-specific variants). Without them, traces and metrics go over OTLP/HTTP protobuf to `http://localhost:4318`.
 

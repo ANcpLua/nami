@@ -160,34 +160,36 @@ public sealed class InstrumentationExportTests(TestContext context)
     {
         foreach (var property in new[] { "IsTestProject", "IsTestingPlatformApplication" })
         {
-            await using var project = new FixtureProject($"Test_{property}");
-            Application(project, """Console.WriteLine("started");""")
-                .WithProperty(property, "true");
+            await using (var project = new FixtureProject($"Test_{property}"))
+            {
+                Application(project, """Console.WriteLine("started");""")
+                    .WithProperty(property, "true");
 
-            var build = await project.BuildAsync(context.CancellationToken);
+                var build = await project.BuildAsync(context.CancellationToken);
 
-            Assert.AreEqual(0, build.ExitCode, build.Output + build.Error);
-            Assert.DoesNotContain("NAMI003", build.Output);
-            Assert.IsFalse(await StartsNamiAsync($"Test_{property}", build.AssemblyPath));
+                Assert.AreEqual(0, build.ExitCode, build.Output + build.Error);
+                Assert.IsFalse(await StartsNamiAsync($"Test_{property}", build.AssemblyPath));
 
-            var asked = await project.WithProperty("NamiExport", "true").BuildAsync(context.CancellationToken);
+                var asked = await project.WithProperty("NamiExport", "true").BuildAsync(context.CancellationToken);
 
-            Assert.AreEqual(0, asked.ExitCode, asked.Output + asked.Error);
-            Assert.DoesNotContain("NAMI003", asked.Output);
-            Assert.IsTrue(await StartsNamiAsync($"Test_{property}", asked.AssemblyPath));
+                Assert.AreEqual(0, asked.ExitCode, asked.Output + asked.Error);
+                Assert.IsTrue(await StartsNamiAsync($"Test_{property}", asked.AssemblyPath));
+            }
+
+            await using (var ownExportTest = new FixtureProject($"TestOwnExport_{property}"))
+            {
+                Application(ownExportTest, OwnExportProgram)
+                    .WithProperty(property, "true")
+                    .AddPackageReference("OpenTelemetry.Extensions.Hosting",
+                        InstrumentationGeneratorTests.PackageVersion(typeof(OtlpExporterOptions)));
+
+                var ownExportBuild = await ownExportTest.BuildAsync(context.CancellationToken);
+
+                Assert.AreEqual(0, ownExportBuild.ExitCode, ownExportBuild.Output + ownExportBuild.Error);
+                Assert.DoesNotContain("NAMI003", ownExportBuild.Output);
+                Assert.IsFalse(await StartsNamiAsync($"TestOwnExport_{property}", ownExportBuild.AssemblyPath));
+            }
         }
-
-        await using var ownExportTest = new FixtureProject("TestOwnExport");
-        Application(ownExportTest, OwnExportProgram)
-            .WithProperty("IsTestProject", "true")
-            .AddPackageReference("OpenTelemetry.Extensions.Hosting",
-                InstrumentationGeneratorTests.PackageVersion(typeof(OtlpExporterOptions)));
-
-        var ownExportBuild = await ownExportTest.BuildAsync(context.CancellationToken);
-
-        Assert.AreEqual(0, ownExportBuild.ExitCode, ownExportBuild.Output + ownExportBuild.Error);
-        Assert.DoesNotContain("NAMI003", ownExportBuild.Output);
-        Assert.IsFalse(await StartsNamiAsync("TestOwnExport", ownExportBuild.AssemblyPath));
     }
 
     /// <summary>With headers the exporter rejects, nami names itself on standard error wherever it starts.</summary>
