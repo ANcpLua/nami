@@ -20,7 +20,10 @@ See the [PRD](docs/prd/nami.md), [architecture](docs/architecture.yaml) and
 
 The transport migration is implemented; the EndToEnd suite runs through the TypeScript host
 and published native engine. Compile-time instrumentation of supported applications and
-observation lifetimes are required product scope; their application path is not wired in yet.
+observation lifetimes are required product scope. Of the application path one vertical slice exists
+since 2026-12-16: a native application without a line of instrumentation whose model call and MCP tool
+call reach nami as one trace ([design and evidence](docs/specs/instrumentation.md)); no package is
+published, and observation lifetimes are not wired in yet.
 Nami's existing self-instrumentation covers its own operations and does not replace that scope.
 Nami has no product SDK or public CLI; launcher arguments and engineering scripts operate the
 service and its tests. The binding I1–I18 and D1–D6 requirements and their limits are in the

@@ -1,7 +1,8 @@
 # Automatische Instrumentierung: zuhören, einschalten, erst zuletzt abfangen
 
-Status: Entwurf, 2026-12-16. Ziele und Antipatterns stammen von Alexander, die Messungen von den
-Versuchen unten. Was hier nicht belegt ist, steht unter „Offen".
+Status: Entwurf mit einem lauffähigen Durchstich, 2026-12-16. Ziele und Antipatterns stammen von Alexander,
+die Messungen von den Versuchen unten, der Entwurf aus diesen Messungen. Was hier nicht belegt ist, steht
+unter „Offen".
 
 ## Ziel
 
@@ -67,6 +68,84 @@ Auch vorhandene Telemetrie braucht also `conventions_check`. Wo zwei Schalter de
 können, entscheidet die Tabelle: Microsoft.Extensions.AI trägt den gültigen Namen, der Schalter von
 OpenAI den veralteten.
 
+## Entwurf
+
+Belegt durch den Durchstich: `samples/Nami.Uninstrumented` (kein Wort Instrumentierung in `Program.cs`),
+`src/nami.instrumentation` und `src/nami.instrumentation.generators`.
+
+**Was der Entwickler hinzufügt.** Eine Paketreferenz, keinen Code. Das Paket trägt die Bibliothek
+`Nami.Instrumentation`, den Generator und `build.props`, das dem Compiler den Namensraum der Interceptors
+erlaubt. Solange kein Paket veröffentlicht ist, stehen dafür im Beispiel zwei Projektverweise und ein
+`Import`. Wohin exportiert wird, sagen die Umgebungsvariablen von OpenTelemetry
+(`OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_SERVICE_NAME`); ohne sie geht
+OTLP/HTTP an ein lokales nami auf Port 4318, und der Dienst heißt wie die Assembly.
+
+**Start.** Der Generator schreibt einen Modul-Initialisierer in die Assembly der Anwendung, der
+`NamiInstrumentation.Start` ruft. In der Bibliothek selbst genügt er nicht: Ein Modul-Initialisierer einer
+nur referenzierten Bibliothek lief im nativen Programm nicht (Versuch vom 2026-12-16, SDK 11.0.101). Beim
+Prozessende leert `Start` die Warteschlange; so kam auch der Span des MCP-Servers an, der als Kindprozess
+endet.
+
+**Wie Quellen gefunden werden.** Gar nicht einzeln: `AddSource("*")` und `AddMeter("*")` des OpenTelemetry
+SDK 1.22.0 abonnieren jede `ActivitySource` und jeden `Meter` des Prozesses. Die Liste der versuchten
+Versionen steht im Generator und entscheidet nur, was der Build meldet, nicht, was ankommt. Die eigenen
+Exportaufrufe des SDK erscheinen dabei nicht als Spans (im Test liegen im Speicher genau die Spans der
+Anwendung).
+
+**Wo eingeschaltet wird, und was abgefangen wird.** Ein Interceptor, an `ChatClientBuilder.Build`. Er hängt
+den `OpenTelemetryChatClient` von Microsoft.Extensions.AI als innerste Schicht ein und ruft dann das
+unveränderte `Build`. Nichts anderes kann das: Microsoft.Extensions.AI 11.1.0 meldet erst mit diesem Client in
+der Kette, und einen prozessweiten Schalter hat es nicht (die Assembly verweist auf kein `AppContext`; gelesen
+am 2026-12-16). Kein Aufruf wird nachgebaut, kein Span selbst angelegt. MCP, A2A, HttpClient und ASP.NET Core
+brauchen nichts davon, für sie genügt das Zuhören.
+
+**Wer welchen Span besitzt.** Jeder Span gehört der Bibliothek, die ihn anlegt; nami legt keinen an.
+
+| Vorgang | Besitzer | Wie ein zweiter verhindert wird |
+| --- | --- | --- |
+| Modellaufruf `chat` | Microsoft.Extensions.AI, von nami eingeschaltet | Meldet der Client darunter selbst, schaltet nami nicht ein: Anthropic (solange `OpenTelemetry.Traces.Enabled` nicht `false` ist) und OpenAI mit gesetztem `OpenAI.Experimental.EnableOpenTelemetry`. Hat die Anwendung `.UseOpenTelemetry()` selbst gerufen, tritt namis Schicht nach dem Bauen zur Seite. Gefragt wird über `GetService` und öffentliche Eigenschaften |
+| `execute_tool`, `orchestrate_tools` | Microsoft.Extensions.AI (`UseFunctionInvocation` der Anwendung) | – |
+| MCP-Aufruf, Clientseite | ModelContextProtocol 2.4.1 schreibt `mcp.*` an den `execute_tool`-Span und öffnet keinen eigenen | von der Bibliothek gelöst |
+| MCP-Aufruf, Serverseite `tools/call` | ModelContextProtocol, als Kind von `execute_tool`, auch über die Prozessgrenze | – |
+| HTTP | `System.Net.Http`, als Kind von `chat` | – |
+
+**Eine Version, die niemand versucht hat.** Sie läuft, und was sie meldet, kommt über `*` an. Der Build
+nennt sie: `NAMI001: A2A 9.9.9 has not been tried with nami (tried: 1.0.0-preview4 on 2026-12-16)`. Die
+Besitzerprüfung gegen Anthropic und OpenAI erzeugt der Generator nur, wenn die öffentlichen Member da sind,
+gegen die sie geschrieben ist; fehlen sie, schaltet nami ein, und ein doppelter Span wäre dann sichtbar statt
+ein fehlender unsichtbar. Hebt Renovate in diesem Repository eine der sechs Bibliotheken an, hält `NAMI001`
+den Release-Build des Beispiels an, bis jemand die neue Version versucht und die Liste im Generator
+nachgezogen hat.
+
+**Eine Aufrufform, die nicht gemeldet wird.** Der Build nennt sie an ihrer Stelle mit `NAMI002`: ein
+Chat-Client, der nicht in einen Builder geht (`new …` oder `AsIChatClient()` und dann direkt benutzt),
+`AddChatClient` und `AddKeyedChatClient` (dort baut die Bibliothek die Kette selbst) und jede Anwendung, die
+Microsoft.Agents.AI referenziert (nami schaltet `invoke_agent` noch nicht ein). In diesem Repository sind
+Warnungen im Release-Build Fehler, eine solche Stelle hält den Build also an.
+
+### Belegt durch Tests (2026-12-16, macOS arm64)
+
+- `./eng/test.sh --suite EndToEnd --filter 'FullyQualifiedName~UninstrumentedApplicationTests'`: Das
+  Beispiel wird als eigene Anwendung nativ veröffentlicht (Warnungen sind dort Fehler, also ohne IL-Warnung)
+  und läuft gegen das veröffentlichte nami und ein lokales Modell. `traces_get` liefert einen Trace:
+  `orchestrate_tools` als Wurzel, zwei `chat`, darunter je ein `POST`, `execute_tool get_forecast` und
+  darunter `tools/call get_forecast` aus dem Serverprozess.
+- `./eng/test.sh --suite Integration --filter 'FullyQualifiedName~InstrumentationGeneratorTests'`: nativ genau
+  ein `chat`-Span, auch wenn die Anwendung selbst eingeschaltet hat (ohne das Zur-Seite-Treten sind es zwei,
+  der Test schlägt dann fehl); unter dem JIT mit Anthropic 13.21.0 genau ein `anthropic.messages.create` und
+  kein `chat` von Microsoft.Extensions.AI; `NAMI001` und `NAMI002` mit Stelle und Wortlaut.
+
+### Widerlegt
+
+- „Ein Modul-Initialisierer mit OTLP-Export genügt." Für MCP, A2A, HttpClient und ASP.NET Core ja. Für
+  Microsoft.Extensions.AI, Microsoft.Agents.AI und OpenAI nein: Ohne Schalter melden sie nichts.
+- „Der Initialisierer kann in der Bibliothek stehen." Er lief nativ nicht; der Generator muss ihn in die
+  Anwendung schreiben.
+- „Ein Interceptor am Bau des Chat-Clients genügt, wie er ist." Er muss wissen, wer schon meldet, und nach dem
+  Bauen zur Seite treten können, sonst entstehen zwei `chat`-Spans.
+- „Das offizielle Anthropic-SDK läuft nativ." 13.21.0 macht unter NativeAOT keinen Aufruf (Tabelle oben). Eine
+  Anwendung mit diesem SDK läuft unter dem JIT; dort gilt derselbe Weg, und der Test belegt ihn.
+
 ## Antipatterns aus zehn Monaten qyl und nami
 
 1. Alles selbst abfangen, obwohl die Bibliothek schon von selbst meldet.
@@ -80,6 +159,20 @@ OpenAI den veralteten.
 
 ## Offen
 
-- Modell-SDKs ohne Microsoft.Extensions.AI, Agenten-Aufruf, Planung, Gedächtnis, Retrieval, Embeddings,
-  A2A, Evaluationen: je eine Zeile in der Tabelle oben, erst nach einem eigenen nativen Versuch.
-- Die Form, in der eine Anwendung das bekommt (ein Paket mit Modul-Initialisierer und Export an nami?).
+- `invoke_agent` von Microsoft.Agents.AI: Der Schalter ist belegt, eingeschaltet wird er noch nicht. Der Ort
+  wäre `AIAgentBuilder.Build`; ein Agent, der mit `new ChatClientAgent(…)` entsteht, hat keinen abfangbaren
+  Aufruf (Interceptors greifen an Methodenaufrufen, nicht an Konstruktoren).
+- Unter Anthropic als Besitzer des Modellaufrufs fehlt `execute_tool` für lokale Funktionen: Microsoft.Extensions.AI
+  meldet es nur mit seinem eigenen Client in der Kette. MCP-Werkzeuge melden sich weiter selbst.
+- Direkte Aufrufe an `OpenAI.Chat.ChatClient` ohne Microsoft.Extensions.AI melden nichts und werden vom Build
+  noch nicht genannt. Der Schalter von OpenAI 2.15.0 schriebe das veraltete `gen_ai.system`.
+- Ein Builder, der in eine fremde Bibliothek wandert und dort gebaut wird, entgeht dem Interceptor ohne Meldung.
+- `NAMI001` und `NAMI002` stehen im Build, nicht in der Telemetrie: Ein Agent, der nur namis Werkzeuge liest,
+  sieht sie nicht.
+- Die PRD-Kriterien I1 bis I18 sind am Durchstich nicht einzeln nachgewiesen (Sampling bei nicht gesampeltem
+  Parent, Exportverluste, Streaming).
+- Planung, Gedächtnis, Retrieval und Evaluationen: Die gelesenen Pakete melden nichts (oben). Wer hier einen
+  Span besitzen soll, ist nicht entschieden.
+- Das Paket selbst: Der Durchstich benutzt Projektverweise; gepackt und veröffentlicht ist nichts.
+- Der Generator fragt den Compiler zu jedem Aufruf und jeder Objekterzeugung; wie teuer das in einer großen
+  Anwendung ist, ist nicht gemessen.
