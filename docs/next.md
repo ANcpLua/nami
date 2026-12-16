@@ -16,6 +16,9 @@ worse than none.
 - The question that stood open for a year: automatic .NET instrumentation "without a CLR profiler, without runtime IL
   rewriting, and without depending on JIT-based interception, while still supporting NativeAOT".
 
+- "nami is finished 24.12." This is the goal, not a promise. Alexander decides what "finished" includes; the core
+  conventions below wait for GenAI and are not part of the date.
+
 Alexander prefers a plain list of what works, what does not and what nobody has tried over "it works".
 
 ## What works
