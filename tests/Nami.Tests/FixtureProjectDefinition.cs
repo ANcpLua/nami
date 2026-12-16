@@ -10,6 +10,7 @@ namespace Nami.Tests;
 public sealed class FixtureProjectDefinition
 {
     private readonly List<string> _analyzers = [];
+    private readonly SortedDictionary<string, string> _packages = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> _properties = new(StringComparer.Ordinal);
     private readonly SortedSet<string> _recordedProperties = new(StringComparer.Ordinal);
     private readonly List<string> _references = [];
@@ -74,12 +75,25 @@ public sealed class FixtureProjectDefinition
         return this;
     }
 
+    /// <summary>A package the project restores from nuget.org into its own cache, as an application does.</summary>
+    public FixtureProjectDefinition AddPackageReference(string id, string version)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(id);
+        ArgumentException.ThrowIfNullOrWhiteSpace(version);
+        _packages[id] = version;
+        return this;
+    }
+
     public XDocument ToProjectDocument()
     {
         return new XDocument(new XElement("Project", new XAttribute("Sdk", "Microsoft.NET.Sdk"),
             new XElement("PropertyGroup", _properties.Select(property => new XElement(property.Key, property.Value))),
             new XElement("ItemGroup", _references.Select(path => new XElement("Reference",
                 new XAttribute("Include", Path.GetFileNameWithoutExtension(path)), new XElement("HintPath", path)))),
+            _packages.Count == 0
+                ? null
+                : new XElement("ItemGroup", _packages.Select(package => new XElement("PackageReference",
+                    new XAttribute("Include", package.Key), new XAttribute("Version", package.Value)))),
             _analyzers.Count == 0
                 ? null
                 : new XElement("ItemGroup",

@@ -14,4 +14,11 @@
     <GeneratedFixture Include="Fixtures/InterceptorProbe/InterceptorProbe.csproj.template" Name="InterceptorProbe" TargetPath="fixtures/InterceptorProbe/"/>
     <PackageReference Include="Grpc.Net.Client"/>
   </ItemGroup>
+  <ItemGroup>
+    <!-- InstrumentationGeneratorTests: the fixture applications take nami's generator from this output directory
+         and the versions of their packages from the assemblies referenced here, so the pins stay in one place. -->
+    <ProjectReference Include="../../src/nami.instrumentation.generators/nami.instrumentation.generators.csproj" ReferenceOutputAssembly="false" OutputItemType="Content" CopyToOutputDirectory="PreserveNewest" SetTargetFramework="TargetFramework=netstandard2.0"/>
+    <PackageReference Include="Anthropic"/>
+    <PackageReference Include="Microsoft.Extensions.AI"/>
+  </ItemGroup>
 </Project>
