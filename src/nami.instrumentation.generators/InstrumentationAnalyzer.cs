@@ -67,20 +67,31 @@ public sealed class InstrumentationAnalyzer : DiagnosticAnalyzer
         context.RegisterCompilationStartAction(static start =>
         {
             if (start.Compilation.Options.OutputKind is OutputKind.ConsoleApplication or OutputKind.WindowsApplication &&
-                start.Compilation.GetTypeByMetadataName("Nami.Instrumentation.NamiInstrumentation") is not null &&
+                ChatClientShapes.ReferencesRuntime(start.Compilation) &&
                 ExportChoice.From(start.Options.AnalyzerConfigOptionsProvider.GlobalOptions) is null)
                 start.RegisterOperationAction(NameOwnExport, OperationKind.Invocation);
             if (start.Compilation.GetTypeByMetadataName("Microsoft.Extensions.AI.ChatClientBuilder") is null) return;
 
             // Asked of every variable, field and call of the application, so each type is looked at once.
             var clients = new ConcurrentDictionary<ITypeSymbol, bool>(SymbolEqualityComparer.Default);
-            var flow = new ChatClientFlow(start.Compilation.Assembly);
+            var flow = new ChatClientFlow(start.Compilation.Assembly, start.Compilation.Options.OutputKind == OutputKind.DynamicallyLinkedLibrary);
+            var builders = new ConcurrentBag<(ISymbol Builder, IOperation Call, bool Builds)>();
+            var canIntercept = ChatClientShapes.CanIntercept(start.Compilation);
             var origins = new ConcurrentBag<(IOperation Client, ISymbol Member, string Name)>();
+            start.RegisterOperationAction(operation => ReadBuilder(operation, builders, canIntercept), OperationKind.Invocation,
+                OperationKind.LocalReference, OperationKind.ParameterReference);
+            start.RegisterOperationAction(operation =>
+            {
+                if (operation.Operation is IVariableDeclaratorOperation { Initializer: not null } declarator) flow.AddWrite(declarator.Symbol);
+            }, OperationKind.VariableDeclarator);
             start.RegisterOperationAction(operation => Read(operation, flow, origins, type => type is not null && clients.GetOrAdd(type, ChatClientShapes.IsOrDeliversChatClient)), OperationKind.Invocation,
                 OperationKind.ObjectCreation, OperationKind.MethodReference, OperationKind.LocalReference,
                 OperationKind.FieldReference, OperationKind.PropertyReference, OperationKind.ParameterReference);
             start.RegisterCompilationEndAction(end =>
             {
+                foreach (var late in LateLayers(builders)) end.ReportDiagnostic(Unsupported(late,
+                    "each model call beneath this layer. The builder was built before, and nami's layer stays where the first Build put it: above what is added later. Add every layer before the first Build, or start a new builder",
+                    "Perhaps not"));
                 foreach (var (client, member, name) in origins)
                     switch (flow.From(client, member))
                     {
@@ -120,6 +131,39 @@ public sealed class InstrumentationAnalyzer : DiagnosticAnalyzer
             context.ReportDiagnostic(Diagnostic.Create(s_ownExport, context.Operation.Syntax.GetLocation()));
     }
 
+    /// <summary>The calls that build a chat client and, for <see cref="LateLayers" />, where a variable's builder is built or extended.</summary>
+    private static void ReadBuilder(OperationAnalysisContext context, ConcurrentBag<(ISymbol Builder, IOperation Call, bool Builds)> builders,
+        bool canIntercept)
+    {
+        if (context.Operation is IInvocationOperation build)
+        {
+            if (!ChatClientShapes.IsBuild(build.TargetMethod)) return;
+            if (!canIntercept)
+                context.ReportDiagnostic(Unsupported(build,
+                    "the chat client built here. nami intercepts Build in C# 12 or newer, in a project that references Nami.Instrumentation"));
+            else if (build.Syntax is InvocationExpressionSyntax syntax &&
+                     build.SemanticModel.GetInterceptableLocation(syntax, context.CancellationToken) is null)
+                context.ReportDiagnostic(Unsupported(build, "the chat client built here. The compiler offers no interceptable location for this call"));
+            return;
+        }
+
+        if (!ChatClientShapes.IsBuilder(context.Operation.Type)) return;
+        var call = context.Operation.Parent is IArgumentOperation argument ? argument.Parent as IInvocationOperation : context.Operation.Parent as IInvocationOperation;
+        if (call is null || (!ChatClientShapes.IsBuild(call.TargetMethod) && !ChatClientShapes.IsBuilder(call.Type))) return;
+        ISymbol builder = context.Operation is ILocalReferenceOperation local ? local.Local : ((IParameterReferenceOperation)context.Operation).Parameter;
+        builders.Add((builder, call, ChatClientShapes.IsBuild(call.TargetMethod)));
+    }
+
+    /// <summary>Layers added to a builder after a Build that surely came before them: in an earlier statement around them.</summary>
+    private static IEnumerable<IOperation> LateLayers(ConcurrentBag<(ISymbol Builder, IOperation Call, bool Builds)> builders) =>
+        builders.Where(layer => !layer.Builds && builders.Any(build =>
+                build.Builds && SymbolEqualityComparer.Default.Equals(build.Builder, layer.Builder) &&
+                build.Call.Syntax.FirstAncestorOrSelf<StatementSyntax>() is { } statement and not ReturnStatementSyntax &&
+                statement.Span.End <= layer.Call.Syntax.SpanStart &&
+                (statement.Parent is GlobalStatementSyntax global ? global.Parent : statement.Parent) is { } around &&
+                around.Span.Contains(layer.Call.Syntax.Span)))
+            .Select(static layer => layer.Call);
+
     private static void Read(OperationAnalysisContext context, ChatClientFlow flow,
         ConcurrentBag<(IOperation Client, ISymbol Member, string Name)> origins, Func<ITypeSymbol?, bool> isClient)
     {
@@ -138,31 +182,28 @@ public sealed class InstrumentationAnalyzer : DiagnosticAnalyzer
             case IPropertyReferenceOperation property:
                 AddUse(property.Property, property.Type);
                 break;
+            case IMethodReferenceOperation reference when flow.IsOwn(reference.Method) && isClient(reference.Method.ReturnType):
+                flow.AddUse(reference.Method, reference, member);
+                break;
             case IMethodReferenceOperation reference when ChatClientShapes.IsBuild(reference.Method):
                 context.ReportDiagnostic(Unsupported(reference,
                     "model calls of the chat clients this reference to ChatClientBuilder.Build makes. Only a call of Build can be intercepted"));
                 break;
             case IObjectCreationOperation creation:
-                if (isClient(creation.Type) && !ChatClientShapes.IsLayer(creation.Type) && !TakesClient(creation.Arguments))
+                if (isClient(creation.Type) && !TakesClient(creation.Arguments))
                     origins.Add((creation, member, $"this {creation.Type!.Name}"));
                 break;
             case IInvocationOperation call:
                 var method = call.TargetMethod;
-                if (ChatClientShapes.IsBuild(method))
-                {
-                    if (call.Syntax is InvocationExpressionSyntax syntax &&
-                        call.SemanticModel!.GetInterceptableLocation(syntax, context.CancellationToken) is null)
-                        context.ReportDiagnostic(Unsupported(call, "the chat client built here. The compiler offers no interceptable location for this call"));
-                }
+                if (ChatClientShapes.IsBuild(method)) break;
                 // Microsoft.Extensions.AI's registration and any other of that name that hands out a builder.
-                else if (method.Name is "AddChatClient" or "AddKeyedChatClient" && ChatClientShapes.IsBuilder(method.ReturnType))
+                if (method.Name is "AddChatClient" or "AddKeyedChatClient" && ChatClientShapes.IsBuilder(method.ReturnType))
                     context.ReportDiagnostic(Unsupported(call,
                         $"model calls of the chat client registered with {method.Name}. Microsoft.Extensions.AI builds it inside the library, where nami cannot switch its telemetry on"));
-                else if (method.TypeArguments.Length == 2 && ChatClientShapes.IsChatClient(method.TypeArguments[0]) &&
-                         ChatClientShapes.IsChatClient(method.TypeArguments[1]) &&
-                         method.ContainingNamespace.ToDisplayString().StartsWith("Microsoft.Extensions.DependencyInjection", StringComparison.Ordinal))
+                else if (RegisteredByType(call) is { } registered)
                     context.ReportDiagnostic(Unsupported(call,
-                        $"model calls of the {method.TypeArguments[1].Name} registered with {method.Name}. The container makes this client, and it goes into no builder"));
+                        $"model calls of the {registered.Name} registered with {method.Name}. The container makes this client, and the build cannot see that it goes into a builder",
+                        "Perhaps not"));
                 else if (isClient(method.ReturnType))
                 {
                     if (flow.IsOwn(method)) flow.AddUse(method, call, member);
@@ -179,6 +220,20 @@ public sealed class InstrumentationAnalyzer : DiagnosticAnalyzer
         {
             if (isClient(type)) flow.AddUse(holder, context.Operation, member);
         }
+    }
+
+    /// <summary>The client a container is told to make itself: AddSingleton&lt;IChatClient, X&gt;(), AddSingleton(typeof(X)).</summary>
+    private static ITypeSymbol? RegisteredByType(IInvocationOperation call)
+    {
+        var method = call.TargetMethod;
+        if ((!method.Name.StartsWith("Add", StringComparison.Ordinal) && !method.Name.StartsWith("TryAdd", StringComparison.Ordinal) &&
+             method.ContainingType?.Name != "ServiceDescriptor") ||
+            !method.ContainingNamespace.ToDisplayString().StartsWith("Microsoft.Extensions.DependencyInjection", StringComparison.Ordinal) ||
+            call.Arguments.Any(static argument => argument.Parameter?.Type.TypeKind == TypeKind.Delegate) || TakesClient(call.Arguments))
+            return null;
+        var type = method.TypeArguments.LastOrDefault() ??
+                   call.Arguments.Select(static argument => argument.Value).OfType<ITypeOfOperation>().LastOrDefault()?.TypeOperand;
+        return type is { TypeKind: TypeKind.Class, IsAbstract: false } && ChatClientShapes.IsChatClient(type) ? type : null;
     }
 
     /// <summary>A client made from another one is a layer; the one it was made from is the one to follow.</summary>
