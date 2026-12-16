@@ -8,13 +8,9 @@ internal static class ChatClientShapes
 {
     private const string Namespace = "Microsoft.Extensions.AI";
 
-    public static bool ReferencesRuntime(Compilation compilation) =>
-        RuntimeAbi.From(compilation).State == RuntimeAbiState.Matched &&
-        compilation.GetTypeByMetadataName("Nami.Instrumentation.NamiInstrumentation") is not null;
-
     /// <summary>The generated layers are C# 12 and share what they know of each other through nami's library.</summary>
-    public static bool CanIntercept(Compilation compilation) =>
-        ReferencesRuntime(compilation) && compilation is CSharpCompilation { LanguageVersion: >= LanguageVersion.CSharp12 };
+    public static bool CanIntercept(Compilation compilation, bool referencesRuntime) =>
+        referencesRuntime && compilation is CSharpCompilation { LanguageVersion: >= LanguageVersion.CSharp12 };
 
     public static bool IsBuild(IMethodSymbol method) => method.Name == "Build" && IsBuilder(method.ContainingType);
 

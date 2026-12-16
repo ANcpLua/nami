@@ -11,7 +11,7 @@ internal enum RuntimeAbiState
     /// <summary>The referenced <c>Nami.Instrumentation</c> assembly carries this generator's ABI version.</summary>
     Matched,
 
-    /// <summary>The referenced <c>Nami.Instrumentation</c> assembly carries another ABI version, or none.</summary>
+    /// <summary>The referenced <c>Nami.Instrumentation</c> assembly carries another ABI version, none, or conflicts.</summary>
     Mismatched
 }
 
@@ -23,7 +23,7 @@ internal readonly record struct RuntimeAbi(
     RuntimeAbiState State,
     string LibraryName,
     string LibraryVersion,
-    string? LibraryAbi)
+    string LibraryAbiDetail)
 {
     private const string RuntimeAssemblyName = "Nami.Instrumentation";
     private const string GeneratorAssemblyName = "Nami.Instrumentation.Generators";
@@ -39,9 +39,48 @@ internal readonly record struct RuntimeAbi(
 
     public static RuntimeAbi From(Compilation compilation)
     {
-        var assembly = FindRuntimeAssembly(compilation);
-        if (assembly is null) return new RuntimeAbi(RuntimeAbiState.Missing, "", "", null);
+        var candidates = FindRuntimeAssemblies(compilation);
+        if (candidates.Length == 0) return new RuntimeAbi(RuntimeAbiState.Missing, "", "", "");
 
+        RuntimeAbi? firstMatched = null;
+        foreach (var assembly in candidates)
+        {
+            var inspected = Inspect(assembly);
+            if (inspected.State == RuntimeAbiState.Mismatched) return inspected;
+            if (firstMatched is not null)
+                return new RuntimeAbi(RuntimeAbiState.Mismatched, assembly.Identity.Name, inspected.LibraryVersion,
+                    $"multiple runtime assemblies referenced: {firstMatched.Value.LibraryName} {firstMatched.Value.LibraryVersion} and {assembly.Identity.Name} {inspected.LibraryVersion}");
+            firstMatched = inspected;
+        }
+
+        return firstMatched!.Value;
+    }
+
+    public Diagnostic ToDiagnostic() => Diagnostic.Create(
+        MismatchDescriptor,
+        Location.None,
+        GeneratorAssemblyName,
+        BuildVersion.ProductVersion,
+        InstrumentationAbi.Version,
+        LibraryName,
+        LibraryVersion,
+        LibraryAbiDetail);
+
+    /// <summary>The package version an assembly was built as: its informational version without the commit.</summary>
+    public static string PackageVersion(IAssemblySymbol assembly)
+    {
+        var informational = assembly.GetAttributes()
+            .FirstOrDefault(static attribute =>
+                attribute.AttributeClass?.ToDisplayString() == "System.Reflection.AssemblyInformationalVersionAttribute")
+            ?.ConstructorArguments.FirstOrDefault().Value as string;
+        if (string.IsNullOrWhiteSpace(informational)) return assembly.Identity.Version.ToString();
+        var commit = informational!.IndexOf('+');
+        if (commit == 0) return assembly.Identity.Version.ToString();
+        return commit < 0 ? informational : informational.Substring(0, commit);
+    }
+
+    private static RuntimeAbi Inspect(IAssemblySymbol assembly)
+    {
         var values = assembly.GetAttributes()
             .Where(static attribute =>
                 attribute.AttributeClass?.ToDisplayString() == "System.Reflection.AssemblyMetadataAttribute" &&
@@ -53,40 +92,29 @@ internal readonly record struct RuntimeAbi(
             .ToArray();
 
         var version = PackageVersion(assembly);
-        return values.Length == 1 && values[0] == InstrumentationAbi.Version
-            ? new RuntimeAbi(RuntimeAbiState.Matched, assembly.Identity.Name, version, values[0])
-            : new RuntimeAbi(RuntimeAbiState.Mismatched, assembly.Identity.Name, version,
-                values.Length == 0 ? null : string.Join(", ", values));
+        if (values.Length != 1 || values[0] != InstrumentationAbi.Version)
+            return new RuntimeAbi(RuntimeAbiState.Mismatched, assembly.Identity.Name, version,
+                values.Length == 0 ? "no ABI version" : $"ABI {string.Join(", ", values)}");
+
+        return assembly.GetTypeByMetadataName("Nami.Instrumentation.NamiInstrumentation") is not null
+            ? new RuntimeAbi(RuntimeAbiState.Matched, assembly.Identity.Name, version, $"ABI {values[0]}")
+            : new RuntimeAbi(RuntimeAbiState.Mismatched, assembly.Identity.Name, version, "missing NamiInstrumentation");
     }
 
-    public Diagnostic ToDiagnostic() => Diagnostic.Create(
-        MismatchDescriptor,
-        Location.None,
-        GeneratorAssemblyName,
-        BuildVersion.ProductVersion,
-        InstrumentationAbi.Version,
-        LibraryName,
-        LibraryVersion,
-        LibraryAbi is null ? "no ABI version" : $"ABI {LibraryAbi}");
-
-    /// <summary>The package version an assembly was built as: its informational version without the commit.</summary>
-    public static string PackageVersion(IAssemblySymbol assembly)
+    private static IAssemblySymbol[] FindRuntimeAssemblies(Compilation compilation)
     {
-        var informational = assembly.GetAttributes()
-            .FirstOrDefault(static attribute => attribute.AttributeClass?.Name == "AssemblyInformationalVersionAttribute")
-            ?.ConstructorArguments.FirstOrDefault().Value as string;
-        if (informational is null) return assembly.Identity.Version.ToString();
-        var commit = informational.IndexOf('+');
-        return commit < 0 ? informational : informational.Substring(0, commit);
-    }
+        var found = new HashSet<IAssemblySymbol>(SymbolEqualityComparer.Default);
+        foreach (var type in compilation.GetTypesByMetadataName("Nami.Instrumentation.NamiInstrumentation"))
+            if (!SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, compilation.Assembly))
+                found.Add(type.ContainingAssembly);
 
-    private static IAssemblySymbol? FindRuntimeAssembly(Compilation compilation)
-    {
-        if (compilation.GetTypeByMetadataName("Nami.Instrumentation.NamiInstrumentation")?.ContainingAssembly is { } byType &&
-            !SymbolEqualityComparer.Default.Equals(byType, compilation.Assembly))
-            return byType;
+        foreach (var assembly in compilation.SourceModule.ReferencedAssemblySymbols)
+            if (string.Equals(assembly.Identity.Name, RuntimeAssemblyName, StringComparison.OrdinalIgnoreCase))
+                found.Add(assembly);
 
-        return compilation.SourceModule.ReferencedAssemblySymbols.FirstOrDefault(static assembly =>
-            string.Equals(assembly.Identity.Name, RuntimeAssemblyName, StringComparison.OrdinalIgnoreCase));
+        return found
+            .OrderBy(static assembly => assembly.Identity.Name, StringComparer.Ordinal)
+            .ThenBy(static assembly => assembly.Identity.Version)
+            .ToArray();
     }
 }

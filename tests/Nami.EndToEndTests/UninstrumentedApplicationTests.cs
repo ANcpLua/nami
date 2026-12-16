@@ -39,15 +39,16 @@ public sealed class UninstrumentedApplicationTests(TestContext context)
         var configuration = typeof(UninstrumentedApplicationTests).Assembly
             .GetCustomAttribute<AssemblyConfigurationAttribute>()!.Configuration.ToLowerInvariant();
         var packageFeed = Path.Combine(ProcessRunner.RepositoryRoot, "artifacts", "package", configuration);
-        Assert.IsTrue(Directory.Exists(packageFeed) &&
-                      Directory.EnumerateFiles(packageFeed, "Nami.Instrumentation.*.nupkg").Any(),
-            $"Expected a packed Nami.Instrumentation package in '{packageFeed}'.");
+        var expectedPackage = Path.Combine(packageFeed, $"Nami.Instrumentation.{BuildVersion.ProductVersion}.nupkg");
+        Assert.IsTrue(File.Exists(expectedPackage), $"Expected packed package '{expectedPackage}'.");
 
         var workDir = Path.Combine(Environment.GetEnvironmentVariable("NAMI_FIXTURE_WORK_ROOT")
                                    ?? Path.GetTempPath(), "nami-sample-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(workDir);
         try
         {
+            File.Copy(Path.Combine(AppContext.BaseDirectory, "fixture-global.json"),
+                Path.Combine(workDir, "global.json"), true);
             var nugetConfig = Path.Combine(workDir, "NuGet.Config");
             new FixtureProjectDefinition("Nami.Uninstrumented", "net11.0")
                 .AddPackageSource(packageFeed)

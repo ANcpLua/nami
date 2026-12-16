@@ -14,6 +14,6 @@
   <ItemGroup>
     <!-- UninstrumentedApplicationTests publishes samples/Nami.Uninstrumented/Nami.Uninstrumented.csproj against
          the Nami.Instrumentation package packed by building this project reference. -->
-    <ProjectReference Include="../../src/nami.instrumentation/nami.instrumentation.csproj"/>
+    <ProjectReference Include="../../src/nami.instrumentation/nami.instrumentation.csproj" ReferenceOutputAssembly="false"/>
   </ItemGroup>
 </Project>

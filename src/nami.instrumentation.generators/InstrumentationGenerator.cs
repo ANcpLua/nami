@@ -433,15 +433,14 @@ public sealed class InstrumentationGenerator : IIncrementalGenerator
         {
             var version = compilation.Assembly.Identity.Version;
             var abi = RuntimeAbi.From(compilation);
-            var referencesRuntime = abi.State == RuntimeAbiState.Matched &&
-                                    compilation.GetTypeByMetadataName("Nami.Instrumentation.NamiInstrumentation") is not null;
+            var referencesRuntime = abi.State == RuntimeAbiState.Matched;
             return new Application(
                 compilation.AssemblyName ?? "application",
                 $"{version.Major}.{version.Minor}.{version.Build}",
                 abi,
                 compilation.Options.OutputKind is OutputKind.ConsoleApplication or OutputKind.WindowsApplication,
                 referencesRuntime,
-                referencesRuntime && compilation is CSharpCompilation { LanguageVersion: >= LanguageVersion.CSharp12 },
+                ChatClientShapes.CanIntercept(compilation, referencesRuntime),
                 // The generated owner checks are written against public members; a version without them gets none.
                 compilation.GetTypeByMetadataName("Anthropic.IAnthropicClient") is { } anthropic &&
                 anthropic.GetMembers("OpenTelemetry").OfType<IPropertySymbol>().Any(static options =>

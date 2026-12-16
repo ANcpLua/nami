@@ -8,7 +8,7 @@ Add one package reference and write no telemetry setup code:
 
 ```xml
 <ItemGroup>
-  <PackageReference Include="Nami.Instrumentation" />
+  <PackageReference Include="Nami.Instrumentation" Version="0.1.0" />
 </ItemGroup>
 ```
 
@@ -23,7 +23,7 @@ Export settings follow the standard OpenTelemetry environment variables (`OTEL_E
 ## Diagnostics
 
 - `NAMI001` (warning): a referenced library version has not been tried with nami.
-- `NAMI002` (warning): a chat-client call shape nami does not report.
+- `NAMI002` (warning): a chat-client call shape or `Microsoft.Agents.AI` agent invocation nami does not report.
 - `NAMI003` (warning): the application sets up OpenTelemetry itself, so nami starts no second export.
 - `NAMI004` (error): the generator and runtime library ABI versions do not match; stops the build and names both.
 
