@@ -57,13 +57,9 @@ internal sealed partial class DuckDbStore
     private const string InstrMetricsHasAmbiguousSql =
         "SELECT EXISTS (SELECT 1 " + InstrMetricsWindow + "AND " + MetricMaybeP3 + " AND NOT " + MetricDefiniteP3 + ")";
 
-    private const string InstrLogsHasExoticEventNameSql =
-        "SELECT EXISTS (SELECT 1 FROM logs_at($1, $3) WHERE coalesce(service_name, 'unknown') = $2 " +
-        "AND " + LogTimeSql + " >= $4 AND " + LogTimeSql + " < $5 AND " + LogHasExoticEventName + ")";
-
     private const string InstrLogsHasAmbiguousSql =
         "SELECT EXISTS (SELECT 1 " + InstrLogsWindow +
-        "AND ((" + RecordMaybeP3 + " AND NOT " + RecordDefiniteP3 + ") OR " + LogHasExoticEventName + "))";
+        "AND (($3 != '[]' AND " + RecordMaybeP3 + " AND NOT " + RecordDefiniteP3 + ") OR " + LogHasExoticEventName + "))";
 
     private const string ScopePrefixPredicateP7 =
         "($7 IS NULL OR (scope_name IS NOT NULL AND starts_with(scope_name, $7)))";
@@ -141,17 +137,20 @@ internal sealed partial class DuckDbStore
     private const string InstrMetricsSdksSql =
         ResourceSdkSelect + InstrMetricsWindow + "AND ($3 = '[]' OR " + MetricDefiniteP3 + ") AND resource_json IS NOT NULL";
 
+    // Uniform 9-column candidate layout for C# fallback streaming:
+    // (0 scope_name, 1 scope_version, 2 scope_schema_url, 3 seen, 4 raw_sample_name, 5 instrument_id,
+    //  6 attributes_json, 7 resource_json, 8 session_id).
     private const string InstrSpansCandidatesSql =
-        "SELECT scope_name, scope_version, scope_schema_url, start_time_unix_nano, name, attributes_json, resource_json, session_id " +
-        InstrSpansWindow + "AND ($3 = '[]' OR " + RecordMaybeP3 + ")";
+        "SELECT scope_name, scope_version, scope_schema_url, start_time_unix_nano, name, CAST(NULL AS VARCHAR), " +
+        "attributes_json, resource_json, session_id " + InstrSpansWindow + "AND " + RecordMaybeP3;
 
     private const string InstrLogsCandidatesSql =
-        "SELECT scope_name, scope_version, scope_schema_url, " + LogTimeSql + ", event_name, attributes_json, resource_json, session_id " +
-        InstrLogsWindow + "AND ($3 = '[]' OR " + RecordMaybeP3 + ")";
+        "SELECT scope_name, scope_version, scope_schema_url, " + LogTimeSql + ", event_name, CAST(NULL AS VARCHAR), " +
+        "attributes_json, resource_json, session_id " + InstrLogsWindow + "AND ($3 = '[]' OR " + RecordMaybeP3 + ")";
 
     private const string InstrMetricsCandidatesSql =
-        "SELECT scope_name, scope_version, scope_schema_url, last_seen_unix_nano, metric_name, instrument_id, attributes_json, resource_json " +
-        InstrMetricsWindow + "AND ($3 = '[]' OR " + MetricMaybeP3 + ")";
+        "SELECT scope_name, scope_version, scope_schema_url, last_seen_unix_nano, metric_name, instrument_id, " +
+        "attributes_json, resource_json, CAST(NULL AS VARCHAR) " + InstrMetricsWindow + "AND " + MetricMaybeP3;
 
     private const string InstrLatestResourceObservationSql =
         "SELECT attributes_json FROM resource_observations_at($1, $4) " +
@@ -169,7 +168,7 @@ internal sealed partial class DuckDbStore
         ulong startNano,
         ulong tracesEnd,
         ulong logsEnd,
-        ulong metricsEnd,
+        ulong endNano,
         CancellationToken ct)
     {
         var filters = attributes is { Count: > 0 } ? attributes : null;
@@ -189,8 +188,9 @@ internal sealed partial class DuckDbStore
             var hasAmbiguous = filters is not null && ExecuteExists(connection, tx, InstrSpansHasAmbiguousSql,
                 snapshot.ProjectId, service, filtersJson, snapshot.VisibleSequence, startNano, tracesEnd);
             if (hasAmbiguous)
-                ReadSpansWithCSharpFilter(connection, tx, snapshot, service, filtersJson, filters, scopePrefix,
-                    startNano, tracesEnd, scopes, sdks, ct);
+                ReadCandidatesWithCSharpFilter(connection, tx, snapshot, service, filtersJson, filters, scopePrefix,
+                    "traces", InstrSpansCandidatesSql, includeInstruments: false, resolveLogEventName: false, startNano,
+                    tracesEnd, scopes, sdks, ct);
             else
                 ReadSignalPureSql(connection, tx, snapshot, service, filtersJson, scopePrefix, "traces",
                     InstrSpansScopesSql, InstrSpansSdksSql, hasInstrumentCount: false, startNano, tracesEnd, scopes,
@@ -200,15 +200,16 @@ internal sealed partial class DuckDbStore
         if (includeMetrics)
         {
             examined += ExecuteCount(connection, tx, InstrMetricsCountSql, snapshot.ProjectId, service,
-                snapshot.VisibleSequence, startNano, metricsEnd);
+                snapshot.VisibleSequence, startNano, endNano);
             var hasAmbiguous = filters is not null && ExecuteExists(connection, tx, InstrMetricsHasAmbiguousSql,
-                snapshot.ProjectId, service, filtersJson, snapshot.VisibleSequence, startNano, metricsEnd);
+                snapshot.ProjectId, service, filtersJson, snapshot.VisibleSequence, startNano, endNano);
             if (hasAmbiguous)
-                ReadMetricsWithCSharpFilter(connection, tx, snapshot, service, filtersJson, filters, scopePrefix,
-                    startNano, metricsEnd, scopes, sdks, ct);
+                ReadCandidatesWithCSharpFilter(connection, tx, snapshot, service, filtersJson, filters, scopePrefix,
+                    "metrics", InstrMetricsCandidatesSql, includeInstruments: true, resolveLogEventName: false,
+                    startNano, endNano, scopes, sdks, ct);
             else
                 ReadSignalPureSql(connection, tx, snapshot, service, filtersJson, scopePrefix, "metrics",
-                    InstrMetricsScopesSql, InstrMetricsSdksSql, hasInstrumentCount: true, startNano, metricsEnd, scopes,
+                    InstrMetricsScopesSql, InstrMetricsSdksSql, hasInstrumentCount: true, startNano, endNano, scopes,
                     sdks, ct);
         }
 
@@ -216,14 +217,12 @@ internal sealed partial class DuckDbStore
         {
             examined += ExecuteCount(connection, tx, InstrLogsCountSql, snapshot.ProjectId, service,
                 snapshot.VisibleSequence, startNano, logsEnd);
-            var hasAmbiguous = filters is not null
-                ? ExecuteExists(connection, tx, InstrLogsHasAmbiguousSql, snapshot.ProjectId, service, filtersJson,
-                    snapshot.VisibleSequence, startNano, logsEnd)
-                : ExecuteExistsNoFilter(connection, tx, InstrLogsHasExoticEventNameSql, snapshot.ProjectId, service,
-                    snapshot.VisibleSequence, startNano, logsEnd);
+            var hasAmbiguous = ExecuteExists(connection, tx, InstrLogsHasAmbiguousSql, snapshot.ProjectId, service,
+                filtersJson, snapshot.VisibleSequence, startNano, logsEnd);
             if (hasAmbiguous)
-                ReadLogsWithCSharpFilter(connection, tx, snapshot, service, filtersJson, filters, scopePrefix,
-                    startNano, logsEnd, scopes, sdks, ct);
+                ReadCandidatesWithCSharpFilter(connection, tx, snapshot, service, filtersJson, filters, scopePrefix,
+                    "logs", InstrLogsCandidatesSql, includeInstruments: false, resolveLogEventName: true, startNano,
+                    logsEnd, scopes, sdks, ct);
             else
                 ReadSignalPureSql(connection, tx, snapshot, service, filtersJson, scopePrefix, "logs",
                     InstrLogsScopesSql, InstrLogsSdksSql, hasInstrumentCount: false, startNano, logsEnd, scopes, sdks,
@@ -237,7 +236,7 @@ internal sealed partial class DuckDbStore
             using var fallbackCmd = connection.CreateCommand();
             fallbackCmd.Transaction = (DuckDBTransaction)tx;
             fallbackCmd.CommandText = InstrLatestResourceObservationSql;
-            AddParameters(fallbackCmd, snapshot.ProjectId, service, metricsEnd, snapshot.VisibleSequence);
+            AddParameters(fallbackCmd, snapshot.ProjectId, service, endNano, snapshot.VisibleSequence);
             using var reader = fallbackCmd.ExecuteReader();
             if (reader.Read() && TryExtractSdkFromResourceJson(DuckDbValueReader.ReadString(reader, 0)) is { } sdk)
                 sdks.Add(sdk);
@@ -247,12 +246,7 @@ internal sealed partial class DuckDbStore
         if (filters is not null)
         {
             var signalMax = new Dictionary<(string Service, string Signal), ulong>();
-            void RecordSignal(string svc, string sig, ulong lastSeen)
-            {
-                var key = (svc, sig);
-                if (!signalMax.TryGetValue(key, out var current) || lastSeen > current)
-                    signalMax[key] = lastSeen;
-            }
+            void RecordSignal(string svc, string sig, ulong lastSeen) => RecordMaxSignal(signalMax, svc, sig, lastSeen);
 
             if (includeTraces)
                 AggregateSignalQuery(connection, tx, snapshot, service, filtersJson, filters,
@@ -274,6 +268,14 @@ internal sealed partial class DuckDbStore
             sdksTruncated, examined, filteredSignals);
     }
 
+    private static void RecordMaxSignal(
+        Dictionary<(string Service, string Signal), ulong> signalMax, string service, string signal, ulong lastSeen)
+    {
+        var key = (service, signal);
+        if (!signalMax.TryGetValue(key, out var current) || lastSeen > current)
+            signalMax[key] = lastSeen;
+    }
+
     private static long ExecuteCount(
         DuckDBConnection connection, DbTransaction tx, string sql, string projectId, string service,
         ulong visibleSeq, ulong startNano, ulong endNano)
@@ -293,17 +295,6 @@ internal sealed partial class DuckDbStore
         cmd.Transaction = (DuckDBTransaction)tx;
         cmd.CommandText = sql;
         AddParameters(cmd, projectId, service, filtersJson, visibleSeq, startNano, endNano);
-        return cmd.ExecuteScalar() is true;
-    }
-
-    private static bool ExecuteExistsNoFilter(
-        DuckDBConnection connection, DbTransaction tx, string sql, string projectId, string service,
-        ulong visibleSeq, ulong startNano, ulong endNano)
-    {
-        using var cmd = connection.CreateCommand();
-        cmd.Transaction = (DuckDBTransaction)tx;
-        cmd.CommandText = sql;
-        AddParameters(cmd, projectId, service, visibleSeq, startNano, endNano);
         return cmd.ExecuteScalar() is true;
     }
 
@@ -368,7 +359,7 @@ internal sealed partial class DuckDbStore
         }
     }
 
-    private static void ReadSpansWithCSharpFilter(
+    private static void ReadCandidatesWithCSharpFilter(
         DuckDBConnection connection,
         DbTransaction tx,
         SnapshotHandle snapshot,
@@ -376,8 +367,12 @@ internal sealed partial class DuckDbStore
         string filtersJson,
         IReadOnlyList<AttributeFilter>? filters,
         string? scopePrefix,
+        string signal,
+        string candidatesSql,
+        bool includeInstruments,
+        bool resolveLogEventName,
         ulong startNano,
-        ulong tracesEnd,
+        ulong signalEnd,
         List<ObservedScopeCandidate> scopes,
         HashSet<ObservedSdkCandidate> sdks,
         CancellationToken ct)
@@ -385,123 +380,34 @@ internal sealed partial class DuckDbStore
         var groups = new Dictionary<ScopeKey, ScopeAccumulator>();
         using var cmd = connection.CreateCommand();
         cmd.Transaction = (DuckDBTransaction)tx;
-        cmd.CommandText = InstrSpansCandidatesSql;
-        AddParameters(cmd, snapshot.ProjectId, service, filtersJson, snapshot.VisibleSequence, startNano, tracesEnd);
-        using var reader = cmd.ExecuteReader();
-        while (reader.Read())
-        {
-            ct.ThrowIfCancellationRequested();
-            var attrsJson = DuckDbValueReader.ReadString(reader, 5);
-            var resourceJson = DuckDbValueReader.ReadString(reader, 6);
-            var sessionId = DuckDbValueReader.ReadString(reader, 7);
-            if (filters is not null && !AttributeFilterMatcher.MatchesRecord(filters, attrsJson, resourceJson, sessionId))
-                continue;
-            if (TryExtractSdkFromResourceJson(resourceJson) is { } sdk)
-                sdks.Add(sdk);
-
-            var scopeName = DuckDbValueReader.ReadString(reader, 0);
-            if (!MatchesScopePrefix(scopeName, scopePrefix))
-                continue;
-            var key = new ScopeKey(scopeName, DuckDbValueReader.ReadString(reader, 1),
-                DuckDbValueReader.ReadString(reader, 2));
-            var seen = DuckDbValueReader.Read<ulong>(reader, 3, 0);
-            var spanName = DuckDbValueReader.ReadString(reader, 4);
-            Accumulate(groups, key, seen, spanName, instrumentId: null);
-        }
-
-        AppendAccumulatedScopes("traces", groups, includeInstruments: false, scopes);
-    }
-
-    private static void ReadLogsWithCSharpFilter(
-        DuckDBConnection connection,
-        DbTransaction tx,
-        SnapshotHandle snapshot,
-        string service,
-        string filtersJson,
-        IReadOnlyList<AttributeFilter>? filters,
-        string? scopePrefix,
-        ulong startNano,
-        ulong logsEnd,
-        List<ObservedScopeCandidate> scopes,
-        HashSet<ObservedSdkCandidate> sdks,
-        CancellationToken ct)
-    {
-        var groups = new Dictionary<ScopeKey, ScopeAccumulator>();
-        using var cmd = connection.CreateCommand();
-        cmd.Transaction = (DuckDBTransaction)tx;
-        cmd.CommandText = InstrLogsCandidatesSql;
-        AddParameters(cmd, snapshot.ProjectId, service, filtersJson, snapshot.VisibleSequence, startNano, logsEnd);
-        using var reader = cmd.ExecuteReader();
-        while (reader.Read())
-        {
-            ct.ThrowIfCancellationRequested();
-            var attrsJson = DuckDbValueReader.ReadString(reader, 5);
-            var resourceJson = DuckDbValueReader.ReadString(reader, 6);
-            var sessionId = DuckDbValueReader.ReadString(reader, 7);
-            if (filters is not null && !AttributeFilterMatcher.MatchesRecord(filters, attrsJson, resourceJson, sessionId))
-                continue;
-            if (TryExtractSdkFromResourceJson(resourceJson) is { } sdk)
-                sdks.Add(sdk);
-
-            var scopeName = DuckDbValueReader.ReadString(reader, 0);
-            if (!MatchesScopePrefix(scopeName, scopePrefix))
-                continue;
-            var key = new ScopeKey(scopeName, DuckDbValueReader.ReadString(reader, 1),
-                DuckDbValueReader.ReadString(reader, 2));
-            var seen = DuckDbValueReader.Read<ulong>(reader, 3, 0);
-            var eventName = StoredAttributeJson.EffectiveLogEventName(DuckDbValueReader.ReadString(reader, 4), attrsJson);
-            Accumulate(groups, key, seen, eventName, instrumentId: null);
-        }
-
-        AppendAccumulatedScopes("logs", groups, includeInstruments: false, scopes);
-    }
-
-    private static void ReadMetricsWithCSharpFilter(
-        DuckDBConnection connection,
-        DbTransaction tx,
-        SnapshotHandle snapshot,
-        string service,
-        string filtersJson,
-        IReadOnlyList<AttributeFilter>? filters,
-        string? scopePrefix,
-        ulong startNano,
-        ulong metricsEnd,
-        List<ObservedScopeCandidate> scopes,
-        HashSet<ObservedSdkCandidate> sdks,
-        CancellationToken ct)
-    {
-        var groups = new Dictionary<ScopeKey, ScopeAccumulator>();
-        using var cmd = connection.CreateCommand();
-        cmd.Transaction = (DuckDBTransaction)tx;
-        cmd.CommandText = InstrMetricsCandidatesSql;
-        AddParameters(cmd, snapshot.ProjectId, service, filtersJson, snapshot.VisibleSequence, startNano, metricsEnd);
+        cmd.CommandText = candidatesSql;
+        AddParameters(cmd, snapshot.ProjectId, service, filtersJson, snapshot.VisibleSequence, startNano, signalEnd);
         using var reader = cmd.ExecuteReader();
         while (reader.Read())
         {
             ct.ThrowIfCancellationRequested();
             var attrsJson = DuckDbValueReader.ReadString(reader, 6);
             var resourceJson = DuckDbValueReader.ReadString(reader, 7);
-            if (filters is not null && !AttributeFilterMatcher.MatchesRecord(filters, attrsJson, resourceJson))
+            var sessionId = DuckDbValueReader.ReadString(reader, 8);
+            if (filters is not null && !AttributeFilterMatcher.MatchesRecord(filters, attrsJson, resourceJson, sessionId))
                 continue;
             if (TryExtractSdkFromResourceJson(resourceJson) is { } sdk)
                 sdks.Add(sdk);
 
             var scopeName = DuckDbValueReader.ReadString(reader, 0);
-            if (!MatchesScopePrefix(scopeName, scopePrefix))
+            if (scopePrefix is not null && (scopeName is null || !scopeName.StartsWith(scopePrefix, StringComparison.Ordinal)))
                 continue;
             var key = new ScopeKey(scopeName, DuckDbValueReader.ReadString(reader, 1),
                 DuckDbValueReader.ReadString(reader, 2));
             var seen = DuckDbValueReader.Read<ulong>(reader, 3, 0);
-            var metricName = DuckDbValueReader.ReadString(reader, 4);
-            var instrumentId = DuckDbValueReader.ReadString(reader, 5);
-            Accumulate(groups, key, seen, metricName, instrumentId);
+            var rawName = DuckDbValueReader.ReadString(reader, 4);
+            var sampleName = resolveLogEventName ? StoredAttributeJson.EffectiveLogEventName(rawName, attrsJson) : rawName;
+            var instrumentId = includeInstruments ? DuckDbValueReader.ReadString(reader, 5) : null;
+            Accumulate(groups, key, seen, sampleName, instrumentId);
         }
 
-        AppendAccumulatedScopes("metrics", groups, includeInstruments: true, scopes);
+        AppendAccumulatedScopes(signal, groups, includeInstruments, scopes);
     }
-
-    private static bool MatchesScopePrefix(string? scopeName, string? scopePrefix) =>
-        scopePrefix is null || (scopeName is not null && scopeName.StartsWith(scopePrefix, StringComparison.Ordinal));
 
     private static void Accumulate(
         Dictionary<ScopeKey, ScopeAccumulator> groups,
@@ -586,9 +492,9 @@ internal sealed partial class DuckDbStore
     }
 
     internal static (IReadOnlyList<ObservedSdkCandidate> Sdks, bool Truncated) OrderAndCapSdks(
-        IEnumerable<ObservedSdkCandidate> sdks)
+        IReadOnlySet<ObservedSdkCandidate> sdks)
     {
-        var list = sdks.Distinct().ToList();
+        List<ObservedSdkCandidate> list = [.. sdks];
         list.Sort(static (left, right) =>
         {
             var cmp = CompareOrdinalNullsLast(left.TelemetrySdkName, right.TelemetrySdkName);

@@ -20,22 +20,20 @@ internal static class InstrumentationStatusTool
         var queriedSignals = query.Signal is { } single ? [single] : s_allSignals;
         var hasRecordFilter = window.Attributes is { Count: > 0 };
 
-        Dictionary<(string Service, string Signal), ulong>? filteredMax = null;
-        if (query.FilteredSignals is { } filtered)
-        {
-            filteredMax = new Dictionary<(string Service, string Signal), ulong>(filtered.Count);
-            for (var i = 0; i < filtered.Count; i++)
-            {
-                var item = filtered[i];
-                SourcesStatusTool.RecordMaxLastSeen(filteredMax, item.ServiceName, item.Signal, item.LastSeenUnixNano);
-            }
-        }
-
         ulong LastSeenFor(string signal)
         {
-            if (filteredMax is not null)
-                return filteredMax.TryGetValue((query.Service, signal), out var seen) ? seen : 0UL;
             ulong max = 0;
+            if (query.FilteredSignals is { } filtered)
+            {
+                foreach (var item in filtered)
+                {
+                    if (item.ServiceName == query.Service && item.Signal == signal && item.LastSeenUnixNano > max)
+                        max = item.LastSeenUnixNano;
+                }
+
+                return max;
+            }
+
             foreach (var row in query.Snapshot.Signals)
             {
                 if (row.ServiceName == query.Service && row.Signal == signal && row.LastSeenUnixNano > max)
@@ -92,7 +90,8 @@ internal static class InstrumentationStatusTool
                 continue;
             }
 
-            if (TryGetSignalWatermark(query.Snapshot.Signals, query.Service, signal, out var watermark) &&
+            if (window.Watermarks is { } watermarks &&
+                watermarks.TryGetValue(signal, out var watermark) &&
                 watermark < windowEnd)
             {
                 limits.Add(new CoverageLimit
@@ -193,20 +192,4 @@ internal static class InstrumentationStatusTool
         "logs" => 2,
         _ => 3
     };
-
-    private static bool TryGetSignalWatermark(
-        IReadOnlyList<SignalWatermarkRow> signals, string service, string signal, out ulong watermark)
-    {
-        var found = false;
-        watermark = 0;
-        for (var i = 0; i < signals.Count; i++)
-        {
-            var row = signals[i];
-            if (row.ServiceName != service || row.Signal != signal) continue;
-            if (!found || row.WatermarkUnixNano > watermark) watermark = row.WatermarkUnixNano;
-            found = true;
-        }
-
-        return found;
-    }
 }

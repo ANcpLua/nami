@@ -660,9 +660,7 @@ internal sealed partial class DuckDbStore
         void RecordSignal(string svc, string signal, ulong lastSeen)
         {
             matchedServices.Add(svc);
-            var key = (svc, signal);
-            if (!signalMax.TryGetValue(key, out var current) || lastSeen > current)
-                signalMax[key] = lastSeen;
+            RecordMaxSignal(signalMax, svc, signal, lastSeen);
         }
 
         AggregateSignalQuery(connection, tx, snapshot, service, filtersJson, attributes,
