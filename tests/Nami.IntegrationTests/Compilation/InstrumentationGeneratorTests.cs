@@ -3,9 +3,9 @@ using System.Reflection;
 using System.Text.RegularExpressions;
 using Anthropic;
 using Microsoft.Extensions.AI;
+using Nami.Instrumentation;
 using Nami.Tests.Infrastructure;
 using OpenAI;
-using OpenTelemetry.Exporter;
 
 namespace Nami.IntegrationTests.Compilation;
 
@@ -581,10 +581,9 @@ public sealed partial class InstrumentationGeneratorTests(TestContext context)
                                               internal sealed record Settings(IChatClient Client);
                                               """;
 
-    internal static string BuildProps =>
-        Path.Combine(ProcessRunner.RepositoryRoot, "src", "nami.instrumentation", "build.props");
-
-    internal static string RuntimePath => Path.Combine(AppContext.BaseDirectory, "Nami.Instrumentation.dll");
+    internal static string PackageFeed =>
+        Path.Combine(ProcessRunner.RepositoryRoot, "artifacts", "package",
+            typeof(InstrumentationGeneratorTests).Assembly.GetCustomAttribute<AssemblyConfigurationAttribute>()!.Configuration.ToLowerInvariant());
 
     internal static string GeneratorPath => Path.Combine(AppContext.BaseDirectory, "Nami.Instrumentation.Generators.dll");
 
@@ -593,7 +592,10 @@ public sealed partial class InstrumentationGeneratorTests(TestContext context)
     public async Task ChatClient_BuiltByTheApplication_HasOneChatSpanPerModelCall_UnderNativeAot()
     {
         await using var project = new FixtureProject("OneOwner");
-        Application(project, OneOwnerProgram).AddSource("SilentModel.cs", SilentModel);
+        // Overwriting InterceptorsNamespaces in the project file must not drop nami's generated namespace:
+        // the package imports its targets after the project body.
+        Application(project, OneOwnerProgram).WithProperty("InterceptorsNamespaces", "Own.Generated")
+            .AddSource("SilentModel.cs", SilentModel);
 
         var build = await project.PublishAsync(true, context.CancellationToken);
 
@@ -759,20 +761,109 @@ public sealed partial class InstrumentationGeneratorTests(TestContext context)
             "warning NAMI001: A2A 9.9.9 has not been tried with nami (tried: 1.0.0-preview4 on 2026-12-16)", build.Output);
     }
 
+    [TestMethod]
+    [Timeout(300_000, CooperativeCancellation = true)]
+    public async Task MismatchedGeneratorAndLibraryAbi_StopsTheBuild_AndNamesBoth()
+    {
+        var generatorVersion = PackageVersion(typeof(NamiInstrumentation));
+
+        // A library whose ABI version is newer than the generator targets stops the build even when warnings stay warnings.
+        await using var newerLibrary = new FixtureProject("Nami.Instrumentation");
+        newerLibrary.WithProperty("OutputType", "Library").WithProperty("Version", "0.2.0")
+            .AddSource("Runtime.cs", """
+                [assembly: System.Reflection.AssemblyMetadata("Nami.Instrumentation.AbiVersion", "2")]
+                namespace Nami.Instrumentation;
+                public static class NamiInstrumentation
+                {
+                    public static void Start(string serviceName, string serviceVersion) { }
+                }
+                """);
+        var newer = await newerLibrary.BuildAsync(context.CancellationToken);
+        Assert.AreEqual(0, newer.ExitCode, newer.Output + newer.Error);
+
+        await using var newerConsumer = new FixtureProject("AbiNewerConsumer");
+        newerConsumer.WithProperty("TreatWarningsAsErrors", "false")
+            .AddAssemblyReference(newer.AssemblyPath)
+            .AddAnalyzerReference(GeneratorPath)
+            .AddPackageReference("Microsoft.Extensions.AI", PackageVersion(typeof(ChatClientBuilder)))
+            .AddSource("SilentModel.cs", SilentModel)
+            .AddSource("Program.cs", """
+                using Microsoft.Extensions.AI;
+                _ = new SilentModel().AsBuilder().Build();
+                """);
+        var newerBuild = await newerConsumer.BuildAsync(context.CancellationToken);
+        Assert.AreNotEqual(0, newerBuild.ExitCode, newerBuild.Output + newerBuild.Error);
+        Assert.Contains(
+            $"error NAMI004: Nami.Instrumentation.Generators {generatorVersion} (ABI 1) does not match Nami.Instrumentation 0.2.0 (ABI 2).",
+            newerBuild.Output);
+        Assert.DoesNotContain("NAMI002", newerBuild.Output);
+        Assert.DoesNotContain("CS0117", newerBuild.Output);
+
+        // A library without ABI metadata stops the build too, also in a class library with analyzers turned off.
+        await using var unversionedLibrary = new FixtureProject("Nami.Instrumentation");
+        unversionedLibrary.WithProperty("OutputType", "Library").WithProperty("Version", "0.0.1")
+            .AddSource("Runtime.cs", """
+                namespace Nami.Instrumentation;
+                public static class NamiInstrumentation
+                {
+                    public static void Start(string serviceName, string serviceVersion) { }
+                }
+                """);
+        var unversioned = await unversionedLibrary.BuildAsync(context.CancellationToken);
+        Assert.AreEqual(0, unversioned.ExitCode, unversioned.Output + unversioned.Error);
+
+        await using var unversionedConsumer = new FixtureProject("AbiUnversionedConsumer");
+        unversionedConsumer.WithProperty("OutputType", "Library")
+            .WithProperty("TreatWarningsAsErrors", "false")
+            .WithProperty("RunAnalyzers", "false")
+            .AddAssemblyReference(unversioned.AssemblyPath)
+            .AddAnalyzerReference(GeneratorPath)
+            .AddSource("Marker.cs", "public static class Marker;");
+        var unversionedBuild = await unversionedConsumer.BuildAsync(context.CancellationToken);
+        Assert.AreNotEqual(0, unversionedBuild.ExitCode, unversionedBuild.Output + unversionedBuild.Error);
+        Assert.Contains(
+            $"error NAMI004: Nami.Instrumentation.Generators {generatorVersion} (ABI 1) does not match Nami.Instrumentation 0.0.1 (no ABI version).",
+            unversionedBuild.Output);
+
+        // Even when a future ABI renames NamiInstrumentation, the assembly name and ABI metadata still stop the build.
+        await using var renamedLibrary = new FixtureProject("Nami.Instrumentation");
+        renamedLibrary.WithProperty("OutputType", "Library").WithProperty("Version", "2.0.0")
+            .AddSource("Runtime.cs", """
+                [assembly: System.Reflection.AssemblyMetadata("Nami.Instrumentation.AbiVersion", "2")]
+                namespace Nami.Instrumentation;
+                public static class RenamedRuntime;
+                """);
+        var renamed = await renamedLibrary.BuildAsync(context.CancellationToken);
+        Assert.AreEqual(0, renamed.ExitCode, renamed.Output + renamed.Error);
+
+        await using var renamedConsumer = new FixtureProject("AbiRenamedConsumer");
+        renamedConsumer.WithProperty("TreatWarningsAsErrors", "false")
+            .AddAssemblyReference(renamed.AssemblyPath)
+            .AddAnalyzerReference(GeneratorPath)
+            .AddSource("Program.cs", "Console.WriteLine(typeof(Nami.Instrumentation.RenamedRuntime).Name);");
+        var renamedBuild = await renamedConsumer.BuildAsync(context.CancellationToken);
+        Assert.AreNotEqual(0, renamedBuild.ExitCode, renamedBuild.Output + renamedBuild.Error);
+        Assert.Contains(
+            $"error NAMI004: Nami.Instrumentation.Generators {generatorVersion} (ABI 1) does not match Nami.Instrumentation 2.0.0 (ABI 2).",
+            renamedBuild.Output);
+    }
+
     [GeneratedRegex(@"Program\.cs\((\d+),\d+\): warning NAMI002: (Not|Perhaps not) reported")]
     private static partial Regex ReportedShape();
 
     private static FixtureProject Application(FixtureProject project, string program) =>
         WithNami(project).AddSource("Spans.cs", Spans).AddSource("Program.cs", program);
 
-    /// <summary>What nami's package gives a project; the export stays off, since the fixtures print their spans.</summary>
+    /// <summary>What nami's package gives a project.</summary>
+    internal static FixtureProject WithNamiPackage(FixtureProject project) =>
+        project.AddPackageSource(PackageFeed)
+            .AddPackageReference("Nami.Instrumentation", PackageVersion(typeof(NamiInstrumentation)));
+
+    /// <summary>What nami's package gives a chat-client fixture; the export stays off, since the fixtures print their spans.</summary>
     private static FixtureProject WithNami(FixtureProject project) =>
-        project.AddImport(BuildProps)
+        WithNamiPackage(project)
             .WithProperty("NamiExport", "false")
-            .AddPackageReference("OpenTelemetry.Exporter.OpenTelemetryProtocol", PackageVersion(typeof(OtlpExporterOptions)))
-            .AddAssemblyReference(RuntimePath)
-            .AddPackageReference("Microsoft.Extensions.AI", PackageVersion(typeof(ChatClientBuilder)))
-            .AddAnalyzerReference(GeneratorPath);
+            .AddPackageReference("Microsoft.Extensions.AI", PackageVersion(typeof(ChatClientBuilder)));
 
     /// <summary>The version this test project resolved, which is the repository's pin.</summary>
     internal static string PackageVersion(Type type) =>

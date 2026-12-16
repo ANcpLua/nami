@@ -1,0 +1,7 @@
+<Project>
+  <!-- Inherits the repository's pinned versions and adds the local Nami.Instrumentation package version. -->
+  <Import Project="$([MSBuild]::GetPathOfFileAbove(Directory.Packages.props, $(MSBuildThisFileDirectory)..))"/>
+  <ItemGroup>
+    <PackageVersion Include="Nami.Instrumentation" Version="$(NamiVersion)"/>
+  </ItemGroup>
+</Project>

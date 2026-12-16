@@ -19,6 +19,10 @@ public sealed class InstrumentationGenerator : IIncrementalGenerator
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         var application = context.CompilationProvider.Select(static (compilation, _) => Application.From(compilation));
+        context.RegisterSourceOutput(application, static (production, app) =>
+        {
+            if (app.Abi.State == RuntimeAbiState.Mismatched) production.ReportDiagnostic(app.Abi.ToDiagnostic());
+        });
         var choice = context.AnalyzerConfigOptionsProvider.Select(static (options, _) => ExportChoice.From(options.GlobalOptions));
         var ownExport = context.SyntaxProvider.CreateSyntaxProvider(
                 static (node, _) => node is InvocationExpressionSyntax call && OpenTelemetrySetup.MayBe(NameOf(call)),
@@ -418,6 +422,7 @@ public sealed class InstrumentationGenerator : IIncrementalGenerator
     private readonly record struct Application(
         string Name,
         string Version,
+        RuntimeAbi Abi,
         bool IsExecutable,
         bool ReferencesRuntime,
         bool CanIntercept,
@@ -427,12 +432,16 @@ public sealed class InstrumentationGenerator : IIncrementalGenerator
         public static Application From(Compilation compilation)
         {
             var version = compilation.Assembly.Identity.Version;
+            var abi = RuntimeAbi.From(compilation);
+            var referencesRuntime = abi.State == RuntimeAbiState.Matched &&
+                                    compilation.GetTypeByMetadataName("Nami.Instrumentation.NamiInstrumentation") is not null;
             return new Application(
                 compilation.AssemblyName ?? "application",
                 $"{version.Major}.{version.Minor}.{version.Build}",
+                abi,
                 compilation.Options.OutputKind is OutputKind.ConsoleApplication or OutputKind.WindowsApplication,
-                ChatClientShapes.ReferencesRuntime(compilation),
-                ChatClientShapes.CanIntercept(compilation),
+                referencesRuntime,
+                referencesRuntime && compilation is CSharpCompilation { LanguageVersion: >= LanguageVersion.CSharp12 },
                 // The generated owner checks are written against public members; a version without them gets none.
                 compilation.GetTypeByMetadataName("Anthropic.IAnthropicClient") is { } anthropic &&
                 anthropic.GetMembers("OpenTelemetry").OfType<IPropertySymbol>().Any(static options =>

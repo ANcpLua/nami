@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- An application as its developer writes it. The two nami lines below stand for the one package reference
-       a developer adds: the package carries the library, the generator and build.props
-       (docs/specs/instrumentation.md, "Entwurf"). Program.cs holds no instrumentation. -->
+  <!-- An application as its developer writes it: one package reference to Nami.Instrumentation, which carries
+       the runtime library, the generator and buildTransitive targets (docs/specs/instrumentation.md, "Entwurf").
+       Program.cs holds no instrumentation. Built from the packed package, so it stays outside nami.slnx. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <RootNamespace>Nami.Uninstrumented</RootNamespace>
@@ -9,13 +9,8 @@
     <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>
 
-  <Import Project="../../src/nami.instrumentation/build.props"/>
   <ItemGroup>
-    <ProjectReference Include="../../src/nami.instrumentation/nami.instrumentation.csproj"/>
-    <ProjectReference Include="../../src/nami.instrumentation.generators/nami.instrumentation.generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false"/>
-  </ItemGroup>
-
-  <ItemGroup>
+    <PackageReference Include="Nami.Instrumentation"/>
     <PackageReference Include="Microsoft.Extensions.AI"/>
     <PackageReference Include="Microsoft.Extensions.AI.OpenAI"/>
     <PackageReference Include="ModelContextProtocol"/>

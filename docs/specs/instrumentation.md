@@ -75,12 +75,17 @@ OpenAI den veralteten.
 Belegt durch den Durchstich: `samples/Nami.Uninstrumented` (kein Wort Instrumentierung in `Program.cs`),
 `src/nami.instrumentation` und `src/nami.instrumentation.generators`.
 
-**Was der Entwickler hinzufügt.** Eine Paketreferenz, keinen Code. Das Paket trägt die Bibliothek
-`Nami.Instrumentation`, den Generator und `build.props`, das dem Compiler den Namensraum der Interceptors
-erlaubt. Solange kein Paket veröffentlicht ist, stehen dafür im Beispiel zwei Projektverweise und ein
-`Import`. Wohin exportiert wird, sagen die Umgebungsvariablen von OpenTelemetry
-(`OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_SERVICE_NAME`); ohne sie geht
-OTLP/HTTP an ein lokales nami auf Port 4318, und der Dienst heißt wie die Assembly.
+**Was der Entwickler hinzufügt.** Eine Paketreferenz (`Nami.Instrumentation`), keinen Code. Das Paket trägt die
+Bibliothek `Nami.Instrumentation`, den Generator `Nami.Instrumentation.Generators` (`analyzers/dotnet/cs/`), die
+MSBuild-Ziele `buildTransitive/Nami.Instrumentation.targets` (hängt `Nami.Instrumentation.Generated` nach der
+Projektdatei an `InterceptorsNamespaces` an und macht `NamiExport` sichtbar) sowie
+`OpenTelemetry.Exporter.OpenTelemetryProtocol` als einzige NuGet-Abhängigkeit. `samples/Nami.Uninstrumented` baut
+gegen das lokal gepackte `.nupkg` (noch nicht auf nuget.org veröffentlicht). Beide Assemblies tragen die gemeinsame
+ABI-Version (`AssemblyMetadata("Nami.Instrumentation.AbiVersion", "1")` aus
+`src/nami.instrumentation/InstrumentationAbi.cs`): passen Generator und Bibliothek nicht zusammen, hält `NAMI004`
+(Fehler, nicht abschaltbar) den Build an und nennt beide mit Version und ABI. Wohin exportiert wird, sagen die
+Umgebungsvariablen von OpenTelemetry (`OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS`,
+`OTEL_SERVICE_NAME`); ohne sie geht OTLP/HTTP an ein lokales nami auf Port 4318, und der Dienst heißt wie die Assembly.
 
 **Start.** Der Generator schreibt einen Modul-Initialisierer in die Assembly der Anwendung, der
 `NamiInstrumentation.Start` ruft. In der Bibliothek selbst genügt er nicht: Ein Modul-Initialisierer einer
@@ -170,21 +175,23 @@ der Stelle nimmt sie zurück.
 
 ### Belegt durch Tests (2026-12-16, macOS arm64)
 
-- `./eng/test.sh --suite EndToEnd --filter 'FullyQualifiedName~UninstrumentedApplicationTests'`: Das
-  Beispiel wird als eigene Anwendung nativ veröffentlicht (Warnungen sind dort Fehler, also ohne IL-Warnung)
-  und läuft gegen das veröffentlichte nami und ein lokales Modell. `traces_get` liefert einen Trace:
-  `orchestrate_tools` als Wurzel, zwei `chat`, darunter je ein `POST`, `execute_tool get_forecast` und
-  darunter `tools/call get_forecast` aus dem Serverprozess.
-- `./eng/test.sh --suite Integration --filter 'FullyQualifiedName~InstrumentationGeneratorTests'`: nativ genau
-  ein `chat`-Span je Modellaufruf, auch gestreamt: nichts eingeschaltet, von der Anwendung selbst eingeschaltet, eine
-  Schicht der Anwendung, die `GetService` nicht beantwortet, ein zweiter Builder um den gebauten Client, der erste
-  Client neben diesem zweiten, ein Werkzeug, das den ersten Client fragt, auch aus einem eigenen Trace, ein Router über zwei
-  gebauten Clients, gemeldet von nami oder der Anwendung, und eine Schicht mit eigenem Worker.
-  Vier Threads bauen aus einem erweiterten Builder, ohne dass einer scheitert. 20 000 Bauten eines Builders behalten
-  weniger als 1 MiB, 51 Clients teilen sich ein Instrument. Unter dem JIT: Anthropic 13.21.0 und OpenAI 2.15.0 melden
-  den Aufruf, wenn sie eingeschaltet sind, sonst Microsoft.Extensions.AI, nie beide; ein Client aus einem zweiten
-  Projekt hat einen Besitzer. `NAMI001`, und `NAMI002` an genau den Zeilen, die nicht gemeldet werden, mit der
-  Sicherheit, die der Build hat.
+- `./eng/test.sh --suite EndToEnd --filter 'FullyQualifiedName~UninstrumentedApplicationTests'`:
+  `samples/Nami.Uninstrumented/Nami.Uninstrumented.csproj` wird gegen das gepackte `Nami.Instrumentation`-Paket
+  nativ veröffentlicht (Warnungen sind dort Fehler, also ohne IL-Warnung) und läuft gegen das veröffentlichte nami
+  und ein lokales Modell. `traces_get` liefert einen Trace: `orchestrate_tools` als Wurzel, zwei `chat`, darunter
+  je ein `POST`, `execute_tool get_forecast` und darunter `tools/call get_forecast` aus dem Serverprozess.
+- `./eng/test.sh --suite Integration --filter 'FullyQualifiedName~InstrumentationGeneratorTests'`: alle Fixture-Apps
+  konsumieren das gepackte `Nami.Instrumentation`-Paket. Nativ genau ein `chat`-Span je Modellaufruf, auch gestreamt:
+  nichts eingeschaltet, von der Anwendung selbst eingeschaltet, eine Schicht der Anwendung, die `GetService` nicht
+  beantwortet, ein zweiter Builder um den gebauten Client, der erste Client neben diesem zweiten, ein Werkzeug, das
+  den ersten Client fragt, auch aus einem eigenen Trace, ein Router über zwei gebauten Clients, gemeldet von nami oder
+  der Anwendung, und eine Schicht mit eigenem Worker (einschließlich Überschreiben von `InterceptorsNamespaces` in
+  der Projektdatei). Vier Threads bauen aus einem erweiterten Builder, ohne dass einer scheitert. 20 000 Bauten eines
+  Builders behalten weniger als 1 MiB, 51 Clients teilen sich ein Instrument. Unter dem JIT: Anthropic 13.21.0 und
+  OpenAI 2.15.0 melden den Aufruf, wenn sie eingeschaltet sind, sonst Microsoft.Extensions.AI, nie beide; ein Client
+  aus einem zweiten Projekt hat einen Besitzer. `NAMI001`, `NAMI002` an genau den Zeilen, die nicht gemeldet werden,
+  mit der Sicherheit, die der Build hat, und `NAMI004` bei abweichender, fehlender oder umbenannter Bibliotheks-ABI
+  (auch bei `TreatWarningsAsErrors=false`, `RunAnalyzers=false` und `OutputType=Library`).
 - `./eng/test.sh --suite Integration --filter 'FullyQualifiedName~InstrumentationExportTests'`: nativ kommen Spans und
   Metriken nach normalem Ende, Absturz und SIGTERM an, die Einstellungen eines Signals gelten, und abgelehnte
   Kopfzeilen halten die Anwendung nicht an und stehen in keiner Ausgabe. Der eigene Export kommt weder in den Spans
@@ -258,7 +265,9 @@ der Stelle nimmt sie zurück.
   Parent, Exportverluste, Streaming).
 - Planung, Gedächtnis, Retrieval und Evaluationen: Die gelesenen Pakete melden nichts (oben). Wer hier einen
   Span besitzen soll, ist nicht entschieden.
-- Das Paket selbst: Der Durchstich benutzt Projektverweise; gepackt und veröffentlicht ist nichts.
+- Veröffentlichung des Pakets auf nuget.org: `Nami.Instrumentation` wird lokal gepackt und von Beispiel und Tests
+  direkt konsumiert, ist aber noch nicht auf nuget.org veröffentlicht (kein Release-Workflow; `NAMI004` prüft die
+  ABI-Verträglichkeit zur Bauzeit, nicht für vorab mit einer älteren ABI kompilierte Bibliotheken zur Laufzeit).
 - Was der Build kostet, ist an einer erzeugten Anwendung gemessen (1500 Dateien, 15 000 Methoden, 2026-12-16): der
   Generator 0,8 s, der Analyzer 1,5 bis 2,4 s Rechenzeit. Solange der Generator auch die Meldungen schrieb und dafür
   jeden Aufruf befragte, waren es 15 s. An einer echten großen Anwendung ist es nicht gemessen.

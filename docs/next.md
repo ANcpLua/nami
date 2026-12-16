@@ -1,8 +1,6 @@
 # Start here: what nami is for, what works, what comes next
 
-As of 2026-12-16, `main` at 3ada416. Written for the next agent, whichever model it is, so that nobody needs an
-old chat to go on. When you finish a step, change this file in the same pull request: a list that is wrong is
-worse than none.
+As of 2026-12-16, after `Nami.Instrumentation` packaging and generator/runtime ABI versioning (step 2). Written for the next agent, whichever model it is, so that nobody needs an old chat to go on. When you finish a step, change this file in the same pull request: a list that is wrong is worse than none.
 
 ## The whole goal: five points Alexander set on 2026-12-16
 
@@ -48,6 +46,20 @@ Alexander prefers a plain list of what works, what does not and what nobody has 
 - One thin slice of automatic instrumentation ([specification](specs/instrumentation.md)): a .NET app that reaches its
   model through Microsoft.Extensions.AI, with MCP tools and HTTP, sends one connected trace without a line of telemetry.
   One sample, published native, proves it.
+- Local NuGet package `Nami.Instrumentation` (`0.1.0`, packed into `artifacts/package/<configuration>/` on build,
+  not published to nuget.org): bundles `lib/net11.0/Nami.Instrumentation.dll` (with XML docs and `.snupkg`),
+  `analyzers/dotnet/cs/Nami.Instrumentation.Generators.dll`, `buildTransitive/Nami.Instrumentation.targets`
+  (appends `Nami.Instrumentation.Generated` to `InterceptorsNamespaces` after the consumer project and exposes
+  `NamiExport`), `README.md`, and `OpenTelemetry.Exporter.OpenTelemetryProtocol` as its only NuGet dependency.
+  `samples/Nami.Uninstrumented/Nami.Uninstrumented.csproj` references only this package (no project references, no
+  `build.props` import) and publishes native end-to-end against nami; `InstrumentationGeneratorTests` and
+  `InstrumentationExportTests` consume the packed `.nupkg` the same way.
+- Generator/runtime ABI versioning (ABI `1`, shared single source in `src/nami.instrumentation/InstrumentationAbi.cs`,
+  stamped as `[assembly: AssemblyMetadata("Nami.Instrumentation.AbiVersion", "1")]` on both assemblies): a mismatch
+  at compile time (wrong ABI version, missing ABI metadata, or renamed runtime type) stops the build with
+  non-configurable `error NAMI004` naming both `Nami.Instrumentation.Generators` and `Nami.Instrumentation` with
+  their versions, skips incompatible code generation, and holds even with `TreatWarningsAsErrors=false`,
+  `RunAnalyzers=false`, or `OutputType=Library`.
 
 ## What does not work, or nobody has tried
 
@@ -59,7 +71,14 @@ Alexander prefers a plain list of what works, what does not and what nobody has 
 - Inside an app nami listens to everything. Nobody can choose a part of it.
 - The last commit of pull request 39 (9da919b: `ChatClientFlow.cs`, `InstrumentationAnalyzer.cs`) was read by nobody but
   its author. Its tests and CI were green. A wrong NAMI002 comes from there.
-- Other languages are not started. No package is published. No real application has used it.
+- Other languages are not started. `Nami.Instrumentation` is packed locally and not published to nuget.org (no
+  publish workflow yet). No real application has used it.
+- `NAMI004` checks generator/library ABI compatibility at compile time only: nothing checks a pre-compiled third-party
+  library built against an older ABI when loaded at runtime beside a newer `Nami.Instrumentation.dll`.
+- Nobody has tried `Nami.Instrumentation` in an external repository outside this checkout (only `samples/Nami.Uninstrumented`
+  and isolated `FixtureProject` builds against a local directory feed), on Windows, on any target framework other than
+  `net11.0` (`lib/net11.0` only), or through a transitive `ProjectReference` chain where only a library project sets
+  `PrivateAssets="none"` on the package.
 - The full list is "Offen" in the specification.
 
 ## Next steps, in this order
@@ -71,11 +90,11 @@ Alexander prefers a plain list of what works, what does not and what nobody has 
    service is observed, by which library, and what is missing", because NAMI001 to NAMI003 stand only in the build and
    an agent that reads nami alone never sees them. Alexander also has an idea of one tool with small tools nested in
    it, as Datadog does it, and has two quotes on it. They are in no file here: ask for them before designing.
-2. **A package, with a version between generator and library.** Without it no project outside this repository can use
-   nami: the sample uses project references and imports `src/nami.instrumentation/build.props`. Alexander asked for the
-   version ("Version the generator/runtime ABI"), and neither project holds one (searched 2026-12-16). Both are built
-   from one commit today, so it starts to matter here. Done when the sample builds from the package, and a generator
-   and a library that do not fit together stop the build with a message that names both.
+2. ~~**A package, with a version between generator and library.**~~ Done on 2026-12-16 (local pack, not published to
+   nuget.org yet): `Nami.Instrumentation` packs library, generator, `buildTransitive/Nami.Instrumentation.targets` and
+   `README.md`; `samples/Nami.Uninstrumented` and the instrumentation tests consume the `.nupkg`; mismatched generator
+   and library ABI versions stop the build with `error NAMI004` naming both. Publishing to nuget.org remains open until
+   decided.
 3. **One real application**, before more library coverage.
 
 Whenever it is possible, independent of the three: **core conventions 1.46.0.** It waits for GenAI to import it: its

@@ -45,6 +45,5 @@
         <Project Path="samples/Nami.HarnessHillclimber/Nami.HarnessHillclimber.csproj"/>
         <Project Path="samples/Nami.SkillMigrationPipeline/Nami.SkillMigrationPipeline.csproj"/>
         <Project Path="samples/Nami.SkillsAndOrchestrators/Nami.SkillsAndOrchestrators.csproj"/>
-        <Project Path="samples/Nami.Uninstrumented/Nami.Uninstrumented.csproj"/>
     </Folder>
 </Solution>

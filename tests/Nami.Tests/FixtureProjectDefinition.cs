@@ -10,8 +10,8 @@ namespace Nami.Tests;
 public sealed class FixtureProjectDefinition
 {
     private readonly List<string> _analyzers = [];
-    private readonly List<string> _imports = [];
     private readonly SortedDictionary<string, string> _packages = new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<(string Key, string Path, string Pattern)> _packageSources = [];
     private readonly Dictionary<string, string> _properties = new(StringComparer.Ordinal);
     private readonly SortedSet<string> _recordedProperties = new(StringComparer.Ordinal);
     private readonly List<string> _references = [];
@@ -76,14 +76,16 @@ public sealed class FixtureProjectDefinition
         return this;
     }
 
-    /// <summary>A props file the project imports first, as it would a package's <c>build/</c> file.</summary>
-    public FixtureProjectDefinition AddImport(string path)
+    /// <summary>Adds a local NuGet feed mapped to packages matching <paramref name="pattern" />, alongside nuget.org.</summary>
+    public FixtureProjectDefinition AddPackageSource(string path, string pattern = "Nami.*")
     {
-        _imports.Add(Path.GetFullPath(path));
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        ArgumentException.ThrowIfNullOrWhiteSpace(pattern);
+        _packageSources.Add(($"local-{_packageSources.Count}", Path.GetFullPath(path), pattern));
         return this;
     }
 
-    /// <summary>A package the project restores from nuget.org into its own cache, as an application does.</summary>
+    /// <summary>A package the project restores from nuget.org or an added local feed into its own cache.</summary>
     public FixtureProjectDefinition AddPackageReference(string id, string version)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
@@ -95,7 +97,6 @@ public sealed class FixtureProjectDefinition
     public XDocument ToProjectDocument()
     {
         return new XDocument(new XElement("Project", new XAttribute("Sdk", "Microsoft.NET.Sdk"),
-            _imports.Select(path => new XElement("Import", new XAttribute("Project", path))),
             new XElement("PropertyGroup", _properties.Select(property => new XElement(property.Key, property.Value))),
             new XElement("ItemGroup", _references.Select(path => new XElement("Reference",
                 new XAttribute("Include", Path.GetFileNameWithoutExtension(path)), new XElement("HintPath", path)))),
@@ -108,6 +109,27 @@ public sealed class FixtureProjectDefinition
                 : new XElement("ItemGroup",
                     _analyzers.Select(path => new XElement("Analyzer", new XAttribute("Include", path)))),
             RecordedPropertiesTarget()));
+    }
+
+    public XDocument ToNuGetConfigDocument()
+    {
+        var sources = new XElement("packageSources",
+            new XElement("clear"),
+            _packageSources.Select(static source => new XElement("add",
+                new XAttribute("key", source.Key), new XAttribute("value", source.Path))),
+            new XElement("add", new XAttribute("key", "nuget.org"),
+                new XAttribute("value", "https://api.nuget.org/v3/index.json")));
+
+        if (_packageSources.Count == 0) return new XDocument(new XElement("configuration", sources));
+
+        var mapping = new XElement("packageSourceMapping",
+            _packageSources.Select(static source => new XElement("packageSource",
+                new XAttribute("key", source.Key),
+                new XElement("package", new XAttribute("pattern", source.Pattern)))),
+            new XElement("packageSource", new XAttribute("key", "nuget.org"),
+                new XElement("package", new XAttribute("pattern", "*"))));
+
+        return new XDocument(new XElement("configuration", sources, mapping));
     }
 
     private XElement? RecordedPropertiesTarget()
