@@ -11,7 +11,8 @@ worse than none.
   Agenten dafür ihrerseits riesige Mengen an Kontext und Integrationswissen benötigen."
 - "ich will das du verhinderst dass nami seinen agenten etwas als verbindliche wahrheit präsentiert, obwohl sich die
   zugrunde liegende Spezifikation inzwischen geändert haben könnte."
-- nami should "instrument the correct tools when asked for information by given agent".
+- nami should "instrument the correct tools when asked for information by given agent". Nothing is instrumented
+  unasked; the request "kommt per tool über mcp".
 - The question that stood open for a year: automatic .NET instrumentation "without a CLR profiler, without runtime IL
   rewriting, and without depending on JIT-based interception, while still supporting NativeAOT".
 
@@ -31,24 +32,32 @@ Alexander prefers a plain list of what works, what does not and what nobody has 
 - Microsoft Agent Framework: `invoke_agent` is not switched on. OpenAI used directly, without Microsoft.Extensions.AI,
   is neither reported nor named by the build.
 - Anthropic's .NET SDK 13.21.0 makes no call in a native app. Under the JIT it reports itself, and a test covers that.
+- An app that sets up OpenTelemetry itself gets no export from nami, so nami stays empty for it until that export goes
+  to nami too, with `AddSource("*")` and `AddMeter("*")`. The build says so (`NAMI003`); `NamiExport` decides otherwise.
+- Inside an app nami listens to everything. Nobody can choose a part of it.
 - Other languages are not started. No package is published. No real application has used it.
 - The full list is "Offen" in the specification.
 
 ## Next steps, in this order
 
-1. **A version between generator and library.** Alexander asked for it ("Version the generator/runtime ABI") and it was
-   missed: neither project holds one (searched 2026-12-16). Done when a generator and a library that do not fit
-   together stop the build with a message that names both, and a test shows it.
-2. **Instrumentation an agent can ask for.** All nine tools only read, and nothing can be asked to observe something.
-   Two facts bound the design: code that is already published native gets no new interceptor without a new build, and
-   the PRD keeps the analysis tools read-only. A possible first step, not decided: a read-only answer to "what of this
+1. **Instrumentation an agent can ask for.** This is the goal above, and nothing does it: all nine tools only read.
+   Three facts bound the design. Code that is already published native gets no new interceptor without a new build.
+   The PRD keeps the analysis tools read-only. nami may run on another machine than the code, so it can say which line
+   an app needs, and the agent writes it. A possible first step, not decided: a read-only answer to "what of this
    service is observed, by which library, and what is missing", because NAMI001 to NAMI003 stand only in the build and
    an agent that reads nami alone never sees them. Alexander also has an idea of one tool with small tools nested in
    it, as Datadog does it, and has two quotes on it. They are in no file here: ask for them before designing.
-3. **Core conventions 1.46.0.** Waits for GenAI to import it: its pull request 846 was open on 2026-12-16. Until then
-   `conventions_check` says "superseded" by itself. Steps: [registry/README.md](../registry/README.md). Read what
-   becomes of `session.id`, which Claude Code sends and 1.46.0 moves to another registry.
-4. **One real application**, before more library coverage.
+2. **A package, with a version between generator and library.** Without it no project outside this repository can use
+   nami: the sample uses project references and imports `src/nami.instrumentation/build.props`. Alexander asked for the
+   version ("Version the generator/runtime ABI"), and neither project holds one (searched 2026-12-16). Both are built
+   from one commit today, so it starts to matter here. Done when the sample builds from the package, and a generator
+   and a library that do not fit together stop the build with a message that names both.
+3. **One real application**, before more library coverage.
+
+Whenever it is possible, independent of the three: **core conventions 1.46.0.** It waits for GenAI to import it: its
+pull request 846 was open on 2026-12-16. Until then `conventions_check` says "superseded" by itself. Steps:
+[registry/README.md](../registry/README.md). Read what becomes of `session.id`, which Claude Code sends and 1.46.0
+moves to another registry.
 
 Settled, no need to check again for that state: GenAI's `mcp.md` at c88deb28 says MCP instrumentation should not
 create a second span when outer GenAI instrumentation already traces the tool call. The slice meets it; the MCP SDK
@@ -64,7 +73,10 @@ create a second span when outer GenAI instrumentation already traces the tool ca
 - `git grep -E` on Alexander's Mac does not know `\b` and finds nothing without saying so. Use `-P`.
 - Every claim about a library or a specification carries its version and the day it was read. A confident text without
   a date, from any model, is a lead and not a source.
-- Let someone else read the change. On 2026-12-16 second readers found real faults in both large pull requests after
-  every test was green.
+- Too many readers. Second readers found real faults in both large pull requests of 2026-12-16 after every test was
+  green, a crash among them. On pull request 39 rounds two and three then mostly repaired code written for the round
+  before, with four sessions on one change. Alexander's order since: "build it reuse the verifycation tool, review it
+  send it", each once. A merge to `main` publishes nothing and can be reverted.
+- Work handed from chat to chat lost its goal on the way. One session keeps a change until it is merged.
 
 How a change lands: [testing.md](testing.md#landing-a-change).
