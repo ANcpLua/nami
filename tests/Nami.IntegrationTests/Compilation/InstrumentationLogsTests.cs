@@ -299,12 +299,17 @@ public sealed partial class InstrumentationLogsTests(TestContext context)
         var build = await InstrumentationGeneratorTests.WithNamiPackage(project)
             .AddPackageReference("Microsoft.Extensions.Hosting", InstrumentationGeneratorTests.PackageVersion(typeof(Host)))
             .WithProperty("TreatWarningsAsErrors", "false")
+            .WithProperty("EmitCompilerGeneratedFiles", "true")
             .AddSource("Program.cs", ShortcutsProgram)
             .BuildAsync(context.CancellationToken);
         Assert.AreEqual(0, build.ExitCode, build.Output + build.Error);
         Assert.AreSequenceEqual(s_shortcutLines,
             Reached(build.Output),
             build.Output);
+        // The call in the expression tree (line 10) is left alone: no interceptor points at it, the calls in the switch below have them.
+        var generated = File.ReadAllText(Directory.EnumerateFiles(project.DirectoryPath, "NamiLogging.g.cs", SearchOption.AllDirectories).Single());
+        Assert.Contains("RunConsoleAsyncWithNamiLogs", generated);
+        Assert.DoesNotContain("Program.cs(10,", generated);
 
         await using var collector = await Collector.StartAsync(context.CancellationToken);
         foreach (var mode in new[]
