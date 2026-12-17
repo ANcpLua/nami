@@ -22,7 +22,7 @@ public sealed class OtlpBadHttpRequestTests(TestContext context)
 {
     [TestMethod]
     [Timeout(120000, CooperativeCancellation = true)]
-    public async Task Http_TruncatedContentLengthBody_DoesNotLogPayloadDecodeWarning_AndKeepsAcceptingExports()
+    public async Task Http_BrokenRequestBody_IsAnsweredWithoutPayloadDecodeWarning_AndKeepsAcceptingExports()
     {
         var directory = context.TestTempDirectory ?? throw new InvalidOperationException("Missing test temp directory");
         using var logs = new CapturedLogs();
@@ -39,28 +39,26 @@ public sealed class OtlpBadHttpRequestTests(TestContext context)
             "POST /v1/logs HTTP/1.1\r\n" +
             "Host: localhost\r\n" +
             "Content-Type: application/json\r\n" +
-            "Content-Length: 500\r\n" +
+            "Transfer-Encoding: chunked\r\n" +
             "Connection: close\r\n" +
             "\r\n" +
-            "{\"resourceLogs\":[";
+            "11\r\n{\"resourceLogs\":[\r\n" +
+            "not-a-chunk-size\r\n";
 
         var requestBytes = Encoding.ASCII.GetBytes(RawRequest);
         await stream.WriteAsync(requestBytes, context.CancellationToken);
         await stream.FlushAsync(context.CancellationToken);
-        tcp.Client.Shutdown(SocketShutdown.Send);
-
         using var reader = new StreamReader(stream, Encoding.UTF8);
         var response = await reader.ReadToEndAsync(context.CancellationToken);
 
-        if (response.Length > 0)
-        {
-            Assert.StartsWith("HTTP/1.1 400 ", response, $"Expected HTTP 400 response, got: {response}");
-            Assert.Contains("The OTLP logs request body was incomplete or timed out.", response);
-        }
+        // The answer proves that the server read the broken body and finished the request before the log is judged.
+        // The client keeps its side open: after a FIN Kestrel aborts the request and answers nothing (macOS, 2026-12-17).
+        Assert.StartsWith("HTTP/1.1 400 ", response, $"Expected HTTP 400 response, got: {response}");
+        Assert.Contains("The OTLP logs request body was incomplete or timed out.", response);
 
         AssertNoLogsEndpointWarning(logs);
 
-        // Follow-up valid export proves the listener stays healthy after an aborted request.
+        // Follow-up valid export proves the listener stays healthy after the broken request.
         using var client = new HttpClient();
         using var content = new StringContent("{}", Encoding.UTF8, OtlpPayloadParser.JsonContentType);
         using var ok = await client.PostAsync(new Uri(host.HttpEndpoint, "v1/logs"), content, context.CancellationToken);
