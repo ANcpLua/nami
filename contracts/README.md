@@ -151,9 +151,9 @@ JSON Schema does that before decoding. Direct JSON passthrough in MCP uses the J
 does not decode and re-encode data needlessly. The private engine envelope uses the generated codec.
 
 The present schema has one unversioned view and a content-derived revision, not an invented v1/v2
-history. Adding versioned views requires resolving the selected `getVersioningMutators` snapshot
-consistently for every emitter; `@versioned` alone does not add that behavior to the JSON-Schema
-emitter. Do not confuse a package version or the wire fingerprint with a schema-version selector.
+history. Adding versioned views requires adding `@typespec/versioning` back to the package set and resolving
+the selected `getVersioningMutators` snapshot consistently for every emitter; `@versioned` alone
+does not add that behavior to the JSON-Schema emitter. Do not confuse a package version or the wire fingerprint with a schema-version selector.
 
 `models/engine.tsp` owns private request/result shapes and stream limits.
 `models/tools.tsp` owns the tool shapes. `common/telemetry-query.tsp` owns `Freshness`, shared
