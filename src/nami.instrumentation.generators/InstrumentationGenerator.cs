@@ -56,8 +56,7 @@ public sealed class InstrumentationGenerator : IIncrementalGenerator
 
         // Where the application runs a Microsoft.Agents.AI agent, its own invoke_agent telemetry is switched on.
         var agentRuns = context.SyntaxProvider.CreateSyntaxProvider(
-                static (node, _) => node is InvocationExpressionSyntax { ArgumentList.Arguments.Count: <= 5 } call &&
-                                    AgentRuns.MayBe(NameOf(call)),
+                static (node, _) => node is InvocationExpressionSyntax call && AgentRuns.MayBe(NameOf(call)),
                 static (syntax, cancellationToken) => AgentRun.From(syntax, cancellationToken))
             .Where(static run => run.Data.Length != 0)
             .Collect();
