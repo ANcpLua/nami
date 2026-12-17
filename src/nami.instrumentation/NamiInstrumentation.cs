@@ -149,6 +149,16 @@ public static class NamiInstrumentation
         }
     }
 
+    /// <summary>
+    ///     Meters that describe the runtime's or the SDK's own machinery rather than the application: .NET 11.0.1 names
+    ///     its private networking diagnostics <c>Private.InternalDiagnostics.*</c> (32 instruments of
+    ///     <c>Private.InternalDiagnostics.System.Net.Quic.MsQuic</c> on ANcpLua/Paperless, 2026-12-16), and OpenTelemetry
+    ///     1.22.0 reports its processors on the meter <c>otel.sdk.experimental</c> (read from OpenTelemetry.dll).
+    /// </summary>
+    private static bool IsInternalMeter(string name) =>
+        name.StartsWith("Private.InternalDiagnostics.", StringComparison.Ordinal)
+        || string.Equals(name, "otel.sdk.experimental", StringComparison.Ordinal);
+
     /// <summary>Flushes what is still queued and stops listening. Runs at process exit; a second call does nothing.</summary>
     public static void Stop()
     {
@@ -182,7 +192,9 @@ public static class NamiInstrumentation
                 .AddEnvironmentVariableDetector())
             .WithTracing(static tracing => tracing.AddSource("*"))
             .WithMetrics(static metrics => metrics.AddMeter("*")
-                .AddView(static instrument => instrument.Meter.Scope is ExportMeters || instrument.Meter.Name == t_withoutMetricsOf
+                .AddView(static instrument => instrument.Meter.Scope is ExportMeters
+                                              || instrument.Meter.Name == t_withoutMetricsOf
+                                              || IsInternalMeter(instrument.Meter.Name)
                     ? MetricStreamConfiguration.Drop
                     : null))
             // AddOtlpExporter reads the general variables only (OpenTelemetry 1.22.0).

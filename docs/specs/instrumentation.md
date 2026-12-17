@@ -343,8 +343,12 @@ der Stelle nimmt sie zurück.
   den Chat-Client mit `NAMI002`.
 - Unter Anthropic als Besitzer des Modellaufrufs fehlt `execute_tool` für lokale Funktionen: Microsoft.Extensions.AI
   meldet es nur mit seinem eigenen Client in der Kette. MCP-Werkzeuge melden sich weiter selbst.
-- Direkte Aufrufe an `OpenAI.Chat.ChatClient` ohne Microsoft.Extensions.AI melden nichts und werden vom Build
-  noch nicht genannt. Der Schalter von OpenAI 2.15.0 schriebe das veraltete `gen_ai.system`.
+- Direkte Aufrufe an `OpenAI.Chat.ChatClient` ohne Microsoft.Extensions.AI meldet nami nicht. Seit 2026-12-17 nennt
+  der Build jeden solchen Aufruf (`CompleteChat`, `CompleteChatAsync`, `CompleteChatStreaming`,
+  `CompleteChatStreamingAsync` in OpenAI 2.15.0, auch als Delegat oder an einer Unterklasse) mit `NAMI002` "Perhaps
+  not reported": mit dem Schalter `OpenAI.Experimental.EnableOpenTelemetry` meldet OpenAI ihn selbst, mit dem
+  veralteten `gen_ai.system`. Der Rat lautet `AsIChatClient().AsBuilder().Build()`; so gebaute Clients nennt der Build
+  nicht (`OpenAiChatClient_CalledDirectly_IsNamed_AndThroughABuilderIsNot`).
 - Ohne Meldung entgeht dem Build ein Builder, der in einer fremden Bibliothek gebaut wird: Interceptors und
   Analyzer sehen nur den Quelltext der Anwendung.
 - Richtet ein anderes Projekt der Lösung OpenTelemetry ein (bei Aspire das Projekt `ServiceDefaults`), sieht der Build
@@ -396,9 +400,10 @@ der Stelle nimmt sie zurück.
   ein").
 - Standard-Metrikintervall 60 s: `OTEL_METRIC_EXPORT_INTERVAL` steht in `OpenTelemetry` `1.22.0` standardmäßig auf
   60 s; kurzlebige Läufe (< 60 s) wirken ohne niedrigere Einstellung bis zum Prozessende `silent` (2026-12-16).
-- Laute interne Meter bei `AddMeter("*")`: Auf .NET `11.0.1` / `OpenTelemetry` `1.22.0` exportiert `*` interne
-  Diagnose-Meter (`Private.InternalDiagnostics.System.Net.Quic.MsQuic` mit 32 Metriken, `otel.sdk.experimental` mit
-  1 Metrik; gemessen an Paperless am 2026-12-16).
+- Interne Meter bei `AddMeter("*")`: Seit 2026-12-17 verwirft nami jeden Meter `Private.InternalDiagnostics.*` (.NET
+  `11.0.1`; `...System.Net.Quic.MsQuic` mit 32 Metriken, gemessen an Paperless am 2026-12-16) und `otel.sdk.experimental`
+  (Prozessor-Metriken von `OpenTelemetry` `1.22.0`); nativ geprüft in
+  `Application_SendsWhatItReported_HoweverItEnds_UnderNativeAot`. Andere laute Meter einer Bibliothek bleiben im Export.
 - Ungeprüft im Praxislauf (2026-12-16): vollständiger Paperless-Stack mit Docker-Abhängigkeiten (PostgreSQL 19,
   RabbitMQ 4.4.2, MinIO, Elasticsearch 9.6.0, Hangfire, echtes PDF-OCR und Gemini-GenAI-Worker), interaktiver
   Blazor-Server-SignalR-Circuit, NativeAOT-Publish der Paperless-Apps, Windows, andere Ziel-Frameworks als `net11.0`,

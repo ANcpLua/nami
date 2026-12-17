@@ -116,6 +116,32 @@ public sealed class InstrumentationAnalyzer : DiagnosticAnalyzer
                 });
             }
 
+            // A model call on OpenAI's own ChatClient goes around Microsoft.Extensions.AI, where nami switches telemetry
+            // on; OpenAI reports it itself only behind its experimental switch, so the build says "perhaps".
+            if (start.Compilation.GetTypeByMetadataName("OpenAI.Chat.ChatClient") is { } openAiChat)
+            {
+                var direct = new ConcurrentBag<Diagnostic>();
+                start.RegisterOperationAction(operation =>
+                {
+                    var method = operation.Operation switch
+                    {
+                        IInvocationOperation call => call.TargetMethod,
+                        IMethodReferenceOperation reference => reference.Method,
+                        _ => null
+                    };
+                    if (method is not null && !InNameOf(operation.Operation) && IsDirectOpenAiChat(method, openAiChat))
+                        direct.Add(Unsupported(operation.Operation,
+                            $"the model call {method.Name} made on OpenAI's ChatClient directly. {WhereSwitchedOn}this call goes around Microsoft.Extensions.AI; " +
+                            "OpenAI reports it itself only with the switch OpenAI.Experimental.EnableOpenTelemetry (or OPENAI_EXPERIMENTAL_ENABLE_OPEN_TELEMETRY=true). " +
+                            "Call the model through chatClient.AsIChatClient().AsBuilder().Build()",
+                            "Perhaps not"));
+                }, OperationKind.Invocation, OperationKind.MethodReference);
+                start.RegisterCompilationEndAction(end =>
+                {
+                    foreach (var diagnostic in direct) end.ReportDiagnostic(diagnostic);
+                });
+            }
+
             if (start.Compilation.GetTypeByMetadataName("Microsoft.Extensions.AI.ChatClientBuilder") is null) return;
 
             // Asked of every variable, field and call of the application, so each type is looked at once.
@@ -208,6 +234,20 @@ public sealed class InstrumentationAnalyzer : DiagnosticAnalyzer
                 $"the agent runs made through this delegate of {reference.Method.Name}. nami intercepts calls, not delegates: call it directly",
             _ => null
         };
+
+    /// <summary>
+    ///     A completion method of OpenAI's <c>ChatClient</c>, or an override of one: <c>CompleteChat</c>,
+    ///     <c>CompleteChatAsync</c>, <c>CompleteChatStreaming</c> and <c>CompleteChatStreamingAsync</c> (OpenAI 2.15.0).
+    /// </summary>
+    private static bool IsDirectOpenAiChat(IMethodSymbol method, INamedTypeSymbol chatClient)
+    {
+        if (method.Name is not ("CompleteChat" or "CompleteChatAsync" or "CompleteChatStreaming" or "CompleteChatStreamingAsync"))
+            return false;
+        for (var current = method.OriginalDefinition; current is not null; current = current.OverriddenMethod)
+            if (SymbolEqualityComparer.Default.Equals(current.ContainingType, chatClient))
+                return true;
+        return false;
+    }
 
     /// <summary><c>nameof(WebApplication.Create)</c> names a method; it does not take it.</summary>
     private static bool InNameOf(IOperation operation)
