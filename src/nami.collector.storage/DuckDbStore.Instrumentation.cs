@@ -391,15 +391,15 @@ internal sealed partial class DuckDbStore
             var sessionId = DuckDbValueReader.ReadString(reader, 8);
             if (filters is not null && !AttributeFilterMatcher.MatchesRecord(filters, attrsJson, resourceJson, sessionId))
                 continue;
+            var seen = DuckDbValueReader.Read<ulong>(reader, 3, 0);
             if (TryExtractSdkFromResourceJson(resourceJson) is { } sdk)
-                sdks.Observe(sdk, DuckDbValueReader.Read<ulong>(reader, 3, 0));
+                sdks.Observe(sdk, seen);
 
             var scopeName = DuckDbValueReader.ReadString(reader, 0);
             if (scopePrefix is not null && (scopeName is null || !scopeName.StartsWith(scopePrefix, StringComparison.Ordinal)))
                 continue;
             var key = new ScopeKey(scopeName, DuckDbValueReader.ReadString(reader, 1),
                 DuckDbValueReader.ReadString(reader, 2));
-            var seen = DuckDbValueReader.Read<ulong>(reader, 3, 0);
             var rawName = DuckDbValueReader.ReadString(reader, 4);
             var sampleName = resolveLogEventName ? StoredAttributeJson.EffectiveLogEventName(rawName, attrsJson) : rawName;
             var instrumentId = includeInstruments ? DuckDbValueReader.ReadString(reader, 5) : null;

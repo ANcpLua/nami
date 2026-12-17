@@ -858,6 +858,8 @@ public sealed partial class InstrumentationGeneratorTests(TestContext context)
 
                                internal interface ILayer
                                {
+                                   static void Look(ChatClientBuilder builder) => System.Console.WriteLine(builder.GetHashCode());
+                                   static ChatClientBuilder Same(ChatClientBuilder builder) => builder;
                                    ChatClientBuilder Apply(ChatClientBuilder builder);
                                }
 
@@ -878,6 +880,8 @@ public sealed partial class InstrumentationGeneratorTests(TestContext context)
                                    public static IChatClient Interface(ChatClientBuilder builder, ILayer layer)
                                    {
                                        builder.Build();
+                                       ILayer.Look(builder);
+                                       ILayer.Same(builder);
                                        layer.Apply(builder); // NAMI002 Perhaps not
                                        return builder.Build();
                                    }
