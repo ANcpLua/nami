@@ -321,7 +321,7 @@ function headline(name: string, result: Record<string, unknown>, error: boolean)
   const rows = Object.entries(result).flatMap(([key, value]) =>
     key === "trace" || key === "session" ? [value] : Array.isArray(value) ? value.slice(0, 3) : []);
   const details = rows.filter(isRecord).map((row) => Object.entries(row)
-    .filter(([key]) => ["service", "trace_id", "example_trace_id", "error_type", "operation", "root_missing", "kind", "count", "session_id", "agent_name", "model", "cost_usd_micros", "tool_call_count"].includes(key))
+    .filter(([key]) => ["service", "trace_id", "example_trace_id", "error_type", "operation", ...(name === "traces_slowest" ? ["root_missing"] : []), "kind", "count", "session_id", "agent_name", "model", "cost_usd_micros", "tool_call_count"].includes(key))
     // Cut by code points: a cut inside a surrogate pair would leave text that is not valid Unicode.
     .slice(0, 4).map(([key, value]) => `${key}=${[...JSON.stringify(value)].slice(0, 96).join("")}`).join(", ")).filter(Boolean);
   const next = result.next_cursor ? `Repeat ${name} with next_cursor as cursor.`

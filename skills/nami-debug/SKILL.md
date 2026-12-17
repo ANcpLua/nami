@@ -12,7 +12,7 @@ nami exposes 10 narrow, read-only MCP tools (`readOnlyHint: true`) over stored O
 ## Query mechanics
 
 - **Pin one `snapshot_id`:** Call `sources_status` first, copy its `snapshot_id` and exact case-sensitive `service` name, and pass `snapshot_id` (plus `service` on tools that accept it) across follow-up calls so every tool reads the same immutable write sequence. Snapshots expire after 30 minutes; drop `snapshot_id` once expired.
-- **`since` format:** Pass negative relative durations (`-15m`, `-2h`, `-24h`, `-7d`) or a past RFC 3339 timestamp (`2026-12-16T23:00:00Z`). As of 2026-12-17, `since` rejects ISO-8601 durations such as `PT15M` even though `sources_status` formats `silent_for` as `PT1H`.
+- **`since` format:** Pass a negative relative duration (`-15m`, `-2h`, `-24h`, `-7d`), an ISO-8601 duration without years or months (`PT15M`, `P1D`, so `silent_for` can be passed back) or a past RFC 3339 timestamp (`2026-12-16T23:00:00Z`).
 - **Pagination (`cursor` and `max_bytes`):** Keep every parameter — including `max_bytes` — identical when passing `next_cursor` as `cursor`, or the call fails with a cursor-mismatch error.
 - **Read `freshness.complete` and `freshness.truncated` separately:** `freshness.complete: true` ("complete window") means ingestion watermarks caught up to the snapshot time, not that every matching row fit on one page. When `freshness.truncated: true`, compare `freshness.returned` against `freshness.matched` and follow top-level `next_cursor` if you need remaining rows.
 

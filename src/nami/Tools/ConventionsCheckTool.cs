@@ -27,7 +27,7 @@ internal static class ConventionsCheckTool
             Context: new JsonObject
             {
                 ["specifications"] = Specifications(DateOnly.FromDateTime(window.End.UtcDateTime)),
-                ["checked_count"] = requested?.Length ?? query.CheckedCount
+                ["checked_count"] = requested?.Length ?? sent.Count
             });
     }
 

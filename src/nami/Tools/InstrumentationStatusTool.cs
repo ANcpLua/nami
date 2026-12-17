@@ -61,13 +61,14 @@ internal static class InstrumentationStatusTool
             {
                 if (silent.LastSeen is not null)
                 {
+                    var eventTimeOnly = hasRecordFilter && signal is not "logs";
                     limits.Add(new CoverageLimit
                     {
-                        Kind = hasRecordFilter && signal is not "logs"
+                        Kind = eventTimeOnly
                             ? CoverageLimitKind.SignalNoMatchingEventsInWindow
                             : CoverageLimitKind.SignalSilentInWindow,
                         Signal = signal,
-                        Message = hasRecordFilter && signal is not "logs"
+                        Message = eventTimeOnly
                             ? FilteredSilenceMessage(query, window, signal, silent.LastSeen)
                             : $"No {signal} arrived for {query.Service} in the requested window (last seen at {silent.LastSeen}; silent for {silent.SilentFor}). Nothing arrived in the window does not mean nothing happened."
                     });
