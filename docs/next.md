@@ -106,7 +106,10 @@ Alexander prefers a plain list of what works, what does not and what nobody has 
     `root_missing: true` when no parentless root span has arrived (PR #59 `d62515c`, PR #63 `40746e1`).
   - `changes_recent` suppresses multi-instance rolling-upgrade version flapping with a 15-minute coexistence window
     (PR #60 `af61b33`; collapsed live 24h `claude-code` `2.1.347`/`2.1.348` output from `1,010` flip-flop rows to `11`
-    version transitions).
+    version transitions). Since the follow-up fix (2026-12-17) a stored resource row's values hold until the service's
+    next row, because storage writes a row only when the resource changes: a version steady for hours no longer
+    reads as gone when a rolling upgrade starts, and a switch back within 15 minutes is listed once that window has
+    passed, dated when it happened.
 - OTLP client-abort and transport-timeout handling (PR #53 `457a5c3`, test hardened in PR #61 `5015a61`, 2026-12-17):
   `CollectorEndpointExtensions.cs` handles client disconnects and truncated-body `BadHttpRequestException`s cleanly
   instead of logging `400` decode-error stack traces.

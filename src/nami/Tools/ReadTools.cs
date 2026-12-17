@@ -244,6 +244,11 @@ internal static class ChangesRecentTool
     public static ToolRows RunFromQuery(ChangesRecentQueryResult query, ToolWindow window) =>
         ComputeChanges(query.Resources, query.TotalResources, window);
 
+    // Storage writes a resource row only when the service's resource changes, so a row's values hold until the
+    // service's next row: that row's time is when they were last seen. Values seen less than CoexistWindowNs apart
+    // belong to instances that run side by side, as in a rolling upgrade, and alternate without a change. A value
+    // that stays unseen for CoexistWindowNs is gone; if the one that stays is not the value the changes last
+    // reported, it took over when its last stretch began, and that is reported as a change too.
     internal static ToolRows ComputeChanges(IReadOnlyList<ResourceObservationRow> resources, long totalResources,
         ToolWindow window)
     {
@@ -259,8 +264,12 @@ internal static class ChangesRecentTool
             {
                 var t = resource.ObservedUnixNano;
                 if (t >= windowEnd) continue;
+                foreach (var state in states.Values)
+                    state.Advance(t, window, changes);
+
                 var attributes = StoredAttributeJson.Attributes(resource.AttributesJson)
                     .ToDictionary(static a => a.Key, static a => a.Value, StringComparer.Ordinal);
+                var present = new HashSet<string>(StringComparer.Ordinal);
                 foreach (var (name, kind) in Keys(attributes.Keys))
                 {
                     // Keys are stored as sent, so a sender's deprecated key (deployment.environment) is read where
@@ -271,36 +280,23 @@ internal static class ChangesRecentTool
 
                     if (!states.TryGetValue(name, out var state))
                     {
-                        state = new KeyState();
+                        state = new KeyState(service.Key, kind);
                         states[name] = state;
                     }
 
-                    state.EvictExpired(t);
+                    present.Add(name);
+                    state.Observe(value, key, t, window, changes);
+                }
 
-                    if (state.Active.ContainsKey(value))
-                    {
-                        state.Active[value] = t;
-                        continue;
-                    }
-
-                    var previous = state.LatestValue;
-                    if (value != previous && window.Contains(t))
-                    {
-                        changes.Add(new Change
-                        {
-                            ObservedAt = ToolDispatcher.Timestamp(t),
-                            Service = service.Key,
-                            Kind = kind,
-                            To = value,
-                            SourceKey = key,
-                            From = previous
-                        });
-                    }
-
-                    state.Active[value] = t;
-                    state.LatestValue = value;
+                foreach (var (name, state) in states)
+                {
+                    if (!present.Contains(name)) state.Current = null;
                 }
             }
+
+            // The last values hold until the end of the window, so a value gone by then is settled there.
+            foreach (var state in states.Values)
+                state.Advance(windowEnd, window, changes);
         }
 
         var rows = changes.OrderByDescending(static c => c.ObservedAt, StringComparer.Ordinal)
@@ -311,47 +307,79 @@ internal static class ChangesRecentTool
             ContractFields.For<ProjectedChange>());
     }
 
-    private sealed class KeyState
+    private sealed class KeyState(string service, string kind)
     {
-        public Dictionary<string, ulong> Active { get; } = new(StringComparer.Ordinal);
+        // Each value seen within the coexistence window, with when it was last seen.
+        private readonly Dictionary<string, ulong> _active = new(StringComparer.Ordinal);
 
-        public string? LatestValue { get; set; }
+        // The value the reported changes end with: the `from` of the next change.
+        private string? _settled;
 
-        public void EvictExpired(ulong now)
+        private ulong _currentSince;
+        private string? _currentKey;
+
+        // The value of the service's latest row, or null when that row does not carry the key.
+        public string? Current { get; set; }
+
+        // Moves the state to `now`: the current value is still seen, values unseen for the window are gone, and
+        // when the settled value is gone while another one is current, that one took over.
+        public void Advance(ulong now, ToolWindow window, List<Change> changes)
         {
-            if (Active.Count == 0) return;
+            if (Current is not null) _active[Current] = now;
 
             List<string>? expired = null;
-            foreach (var (val, lastSeen) in Active)
+            foreach (var (value, lastSeen) in _active)
             {
-                if (now > lastSeen && now - lastSeen > CoexistWindowNs)
-                {
-                    expired ??= [];
-                    expired.Add(val);
-                }
+                if (now > lastSeen && now - lastSeen > CoexistWindowNs) (expired ??= []).Add(value);
             }
 
             if (expired is null) return;
 
-            foreach (var val in expired)
-                Active.Remove(val);
+            foreach (var value in expired)
+                _active.Remove(value);
 
-            if (LatestValue is not null && !Active.ContainsKey(LatestValue) && Active.Count > 0)
+            if (_settled is null || _active.ContainsKey(_settled) || _active.Count == 0) return;
+
+            if (Current is not null)
             {
-                string? bestValue = null;
-                ulong bestSeen = 0;
-                foreach (var (val, lastSeen) in Active)
-                {
-                    if (bestValue is null || lastSeen > bestSeen ||
-                        (lastSeen == bestSeen && string.CompareOrdinal(val, bestValue) < 0))
-                    {
-                        bestValue = val;
-                        bestSeen = lastSeen;
-                    }
-                }
-
-                LatestValue = bestValue;
+                Add(_currentSince, Current, _currentKey!, window, changes);
+                return;
             }
+
+            // No row carries the key any more: the latest value seen is the one the next change starts from.
+            _settled = _active.OrderByDescending(static a => a.Value)
+                .ThenBy(static a => a.Key, StringComparer.Ordinal).First().Key;
+        }
+
+        public void Observe(string value, string key, ulong t, ToolWindow window, List<Change> changes)
+        {
+            if (!_active.ContainsKey(value))
+            {
+                if (value != _settled) Add(t, value, key, window, changes);
+                _active[value] = t;
+            }
+
+            if (value != Current) _currentSince = t;
+            Current = value;
+            _currentKey = key;
+        }
+
+        private void Add(ulong t, string value, string key, ToolWindow window, List<Change> changes)
+        {
+            if (window.Contains(t))
+            {
+                changes.Add(new Change
+                {
+                    ObservedAt = ToolDispatcher.Timestamp(t),
+                    Service = service,
+                    Kind = kind,
+                    To = value,
+                    SourceKey = key,
+                    From = _settled
+                });
+            }
+
+            _settled = value;
         }
     }
 

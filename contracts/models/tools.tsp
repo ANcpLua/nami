@@ -131,7 +131,7 @@ model LogHit {
   service: string;
 }
 
-@doc("List the deploy-like changes nami saw in the resource attributes services send, newest first, in the window (since, default the last hour): a new commit (vcs.ref.head.revision), a new service.version, a new deployment.environment.name, or a changed cicd.* attribute. Use it to ask whether something changed shortly before errors or latency began. It reads only what the services reported; it does not ask a deployment system. from is absent when this is the first value nami saw for that service, which is not necessarily a deploy.")
+@doc("List the deploy-like changes nami saw in the resource attributes services send, newest first, in the window (since, default the last hour): a new commit (vcs.ref.head.revision), a new service.version, a new deployment.environment.name, or a changed cicd.* attribute. Use it to ask whether something changed shortly before errors or latency began. It reads only what the services reported; it does not ask a deployment system. from is absent when this is the first value nami saw for that service, which is not necessarily a deploy. Values seen less than 15 minutes apart count as instances running side by side, as in a rolling upgrade, and taking turns is no change; a switch back to an earlier value is listed once the other value has been unseen for 15 minutes, dated when it happened, so a later call can list a change an earlier call did not.")
 @jsonSchema
 model ChangesRecentInput extends ToolReadInput {}
 @doc("Observed revision, version, environment and pipeline changes.")
