@@ -37,11 +37,11 @@ internal static class Interceptors
     /// </summary>
     public static InterceptableLocation? LocationOf(SemanticModel model, InvocationExpressionSyntax call,
         CancellationToken cancellationToken = default) =>
-        InExpressionTree(call, model) ? null : model.GetInterceptableLocation(call, cancellationToken);
+        InExpressionTree(call, model, cancellationToken) ? null : model.GetInterceptableLocation(call, cancellationToken);
 
-    private static bool InExpressionTree(SyntaxNode syntax, SemanticModel model) =>
+    private static bool InExpressionTree(SyntaxNode syntax, SemanticModel model, CancellationToken cancellationToken) =>
         syntax.Ancestors().OfType<LambdaExpressionSyntax>().Any(lambda =>
-            model.GetTypeInfo(lambda).ConvertedType is INamedTypeSymbol { Name: "Expression", Arity: 1 } type &&
+            model.GetTypeInfo(lambda, cancellationToken).ConvertedType is INamedTypeSymbol { Name: "Expression", Arity: 1 } type &&
             type.ContainingNamespace?.ToDisplayString() == "System.Linq.Expressions");
 
     /// <summary>One intercepted call: where it is, for a reader, and the location the compiler matches.</summary>

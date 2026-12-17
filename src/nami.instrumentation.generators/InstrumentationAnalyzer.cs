@@ -76,6 +76,7 @@ public sealed class InstrumentationAnalyzer : DiagnosticAnalyzer
             var referencesRuntime = abi.State == RuntimeAbiState.Matched;
             start.RegisterCompilationEndAction(NameLibraries);
             var executable = start.Compilation.Options.OutputKind is OutputKind.ConsoleApplication or OutputKind.WindowsApplication;
+            var canIntercept = ChatClientShapes.CanIntercept(start.Compilation, referencesRuntime);
             var choice = ExportChoice.From(start.Options.AnalyzerConfigOptionsProvider.GlobalOptions);
             if (executable && referencesRuntime && choice is null)
                 start.RegisterOperationAction(NameOwnExport, OperationKind.Invocation);
@@ -83,14 +84,13 @@ public sealed class InstrumentationAnalyzer : DiagnosticAnalyzer
             // it cannot be, in the cases the generator starts the export in (NamiExport=true, or no export of its own).
             if (executable && referencesRuntime && choice is not false)
             {
-                var interceptsLogging = ChatClientShapes.CanIntercept(start.Compilation, referencesRuntime);
                 var unreached = new ConcurrentBag<Diagnostic>();
                 var ownExport = 0;
                 start.RegisterOperationAction(operation =>
                 {
                     if (operation.Operation is IInvocationOperation call && OpenTelemetrySetup.Is(call.TargetMethod))
                         Interlocked.Exchange(ref ownExport, 1);
-                    else if (!InNameOf(operation.Operation) && UnreachedLogging(operation.Operation, interceptsLogging) is { } reason)
+                    else if (!InNameOf(operation.Operation) && UnreachedLogging(operation.Operation, canIntercept, operation.CancellationToken) is { } reason)
                         unreached.Add(Diagnostic.Create(s_unreachedLogging, operation.Operation.Syntax.GetLocation(), reason));
                 }, OperationKind.Invocation, OperationKind.ObjectCreation, OperationKind.MethodReference);
                 start.RegisterCompilationEndAction(end =>
@@ -100,13 +100,14 @@ public sealed class InstrumentationAnalyzer : DiagnosticAnalyzer
                 });
             }
             // Where the application runs an agent, nami switches on invoke_agent; named here: the runs it cannot reach.
-            if (start.Compilation.GetTypeByMetadataName("Microsoft.Agents.AI.OpenTelemetryAgent") is not null)
+            // The same condition as the generator's: the routing layer is written against these two public types.
+            if (start.Compilation.GetTypeByMetadataName("Microsoft.Agents.AI.OpenTelemetryAgent") is not null &&
+                start.Compilation.GetTypeByMetadataName("Microsoft.Agents.AI.AIAgentMetadata") is not null)
             {
-                var interceptsRuns = ChatClientShapes.CanIntercept(start.Compilation, referencesRuntime);
                 var unreachedRuns = new ConcurrentBag<Diagnostic>();
                 start.RegisterOperationAction(operation =>
                 {
-                    if (!InNameOf(operation.Operation) && UnreachedRun(operation.Operation, interceptsRuns) is { } reason)
+                    if (!InNameOf(operation.Operation) && UnreachedRun(operation.Operation, canIntercept, operation.CancellationToken) is { } reason)
                         unreachedRuns.Add(Unsupported(operation.Operation, reason));
                 }, OperationKind.Invocation, OperationKind.MethodReference);
                 start.RegisterCompilationEndAction(end =>
@@ -121,7 +122,6 @@ public sealed class InstrumentationAnalyzer : DiagnosticAnalyzer
             var clients = new ConcurrentDictionary<ITypeSymbol, bool>(SymbolEqualityComparer.Default);
             var flow = new ChatClientFlow(start.Compilation.Assembly, start.Compilation.Options.OutputKind == OutputKind.DynamicallyLinkedLibrary);
             var builders = new ConcurrentBag<BuilderUse>();
-            var canIntercept = ChatClientShapes.CanIntercept(start.Compilation, referencesRuntime);
             var origins = new ConcurrentBag<(IOperation Client, ISymbol Member, string Name, Sureness Sure)>();
             start.RegisterOperationAction(operation => ReadBuilder(operation, builders, canIntercept), OperationKind.Invocation,
                 OperationKind.LocalReference, OperationKind.ParameterReference, OperationKind.FieldReference, OperationKind.PropertyReference);
@@ -195,14 +195,14 @@ public sealed class InstrumentationAnalyzer : DiagnosticAnalyzer
             context.ReportDiagnostic(Diagnostic.Create(s_ownExport, context.Operation.Syntax.GetLocation()));
     }
 
-    private static string? UnreachedRun(IOperation operation, bool interceptsRuns) =>
+    private static string? UnreachedRun(IOperation operation, bool interceptsRuns, CancellationToken cancellationToken) =>
         operation switch
         {
             IInvocationOperation run when AgentRuns.RunOf(run.TargetMethod) is not null && !interceptsRuns =>
                 "the agent run here. nami switches on invoke_agent where an agent is run, in C# 12 or newer, in a project that references Nami.Instrumentation",
             IInvocationOperation { Syntax: InvocationExpressionSyntax syntax } run when AgentRuns.RunOf(run.TargetMethod) is not null &&
                                                                                          run.SemanticModel is { } model &&
-                                                                                         Interceptors.LocationOf(model, syntax) is null =>
+                                                                                         Interceptors.LocationOf(model, syntax, cancellationToken) is null =>
                 "the agent run here. nami intercepts the run where it stands, and cannot here (an expression tree, for one)",
             IMethodReferenceOperation reference when AgentRuns.RunOf(reference.Method) is not null =>
                 $"the agent runs made through this delegate of {reference.Method.Name}. nami intercepts calls, not delegates: call it directly",
@@ -226,14 +226,14 @@ public sealed class InstrumentationAnalyzer : DiagnosticAnalyzer
         return false;
     }
 
-    private static string? UnreachedLogging(IOperation operation, bool interceptsLogging) =>
+    private static string? UnreachedLogging(IOperation operation, bool interceptsLogging, CancellationToken cancellationToken) =>
         operation switch
         {
             IInvocationOperation root when !interceptsLogging && LoggingRoots.KindOf(root.TargetMethod) is not null =>
                 "nami adds its logger provider where the application builds its loggers, in C# 12 or newer",
             IInvocationOperation { Syntax: InvocationExpressionSyntax syntax } root when LoggingRoots.KindOf(root.TargetMethod) is not null &&
                                                                                           root.SemanticModel is { } model &&
-                                                                                          Interceptors.LocationOf(model, syntax) is null =>
+                                                                                          Interceptors.LocationOf(model, syntax, cancellationToken) is null =>
                 "nami cannot intercept this call where it stands (an expression tree, for one). Make the call outside it",
             IMethodReferenceOperation reference when LoggingRoots.KindOf(reference.Method) is not null =>
                 $"{(reference.Method.ReducedFrom ?? reference.Method).Name} is taken as a delegate, and nami intercepts calls, not delegates. Call it directly",

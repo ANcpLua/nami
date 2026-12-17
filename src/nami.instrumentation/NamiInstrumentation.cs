@@ -33,8 +33,8 @@ public static class NamiInstrumentation
     private static OpenTelemetrySdk? s_sdk;
     private static bool s_started;
 
-    // Set while WithoutMetrics makes something: the instruments it publishes meanwhile are not exported.
-    [ThreadStatic] private static bool t_withoutMetrics;
+    // The meter whose instruments WithoutMetrics keeps out while it makes something on this thread; null otherwise.
+    [ThreadStatic] private static string? t_withoutMetricsOf;
 
     // The application's loggers hand their records to this provider; null while nami exports no logs. Volatile: Flush
     // reads it on a signal or crash thread, outside the lock its writers hold.
@@ -129,21 +129,23 @@ public static class NamiInstrumentation
     ///     (Microsoft.Agents.AI 1.29.0, measured 2026-12-17); the chat call's own telemetry keeps them. An application's own
     ///     OpenTelemetryAgent keeps its metrics.
     /// </summary>
+    /// <param name="meterName">The meter whose instruments stay out; any other meter made meanwhile is exported.</param>
     /// <param name="create">Makes the object, on this thread.</param>
     /// <typeparam name="T">What it makes.</typeparam>
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
-    public static T WithoutMetrics<T>(Func<T> create)
+    public static T WithoutMetrics<T>(string meterName, Func<T> create)
     {
+        ArgumentNullException.ThrowIfNull(meterName);
         ArgumentNullException.ThrowIfNull(create);
-        var outer = t_withoutMetrics;
-        t_withoutMetrics = true;
+        var outer = t_withoutMetricsOf;
+        t_withoutMetricsOf = meterName;
         try
         {
             return create();
         }
         finally
         {
-            t_withoutMetrics = outer;
+            t_withoutMetricsOf = outer;
         }
     }
 
@@ -180,7 +182,7 @@ public static class NamiInstrumentation
                 .AddEnvironmentVariableDetector())
             .WithTracing(static tracing => tracing.AddSource("*"))
             .WithMetrics(static metrics => metrics.AddMeter("*")
-                .AddView(static instrument => instrument.Meter.Scope is ExportMeters || t_withoutMetrics
+                .AddView(static instrument => instrument.Meter.Scope is ExportMeters || instrument.Meter.Name == t_withoutMetricsOf
                     ? MetricStreamConfiguration.Drop
                     : null))
             // AddOtlpExporter reads the general variables only (OpenTelemetry 1.22.0).
