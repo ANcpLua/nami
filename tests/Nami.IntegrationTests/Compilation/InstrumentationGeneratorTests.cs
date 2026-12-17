@@ -703,6 +703,54 @@ public sealed partial class InstrumentationGeneratorTests(TestContext context)
         }
     }
 
+    /// <summary>A line that ends in a comment with NAMI002 is reported, every other one is not.</summary>
+    private const string OpenAiDirectProgram = """
+                                               using System.ClientModel;
+                                               using Microsoft.Extensions.AI;
+                                               using OpenAI.Chat;
+
+                                               var client = new ChatClient("gpt-fixture", new ApiKeyCredential("fixture"));
+                                               using var wrapped = client.AsIChatClient().AsBuilder().Build();
+                                               if (args is ["call"]) await Calls.Direct(client);
+                                               if (args is ["call"]) await wrapped.GetResponseAsync("hello");
+
+                                               internal static class Calls
+                                               {
+                                                   public static async Task Direct(ChatClient client)
+                                                   {
+                                                       var message = new UserChatMessage("hello");
+                                                       _ = client.CompleteChat(message); // NAMI002 Perhaps not
+                                                       _ = await client.CompleteChatAsync(message); // NAMI002 Perhaps not
+                                                       foreach (var update in client.CompleteChatStreaming(message)) Console.Write(update.CompletionId); // NAMI002 Perhaps not
+                                                       await foreach (var update in client.CompleteChatStreamingAsync(message)) Console.Write(update.CompletionId); // NAMI002 Perhaps not
+                                                       Func<OpenAI.Chat.ChatMessage[], ClientResult<ChatCompletion>> later = client.CompleteChat; // NAMI002 Perhaps not
+                                                       Console.WriteLine(nameof(ChatClient.CompleteChat) + later.Method.Name);
+                                                       _ = new Derived().CompleteChat(message); // NAMI002 Perhaps not
+                                                   }
+                                               }
+
+                                               internal sealed class Derived() : ChatClient("gpt-fixture", new ApiKeyCredential("fixture"));
+                                               """;
+
+    [TestMethod]
+    [Timeout(300_000, CooperativeCancellation = true)]
+    public async Task OpenAiChatClient_CalledDirectly_IsNamed_AndThroughABuilderIsNot()
+    {
+        await using var project = new FixtureProject("OpenAiDirect");
+        Application(project, OpenAiDirectProgram)
+            .AddPackageReference("Microsoft.Extensions.AI.OpenAI", PackageVersion(typeof(ChatClientBuilder)))
+            .AddPackageReference("OpenAI", PackageVersion(typeof(OpenAIClient)))
+            .WithProperty("TreatWarningsAsErrors", "false");
+
+        var build = await project.BuildAsync(context.CancellationToken);
+
+        Assert.AreEqual(0, build.ExitCode, build.Output + build.Error);
+        AssertReportedShapes(OpenAiDirectProgram, build.Output);
+        Assert.Contains("Perhaps not reported by nami: the model call CompleteChatAsync made on OpenAI's ChatClient directly.", build.Output);
+        Assert.Contains("OpenAI.Experimental.EnableOpenTelemetry", build.Output);
+        Assert.Contains("AsIChatClient().AsBuilder().Build()", build.Output);
+    }
+
     [TestMethod]
     [Timeout(300_000, CooperativeCancellation = true)]
     public async Task ChatClient_BuiltInAnotherProject_HasOneOwnerAcrossBoth()

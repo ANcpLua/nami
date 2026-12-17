@@ -26,6 +26,9 @@ public sealed class InstrumentationExportTests(TestContext context)
 
                                           var source = new ActivitySource("Fixture");
                                           var counter = new Meter("Fixture").CreateCounter<int>("fixture.count");
+                                          // Meters of the runtime's and the SDK's own machinery, which nami drops.
+                                          new Meter("Private.InternalDiagnostics.System.Net.Quic.MsQuic").CreateCounter<int>("msquic.fixture").Add(1);
+                                          new Meter("otel.sdk.experimental").CreateCounter<int>("otel.sdk.fixture").Add(1);
                                           using (source.StartActivity("work")) counter.Add(1);
                                           Console.WriteLine("started");
                                           switch (args[0])
@@ -100,7 +103,16 @@ public sealed class InstrumentationExportTests(TestContext context)
                 Assert.AreEqual(exitCode, run.ExitCode, run.Output + run.Error);
                 Assert.Contains("started", run.Output);
                 // The application makes no HTTP request: nami's own export is not its traffic.
-                foreach (var (path, body) in requests) Assert.DoesNotContain("System.Net.Http", body, path);
+                foreach (var (path, body) in requests)
+                {
+                    Assert.DoesNotContain("System.Net.Http", body, path);
+                    Assert.DoesNotContain("Private.InternalDiagnostics", body, path);
+                    Assert.DoesNotContain("otel.sdk", body, path);
+                }
+
+                // The application's own meter still arrives beside the dropped ones.
+                var metrics = string.Concat(requests.Where(static request => request.Path == Metrics).Select(static request => request.Body));
+                if (metrics.Length > 0) Assert.Contains("fixture.count", metrics);
                 Assert.DoesNotContain(Secret, run.Output + run.Error);
                 return requests.Select(static request => request.Path).Distinct().Order(StringComparer.Ordinal).ToArray();
             }
