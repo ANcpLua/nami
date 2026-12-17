@@ -136,7 +136,8 @@ Versionen steht im Analyzer und entscheidet nur, was der Build meldet, nicht, wa
 „Alles" schlösse namis eigenen Export ein: Ohne Gegenmaßnahme meldete eine Anwendung ohne jeden Netzverkehr
 `http.client.request.duration` (gemessen am 2026-12-16). Der HTTP-Client des Exporters zählt deshalb in eigene
 Meter, und eine View verwirft genau diese. Nach der Adresse zu filtern ginge nicht: Dort fehlte dann auch der
-Verkehr einer Anwendung, die selbst mit diesem Host spricht.
+Verkehr einer Anwendung, die selbst mit diesem Host spricht. Dieselbe View verwirft die Meter, die die Laufzeit als
+privat benennt (`Private.InternalDiagnostics.*`, seit 2026-12-17).
 
 **Logs.** Was die Anwendung mit `ILogger` schreibt, geht mit hinaus: mit formatierter Nachricht, den strukturierten
 Werten, ihren Scopes und dem Span, in dem es geschrieben wurde. Einen prozessweiten Haken dafür hat .NET nicht; jede
@@ -231,7 +232,8 @@ der neue Client. Geht ein Client überall in einen Builder, bleibt der Build sti
 „Not reported by nami". Kann der Build es nicht sehen, heißt es „Perhaps not reported by nami": Der Client verlässt den
 Quelltext (eine Liste, ein Konstruktor einer Bibliothek, ein `out`-Parameter, eine generische Methode), seine Variable wird mehrfach
 beschrieben, oder der Container erzeugt ihn (`AddSingleton<IChatClient, …>`, `AddSingleton(typeof(…))` und ihre
-Verwandten). Sicher genannt werden `AddChatClient` und `AddKeyedChatClient` (dort baut die Bibliothek die Kette selbst),
+Verwandten), oder die Anwendung ruft `CompleteChat*` an OpenAIs `ChatClient` direkt (OpenAI meldet das selbst nur
+hinter seinem Schalter; in einem eigenen `IChatClient` der Anwendung bleibt der Build still). Sicher genannt werden `AddChatClient` und `AddKeyedChatClient` (dort baut die Bibliothek die Kette selbst),
 `Build` als Methodenverweis (baut eine Anwendung denselben Builder im selben Moment darüber und zum ersten Mal direkt, kann der
 Bau scheitern, denn nami trägt sich dann ein), ein Projekt mit C# vor Version 12 oder ohne Verweis auf `Nami.Instrumentation`, und für
 Microsoft.Agents.AI ein Lauf eines Agenten, den nami nicht abfangen kann: als Delegat genommen, in einem Ausdrucksbaum
@@ -343,9 +345,11 @@ der Stelle nimmt sie zurück.
   den Chat-Client mit `NAMI002`.
 - Unter Anthropic als Besitzer des Modellaufrufs fehlt `execute_tool` für lokale Funktionen: Microsoft.Extensions.AI
   meldet es nur mit seinem eigenen Client in der Kette. MCP-Werkzeuge melden sich weiter selbst.
-- Direkte Aufrufe an `OpenAI.Chat.ChatClient` ohne Microsoft.Extensions.AI meldet nami nicht. Seit 2026-12-17 nennt
+- Direkte Aufrufe an `OpenAI.Chat.ChatClient` ohne Microsoft.Extensions.AI meldet nur OpenAI selbst, hinter seinem
+  Schalter. Seit 2026-12-17 nennt
   der Build jeden solchen Aufruf (`CompleteChat`, `CompleteChatAsync`, `CompleteChatStreaming`,
-  `CompleteChatStreamingAsync` in OpenAI 2.15.0, auch als Delegat oder an einer Unterklasse) mit `NAMI002` "Perhaps
+  `CompleteChatStreamingAsync` in OpenAI 2.15.0, auch als Delegat oder über eine Unterklasse, nicht aber in einem eigenen
+  `IChatClient` der Anwendung) mit `NAMI002` "Perhaps
   not reported": mit dem Schalter `OpenAI.Experimental.EnableOpenTelemetry` meldet OpenAI ihn selbst, mit dem
   veralteten `gen_ai.system`. Der Rat lautet `AsIChatClient().AsBuilder().Build()`; so gebaute Clients nennt der Build
   nicht (`OpenAiChatClient_CalledDirectly_IsNamed_AndThroughABuilderIsNot`).
@@ -401,9 +405,10 @@ der Stelle nimmt sie zurück.
 - Standard-Metrikintervall 60 s: `OTEL_METRIC_EXPORT_INTERVAL` steht in `OpenTelemetry` `1.22.0` standardmäßig auf
   60 s; kurzlebige Läufe (< 60 s) wirken ohne niedrigere Einstellung bis zum Prozessende `silent` (2026-12-16).
 - Interne Meter bei `AddMeter("*")`: Seit 2026-12-17 verwirft nami jeden Meter `Private.InternalDiagnostics.*` (.NET
-  `11.0.1`; `...System.Net.Quic.MsQuic` mit 32 Metriken, gemessen an Paperless am 2026-12-16) und `otel.sdk.experimental`
-  (Prozessor-Metriken von `OpenTelemetry` `1.22.0`); nativ geprüft in
-  `Application_SendsWhatItReported_HoweverItEnds_UnderNativeAot`. Andere laute Meter einer Bibliothek bleiben im Export.
+  `11.0.1`; `...System.Net.Quic.MsQuic` mit 32 Metriken, gemessen an Paperless am 2026-12-16); nativ geprüft in
+  `Application_SendsWhatItReported_HoweverItEnds_UnderNativeAot`. `otel.sdk.experimental` (`OpenTelemetry` `1.22.0`)
+  bleibt: seine Prozessor-Zähler tragen `error.type=queue_full`, wenn Spans oder Logs vor dem Export verworfen werden.
+  Andere laute Meter einer Bibliothek bleiben im Export.
 - Ungeprüft im Praxislauf (2026-12-16): vollständiger Paperless-Stack mit Docker-Abhängigkeiten (PostgreSQL 19,
   RabbitMQ 4.4.2, MinIO, Elasticsearch 9.6.0, Hangfire, echtes PDF-OCR und Gemini-GenAI-Worker), interaktiver
   Blazor-Server-SignalR-Circuit, NativeAOT-Publish der Paperless-Apps, Windows, andere Ziel-Frameworks als `net11.0`,

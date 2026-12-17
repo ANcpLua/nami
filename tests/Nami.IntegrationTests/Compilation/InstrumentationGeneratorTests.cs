@@ -729,7 +729,23 @@ public sealed partial class InstrumentationGeneratorTests(TestContext context)
                                                    }
                                                }
 
-                                               internal sealed class Derived() : ChatClient("gpt-fixture", new ApiKeyCredential("fixture"));
+                                               internal sealed class Derived() : ChatClient("gpt-fixture", new ApiKeyCredential("fixture"))
+                                               {
+                                                   public override ClientResult<ChatCompletion> CompleteChat(OpenAI.Chat.ChatMessage[] messages) =>
+                                                       base.CompleteChat(messages); // NAMI002 Perhaps not
+                                               }
+
+                                               /// The application's own client over OpenAI goes into a builder: its call is reported.
+                                               internal sealed class Adapter(ChatClient chat) : IChatClient
+                                               {
+                                                   public async Task<ChatResponse> GetResponseAsync(IEnumerable<Microsoft.Extensions.AI.ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>
+                                                       new(new Microsoft.Extensions.AI.ChatMessage(ChatRole.Assistant, (await chat.CompleteChatAsync([new UserChatMessage("hello")], cancellationToken: cancellationToken)).Value.Content[0].Text));
+                                                   public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<Microsoft.Extensions.AI.ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>
+                                                       throw new NotSupportedException();
+                                                   public object? GetService(Type serviceType, object? serviceKey = null) => null;
+                                                   public void Dispose() { }
+                                                   public static IChatClient Built(ChatClient chat) => new Adapter(chat).AsBuilder().Build();
+                                               }
                                                """;
 
     [TestMethod]

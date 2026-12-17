@@ -120,6 +120,8 @@ public sealed class InstrumentationAnalyzer : DiagnosticAnalyzer
             // on; OpenAI reports it itself only behind its experimental switch, so the build says "perhaps".
             if (start.Compilation.GetTypeByMetadataName("OpenAI.Chat.ChatClient") is { } openAiChat)
             {
+                // The application's own IChatClient over OpenAI is followed like any client: its calls are its own.
+                var chatClientInterface = start.Compilation.GetTypeByMetadataName("Microsoft.Extensions.AI.IChatClient");
                 var direct = new ConcurrentBag<Diagnostic>();
                 start.RegisterOperationAction(operation =>
                 {
@@ -129,7 +131,8 @@ public sealed class InstrumentationAnalyzer : DiagnosticAnalyzer
                         IMethodReferenceOperation reference => reference.Method,
                         _ => null
                     };
-                    if (method is not null && !InNameOf(operation.Operation) && IsDirectOpenAiChat(method, openAiChat))
+                    if (method is not null && IsDirectOpenAiChat(method, openAiChat) && !InNameOf(operation.Operation) &&
+                        !InsideChatClient(operation.ContainingSymbol, chatClientInterface))
                         direct.Add(Unsupported(operation.Operation,
                             $"the model call {method.Name} made on OpenAI's ChatClient directly. {WhereSwitchedOn}this call goes around Microsoft.Extensions.AI; " +
                             "OpenAI reports it itself only with the switch OpenAI.Experimental.EnableOpenTelemetry (or OPENAI_EXPERIMENTAL_ENABLE_OPEN_TELEMETRY=true). " +
@@ -245,6 +248,16 @@ public sealed class InstrumentationAnalyzer : DiagnosticAnalyzer
             return false;
         for (var current = method.OriginalDefinition; current is not null; current = current.OverriddenMethod)
             if (SymbolEqualityComparer.Default.Equals(current.ContainingType, chatClient))
+                return true;
+        return false;
+    }
+
+    /// <summary>Whether the code that calls sits in a type that is an <c>IChatClient</c> itself, such as an adapter.</summary>
+    private static bool InsideChatClient(ISymbol? caller, INamedTypeSymbol? chatClient)
+    {
+        if (chatClient is null) return false;
+        for (var type = caller?.ContainingType; type is not null; type = type.ContainingType)
+            if (type.AllInterfaces.Contains(chatClient, SymbolEqualityComparer.Default))
                 return true;
         return false;
     }

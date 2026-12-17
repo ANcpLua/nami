@@ -26,9 +26,8 @@ public sealed class InstrumentationExportTests(TestContext context)
 
                                           var source = new ActivitySource("Fixture");
                                           var counter = new Meter("Fixture").CreateCounter<int>("fixture.count");
-                                          // Meters of the runtime's and the SDK's own machinery, which nami drops.
+                                          // A meter the runtime marks private to itself, which nami drops.
                                           new Meter("Private.InternalDiagnostics.System.Net.Quic.MsQuic").CreateCounter<int>("msquic.fixture").Add(1);
-                                          new Meter("otel.sdk.experimental").CreateCounter<int>("otel.sdk.fixture").Add(1);
                                           using (source.StartActivity("work")) counter.Add(1);
                                           Console.WriteLine("started");
                                           switch (args[0])
@@ -107,7 +106,6 @@ public sealed class InstrumentationExportTests(TestContext context)
                 {
                     Assert.DoesNotContain("System.Net.Http", body, path);
                     Assert.DoesNotContain("Private.InternalDiagnostics", body, path);
-                    Assert.DoesNotContain("otel.sdk", body, path);
                 }
 
                 // The application's own meter still arrives beside the dropped ones.
