@@ -49,9 +49,9 @@ internal sealed partial class DuckDbStore
     private const string SessionsEvidenceCountSql =
         "SELECT (SELECT count(*) FROM logs_at($1, $2)) + (SELECT count(*) FROM spans_at($1, $2))";
 
-    // Identifies which candidate span session_ids have at least one Claude Code api_request/tool_result log visible
-    // up to logsEnd (independent of window start, service, or attribute filters), matching BuildDetail's rule that
-    // Claude Code log sessions ignore their GenAI spans.
+    // Identifies which candidate session_ids (from window logs and spans) have at least one Claude Code
+    // api_request/tool_result log visible up to logsEnd (independent of window start, service, or attribute filters),
+    // matching BuildDetail's rule that Claude Code log sessions ignore their GenAI spans and naming their source.
     private const string SessionsClaudeCodeIdsSql =
         "SELECT DISTINCT l.session_id " +
         "FROM logs_at($1, $4) l " +
@@ -83,6 +83,16 @@ internal sealed partial class DuckDbStore
         "AND json_type(json_extract(s.attributes_json, '$.\"gen_ai.conversation.id\"')) = 'VARCHAR' " +
         "THEN nullif(json_extract_string(s.attributes_json, '$.\"gen_ai.conversation.id\"'), '') " +
         "ELSE NULL END)";
+
+    // Identifies which candidate session_ids have at least one GenAI span visible up to tracesEnd (independent of
+    // window start, service, or attribute filters), so a session read whole by sessions_get and one listed by
+    // sessions_search name the same telemetry_source.
+    private const string SessionsGenAiIdsSql =
+        "SELECT DISTINCT " + SessionSpanResolvedIdExpr + " AS session_id " +
+        "FROM spans_at($1, $4) s " +
+        "WHERE s.start_time_unix_nano < $3 " +
+        "AND " + SessionSpanGenAiPredicate + " " +
+        "AND " + SessionSpanResolvedIdExpr + " IN (SELECT unnest(from_json($2, '[\"VARCHAR\"]')))";
 
     private const string SessionSpanCteColumns =
         "SELECT s.span_id, s.trace_id, " +
@@ -166,34 +176,48 @@ internal sealed partial class DuckDbStore
             ReadSessionSpanCandidates(spanCmd, spans, ct);
         }
 
-        IReadOnlySet<string> claudeCodeSessionIds;
-        if (spans.Count == 0)
-        {
-            claudeCodeSessionIds = FrozenSet<string>.Empty;
-        }
-        else
-        {
-            var spanSessionIds = new HashSet<string>(StringComparer.Ordinal);
-            for (var i = 0; i < spans.Count; i++)
-                spanSessionIds.Add(spans[i].SessionId);
+        var candidateIds = new HashSet<string>(StringComparer.Ordinal);
+        for (var i = 0; i < logs.Count; i++)
+            candidateIds.Add(logs[i].SessionId);
+        for (var i = 0; i < spans.Count; i++)
+            candidateIds.Add(spans[i].SessionId);
 
-            var ids = new HashSet<string>(StringComparer.Ordinal);
-            using var ccCmd = connection.CreateCommand();
-            ccCmd.Transaction = tx;
-            ccCmd.CommandText = SessionsClaudeCodeIdsSql;
-            AddParameters(ccCmd, snapshot.ProjectId, SerializeSessionIdsJson(spanSessionIds), logsEnd,
-                snapshot.VisibleSequence);
-            using var reader = ccCmd.ExecuteReader();
-            while (reader.Read())
-            {
-                ct.ThrowIfCancellationRequested();
+        var candidatesJson = candidateIds.Count == 0 ? null : SerializeSessionIdsJson(candidateIds);
+        var claudeCodeSessionIds = ReadSessionIds(connection, tx, SessionsClaudeCodeIdsSql, snapshot, candidatesJson,
+            logsEnd, ct);
+        var genAiSessionIds = ReadSessionIds(connection, tx, SessionsGenAiIdsSql, snapshot, candidatesJson,
+            tracesEnd, ct);
+
+        return new SessionsSearchQueryResult(snapshot, logs, spans, claudeCodeSessionIds, genAiSessionIds,
+            evidenceCount);
+    }
+
+    private static IReadOnlySet<string> ReadSessionIds(
+        DuckDBConnection connection,
+        DbTransaction tx,
+        string sql,
+        SnapshotHandle snapshot,
+        string? candidatesJson,
+        ulong end,
+        CancellationToken ct)
+    {
+        if (candidatesJson is null)
+            return FrozenSet<string>.Empty;
+
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        using var cmd = connection.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = sql;
+        AddParameters(cmd, snapshot.ProjectId, candidatesJson, end, snapshot.VisibleSequence);
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read())
+        {
+            ct.ThrowIfCancellationRequested();
+            if (!reader.IsDBNull(0))
                 ids.Add(reader.GetString(0));
-            }
-
-            claudeCodeSessionIds = ids;
         }
 
-        return new SessionsSearchQueryResult(snapshot, logs, spans, claudeCodeSessionIds, evidenceCount);
+        return ids;
     }
 
     private static void ConfigureSessionsSearchCommand(

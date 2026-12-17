@@ -750,7 +750,7 @@ public sealed class HostTransportTests(TestContext context)
         Assert.AreEqual("genai_spans", Content(genAiCall).GetProperty("session").GetProperty("telemetry_source").GetString());
         var genAiHeadline = Assert.IsExactInstanceOfType<TextContentBlock>(genAiCall.Content[0]).Text;
         Assert.Contains("telemetry_source=\"genai_spans\"", genAiHeadline);
-        Assert.Contains("cost_usd_micros=not exported", genAiHeadline);
+        Assert.Contains("cost_usd_micros=unobserved", genAiHeadline);
         Assert.DoesNotContain("cost_usd_micros=0", genAiHeadline);
 
         var bareCall = await host.CallAsync("sessions_search", """{"service":"interoception"}""",
@@ -758,8 +758,22 @@ public sealed class HostTransportTests(TestContext context)
         Assert.AreNotEqual(true, bareCall.IsError);
         var bareHeadline = Assert.IsExactInstanceOfType<TextContentBlock>(bareCall.Content[0]).Text;
         Assert.Contains("telemetry_source=\"bare_logs\"", bareHeadline);
-        Assert.Contains("tool_call_count=not exported", bareHeadline);
+        Assert.Contains("tool_call_count=unobserved", bareHeadline);
         Assert.Contains("Next: sessions_get for a listed session_id.", bareHeadline);
+
+        // A projection without unobserved_fields says that a 0 may be unobserved instead of presenting it as measured.
+        var narrowed = await host.CallAsync("sessions_get",
+            """{"session_id":"e2e-conv-genai","fields":["session_id","cost_usd_micros"]}""", context.CancellationToken);
+        Assert.AreNotEqual(true, narrowed.IsError);
+        Assert.Contains("unobserved_fields omitted by fields, so a 0 may mean unobserved.",
+            Assert.IsExactInstanceOfType<TextContentBlock>(narrowed.Content[0]).Text);
+
+        // sources_status is empty only under a filter: the advice is to drop it, not that nothing arrived.
+        var noSession = await host.CallAsync("sources_status", """{"session_id":"e2e-none"}""", context.CancellationToken);
+        Assert.AreNotEqual(true, noSession.IsError);
+        var noSessionHeadline = Assert.IsExactInstanceOfType<TextContentBlock>(noSession.Content[0]).Text;
+        Assert.Contains("Next: widen since or drop the session_id or attributes filter.", noSessionHeadline);
+        Assert.DoesNotContain("  ", noSessionHeadline);
 
         foreach (var (tool, arguments, listedNext) in new[]
                  {

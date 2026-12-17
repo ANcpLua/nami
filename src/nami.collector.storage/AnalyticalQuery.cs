@@ -201,6 +201,7 @@ internal sealed record SessionsSearchQueryResult(
     IReadOnlyList<SessionLogCandidate> Logs,
     IReadOnlyList<SessionSpanCandidate> Spans,
     IReadOnlySet<string> ClaudeCodeSessionIds,
+    IReadOnlySet<string> GenAiSessionIds,
     long EvidenceCount);
 
 internal sealed record SessionsGetQueryResult(
