@@ -28,6 +28,7 @@ internal static class ClaudeCodeSessionAnalyzer
     internal static IReadOnlyList<JsonObject> BuildSummaries(
         IEnumerable<SessionLogCandidate> logs,
         IEnumerable<SessionSpanCandidate> spans,
+        IReadOnlySet<string> claudeCodeSessionIds,
         ToolWindow window,
         string? agentNameFilter)
     {
@@ -54,6 +55,7 @@ internal static class ClaudeCodeSessionAnalyzer
         foreach (var span in spans)
         {
             if (!IsValidSessionId(span.SessionId) ||
+                claudeCodeSessionIds.Contains(span.SessionId) ||
                 !window.Matches(span.ServiceName) ||
                 !window.Contains(span.StartTimeUnixNano, "traces") ||
                 !window.MatchesAttributes(span.AttributesJson, span.ResourceJson, span.SessionId))
@@ -273,6 +275,10 @@ internal static class ClaudeCodeSessionAnalyzer
             revision);
     }
 
+    internal static bool IsClaudeCodeEvent(SessionLogCandidate log) =>
+        IsEventKind(log, ApiRequestEvent, ApiRequestBody) ||
+        IsEventKind(log, ToolResultEvent, ToolResultBody);
+
     private static bool IsEventKind(SessionLogCandidate log, string eventName, string bodyName)
     {
         if (string.Equals(log.EventName, eventName, StringComparison.Ordinal)) return true;
@@ -284,8 +290,6 @@ internal static class ClaudeCodeSessionAnalyzer
 
         return log.EventName is null &&
                log.AttributesJson is { Length: > 0 } json &&
-               (json.Contains("\"event.name\"", StringComparison.Ordinal) ||
-                json.Contains("\\u", StringComparison.Ordinal)) &&
                string.Equals(ToolValues.EventName(null, json), eventName, StringComparison.Ordinal);
     }
 

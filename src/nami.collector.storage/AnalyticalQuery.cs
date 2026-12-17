@@ -200,6 +200,7 @@ internal sealed record SessionsSearchQueryResult(
     SnapshotHandle Snapshot,
     IReadOnlyList<SessionLogCandidate> Logs,
     IReadOnlyList<SessionSpanCandidate> Spans,
+    IReadOnlySet<string> ClaudeCodeSessionIds,
     long EvidenceCount);
 
 internal sealed record SessionsGetQueryResult(

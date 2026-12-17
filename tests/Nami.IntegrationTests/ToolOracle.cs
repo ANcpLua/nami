@@ -386,14 +386,26 @@ internal static class ToolOracle
 
     private static ToolRows SessionsSearch(StorageSnapshot snapshot, ToolWindow window, string? agentName)
     {
-        var logs = snapshot.Logs
-            .Where(static l => l.SessionId is not null)
-            .Select(ToSessionCandidate);
+        var logs = new List<SessionLogCandidate>();
+        var claudeCodeSessionIds = new HashSet<string>(StringComparer.Ordinal);
+        var whole = window with { Start = DateTimeOffset.UnixEpoch };
+        foreach (var row in snapshot.Logs)
+        {
+            if (row.SessionId is null) continue;
+            var candidate = ToSessionCandidate(row);
+            logs.Add(candidate);
+            if (whole.Contains(candidate.EffectiveTimeUnixNano, "logs") &&
+                ClaudeCodeSessionAnalyzer.IsClaudeCodeEvent(candidate))
+            {
+                claudeCodeSessionIds.Add(candidate.SessionId);
+            }
+        }
+
         var spans = snapshot.Spans
             .Select(ToSessionSpanCandidate)
             .OfType<SessionSpanCandidate>();
-        return SessionsSearchTool.BuildRows(logs, spans, (long)snapshot.Logs.Count + snapshot.Spans.Count,
-            window, agentName);
+        return SessionsSearchTool.BuildRows(logs, spans, claudeCodeSessionIds,
+            (long)snapshot.Logs.Count + snapshot.Spans.Count, window, agentName);
     }
 
     private static ToolRows SessionsGet(StorageSnapshot snapshot, ToolWindow window, string sessionId)
