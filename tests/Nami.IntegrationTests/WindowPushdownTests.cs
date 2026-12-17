@@ -157,7 +157,7 @@ public sealed class WindowPushdownTests(TestContext context)
         check.Parameters.Add(new DuckDBParameter { Value = filters });
         check.Parameters.Add(new DuckDBParameter { Value = TestData.Nanos(s_now.AddHours(-1)) });
         check.Parameters.Add(new DuckDBParameter { Value = EveryWrite });
-        Assert.AreNotEqual(true, await check.ExecuteScalarAsync(context.CancellationToken),
+        Assert.IsFalse(Assert.IsInstanceOfType<bool>(await check.ExecuteScalarAsync(context.CancellationToken)),
             "the undecidable spans of two days ago sent the last hour's traces to C#");
         check.Parameters[3].Value = TestData.Nanos(s_now.AddDays(-3));
         Assert.IsTrue(Assert.IsInstanceOfType<bool>(await check.ExecuteScalarAsync(context.CancellationToken)));

@@ -207,9 +207,9 @@ public sealed class JsonNormalizedWhileReadTests(TestContext context)
         Assert.AreEqual($"OTLP/JSON field 'traceId' must be 32 hex characters (16 bytes); got {characters} characters.", refused.Message);
         Assert.IsLessThan(64 * 1024, allocated);
 
-        static void ReadThrough(byte[] json)
+        static void ReadThrough(byte[] document)
         {
-            using var normalized = OtlpJsonIdNormalizer.Read(json);
+            using var normalized = OtlpJsonIdNormalizer.Read(document);
             normalized.Skip();
         }
     }
