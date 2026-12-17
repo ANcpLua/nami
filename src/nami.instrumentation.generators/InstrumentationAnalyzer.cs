@@ -191,15 +191,6 @@ public sealed class InstrumentationAnalyzer : DiagnosticAnalyzer
         return false;
     }
 
-    /// <summary>
-    ///     A call in a lambda that becomes an expression tree is data, not a call: what runs it later calls the method
-    ///     itself. GetInterceptableLocation does not tell (Roslyn of SDK 11.0.101, 2026-12-17), the lambda's type does.
-    /// </summary>
-    private static bool InExpressionTree(SyntaxNode syntax, SemanticModel? model) =>
-        model is not null && syntax.Ancestors().OfType<LambdaExpressionSyntax>().Any(lambda =>
-            model.GetTypeInfo(lambda).ConvertedType is INamedTypeSymbol { Name: "Expression", Arity: 1 } type &&
-            type.ContainingNamespace?.ToDisplayString() == "System.Linq.Expressions");
-
     private static bool DerivesFromLoggerFactory(ITypeSymbol type)
     {
         for (ITypeSymbol? current = type; current is not null; current = current.BaseType)
@@ -214,7 +205,7 @@ public sealed class InstrumentationAnalyzer : DiagnosticAnalyzer
             IInvocationOperation root when !interceptsLogging && LoggingRoots.KindOf(root.TargetMethod) is not null =>
                 "nami adds its logger provider where the application builds its loggers, in C# 12 or newer",
             IInvocationOperation { Syntax: InvocationExpressionSyntax syntax } root when LoggingRoots.KindOf(root.TargetMethod) is not null &&
-                                                                                          (InExpressionTree(syntax, root.SemanticModel) ||
+                                                                                          (LoggingRoots.InExpressionTree(syntax, root.SemanticModel) ||
                                                                                            root.SemanticModel?.GetInterceptableLocation(syntax) is null) =>
                 "nami cannot intercept this call where it stands (an expression tree, for one). Make the call outside it",
             IMethodReferenceOperation reference when LoggingRoots.KindOf(reference.Method) is not null =>

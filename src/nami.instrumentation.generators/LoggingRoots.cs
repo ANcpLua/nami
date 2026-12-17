@@ -160,6 +160,16 @@ internal static class LoggingRoots
         };
     }
 
+    /// <summary>
+    ///     A call in a lambda that becomes an expression tree is data, not a call. GetInterceptableLocation still gives a
+    ///     location there (Roslyn of SDK 11.0.101, 2026-12-17), so the lambda's type decides: the generator leaves such a
+    ///     call alone, and the analyzer names it with NAMI005.
+    /// </summary>
+    public static bool InExpressionTree(SyntaxNode syntax, SemanticModel? model) =>
+        model is not null && syntax.Ancestors().OfType<LambdaExpressionSyntax>().Any(lambda =>
+            model.GetTypeInfo(lambda).ConvertedType is INamedTypeSymbol { Name: "Expression", Arity: 1 } type &&
+            type.ContainingNamespace?.ToDisplayString() == "System.Linq.Expressions");
+
     private const string ContainerBuilder = "Microsoft.Extensions.DependencyInjection.ServiceCollectionContainerBuilderExtensions";
     private const string Services = "Microsoft.Extensions.DependencyInjection.IServiceCollection";
     private const string HostBuilderParameter = "Microsoft.Extensions.Hosting.IHostBuilder";
@@ -204,6 +214,7 @@ internal readonly record struct LoggingRoot(string Kind, int Version, string Dat
         var invocation = (InvocationExpressionSyntax)context.Node;
         return context.SemanticModel.GetSymbolInfo(invocation, cancellationToken).Symbol is IMethodSymbol method &&
                LoggingRoots.KindOf(method) is { } kind &&
+               !LoggingRoots.InExpressionTree(invocation, context.SemanticModel) &&
                context.SemanticModel.GetInterceptableLocation(invocation, cancellationToken) is { } location
             ? new LoggingRoot(kind, location.Version, location.Data, location.GetDisplayLocation())
             : new LoggingRoot("", 0, "", "");
