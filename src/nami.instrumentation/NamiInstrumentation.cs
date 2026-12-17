@@ -3,8 +3,11 @@ using System.Diagnostics.Metrics;
 using System.Runtime.InteropServices;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using OpenTelemetry;
 using OpenTelemetry.Exporter;
+using OpenTelemetry.Logs;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
@@ -18,6 +21,7 @@ namespace Nami.Instrumentation;
 public static class NamiInstrumentation
 {
     private const string ProtocolVariable = "OTEL_EXPORTER_OTLP_PROTOCOL";
+    private const string LogsExporterVariable = "OTEL_LOGS_EXPORTER";
 
     /// <summary>How long a process that is ending waits for a collector that does not answer.</summary>
     private static readonly TimeSpan s_patience = TimeSpan.FromSeconds(5);
@@ -28,6 +32,9 @@ public static class NamiInstrumentation
     private static readonly List<PosixSignalRegistration> s_signals = [];
     private static OpenTelemetrySdk? s_sdk;
     private static bool s_started;
+
+    // The application's loggers hand their records to this provider; null while nami exports no logs.
+    private static LogsProvider? s_logs;
 
     /// <summary>
     ///     Called once by the module initializer that nami's generator adds to the application, before
@@ -47,7 +54,11 @@ public static class NamiInstrumentation
             s_started = true;
             try
             {
-                s_sdk = OpenTelemetrySdk.Create(builder => Listen(builder, serviceName, serviceVersion));
+                var logs = !string.Equals(Environment.GetEnvironmentVariable(LogsExporterVariable), "none",
+                    StringComparison.OrdinalIgnoreCase);
+                var sdk = OpenTelemetrySdk.Create(builder => Listen(builder, serviceName, serviceVersion, logs));
+                s_sdk = sdk;
+                if (logs) s_logs = new LogsProvider(sdk.GetLoggerFactory());
                 AppDomain.CurrentDomain.ProcessExit += static (_, _) => Stop();
                 // ProcessExit is not raised after an unhandled exception, nor when a signal ends the process
                 // (.NET 11.0.1, 2026-12-16): without these the failing run is the one that leaves no trace.
@@ -65,6 +76,45 @@ public static class NamiInstrumentation
         }
     }
 
+    /// <summary>
+    ///     Called by the interceptors nami's generator adds where the application builds its host, its service provider
+    ///     or its logger factory, after the application's own logging setup (also a <c>ClearProviders</c>): the
+    ///     application's loggers then also hand their records to nami's export, with their message, their state, their
+    ///     scopes and the span they are written in. The logging stays the application's: its levels and filters decide
+    ///     what is written. Does nothing when nami exports no logs (<c>OTEL_LOGS_EXPORTER=none</c>, or no export
+    ///     started) or when the services already send logs through OpenTelemetry, from this project or another; adds
+    ///     nami once however often it is called for one service collection.
+    /// </summary>
+    /// <param name="logging">The application's logging.</param>
+    public static void AddLogging(ILoggingBuilder logging)
+    {
+        ArgumentNullException.ThrowIfNull(logging);
+        AddLogging(logging.Services);
+    }
+
+    /// <inheritdoc cref="AddLogging(ILoggingBuilder)" />
+    /// <param name="services">The services the application adds its logging to.</param>
+    public static void AddLogging(IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        if (Volatile.Read(ref s_logs) is not { } logs) return;
+        // One owner per signal: logs the application sends through OpenTelemetry itself are its own.
+        if (services.Any(static service => service.ServiceType == typeof(ILoggerProvider) &&
+                                           ImplementationOf(service) == typeof(OpenTelemetryLoggerProvider))) return;
+        // An instance: the container that holds it does not dispose it, and nami's export outlives every container.
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<ILoggerProvider>(logs));
+    }
+
+    /// <summary>
+    ///     The type a registration makes. A factory's is its delegate's result type, as Microsoft.Extensions.DependencyInjection
+    ///     reads it for TryAddEnumerable; OpenTelemetry 1.22.0 registers its logger provider with a factory.
+    /// </summary>
+    private static Type? ImplementationOf(ServiceDescriptor service) =>
+        service.IsKeyedService
+            ? null
+            : service.ImplementationType ?? service.ImplementationInstance?.GetType() ??
+              service.ImplementationFactory?.GetType().GenericTypeArguments[^1];
+
     /// <summary>Flushes what is still queued and stops listening. Runs at process exit; a second call does nothing.</summary>
     public static void Stop()
     {
@@ -72,13 +122,14 @@ public static class NamiInstrumentation
         {
             if (s_sdk is not { } sdk) return;
             s_sdk = null;
+            s_logs = null;
             foreach (var signal in s_signals) signal.Dispose();
             s_signals.Clear();
             Bounded(sdk.Dispose);
         }
     }
 
-    private static void Listen(IOpenTelemetryBuilder builder, string serviceName, string serviceVersion)
+    private static void Listen(IOpenTelemetryBuilder builder, string serviceName, string serviceVersion, bool logs)
     {
         var configuration = new ConfigurationBuilder().AddEnvironmentVariables().Build();
         // Set here and not on the exporter's options, so that the variable of one signal still comes first.
@@ -100,6 +151,20 @@ public static class NamiInstrumentation
                 .AddView(static instrument => instrument.Meter.Scope is ExportMeters ? MetricStreamConfiguration.Drop : null))
             // AddOtlpExporter reads the general variables only (OpenTelemetry 1.22.0).
             .UseOtlpExporter();
+        // UseOtlpExporter exports every signal that has a provider and does not read OTEL_LOGS_EXPORTER itself.
+        if (!logs) return;
+        builder.WithLogging(static _ => { }, static options =>
+        {
+            options.IncludeFormattedMessage = true;
+            options.IncludeScopes = true;
+        });
+        // The application's factory has filtered every record nami gets; the SDK's own factory would drop what is
+        // below Information again.
+        builder.Services.PostConfigure<LoggerFilterOptions>(static filter =>
+        {
+            filter.MinLevel = LogLevel.Trace;
+            filter.Rules.Clear();
+        });
     }
 
     private static IEnumerable<string> SettingNames() =>
@@ -122,6 +187,7 @@ public static class NamiInstrumentation
         {
             sdk.TracerProvider.ForceFlush();
             sdk.MeterProvider.ForceFlush();
+            sdk.LoggerProvider.ForceFlush();
         });
     }
 
@@ -134,6 +200,20 @@ public static class NamiInstrumentation
         var thread = new Thread(() => export()) { IsBackground = true, Name = "nami export" };
         thread.Start();
         thread.Join(s_patience);
+    }
+
+    /// <summary>
+    ///     What the application's logging factories get from nami: each category's logger of nami's own OpenTelemetry
+    ///     SDK. Records are handed on synchronously, in the span they are written in. One instance for the process.
+    /// </summary>
+    private sealed class LogsProvider(ILoggerFactory logs) : ILoggerProvider
+    {
+        public ILogger CreateLogger(string categoryName) => logs.CreateLogger(categoryName);
+
+        // A factory of the application that ends does not end nami's export: Stop does.
+        public void Dispose()
+        {
+        }
     }
 
     /// <summary>

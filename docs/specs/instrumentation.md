@@ -81,7 +81,7 @@ MSBuild-Ziele `buildTransitive/Nami.Instrumentation.targets` (hängt `Nami.Instr
 Projektdatei an `InterceptorsNamespaces` an und macht `NamiExport`, `IsTestProject` und `IsTestingPlatformApplication` sichtbar) sowie
 `OpenTelemetry.Exporter.OpenTelemetryProtocol` als einzige NuGet-Abhängigkeit. `samples/Nami.Uninstrumented` baut
 gegen das lokal gepackte `.nupkg` (noch nicht auf nuget.org veröffentlicht). Beide Assemblies tragen die gemeinsame
-ABI-Version (`AssemblyMetadata("Nami.Instrumentation.AbiVersion", "1")` aus
+ABI-Version (`AssemblyMetadata("Nami.Instrumentation.AbiVersion", "2")` aus
 `src/nami.instrumentation/InstrumentationAbi.cs`): passen Generator und Bibliothek nicht zusammen, hält `NAMI004`
 (Fehler, nicht abschaltbar) den Build an und nennt beide mit Version und ABI. Wohin exportiert wird, sagen die
 Umgebungsvariablen von OpenTelemetry (`OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS`,
@@ -133,6 +133,27 @@ Versionen steht im Analyzer und entscheidet nur, was der Build meldet, nicht, wa
 `http.client.request.duration` (gemessen am 2026-12-16). Der HTTP-Client des Exporters zählt deshalb in eigene
 Meter, und eine View verwirft genau diese. Nach der Adresse zu filtern ginge nicht: Dort fehlte dann auch der
 Verkehr einer Anwendung, die selbst mit diesem Host spricht.
+
+**Logs.** Was die Anwendung mit `ILogger` schreibt, geht mit hinaus: mit formatierter Nachricht, den strukturierten
+Werten, ihren Scopes und dem Span, in dem es geschrieben wurde. Einen prozessweiten Haken dafür hat .NET nicht; jede
+`LoggerFactory` kennt nur die Provider, die man ihr gibt. Die `EventSource` von Microsoft.Extensions.Logging fiele weg,
+weil NativeAOT `EventSourceSupport` standardmäßig abschaltet. Der Generator fängt deshalb die Stellen ab, an denen die
+Anwendung baut, woraus ihre Logger kommen: `WebApplicationBuilder.Build`, `HostApplicationBuilder.Build`,
+`IHostBuilder.Build`, `HostBuilder.Build`, `BuildServiceProvider` und `LoggerFactory.Create`. Dort trägt
+`NamiInstrumentation.AddLogging` einen einzigen Provider ein (`TryAddEnumerable`, eine Instanz, die kein Container
+entsorgt), der jede Kategorie an die `LoggerFactory` von namis eigenem SDK weitergibt (`WithLogging`,
+`IncludeFormattedMessage` und `IncludeScopes`). Abgefangen wird das Bauen und nicht das Erzeugen des Builders: Ein
+`ClearProviders` der Anwendung danach entfernte namis Provider wieder, und erst beim Bauen sind alle Dienste da, auch
+die eines anderen Projekts. Die Stufen und Filter der Anwendung entscheiden, was geschrieben wird; die Fabrik des SDK
+filtert nicht ein zweites Mal (sie verwürfe sonst alles unter `Information`). Weil der Provider dieselbe
+Exporter-Einstellung nutzt, gelten die Variablen eines Signals (`OTEL_EXPORTER_OTLP_LOGS_*`), der Export zählt nicht
+als Verkehr der Anwendung, und beim Ende des Prozesses gehen auch die Logs hinaus. `OTEL_LOGS_EXPORTER=none` schaltet
+nur die Logs ab. Auch die Logs haben einen Besitzer: Ist beim Bauen schon ein `OpenTelemetryLoggerProvider`
+eingetragen (`AddOpenTelemetry` am Logging, auch aus einem anderen Projekt wie `ServiceDefaults`), trägt nami sich
+nicht ein, und Spans und Metriken exportiert nami weiter. Zwei Formen erreicht nami nicht, und der Build nennt sie mit
+`NAMI005`: `WebApplication.Create(args)` gibt eine schon gebaute Anwendung zurück, und eine `LoggerFactory`, die mit
+`new` entsteht, behält die Provider, die sie bekommt. Generierter Code ruft damit einen neuen Einstieg der Bibliothek,
+deshalb ist die ABI-Version 2.
 
 **Wo eingeschaltet wird, und was abgefangen wird.** Ein Interceptor, an `ChatClientBuilder.Build`. Er hängt
 den `OpenTelemetryChatClient` von Microsoft.Extensions.AI als innerste Schicht ein und ruft dann das
@@ -229,6 +250,16 @@ der Stelle nimmt sie zurück.
   Der Lauf brachte drei Korrekturen hervor: PR #47 (`dddbbbf`, `GetDocument.Insider`), PR #51 (`f5a6102`,
   Testprojekte) und PR #52 (`d183026`, `Freshness.watermark` nullable und `unobserved_signals`/`lagging_signals`).
 
+- `./eng/test.sh --suite Integration --filter 'FullyQualifiedName~InstrumentationLogsTests'` (2026-12-17, macOS arm64,
+  SDK 11.0.101, OpenTelemetry 1.22.0): nativ veröffentlicht kommt ein `LogDebug` mit `SetMinimumLevel(Debug)` genau
+  einmal an, aus `LoggerFactory.Create`, aus `Host.CreateApplicationBuilder` nach `ClearProviders` und nach SIGTERM:
+  mit formatierter Nachricht, `OrderId` und `City` als Attributen, dem Scope `tenant` und Trace- und Span-ID des
+  offenen Spans; ein `LogTrace` unter der Stufe der Anwendung kommt nicht an, die Metriken enthalten keinen
+  HTTP-Verkehr des Exports, und `OTEL_LOGS_EXPORTER=none` schickt keine Logs, aber Spans. Unter dem JIT: Aus
+  `WebApplication.CreateBuilder(args).Build()` kommt der Log an, `WebApplication.Create` und `new LoggerFactory()` nennt
+  der Build mit `NAMI005` an genau ihren Zeilen; schickt die Anwendung ihre Logs selbst über
+  `Logging.AddOpenTelemetry`, kommt jeder genau einmal an (ohne die Prüfung auf den Provider waren es zwei).
+
 ### Widerlegt
 
 - „Ein Modul-Initialisierer mit OTLP-Export genügt." Für MCP, A2A, HttpClient und ASP.NET Core ja. Für
@@ -290,7 +321,7 @@ der Stelle nimmt sie zurück.
 - Wickelt die Anwendung einen gebauten Client von Hand in `new OpenTelemetryChatClient(…)`, entstehen zwei
   `chat`-Spans.
 - `NAMI002` für Microsoft.Agents.AI ist geschrieben, aber von keinem Test ausgeführt.
-- `NAMI001` bis `NAMI003` stehen im Build, nicht in der Telemetrie: Ein Agent, der nur namis Werkzeuge liest,
+- `NAMI001` bis `NAMI003` und `NAMI005` stehen im Build, nicht in der Telemetrie: Ein Agent, der nur namis Werkzeuge liest,
   sieht sie nicht.
 - Die PRD-Kriterien I1 bis I18 sind am Durchstich nicht einzeln nachgewiesen (Sampling bei nicht gesampeltem
   Parent, Exportverluste, Streaming).
@@ -302,9 +333,10 @@ der Stelle nimmt sie zurück.
 - Was der Build kostet, ist an einer erzeugten Anwendung gemessen (1500 Dateien, 15 000 Methoden, 2026-12-16): der
   Generator 0,8 s, der Analyzer 1,5 bis 2,4 s Rechenzeit. Solange der Generator auch die Meldungen schrieb und dafür
   jeden Aufruf befragte, waren es 15 s. An einer echten großen Anwendung ist es nicht gemessen.
-- Keine `ILogger`-Brücke: `Nami.Instrumentation` `0.1.0` verdrahtet nur Traces (`AddSource("*")`) und Metriken
-  (`AddMeter("*")`), sodass `logs` bei Anwendungen ohne eigenen Log-Exporter dauerhaft `silent` bleibt (gemessen an
-  Paperless am 2026-12-16).
+- Logs, die nami nicht erreicht und der Build nicht nennt: ein Host, den eine Bibliothek baut (Interceptors sehen nur
+  den Quelltext der Anwendung), und eine Anwendung, die ihre `ILoggerFactory` ganz ersetzt (etwa Serilogs
+  `UseSerilog`). Nativ belegt sind `LoggerFactory.Create` und `Host.CreateApplicationBuilder`; `WebApplication` und
+  der Besitzer-Fall nur unter dem JIT.
 - Standard-Metrikintervall 60 s: `OTEL_METRIC_EXPORT_INTERVAL` steht in `OpenTelemetry` `1.22.0` standardmäßig auf
   60 s; kurzlebige Läufe (< 60 s) wirken ohne niedrigere Einstellung bis zum Prozessende `silent` (2026-12-16).
 - Laute interne Meter bei `AddMeter("*")`: Auf .NET `11.0.1` / `OpenTelemetry` `1.22.0` exportiert `*` interne

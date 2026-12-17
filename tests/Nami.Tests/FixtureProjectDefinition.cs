@@ -10,6 +10,7 @@ namespace Nami.Tests;
 public sealed class FixtureProjectDefinition
 {
     private readonly List<string> _analyzers = [];
+    private readonly SortedSet<string> _frameworks = new(StringComparer.Ordinal);
     private readonly SortedDictionary<string, string> _packages = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<(string Key, string Path, string Pattern)> _packageSources = [];
     private readonly Dictionary<string, string> _properties = new(StringComparer.Ordinal);
@@ -76,6 +77,14 @@ public sealed class FixtureProjectDefinition
         return this;
     }
 
+    /// <summary>A shared framework beside the runtime, such as Microsoft.AspNetCore.App.</summary>
+    public FixtureProjectDefinition AddFrameworkReference(string name)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        _frameworks.Add(name);
+        return this;
+    }
+
     /// <summary>Adds a local NuGet feed mapped to packages matching <paramref name="pattern" />, alongside nuget.org.</summary>
     public FixtureProjectDefinition AddPackageSource(string path, string pattern = "Nami.*")
     {
@@ -104,6 +113,10 @@ public sealed class FixtureProjectDefinition
                 ? null
                 : new XElement("ItemGroup", _packages.Select(package => new XElement("PackageReference",
                     new XAttribute("Include", package.Key), new XAttribute("Version", package.Value)))),
+            _frameworks.Count == 0
+                ? null
+                : new XElement("ItemGroup",
+                    _frameworks.Select(name => new XElement("FrameworkReference", new XAttribute("Include", name)))),
             _analyzers.Count == 0
                 ? null
                 : new XElement("ItemGroup",

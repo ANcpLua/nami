@@ -14,7 +14,9 @@ Add one package reference and write no telemetry setup code:
 
 The package bundles the runtime library (`Nami.Instrumentation`), the Roslyn source generator and analyzer (`Nami.Instrumentation.Generators`), and the MSBuild `buildTransitive` targets that enable the generated interceptor namespace and expose `NamiExport`, `IsTestProject`, and `IsTestingPlatformApplication`.
 
-Export settings follow the standard OpenTelemetry environment variables (`OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_EXPORTER_OTLP_PROTOCOL`, `OTEL_SERVICE_NAME`, and their signal-specific variants). Without them, traces and metrics go over OTLP/HTTP protobuf to `http://localhost:4318`.
+Export settings follow the standard OpenTelemetry environment variables (`OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_EXPORTER_OTLP_PROTOCOL`, `OTEL_SERVICE_NAME`, and their signal-specific variants). Without them, traces, metrics and logs go over OTLP/HTTP protobuf to `http://localhost:4318`; `OTEL_LOGS_EXPORTER=none` keeps the logs out.
+
+The application's `ILogger` records are exported too, with their formatted message, structured state, scopes and the trace and span they were written in. The generator adds one logger provider where the application builds its loggers (`WebApplicationBuilder.Build`, `HostApplicationBuilder.Build`, `IHostBuilder.Build`, `BuildServiceProvider`, `LoggerFactory.Create`), after its own logging setup, so its levels and filters decide what is sent. When the application already sends its logs through OpenTelemetry (`AddOpenTelemetry` on its logging, in this project or another), nami leaves them to it.
 
 ## MSBuild properties
 
@@ -26,5 +28,6 @@ Export settings follow the standard OpenTelemetry environment variables (`OTEL_E
 - `NAMI002` (warning): a chat-client call shape or `Microsoft.Agents.AI` agent invocation nami does not report.
 - `NAMI003` (warning): the application sets up OpenTelemetry itself, so nami starts no second export.
 - `NAMI004` (error): the generator and runtime library ABI versions do not match; stops the build and names both.
+- `NAMI005` (warning): a logging setup nami cannot add its logger provider to (`WebApplication.Create`, `new LoggerFactory(...)`).
 
 Design, measured library behavior and known limits: [docs/specs/instrumentation.md](https://github.com/ANcpLua/nami/blob/main/docs/specs/instrumentation.md).

@@ -128,9 +128,11 @@ Alexander prefers a plain list of what works, what does not and what nobody has 
 - An app that sets up OpenTelemetry itself gets no export from nami, so nami stays empty for it until that export goes
   to nami too, with `AddSource("*")` and `AddMeter("*")`. The build says so (`NAMI003`); `NamiExport` decides otherwise.
 - Inside an app nami listens to everything. Nobody can choose a part of it.
-- `Nami.Instrumentation` `0.1.0` wires tracing (`AddSource("*")`) and metrics (`AddMeter("*")`) only — no `ILogger` /
-  OpenTelemetry logging bridge yet (`logs` stays permanently `silent` for apps relying solely on
-  `Nami.Instrumentation`, measured 2026-12-16).
+- `Nami.Instrumentation` exports the application's `ILogger` records since ABI 2 (2026-12-17): the generator adds one
+  logger provider where the app builds its host, service provider or logger factory, after the app's own setup. Not
+  reached, and named by the build with `NAMI005`: `WebApplication.Create(args)` and `new LoggerFactory(...)`. Not
+  reached and not named: a host built inside a library, and a logger factory replaced wholesale (such as Serilog's
+  `UseSerilog`).
 - Default 60s `OTEL_METRIC_EXPORT_INTERVAL` in `OpenTelemetry` `1.22.0` makes metrics look `silent` in short-lived
   runs (<60s) until shutdown unless configured lower (measured 2026-12-16).
 - `AddMeter("*")` exports noisy internal meters (`Private.InternalDiagnostics.System.Net.Quic.MsQuic` 32 metrics,
@@ -142,9 +144,6 @@ Alexander prefers a plain list of what works, what does not and what nobody has 
   (2) `sessions_get` returns empty `commands`, `commits`, and `test_claims` arrays without distinguishing "none ran"
       from "not exported by this sender" (for example `agy`, which exports GenAI spans without Claude Code bash/commit
       log payloads or `cost_usd_micros`).
-- Test suite modernization deferred from PR #64 (`0085ed1`, 2026-12-17): `MSTestAnalysisMode=Recommended` has ~45
-  pre-existing findings across `IntegrationTests`/`EndToEndTests` (mostly `MSTEST0037`), and
-  `EnableMSTestSourceGeneration` in `IntegrationTests` hits `AOTSG0001` on `static [TestClass] TelemetryLifecycle`.
 - Other languages are not started. `Nami.Instrumentation` is packed locally and not published to nuget.org (no
   publish workflow yet).
 - `NAMI004` checks generator/library ABI compatibility at compile time only: nothing checks a pre-compiled third-party
