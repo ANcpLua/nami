@@ -28,12 +28,17 @@ public sealed class InstrumentationStatusEndToEndTests(TestContext context)
             context.TestTempDirectory ?? throw new InvalidOperationException("Missing test temp directory"),
             context.CancellationToken);
 
-        // Verify MCP instructions include the compact investigation & instrumentation summary.
+        // Verify MCP instructions cover all 10 tools and qualify NAMI001-NAMI003 to .NET applications.
         var instructions = host.Client.ServerInstructions ?? "";
-        Assert.Contains("sources_status", instructions);
-        Assert.Contains("instrumentation_status", instructions);
-        Assert.Contains("conventions_check", instructions);
-        Assert.Contains("NAMI001-NAMI003", instructions);
+        foreach (var expectedTerm in new[]
+                 {
+                     "sources_status", "instrumentation_status", "errors_recent", "traces_slowest", "traces_get",
+                     "logs_search", "changes_recent", "sessions_search", "sessions_get", "conventions_check",
+                     "service=\"claude-code\"", ".NET", "NAMI001-NAMI003"
+                 })
+        {
+            Assert.Contains(expectedTerm, instructions, $"MCP instructions missing '{expectedTerm}': {instructions}");
+        }
 
         // Verify tools/list exposes instrumentation_status with Goal-2 "as observed over OTLP" description.
         var tools = await host.Client.ListToolsAsync(new ListToolsRequestParams(), context.CancellationToken);
@@ -91,6 +96,9 @@ public sealed class InstrumentationStatusEndToEndTests(TestContext context)
         Assert.AreSequenceEqual(["signal_never_seen", "build_diagnostics_unavailable"],
             coverage.GetProperty("coverage_limits").EnumerateArray()
                 .Select(static l => l.GetProperty("kind").GetString()).ToArray());
+        var buildLimitMessage = coverage.GetProperty("coverage_limits")[1].GetProperty("message").GetString();
+        Assert.StartsWith("For .NET applications using Nami.Instrumentation, compile-time diagnostics NAMI001-NAMI003",
+            buildLimitMessage);
 
         var fullHeadline = Assert.IsExactInstanceOfType<TextContentBlock>(full.Content[0]).Text;
         Assert.Contains("Paperless.Api", fullHeadline);
@@ -203,6 +211,8 @@ public sealed class InstrumentationStatusEndToEndTests(TestContext context)
         var laggedHeadline = Assert.IsExactInstanceOfType<TextContentBlock>(lagged.Content[0]).Text;
         Assert.Contains("no metrics, logs arrived (nothing arrived)", laggedHeadline);
         Assert.Contains("traces behind window; ask again after ingestion catches up", laggedHeadline);
+        Assert.DoesNotContain("dotnet build", laggedHeadline);
+        Assert.DoesNotContain("NAMI001-NAMI003", laggedHeadline);
 
         // 2. Paginated call under max_bytes=1024 -> headline reports partial slice + next_cursor repeat hint.
         var paged = await host.CallAsync("instrumentation_status",
@@ -235,5 +245,60 @@ public sealed class InstrumentationStatusEndToEndTests(TestContext context)
             context.CancellationToken);
         Assert.AreNotEqual(true, nextPage.IsError);
         Assert.IsGreaterThan(0, Content(nextPage).GetProperty("coverage").GetProperty("scopes").GetArrayLength());
+    }
+
+    [TestMethod]
+    [Timeout(90000, CooperativeCancellation = true)]
+    public async Task InstrumentationStatus_HeadlineDotNetQualification_OmitsDotNetBuildForNonDotNetServices()
+    {
+        await using var host = await McpHarness.StartAsync(TestData.HostBinary, false,
+            context.TestTempDirectory ?? throw new InvalidOperationException("Missing test temp directory"),
+            context.CancellationToken);
+
+        var time = TestData.Nanos(TimeProvider.System.GetUtcNow().AddSeconds(-2));
+
+        async Task SeedSpanAsync(int offset, string service, string scopeName, string? sdkLanguage)
+        {
+            var payload = JsonNode.Parse(OtlpData.Traces(time + (ulong)offset * 1_000, offset: offset, service: service))!;
+            if (sdkLanguage is not null)
+            {
+                payload["resourceSpans"]![0]!["resource"]!["attributes"]!.AsArray()
+                    .Add((JsonNode)OtlpData.Attribute("telemetry.sdk.language", sdkLanguage));
+            }
+
+            payload["resourceSpans"]![0]!["scopeSpans"]![0]!["scope"] = new JsonObject
+            {
+                ["name"] = scopeName,
+                ["version"] = "1.0.0"
+            };
+            using var resp = await host.SendJsonAsync("traces", payload.ToJsonString(), context.CancellationToken);
+            Assert.AreEqual(HttpStatusCode.OK, resp.StatusCode);
+        }
+
+        await SeedSpanAsync(0, "claude-code", "com.anthropic.claude_code", "js");
+        await SeedSpanAsync(1, "scope-system-svc", "System.Net.Http", null);
+        await SeedSpanAsync(2, "scope-nami-svc", "Nami.Instrumentation", null);
+        await SeedSpanAsync(3, "sdk-dotnet-svc", "MyApp.CustomWorker", "dotnet");
+
+        // Non-.NET service omits dotnet build / NAMI001-NAMI003 from the headline while retaining the qualified limit.
+        var nonDotNet = await host.CallAsync("instrumentation_status", """{"service":"claude-code"}""",
+            context.CancellationToken);
+        Assert.AreNotEqual(true, nonDotNet.IsError);
+        var nonDotNetHeadline = Assert.IsExactInstanceOfType<TextContentBlock>(nonDotNet.Content[0]).Text;
+        Assert.DoesNotContain("dotnet build", nonDotNetHeadline);
+        Assert.DoesNotContain("NAMI001-NAMI003", nonDotNetHeadline);
+        var buildLimit = Content(nonDotNet).GetProperty("coverage").GetProperty("coverage_limits").EnumerateArray()
+            .Single(static l => l.GetProperty("kind").GetString() == "build_diagnostics_unavailable");
+        Assert.StartsWith("For .NET applications using Nami.Instrumentation,", buildLimit.GetProperty("message").GetString());
+
+        // .NET services detected by scope prefix (System., Nami.) or telemetry_sdk_language == "dotnet" include the suffix.
+        foreach (var dotnetService in new[] { "scope-system-svc", "scope-nami-svc", "sdk-dotnet-svc" })
+        {
+            var res = await host.CallAsync("instrumentation_status",
+                new JsonObject { ["service"] = dotnetService }.ToJsonString(), context.CancellationToken);
+            Assert.AreNotEqual(true, res.IsError, dotnetService);
+            var text = Assert.IsExactInstanceOfType<TextContentBlock>(res.Content[0]).Text;
+            Assert.Contains("; run dotnet build locally for NAMI001-NAMI003.", text, dotnetService + ": " + text);
+        }
     }
 }

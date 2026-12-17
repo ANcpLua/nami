@@ -11,13 +11,15 @@ namespace Nami.Tools;
 /// </summary>
 internal static class ToolPaginator
 {
+    private const string DifferentSnapshotMessage = "Cursor belongs to a different snapshot.";
+
     internal static string? SnapshotId(JsonElement input)
     {
         var explicitId = ToolDispatcher.Text(input, "snapshot_id");
         if (ToolDispatcher.Text(input, "cursor") is not { } cursorText) return explicitId;
         var cursor = Cursor.Decode(cursorText);
         if (explicitId is not null && explicitId != cursor.SnapshotId)
-            throw new ToolInputException("cursor", "Cursor belongs to a different snapshot.");
+            throw new ToolInputException("cursor", DifferentSnapshotMessage);
         return cursor.SnapshotId;
     }
 
@@ -149,11 +151,20 @@ internal static class ToolPaginator
         if (ToolDispatcher.Text(input, "cursor") is not { } cursorText) return 0;
 
         var cursor = Cursor.Decode(cursorText);
-        if (cursor.SnapshotId != snapshotId || cursor.Tool != tool || cursor.QueryHash != queryHash ||
-            cursor.Offset is not { } offset || offset > maxOffset)
+        if (cursor.SnapshotId != snapshotId)
+            throw new ToolInputException("cursor", DifferentSnapshotMessage);
+        if (cursor.Tool != tool)
+            throw new ToolInputException("cursor", $"Cursor does not match tool '{tool}'.");
+        if (cursor.QueryHash != queryHash)
         {
-            throw new ToolInputException("cursor", "Cursor does not match this snapshot, tool, or query.");
+            throw new ToolInputException("cursor",
+                "Cursor does not match the current query arguments; keep all query arguments except max_bytes unchanged across pages.");
         }
+
+        if (cursor.Offset is not { } offset)
+            throw new ToolInputException("cursor", "Cursor offset is invalid.");
+        if (offset > maxOffset)
+            throw new ToolInputException("cursor", "Cursor offset is out of range for this result set.");
 
         return offset;
     }
@@ -209,7 +220,8 @@ internal static class ToolPaginator
     private static string QueryHash(JsonElement input)
     {
         var normalized = new JsonObject();
-        foreach (var p in input.EnumerateObject().Where(static p => p.Name is not ("cursor" or "snapshot_id"))
+        foreach (var p in input.EnumerateObject()
+                     .Where(static p => p.Name is not ("cursor" or "snapshot_id" or "max_bytes"))
                      .OrderBy(static p => p.Name, StringComparer.Ordinal))
             normalized[p.Name] = JsonNode.Parse(p.Value.GetRawText());
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(normalized.ToJsonString())));

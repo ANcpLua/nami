@@ -12,6 +12,9 @@ internal readonly record struct WindowSpec(
     string? Service,
     IReadOnlyList<AttributeFilter>? Attributes = null)
 {
+    internal const string InvalidSinceMessage =
+        "Expected a past RFC 3339 timestamp or relative time such as -15m or PT15M.";
+
     public DateTimeOffset ResolveStart(DateTimeOffset capturedAt)
     {
         if (RelativeOffset is { } offset)

@@ -147,6 +147,9 @@ public sealed class InstrumentationStatusTests(TestContext context)
         var limit = Assert.ContainsSingle(coverage.GetProperty("coverage_limits").EnumerateArray().ToArray());
         Assert.AreEqual("build_diagnostics_unavailable", limit.GetProperty("kind").GetString());
         Assert.IsFalse(limit.TryGetProperty("signal", out _));
+        Assert.StartsWith(
+            "For .NET applications using Nami.Instrumentation, compile-time diagnostics NAMI001-NAMI003 exist in MSBuild output and are not carried over OTLP; run dotnet build in the application repository to inspect them.",
+            limit.GetProperty("message").GetString());
     }
 
     [TestMethod]

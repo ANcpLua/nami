@@ -99,7 +99,7 @@ internal static class ToolOracle
     {
         var spec = ToolDispatcher.ParseWindowSpec(value, null);
         if (spec.IsAbsoluteAfter(now))
-            throw new ToolInputException("since", "Expected a past RFC 3339 timestamp or relative time such as -15m.");
+            throw new ToolInputException("since", WindowSpec.InvalidSinceMessage);
         return spec.ResolveStart(now);
     }
 

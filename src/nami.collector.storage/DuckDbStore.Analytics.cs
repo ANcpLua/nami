@@ -481,7 +481,7 @@ internal sealed partial class DuckDbStore
         if (windowSpec.IsAbsoluteAfter(capturedAt))
         {
             tx.Commit();
-            return new InvalidSinceResult("Expected a past RFC 3339 timestamp or relative time such as -15m.");
+            return new InvalidSinceResult(WindowSpec.InvalidSinceMessage);
         }
 
         if (windowSpec.Service is { } requestedService)
