@@ -238,6 +238,8 @@ internal static class LogsSearchTool
 
 internal static class ChangesRecentTool
 {
+    private const ulong CoexistWindowNs = 15UL * 60 * 1_000_000_000;
+
     public static ToolRows RunFromQuery(ChangesRecentQueryResult query, ToolWindow window) =>
         ComputeChanges(query.Resources, query.TotalResources, window);
 
@@ -249,11 +251,12 @@ internal static class ChangesRecentTool
                          window.Matches(r.ServiceName) && window.MatchesResource(r.AttributesJson))
                      .GroupBy(static r => r.ServiceName).OrderBy(static g => g.Key, StringComparer.Ordinal))
         {
-            var prior = new Dictionary<string, string>(StringComparer.Ordinal);
+            var states = new Dictionary<string, KeyState>(StringComparer.Ordinal);
             foreach (var resource in service.OrderBy(static r => r.ObservedUnixNano)
                          .ThenBy(static r => r.SequenceNumber))
             {
-                if (resource.ObservedUnixNano >= NamiTimeConversions.ToUnixNanoUnsigned(window.End)) continue;
+                var t = resource.ObservedUnixNano;
+                if (t >= NamiTimeConversions.ToUnixNanoUnsigned(window.End)) continue;
                 var attributes = StoredAttributeJson.Attributes(resource.AttributesJson)
                     .ToDictionary(static a => a.Key, static a => a.Value, StringComparer.Ordinal);
                 foreach (var (name, kind) in Keys(attributes.Keys))
@@ -263,12 +266,27 @@ internal static class ChangesRecentTool
                     var key = ToolValues.StoredKey(attributes, name);
                     var value = key is null ? null : ToolValues.Text(attributes[key]);
                     if (key is null || value is null) continue;
-                    prior.TryGetValue(name, out var previous);
-                    if (value != previous && window.Contains(resource.ObservedUnixNano))
+
+                    if (!states.TryGetValue(name, out var state))
+                    {
+                        state = new KeyState();
+                        states[name] = state;
+                    }
+
+                    state.EvictExpired(t);
+
+                    if (state.Active.ContainsKey(value))
+                    {
+                        state.Active[value] = t;
+                        continue;
+                    }
+
+                    var previous = state.LatestValue;
+                    if (window.Contains(t))
                     {
                         changes.Add(new Change
                         {
-                            ObservedAt = ToolDispatcher.Timestamp(resource.ObservedUnixNano),
+                            ObservedAt = ToolDispatcher.Timestamp(t),
                             Service = service.Key,
                             Kind = kind,
                             To = value,
@@ -277,7 +295,8 @@ internal static class ChangesRecentTool
                         });
                     }
 
-                    prior[name] = value;
+                    state.Active[value] = t;
+                    state.LatestValue = value;
                 }
             }
         }
@@ -288,6 +307,50 @@ internal static class ChangesRecentTool
             .Select(ToolValues.Json).ToArray();
         return new ToolRows("changes", rows, totalResources, ["traces", "metrics", "logs"],
             ContractFields.For<ProjectedChange>());
+    }
+
+    private sealed class KeyState
+    {
+        public Dictionary<string, ulong> Active { get; } = new(StringComparer.Ordinal);
+
+        public string? LatestValue { get; set; }
+
+        public void EvictExpired(ulong now)
+        {
+            if (Active.Count == 0) return;
+
+            List<string>? expired = null;
+            foreach (var (val, lastSeen) in Active)
+            {
+                if (now > lastSeen && now - lastSeen > CoexistWindowNs)
+                {
+                    expired ??= [];
+                    expired.Add(val);
+                }
+            }
+
+            if (expired is null) return;
+
+            foreach (var val in expired)
+                Active.Remove(val);
+
+            if (LatestValue is not null && !Active.ContainsKey(LatestValue) && Active.Count > 0)
+            {
+                string? bestValue = null;
+                ulong bestSeen = 0;
+                foreach (var (val, lastSeen) in Active)
+                {
+                    if (bestValue is null || lastSeen > bestSeen ||
+                        (lastSeen == bestSeen && string.CompareOrdinal(val, bestValue) < 0))
+                    {
+                        bestValue = val;
+                        bestSeen = lastSeen;
+                    }
+                }
+
+                LatestValue = bestValue;
+            }
+        }
     }
 
     private static IEnumerable<(string Key, string Kind)> Keys(IEnumerable<string> keys)

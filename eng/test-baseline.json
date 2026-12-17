@@ -16,7 +16,7 @@
   },
   "suites": {
     "Unit": 109,
-    "Integration": 978,
+    "Integration": 982,
     "EndToEnd": 158
   },
   "lanes": {
