@@ -100,9 +100,10 @@ Alexander prefers a plain list of what works, what does not and what nobody has 
     `tool_calls`, `1` failure).
   - `since` accepts ISO-8601 durations without years/months (`PT15M`, `PT24H`, `P1D`) alongside `-15m` and RFC 3339
     timestamps; `max_bytes` can change between paginated `cursor` calls (`4096 -> 16384` verified live on
-    `sessions_get`); tool headlines explicitly print `X of Y results (truncated)` when `freshness.truncated` is true;
-    and `traces_slowest` / `traces_get` set `root_missing: true` when no parentless root span has arrived (PR #59
-    `d62515c`, PR #63 `40746e1`).
+    `sessions_get`); generic tool headlines (`headline()` in `server.ts`, covering all tools except the dedicated
+    `conventions_check` and `instrumentation_status` formatters) explicitly print `X of Y results (truncated)` or
+    `1 result (truncated)` when `freshness.truncated` is true; and `traces_slowest` / `traces_get` set
+    `root_missing: true` when no parentless root span has arrived (PR #59 `d62515c`, PR #63 `40746e1`).
   - `changes_recent` suppresses multi-instance rolling-upgrade version flapping with a 15-minute coexistence window
     (PR #60 `af61b33`; collapsed live 24h `claude-code` `2.1.347`/`2.1.348` output from `1,010` flip-flop rows to `11`
     version transitions).
@@ -137,10 +138,10 @@ Alexander prefers a plain list of what works, what does not and what nobody has 
       tests assert bare `session.id` logs appear;
   (2) `sessions_get` returns empty `commands`, `commits`, and `test_claims` arrays without distinguishing "none ran"
       from "not exported by this sender" (for example `agy`, which exports GenAI spans without Claude Code bash/commit
-      log payloads or `cost_usd_micros`);
-  (3) `MSTestAnalysisMode=Recommended` has ~45 pre-existing findings across `IntegrationTests`/`EndToEndTests` (mostly
-      `MSTEST0037`), and `EnableMSTestSourceGeneration` in `IntegrationTests` hits `AOTSG0001` on `static [TestClass]
-      TelemetryLifecycle` (noted in PR #64 `0085ed1`, deferred to its own PR).
+      log payloads or `cost_usd_micros`).
+- Test suite modernization deferred from PR #64 (`0085ed1`, 2026-12-17): `MSTestAnalysisMode=Recommended` has ~45
+  pre-existing findings across `IntegrationTests`/`EndToEndTests` (mostly `MSTEST0037`), and
+  `EnableMSTestSourceGeneration` in `IntegrationTests` hits `AOTSG0001` on `static [TestClass] TelemetryLifecycle`.
 - Other languages are not started. `Nami.Instrumentation` is packed locally and not published to nuget.org (no
   publish workflow yet).
 - `NAMI004` checks generator/library ABI compatibility at compile time only: nothing checks a pre-compiled third-party
