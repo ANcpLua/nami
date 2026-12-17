@@ -80,21 +80,41 @@ Alexander prefers a plain list of what works, what does not and what nobody has 
 - Goal-2 `Freshness` fix (PR #52 `d183026`, 2026-12-16): `Freshness.watermark` is nullable (`Min` over observed
   signals, never fabricated `1970-01-01T00:00:00+00:00`), and `unobserved_signals` / `lagging_signals` distinguish
   never-arrived signals ("nothing arrived") from real ingestion lag ("ask again after ingestion catches up").
-- `instrumentation_status` (10th read-only MCP tool, Step 1 Slice 1 — PR #56 `fcec15c`, 2026-12-17): reports per-service
-  observed scopes, versions, sample names, resource SDK metadata, active/silent signals, and explicit `coverage_limits`
-  (6 `kind` values, including `signal_never_seen` and `build_diagnostics_unavailable`), accompanied by
-  [skills/nami-debug/SKILL.md](../skills/nami-debug/SKILL.md) and a compact MCP `instructions` summary in
-  `src/nami.mcp/src/server.ts`. Verified live on `nami-mac` against `agy` `1.5.32` (`antigravity.language_server`,
-  traces + trace-linked logs, `unobserved_signals: ["metrics"]`, 2026-12-17); `conventions_check` on the same live
-  data accurately flags `agy`'s `gen_ai.usage.cache_creation.input_tokens` as `removed` (`replaced_by:
-  gen_ai.usage.cache_write.input_tokens`, GenAI `c88deb28`), `event.name` as `deprecated` (core `v1.45.0`), and
-  `gen_ai.server.time_to_first_token_ms` as `unknown` (custom attribute; GenAI `c88deb28` defines the
-  `gen_ai.server.time_to_first_token` histogram metric in seconds).
-- OTLP client-abort and transport-timeout handling (PR #53 `457a5c3`, 2026-12-16): `CollectorEndpointExtensions.cs`
-  handles client disconnects and truncated-body `BadHttpRequestException`s cleanly instead of logging `400` decode-error
-  stack traces.
+- `instrumentation_status` (10th read-only MCP tool, Step 1 Slice 1 — PR #56 `fcec15c`, refined in PR #59 `d62515c`,
+  PR #61 `5015a61`, and PR #63 `40746e1`, 2026-12-17): reports per-service observed scopes, versions, sample names,
+  resource SDK metadata (ordered by recency before the 16-entry cap), active/silent signals, and explicit
+  `coverage_limits` (7 `kind` values, including `signal_never_seen`, `signal_no_matching_events_in_window`, and
+  `build_diagnostics_unavailable`), accompanied by [skills/nami-debug/SKILL.md](../skills/nami-debug/SKILL.md) and a
+  compact 10-tool MCP `instructions` summary in `src/nami.mcp/src/server.ts`. Verified live on `nami-mac` (`0085ed1`,
+  2026-12-17) against `agy` `1.5.32` (`antigravity.language_server`, traces + trace-linked logs,
+  `unobserved_signals: ["metrics"]`, no `.NET` `dotnet build` headline noise); `conventions_check` on the same live
+  data reports `checked_count: 38` and accurately flags `agy`'s `gen_ai.usage.cache_creation.input_tokens` as
+  `removed` (`replaced_by: gen_ai.usage.cache_write.input_tokens`, GenAI `c88deb28`), `event.name` as `deprecated`
+  (core `v1.45.0`), and `gen_ai.server.time_to_first_token_ms` as `unknown` (custom attribute; GenAI `c88deb28`
+  defines the `gen_ai.server.time_to_first_token` histogram metric in seconds).
+- Goal-2/3/4 tool polish verified live on `nami-mac` (`0085ed1`, 2026-12-17):
+  - `sessions_search` and `sessions_get` aggregate standard OpenTelemetry GenAI conversation spans
+    (`gen_ai.conversation.id`, `chat`, `execute_tool`, `invoke_agent`) alongside Claude Code log sessions without
+    double-counting Claude Code (PR #62 `4fabab6`; verified live on `agy-workeropus` session `1198d919`:
+    `claude-sonnet-5-5-medium`, `308,114` input / `9,934` output / `1,715,637` cache-read tokens, `19` ordered
+    `tool_calls`, `1` failure).
+  - `since` accepts ISO-8601 durations without years/months (`PT15M`, `PT24H`, `P1D`) alongside `-15m` and RFC 3339
+    timestamps; `max_bytes` can change between paginated `cursor` calls (`4096 -> 16384` verified live on
+    `sessions_get`); tool headlines explicitly print `X of Y results (truncated)` when `freshness.truncated` is true;
+    and `traces_slowest` / `traces_get` set `root_missing: true` when no parentless root span has arrived (PR #59
+    `d62515c`, PR #63 `40746e1`).
+  - `changes_recent` suppresses multi-instance rolling-upgrade version flapping with a 15-minute coexistence window
+    (PR #60 `af61b33`; collapsed live 24h `claude-code` `2.1.347`/`2.1.348` output from `1,010` flip-flop rows to `11`
+    version transitions).
+- OTLP client-abort and transport-timeout handling (PR #53 `457a5c3`, test hardened in PR #61 `5015a61`, 2026-12-17):
+  `CollectorEndpointExtensions.cs` handles client disconnects and truncated-body `BadHttpRequestException`s cleanly
+  instead of logging `400` decode-error stack traces.
 - PR #39 commit `9da919b` (`ChatClientFlow.cs`, `InstrumentationAnalyzer.cs`) was reviewed by two Neon reviewers on
-  2026-12-16; all 4 behavior bugs and cleanups were fixed with regression tests in PR #49 (`bb8177f`).
+  2026-12-16 (PR #49 `bb8177f`), and a second-model Claude review (`@worker98endless`, 2026-12-17) of PRs #47–#59
+  caught and fixed the generic/interface `NAMI002` regression, filtered backdated `instrumentation_status` wording,
+  SDK recency cap, and `WindowSpec.ResolveStart` overflow (PR #61 `5015a61`, PR #63 `40746e1`); test helpers were
+  deduplicated and legacy `CollectionAssert` calls migrated to MSTest 4.5 `Assert.AreSequenceEqual` in PR #64
+  (`0085ed1`).
 
 ## What does not work, or nobody has tried
 
@@ -111,24 +131,16 @@ Alexander prefers a plain list of what works, what does not and what nobody has 
   runs (<60s) until shutdown unless configured lower (measured 2026-12-16).
 - `AddMeter("*")` exports noisy internal meters (`Private.InternalDiagnostics.System.Net.Quic.MsQuic` 32 metrics,
   `otel.sdk.experimental` 1 metric on .NET `11.0.1` / `OpenTelemetry` `1.22.0`, measured 2026-12-16).
-- Live `agy` `1.5.32` OTLP export and 10-tool MCP trial (Claude Sonnet 5.5 Medium on `nami-mac` `fcec15c`,
-  2026-12-17): `agy` sends `invoke_agent antigravity` + `chat <model>` traces (`gen_ai.*`, `antigravity.*`) and
-  trace-linked logs, no metrics — surfacing concrete Goal 2 / 3 / 4 gaps across the read tools:
-  (1) `sessions_search` / `sessions_get` aggregate Claude Code log events rather than `gen_ai.conversation.id` spans,
-      and without `service: "claude-code"` they include non-Claude services (`agy` chats, local hook logs) showing
-      `0` tokens / `0` cost / `0` tool calls instead of saying those sessions are unreadable (forcing manual multi-page
-      summing across `traces_get`); `sessions_get` also leaves `commands`, `commits`, and `test_claims` empty without
-      distinguishing "none happened" from "not exported";
-  (2) `since` rejects ISO-8601 durations like `PT15M` even though `sources_status` returns `silent_for: "PT1H"`;
-  (3) `traces_slowest` / `traces_get` carry no `in_flight` / missing-root flag when a trace is still running (an
-      in-flight trace was named after its 26 ms child span and grew from 8.1 s to 11.8 s across snapshots), and
-      `traces_get` cursor mismatches do not name which parameter (`max_bytes`) differed;
-  (4) `changes_recent` tracks a single `prior` value per `service.name`, so concurrent instances running two versions
-      during a rolling upgrade (observed on `claude-code` `2.1.347` and `2.1.348` on 2026-12-16) emit alternating
-      flip-flop `kind: version` rows (`1,010` matches in 24h), burying real deploys;
-  (5) tool headlines print `"complete window"` even when `freshness.truncated` is `true` (e.g. `21` of `333` matched),
-      `instrumentation_status` prints the `dotnet build` / `NAMI001`–`NAMI003` hint for non-.NET services, and
-      `conventions_check` does not report how many distinct names were checked and found clean.
+- Remaining session/observability limits observed live on `nami-mac` (`0085ed1`, 2026-12-17):
+  (1) `sessions_search` without a `service` filter still includes bare non-Claude/non-GenAI logs carrying `session.id`
+      (such as local hook logs or test records) with `0` tokens and `0` cost, because existing transport/conformance
+      tests assert bare `session.id` logs appear;
+  (2) `sessions_get` returns empty `commands`, `commits`, and `test_claims` arrays without distinguishing "none ran"
+      from "not exported by this sender" (for example `agy`, which exports GenAI spans without Claude Code bash/commit
+      log payloads or `cost_usd_micros`);
+  (3) `MSTestAnalysisMode=Recommended` has ~45 pre-existing findings across `IntegrationTests`/`EndToEndTests` (mostly
+      `MSTEST0037`), and `EnableMSTestSourceGeneration` in `IntegrationTests` hits `AOTSG0001` on `static [TestClass]
+      TelemetryLifecycle` (noted in PR #64 `0085ed1`, deferred to its own PR).
 - Other languages are not started. `Nami.Instrumentation` is packed locally and not published to nuget.org (no
   publish workflow yet).
 - `NAMI004` checks generator/library ABI compatibility at compile time only: nothing checks a pre-compiled third-party
