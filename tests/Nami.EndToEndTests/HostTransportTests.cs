@@ -886,6 +886,56 @@ public sealed class HostTransportTests(TestContext context)
 
     [TestMethod]
     [Timeout(90000, CooperativeCancellation = true)]
+    public async Task Headline_NamesAMissingRootSpan_AndHowManyNamesWereChecked()
+    {
+        await using var host = await McpHarness.StartAsync(TestData.HostBinary, false,
+            context.TestTempDirectory ?? throw new InvalidOperationException("Missing test temp directory"),
+            context.CancellationToken);
+
+        async Task<string> HeadlineAsync(string tool, string arguments)
+        {
+            var answer = await host.CallAsync(tool, arguments, context.CancellationToken);
+            var text = Assert.IsExactInstanceOfType<TextContentBlock>(answer.Content[0]).Text;
+            Assert.AreNotEqual(true, answer.IsError, text);
+            return text;
+        }
+
+        var time = TestData.Nanos(TimeProvider.System.GetUtcNow().AddSeconds(-10));
+        using (var resp = await host.SendJsonAsync("traces", OtlpData.Traces(time), context.CancellationToken))
+            Assert.AreEqual(HttpStatusCode.OK, resp.StatusCode);
+
+        var complete = 1.ToString("x32", CultureInfo.InvariantCulture);
+        Assert.DoesNotContain("root_missing", await HeadlineAsync("traces_slowest", "{}"));
+        Assert.DoesNotContain("root missing", await HeadlineAsync("traces_get", $$"""{"trace_id":"{{complete}}"}"""));
+        var clean = await HeadlineAsync("conventions_check", "{}");
+        Assert.MatchesRegex("^conventions_check: checked [1-9][0-9]* distinct names; no deprecated or removed name in the window", clean);
+        Assert.StartsWith("conventions_check: checked 1 distinct name; http.method deprecated",
+            await HeadlineAsync("conventions_check", """{"names":["http.method"]}"""));
+
+        var orphan = JsonNode.Parse(OtlpData.Traces(time, offset: 1))!;
+        orphan["resourceSpans"]![0]!["scopeSpans"]![0]!["spans"]![0]!["parentSpanId"] = "00000000000000ff";
+        using (var resp = await host.SendJsonAsync("traces", orphan.ToJsonString(), context.CancellationToken))
+            Assert.AreEqual(HttpStatusCode.OK, resp.StatusCode);
+
+        // Arrived now, stamped two hours ago: under a filter that matches it, neither line may call traces silent.
+        var late = JsonNode.Parse(OtlpData.Traces(time - 7_200_000_000_000, offset: 2, service: "late",
+            attributes: new JsonArray(OtlpData.Attribute("env", "prod"))))!;
+        using (var resp = await host.SendJsonAsync("traces", late.ToJsonString(), context.CancellationToken))
+            Assert.AreEqual(HttpStatusCode.OK, resp.StatusCode);
+        var filtered = await HeadlineAsync("instrumentation_status",
+            """{"service":"late","signal":"traces","since":"-15m","attributes":[{"key":"env","value":"prod"}]}""");
+        Assert.Contains("traces=no matching events in window", filtered);
+        Assert.Contains("no matching traces with event times in window (late records may have arrived)", filtered);
+        Assert.DoesNotContain("silent", filtered);
+
+        var inFlight = 2.ToString("x32", CultureInfo.InvariantCulture);
+        Assert.Contains("root_missing=true", await HeadlineAsync("traces_slowest", "{}"));
+        Assert.Contains("root missing (in-flight or incomplete trace)",
+            await HeadlineAsync("traces_get", $$"""{"trace_id":"{{inFlight}}"}"""));
+    }
+
+    [TestMethod]
+    [Timeout(90000, CooperativeCancellation = true)]
     public async Task Headline_TruncatedResults_AndCrossPageMaxBytesAndIsoSince_WorkOverMcpHost()
     {
         await using var host = await McpHarness.StartAsync(TestData.HostBinary, false,

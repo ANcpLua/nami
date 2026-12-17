@@ -487,6 +487,60 @@ public sealed class ToolEdgeTests(TestContext context)
         }
     }
 
+    /// <summary>
+    ///     A root span is exported when it ends, so a trace that still runs has only descendants: its name and duration
+    ///     are those of what has arrived. A span without a parent anywhere in the trace ends the doubt, also when an
+    ///     orphan started before it and names the trace.
+    /// </summary>
+    [TestMethod]
+    public async Task Traces_WhoseRootSpanHasNotArrived_SaySo()
+    {
+        var clock = new FakeTimeProvider(TestData.s_now);
+        await using var store = new DuckDbStore(":memory:", timeProvider: clock);
+        var time = TestData.Nanos(TestData.s_now.AddSeconds(-10));
+        static string Id(int number, int width) => number.ToString("x" + width, CultureInfo.InvariantCulture);
+        Task Seed(int trace, int span, int? parent, string operation, ulong start)
+        {
+            var payload = JsonNode.Parse(OtlpData.Traces(start, offset: span - 1, operation: operation))!;
+            var node = payload["resourceSpans"]![0]!["scopeSpans"]![0]!["spans"]![0]!;
+            node["traceId"] = Id(trace, 32);
+            if (parent is { } id) node["parentSpanId"] = Id(id, 16);
+            return StorageTestData.SeedTraces(store, payload.ToJsonString(), context.CancellationToken);
+        }
+
+        await Seed(1, 1, null, "complete", time);
+        await Seed(1, 2, 1, "child of complete", time + 1_000);
+        await Seed(2, 3, 999, "in flight", time);
+        await Seed(2, 4, 3, "grandchild in flight", time + 1_000);
+        await Seed(3, 5, 998, "orphan before the root", time);
+        await Seed(3, 6, null, "late root", time + 1_000);
+        var snapshot = await store.ReadSnapshotAsync("default", ct: context.CancellationToken);
+
+        foreach (var arguments in new[]
+                 {
+                     "{}", """{"attributes":[{"key":"http.request.method","value":"GET"}]}"""
+                 })
+        {
+            var slowest = await RunAsync(store, snapshot, "traces_slowest", arguments);
+            Assert.IsFalse(slowest.IsError, slowest.Content.GetRawText());
+            var rows = slowest.Content.GetProperty("traces").EnumerateArray()
+                .OrderBy(static row => row.GetProperty("trace_id").GetString(), StringComparer.Ordinal)
+                .Select(static row => row.GetProperty("operation").GetString() + "|" +
+                                      (row.TryGetProperty("root_missing", out var missing) ? missing.GetRawText() : "omitted"));
+            Assert.AreSequenceEqual(["complete|omitted", "in flight|true", "orphan before the root|omitted"],
+                rows.ToArray(), arguments);
+        }
+
+        foreach (var (trace, expected) in new[] { (1, "omitted"), (2, "true"), (3, "omitted") })
+        {
+            var answer = await RunAsync(store, snapshot, "traces_get", $$"""{"trace_id":"{{Id(trace, 32)}}"}""");
+            Assert.IsFalse(answer.IsError, answer.Content.GetRawText());
+            Assert.AreEqual(expected,
+                answer.Content.GetProperty("trace").TryGetProperty("root_missing", out var missing) ? missing.GetRawText() : "omitted",
+                $"trace {trace}");
+        }
+    }
+
     [TestMethod]
     public async Task Cursor_ChangingMaxBytesBetweenPages_SucceedsAndCoversAllRows()
     {

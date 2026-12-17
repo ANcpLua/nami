@@ -186,7 +186,8 @@ internal static class TracesSlowestTool
             Operation = t.Operation,
             DurationMs = t.ElapsedNs / 1_000_000d,
             StartedAt = ToolDispatcher.Timestamp(t.StartTimeUnixNano),
-            Status = t.Status
+            Status = t.Status,
+            RootMissing = t.RootMissing ? true : null
         })).ToArray();
         return new ToolRows("traces", traces, query.EvidenceCount, ["traces"],
             ContractFields.For<ProjectedSlowTrace>());
@@ -390,7 +391,8 @@ internal static class TracesGetTool
             Services = [.. spans.Select(static span => span.ServiceName ?? "unknown").Distinct(StringComparer.Ordinal)
                 .Order(StringComparer.Ordinal)],
             HasError = spans.Any(static span => span.StatusCode == 2),
-            Spans = [.. spans.Select(ToolValues.SpanModel)]
+            Spans = [.. spans.Select(ToolValues.SpanModel)],
+            RootMissing = ToolValues.RootMissing(spans, root) ? true : null
         });
         return new ToolRows("trace", [result], spans.Count, ["traces"],
             ContractFields.For<ProjectedTrace>(), Single: true, PagedArrayMember: "spans");
@@ -416,6 +418,13 @@ internal static class ToolValues
         var ids = spans.Select(static s => s.SpanId).ToHashSet(StringComparer.Ordinal);
         return spans.FirstOrDefault(s => s.ParentSpanId is null || !ids.Contains(s.ParentSpanId)) ?? spans[0];
     }
+
+    /// <summary>
+    ///     A root span is exported when it ends: until then, or when it was lost, every stored span has a parent and the
+    ///     span <see cref="FindRootSpan" /> chose has one that is not stored.
+    /// </summary>
+    internal static bool RootMissing(IReadOnlyList<SpanStorageRow> spans, SpanStorageRow root) =>
+        root.ParentSpanId is { } parent && spans.All(span => span.ParentSpanId is not null && span.SpanId != parent);
 
     internal static JsonObject Json<T>(T value)
     {

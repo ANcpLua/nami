@@ -19,8 +19,8 @@ internal readonly record struct WindowSpec(
     {
         if (RelativeOffset is { } offset)
         {
-            var relative = capturedAt - offset;
-            return relative < DateTimeOffset.UnixEpoch ? DateTimeOffset.UnixEpoch : relative;
+            // Compared before it is subtracted: a duration can reach back past the first year of the calendar.
+            return offset >= capturedAt - DateTimeOffset.UnixEpoch ? DateTimeOffset.UnixEpoch : capturedAt - offset;
         }
 
         var absolute = AbsoluteStart ?? DateTimeOffset.UnixEpoch;
@@ -113,7 +113,8 @@ internal sealed record SlowTraceCandidate(
     string Operation,
     ulong ElapsedNs,
     ulong StartTimeUnixNano,
-    string Status);
+    string Status,
+    bool RootMissing);
 
 internal sealed record LogSearchCandidate(
     string LogId,
@@ -196,7 +197,11 @@ internal sealed record SentName(
 internal sealed record NamesSentQueryResult(
     SnapshotHandle Snapshot,
     IReadOnlyList<SentName> Names,
-    long EvidenceCount);
+    long EvidenceCount)
+{
+    /// <summary>A name sent by several services, in several signals or as several kinds is one name.</summary>
+    internal int CheckedCount => Names.Select(static name => name.Name).Distinct(StringComparer.Ordinal).Count();
+}
 
 internal sealed record ObservedSdkCandidate(
     string? TelemetrySdkName,

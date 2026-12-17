@@ -132,6 +132,10 @@
               "error"
             ],
             "description": "error when any span of the trace has status error, otherwise ok when any has status ok, otherwise unset."
+          },
+          "root_missing": {
+            "type": "boolean",
+            "description": "True when no stored span of the trace is without a parent and the span that names the trace has a parent that has not arrived: the trace is still running or incomplete, so operation and duration_ms cover only what arrived. Omitted otherwise."
           }
         },
         "description": "A field projection of SlowTrace; omitted members were not requested.",

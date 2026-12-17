@@ -92,6 +92,16 @@ public sealed class ContractTests
     }
 
     [TestMethod]
+    public void ResolveStart_ADurationLongerThanTheCalendar_StartsAtTheEpoch()
+    {
+        foreach (var since in new[] { "P800000D", "PT20000000H", "-800000d" })
+        {
+            Assert.AreEqual(DateTimeOffset.UnixEpoch,
+                ToolDispatcher.ParseWindowSpec(since, null).ResolveStart(TestData.s_now), since);
+        }
+    }
+
+    [TestMethod]
     public void ParseWindowSpec_Iso8601Durations_MatchesShortRelativeOffsets()
     {
         (string Iso, TimeSpan Expected)[] cases =
@@ -237,6 +247,7 @@ public sealed class ContractTests
         [
             CoverageLimitKind.SignalNeverSeen,
             CoverageLimitKind.SignalSilentInWindow,
+            CoverageLimitKind.SignalNoMatchingEventsInWindow,
             CoverageLimitKind.SignalFilteredEmpty,
             CoverageLimitKind.SignalWatermarkBehind,
             CoverageLimitKind.SignalActiveNoWindowRecords,
@@ -246,6 +257,7 @@ public sealed class ContractTests
         [
             "signal_never_seen",
             "signal_silent_in_window",
+            "signal_no_matching_events_in_window",
             "signal_filtered_empty",
             "signal_watermark_behind",
             "signal_active_no_window_records",

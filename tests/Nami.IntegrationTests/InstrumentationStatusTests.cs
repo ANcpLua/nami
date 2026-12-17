@@ -460,7 +460,7 @@ public sealed class InstrumentationStatusTests(TestContext context)
             Assert.IsFalse(result.IsError, result.Content.GetRawText());
             var limit = Assert.ContainsSingle(result.Content.GetProperty("coverage").GetProperty("coverage_limits")
                 .EnumerateArray()
-                .Where(static l => l.GetProperty("kind").GetString() == "signal_silent_in_window").ToArray());
+                .Where(static l => l.GetProperty("kind").GetString() == "signal_no_matching_events_in_window").ToArray());
             return limit.GetProperty("message").GetString()!;
         }
     }

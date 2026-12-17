@@ -290,6 +290,9 @@ public sealed class ProjectedTrace
     [JsonPropertyName("spans")]
     public IReadOnlyList<Nami.Api.Contracts.OTel.Traces.Span>? Spans { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("root_missing")]
+    public bool? RootMissing { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("trace_id")]
     public string? TraceId { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -391,6 +394,9 @@ public sealed class ProjectedSlowTrace
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("status")]
     public string? Status { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("root_missing")]
+    public bool? RootMissing { get; init; }
 }
 
 public sealed class SlowTrace
@@ -406,6 +412,9 @@ public sealed class SlowTrace
     public required string StartedAt { get; init; }
     [JsonPropertyName("status")]
     public required string Status { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("root_missing")]
+    public bool? RootMissing { get; init; }
 }
 
 public sealed class LogsSearchInput
@@ -619,6 +628,8 @@ public sealed class ConventionsCheckInput
 
 public sealed class ConventionsCheckResult
 {
+    public const long CheckedCountMinimum = 0;
+    public const long CheckedCountMaximum = 9007199254740991;
     [JsonPropertyName("freshness")]
     public required Nami.Api.Contracts.Common.Freshness Freshness { get; init; }
     [JsonPropertyName("snapshot_id")]
@@ -628,6 +639,10 @@ public sealed class ConventionsCheckResult
     public string? NextCursor { get; init; }
     [JsonPropertyName("specifications")]
     public required IReadOnlyList<Nami.Api.Contracts.Tools.SpecificationState> Specifications { get; init; }
+    [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<long>))]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("checked_count")]
+    public long? CheckedCount { get; init; }
     [JsonPropertyName("names")]
     public required IReadOnlyList<Nami.Api.Contracts.Tools.ProjectedCheckedName> Names { get; init; }
 }
@@ -1405,6 +1420,8 @@ public enum CoverageLimitKind
     SignalNeverSeen,
     [JsonStringEnumMemberName("signal_silent_in_window")]
     SignalSilentInWindow,
+    [JsonStringEnumMemberName("signal_no_matching_events_in_window")]
+    SignalNoMatchingEventsInWindow,
     [JsonStringEnumMemberName("signal_filtered_empty")]
     SignalFilteredEmpty,
     [JsonStringEnumMemberName("signal_watermark_behind")]
@@ -1419,6 +1436,7 @@ public static class CoverageLimitKindValues
 {
     public const string SignalNeverSeen = "signal_never_seen";
     public const string SignalSilentInWindow = "signal_silent_in_window";
+    public const string SignalNoMatchingEventsInWindow = "signal_no_matching_events_in_window";
     public const string SignalFilteredEmpty = "signal_filtered_empty";
     public const string SignalWatermarkBehind = "signal_watermark_behind";
     public const string SignalActiveNoWindowRecords = "signal_active_no_window_records";

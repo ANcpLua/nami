@@ -102,6 +102,10 @@ model SlowTrace {
 
   @doc("error when any span of the trace has status error, otherwise ok when any has status ok, otherwise unset.")
   status: "unset" | "ok" | "error";
+
+  @doc("True when no stored span of the trace is without a parent and the span that names the trace has a parent that has not arrived: the trace is still running or incomplete, so operation and duration_ms cover only what arrived. Omitted otherwise.")
+  @encodedName("application/json", "root_missing")
+  rootMissing?: boolean;
 }
 
 @doc("Find log records whose body contains query as literal, case-sensitive text (not a regular expression, no wildcards), newest first, in the window (since, default the last hour). Only the body is searched, not attributes, severity or the service name; narrow by service with service, or by record and resource attributes with session_id or attributes. Each record has its timestamp, severity, body, service and, when the log was written inside a span, trace_id and span_id for traces_get. Prefer several short, distinctive queries (an error code, an exception class name) over one long sentence.")
@@ -169,6 +173,11 @@ model ConventionsCheckInput extends ToolReadInput {
 @jsonSchema
 model ConventionsCheckResult extends ToolResult {
   specifications: SpecificationState[];
+
+  @doc("How many distinct names were judged: without names, the attribute keys and metric names the services sent in the window; with names, the distinct names asked for.")
+  @encodedName("application/json", "checked_count")
+  checkedCount?: Count;
+
   names: ProjectedCheckedName[];
 }
 @doc("One set of conventions at the state this nami was built with.")
@@ -346,6 +355,7 @@ model ObservedScope {
 enum CoverageLimitKind {
   signalNeverSeen: "signal_never_seen",
   signalSilentInWindow: "signal_silent_in_window",
+  signalNoMatchingEventsInWindow: "signal_no_matching_events_in_window",
   signalFilteredEmpty: "signal_filtered_empty",
   signalWatermarkBehind: "signal_watermark_behind",
   signalActiveNoWindowRecords: "signal_active_no_window_records",

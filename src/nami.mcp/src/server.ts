@@ -221,8 +221,10 @@ function conventionsHeadline(result: Record<string, unknown>): string {
     : `${unread} of ${all.length} rows without name or status, which fields left out; ask with both to judge them`;
   const freshness = isRecord(result.freshness) ? result.freshness : {};
   const incomplete = freshness.complete === true ? "" : windowStatus(freshness);
+  const count = result.checked_count;
+  const checked = typeof count === "number" ? `checked ${count} distinct ${count === 1 ? "name" : "names"}` : "";
   const next = result.next_cursor ? " Repeat conventions_check with next_cursor as cursor." : "";
-  return `conventions_check: ${[verdict, missing, incomplete].filter(Boolean).join("; ")}. Judged by ${states.join("; ")}.${next}`;
+  return `conventions_check: ${[checked, verdict, missing, incomplete].filter(Boolean).join("; ")}. Judged by ${states.join("; ")}.${next}`;
 }
 const DOTNET_SCOPE_PREFIXES = ["Nami.", "Microsoft.", "System."];
 
@@ -260,11 +262,14 @@ function instrumentationHeadline(result: Record<string, unknown>): string {
     omitted.push("scopes");
   }
 
+  // A filtered signal is "silent" by event time only; late or clock-skewed records may just have arrived.
+  const noMatchingEvents = new Set((Array.isArray(coverage.coverage_limits) ? coverage.coverage_limits : [])
+    .filter(isRecord).filter((entry) => entry.kind === "signal_no_matching_events_in_window").map((entry) => entry.signal));
   let signalsSummary = "";
   if (Array.isArray(coverage.signals)) {
     const entries = coverage.signals.filter(isRecord)
       .filter((entry) => typeof entry.signal === "string" && typeof entry.kind === "string")
-      .map((entry) => `${entry.signal}=${entry.kind}`);
+      .map((entry) => `${entry.signal}=${noMatchingEvents.has(entry.signal) ? "no matching events in window" : entry.kind}`);
     if (entries.length > 0) signalsSummary = `signals: ${entries.join(", ")}`;
   } else {
     omitted.push("signals");
@@ -279,6 +284,7 @@ function instrumentationHeadline(result: Record<string, unknown>): string {
     const neverSeen = byKind("signal_never_seen");
     const silentInWindow = byKind("signal_silent_in_window");
     const filteredEmpty = byKind("signal_filtered_empty");
+    const noEventsInWindow = byKind("signal_no_matching_events_in_window");
     const activeNoWindow = byKind("signal_active_no_window_records");
     const watermarkBehind = byKind("signal_watermark_behind");
     const allBehind = [
@@ -288,6 +294,7 @@ function instrumentationHeadline(result: Record<string, unknown>): string {
     const limitNotes: string[] = [];
     if (neverSeen.length > 0) limitNotes.push(`no ${neverSeen.join(", ")} arrived (nothing arrived)`);
     if (silentInWindow.length > 0) limitNotes.push(`${silentInWindow.join(", ")} silent in window`);
+    if (noEventsInWindow.length > 0) limitNotes.push(`no matching ${noEventsInWindow.join(", ")} with event times in window (late records may have arrived)`);
     if (filteredEmpty.length > 0) limitNotes.push(`${filteredEmpty.join(", ")} matched no records under filter`);
     if (activeNoWindow.length > 0) limitNotes.push(`${activeNoWindow.join(", ")} active by receipt time with no records in window`);
     if (allBehind.length > 0) limitNotes.push(`${allBehind.join(", ")} behind window; ask again after ingestion catches up`);
@@ -314,7 +321,7 @@ function headline(name: string, result: Record<string, unknown>, error: boolean)
   const rows = Object.entries(result).flatMap(([key, value]) =>
     key === "trace" || key === "session" ? [value] : Array.isArray(value) ? value.slice(0, 3) : []);
   const details = rows.filter(isRecord).map((row) => Object.entries(row)
-    .filter(([key]) => ["service", "trace_id", "example_trace_id", "error_type", "operation", "kind", "count", "session_id", "agent_name", "model", "cost_usd_micros", "tool_call_count"].includes(key))
+    .filter(([key]) => ["service", "trace_id", "example_trace_id", "error_type", "operation", "root_missing", "kind", "count", "session_id", "agent_name", "model", "cost_usd_micros", "tool_call_count"].includes(key))
     // Cut by code points: a cut inside a surrogate pair would leave text that is not valid Unicode.
     .slice(0, 4).map(([key, value]) => `${key}=${[...JSON.stringify(value)].slice(0, 96).join("")}`).join(", ")).filter(Boolean);
   const next = result.next_cursor ? `Repeat ${name} with next_cursor as cursor.`
@@ -322,11 +329,13 @@ function headline(name: string, result: Record<string, unknown>, error: boolean)
     : name === "sessions_search" ? "Next: sessions_get for a listed session_id."
     : name === "sessions_get" ? "Next: sessions_search for other sessions, or traces_get for a recorded trace_id."
     : "Next: traces_get for a listed trace_id.";
+  const rootMissing = name === "traces_get" && isRecord(result.trace) && result.trace.root_missing === true
+    ? " root missing (in-flight or incomplete trace);" : "";
   const unit = freshness.returned === 1 ? "result" : "results";
   const countSummary = freshness.truncated === true
     ? typeof freshness.matched === "number" && typeof freshness.returned === "number" && freshness.matched > freshness.returned
       ? `${freshness.returned} of ${freshness.matched} results (truncated)`
       : `${freshness.returned} ${unit} (truncated)`
     : `${freshness.returned} ${unit}`;
-  return `${name}: ${countSummary}; ${windowStatus(freshness)}. ${details.join("; ")} ${next}`;
+  return `${name}: ${countSummary}; ${windowStatus(freshness)}.${rootMissing} ${details.join("; ")} ${next}`;
 }

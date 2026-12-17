@@ -264,7 +264,7 @@ internal sealed partial class DuckDbStore
         "  SELECT s.trace_id, s.span_id, s.parent_span_id, s.name, s.start_time_unix_nano, s.end_time_unix_nano, s.status_code " +
         "  FROM window_traces s INNER JOIN matching_traces m ON m.trace_id = s.trace_id" +
         "), roots AS (" +
-        "  SELECT s.trace_id, s.span_id, s.name, s.start_time_unix_nano, s.end_time_unix_nano, s.status_code, " +
+        "  SELECT s.trace_id, s.span_id, s.parent_span_id, s.name, s.start_time_unix_nano, s.end_time_unix_nano, s.status_code, " +
         "    CASE WHEN s.parent_span_id IS NULL THEN 0 " +
         "         WHEN NOT EXISTS (SELECT 1 FROM trace_spans p WHERE p.trace_id = s.trace_id AND p.span_id = s.parent_span_id) THEN 0 " +
         "         ELSE 1 END AS root_rank " +
@@ -273,12 +273,13 @@ internal sealed partial class DuckDbStore
         "  SELECT trace_id, arg_min(name, (root_rank, start_time_unix_nano, span_id)) AS root_name, " +
         "    min(start_time_unix_nano) AS trace_start, " +
         "    CASE WHEN max(end_time_unix_nano) > min(start_time_unix_nano) THEN max(end_time_unix_nano) - min(start_time_unix_nano) ELSE 0::UBIGINT END AS elapsed_ns, " +
-        "    CASE WHEN bool_or(status_code = 2) THEN 'error' WHEN bool_or(status_code = 1) THEN 'ok' ELSE 'unset' END AS status " +
+        "    CASE WHEN bool_or(status_code = 2) THEN 'error' WHEN bool_or(status_code = 1) THEN 'ok' ELSE 'unset' END AS status, " +
+        "    bool_and(parent_span_id IS NOT NULL) AND bool_or(root_rank = 0) AS root_missing " +
         "  FROM roots GROUP BY trace_id" +
         "), filtered AS (" +
-        "  SELECT trace_id, root_name, elapsed_ns, trace_start, status FROM per_trace " +
+        "  SELECT trace_id, root_name, elapsed_ns, trace_start, status, root_missing FROM per_trace " +
         "  WHERE trace_start >= $3 AND trace_start < $4 AND ($5 IS NULL OR root_name = $5)" +
-        ") SELECT trace_id, root_name, elapsed_ns, trace_start, status, count(*) OVER () AS matched_count " +
+        ") SELECT trace_id, root_name, elapsed_ns, trace_start, status, count(*) OVER () AS matched_count, root_missing " +
         "FROM filtered ORDER BY elapsed_ns DESC, trace_id ASC LIMIT $6";
 
     internal const string TracesSlowestCandidatesSql =
@@ -310,6 +311,7 @@ internal sealed partial class DuckDbStore
             SELECT
                 s.trace_id,
                 s.span_id,
+                s.parent_span_id,
                 s.name,
                 s.start_time_unix_nano,
                 s.end_time_unix_nano,
@@ -336,12 +338,13 @@ internal sealed partial class DuckDbStore
                 CASE WHEN bool_or(status_code = 2) THEN 'error'
                      WHEN bool_or(status_code = 1) THEN 'ok'
                      ELSE 'unset' END AS status,
+                bool_and(parent_span_id IS NOT NULL) AND bool_or(root_rank = 0) AS root_missing,
                 coalesce(bool_or($2 IS NULL OR service_name = $2), false) AS matches_service
             FROM roots
             GROUP BY trace_id
         ),
         filtered AS (
-            SELECT trace_id, root_name, elapsed_ns, trace_start, status
+            SELECT trace_id, root_name, elapsed_ns, trace_start, status, root_missing
             FROM per_trace
             WHERE trace_start >= $3 AND trace_start < $4
               AND matches_service
@@ -353,7 +356,8 @@ internal sealed partial class DuckDbStore
             elapsed_ns,
             trace_start,
             status,
-            count(*) OVER () AS matched_count
+            count(*) OVER () AS matched_count,
+            root_missing
         FROM filtered
         ORDER BY elapsed_ns DESC, trace_id ASC
         LIMIT $6
@@ -950,7 +954,8 @@ internal sealed partial class DuckDbStore
                     reader.GetString(1),
                     DuckDbValueReader.Read<ulong>(reader, 2, 0),
                     DuckDbValueReader.Read<ulong>(reader, 3, 0),
-                    reader.GetString(4)));
+                    reader.GetString(4),
+                    reader.GetBoolean(6)));
                 matched = Convert.ToInt32(reader.GetInt64(5), CultureInfo.InvariantCulture);
             }
         }
@@ -1051,21 +1056,25 @@ internal sealed partial class DuckDbStore
                 continue;
 
             var root = list[0];
+            var orphaned = false;
             for (var i = 0; i < list.Count; i++)
             {
                 if (list[i].ParentSpanId is null || !ids.Contains(list[i].ParentSpanId!))
                 {
                     root = list[i];
+                    orphaned = root.ParentSpanId is not null;
                     break;
                 }
             }
+
+            var rootMissing = orphaned && list.TrueForAll(static span => span.ParentSpanId is not null);
 
             if (operation is not null && root.Name != operation)
                 continue;
 
             var elapsed = traceEnd > traceStart ? traceEnd - traceStart : 0UL;
             var status = hasError ? "error" : hasOk ? "ok" : "unset";
-            ranked.Add(new SlowTraceCandidate(root.TraceId, root.Name, elapsed, traceStart, status));
+            ranked.Add(new SlowTraceCandidate(root.TraceId, root.Name, elapsed, traceStart, status, rootMissing));
         }
 
         ranked.Sort(static (left, right) =>

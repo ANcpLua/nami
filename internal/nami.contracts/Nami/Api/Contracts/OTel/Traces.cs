@@ -176,4 +176,7 @@ public sealed class Trace
     public required bool HasError { get; init; }
     [JsonPropertyName("spans")]
     public required IReadOnlyList<Nami.Api.Contracts.OTel.Traces.Span> Spans { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("root_missing")]
+    public bool? RootMissing { get; init; }
 }

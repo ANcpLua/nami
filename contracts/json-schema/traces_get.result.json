@@ -626,6 +626,10 @@
           },
           "description": "All spans in this trace"
         },
+        "root_missing": {
+          "type": "boolean",
+          "description": "True when no stored span of the trace is without a parent and root_span names a parent that has not arrived: the trace is still running or incomplete, so its duration and root_span cover only what arrived. Omitted otherwise."
+        },
         "trace_id": {
           "type": "string",
           "minLength": 32,

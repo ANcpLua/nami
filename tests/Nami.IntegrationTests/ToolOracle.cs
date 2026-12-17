@@ -294,7 +294,8 @@ internal static class ToolOracle
                 DurationMs = ToolValues.Elapsed(t.Start, t.End) / 1_000_000d,
                 StartedAt = ToolDispatcher.Timestamp(t.Start),
                 Status = t.Spans.Any(static s => s.StatusCode == 2) ? "error" :
-                    t.Spans.Any(static s => s.StatusCode == 1) ? "ok" : "unset"
+                    t.Spans.Any(static s => s.StatusCode == 1) ? "ok" : "unset",
+                RootMissing = ToolValues.RootMissing(t.Spans, t.Root) ? true : null
             })).ToArray();
         return new ToolRows("traces", traces, snapshot.Spans.Count, ["traces"],
             ContractFields.For<ProjectedSlowTrace>());

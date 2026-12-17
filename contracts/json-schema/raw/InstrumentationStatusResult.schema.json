@@ -426,6 +426,7 @@
             "enum": [
                 "signal_never_seen",
                 "signal_silent_in_window",
+                "signal_no_matching_events_in_window",
                 "signal_filtered_empty",
                 "signal_watermark_behind",
                 "signal_active_no_window_records",
