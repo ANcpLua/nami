@@ -123,8 +123,9 @@ Alexander prefers a plain list of what works, what does not and what nobody has 
   (3) `traces_slowest` / `traces_get` carry no `in_flight` / missing-root flag when a trace is still running (an
       in-flight trace was named after its 26 ms child span and grew from 8.1 s to 11.8 s across snapshots), and
       `traces_get` cursor mismatches do not name which parameter (`max_bytes`) differed;
-  (4) `changes_recent` counts every initial resource observation / language-server restart as a `kind: version` change
-      with no `from` value (`1,012` rows in 24h), burying real deploy changes;
+  (4) `changes_recent` tracks a single `prior` value per `service.name`, so concurrent instances running two versions
+      during a rolling upgrade (observed on `claude-code` `2.1.347` and `2.1.348` on 2026-12-16) emit alternating
+      flip-flop `kind: version` rows (`1,010` matches in 24h), burying real deploys;
   (5) tool headlines print `"complete window"` even when `freshness.truncated` is `true` (e.g. `21` of `333` matched),
       `instrumentation_status` prints the `dotnet build` / `NAMI001`–`NAMI003` hint for non-.NET services, and
       `conventions_check` does not report how many distinct names were checked and found clean.
