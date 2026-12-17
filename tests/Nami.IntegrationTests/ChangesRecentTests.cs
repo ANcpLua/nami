@@ -10,12 +10,16 @@ namespace Nami.IntegrationTests;
 [TestCategory("Integration")]
 public sealed class ChangesRecentTests(TestContext context)
 {
-    private async Task SeedVersionAsync(DuckDbStore store, FakeTimeProvider clock, string service, string version)
+    // Storage keeps a resource row only when the service's resource differs from its last one, so a seed that
+    // repeats the last resource of its service leaves no row. Instances tell side-by-side processes apart.
+    private async Task SeedVersionAsync(DuckDbStore store, FakeTimeProvider clock, string service, string? version,
+        string? instance = null)
     {
         var time = TestData.Nanos(clock.GetUtcNow());
         var tracePayload = JsonNode.Parse(OtlpData.Traces(time, service: service))!;
-        tracePayload["resourceSpans"]![0]!["resource"]!["attributes"]!.AsArray()
-            .Add((JsonNode)OtlpData.Attribute("service.version", version));
+        var attributes = tracePayload["resourceSpans"]![0]!["resource"]!["attributes"]!.AsArray();
+        if (version is not null) attributes.Add((JsonNode)OtlpData.Attribute("service.version", version));
+        if (instance is not null) attributes.Add((JsonNode)OtlpData.Attribute("service.instance.id", instance));
         await StorageTestData.SeedTraces(store, tracePayload.ToJsonString(), context.CancellationToken);
     }
 
@@ -72,10 +76,9 @@ public sealed class ChangesRecentTests(TestContext context)
 
         await SeedVersionAsync(store, clock, "checkout", "1.0.0");
         clock.Advance(TimeSpan.FromMinutes(1));
+        // 2.0.0 alone for 20 minutes: its exports repeat its resource and leave no further row.
         await SeedVersionAsync(store, clock, "checkout", "2.0.0");
-        clock.Advance(TimeSpan.FromMinutes(19));
-        await SeedVersionAsync(store, clock, "checkout", "2.0.0");
-        clock.Advance(TimeSpan.FromMinutes(1));
+        clock.Advance(TimeSpan.FromMinutes(20));
         await SeedVersionAsync(store, clock, "checkout", "1.0.0");
 
         var changes = await RunChangesChronologicalAsync(store, clock);
@@ -90,16 +93,19 @@ public sealed class ChangesRecentTests(TestContext context)
     }
 
     [TestMethod]
-    public async Task ChangesRecent_IdleServiceUpgradeAfterCoexistWindow_PreservesFrom()
+    public async Task ChangesRecent_VersionBackAfterResourceWithoutIt_EmitsNoSelfTransition()
     {
         var clock = new FakeTimeProvider(TestData.s_now);
         await using var store = new DuckDbStore(":memory:", timeProvider: clock);
 
         await SeedVersionAsync(store, clock, "checkout", "1.0.0");
+        clock.Advance(TimeSpan.FromMinutes(1));
+        // A resource without service.version for two hours: 1.0.0 is last seen here and leaves the window.
+        await SeedVersionAsync(store, clock, "checkout", null);
         clock.Advance(TimeSpan.FromHours(2));
-        // Same version after >15m idle must not emit a self-transition (1.0.0 -> 1.0.0).
+        // The same version again is no change (1.0.0 -> 1.0.0).
         await SeedVersionAsync(store, clock, "checkout", "1.0.0");
-        clock.Advance(TimeSpan.FromHours(2));
+        clock.Advance(TimeSpan.FromHours(1));
         await SeedVersionAsync(store, clock, "checkout", "2.0.0");
 
         var changes = await RunChangesChronologicalAsync(store, clock, "{\"since\":\"-5h\"}");
@@ -113,20 +119,80 @@ public sealed class ChangesRecentTests(TestContext context)
     }
 
     [TestMethod]
-    public async Task ChangesRecent_OlderVersionSurvivesAfterNewerStops_UpdatesPriorBeforeNextUpgrade()
+    public async Task ChangesRecent_SteadyVersionThenRollingUpgrade_EmitsOneUpgradeAndTheNextFromIt()
     {
         var clock = new FakeTimeProvider(TestData.s_now);
         await using var store = new DuckDbStore(":memory:", timeProvider: clock);
 
-        await SeedVersionAsync(store, clock, "checkout", "1.0.0");
+        // One row for an hour of 1.0.0: it is seen until the next row, not only when it first appeared.
+        await SeedVersionAsync(store, clock, "checkout", "1.0.0", "a");
+        clock.Advance(TimeSpan.FromHours(1));
+        await SeedVersionAsync(store, clock, "checkout", "2.0.0", "b");
+        clock.Advance(TimeSpan.FromSeconds(10));
+        await SeedVersionAsync(store, clock, "checkout", "1.0.0", "a");
+        clock.Advance(TimeSpan.FromSeconds(10));
+        // Instance a stops; b's exports repeat its resource until 3.0.0 arrives.
+        await SeedVersionAsync(store, clock, "checkout", "2.0.0", "b");
+        clock.Advance(TimeSpan.FromHours(2));
+        await SeedVersionAsync(store, clock, "checkout", "3.0.0", "c");
+
+        var changes = await RunChangesChronologicalAsync(store, clock, "{\"since\":\"-5h\"}");
+        Assert.AreSequenceEqual(
+            new (string? From, string To)[]
+            {
+                (null, "1.0.0"),
+                ("1.0.0", "2.0.0"),
+                ("2.0.0", "3.0.0")
+            },
+            changes);
+    }
+
+    [TestMethod]
+    public async Task ChangesRecent_SwitchBackWithinCoexistWindow_IsReportedOnceTheWindowPasses()
+    {
+        var clock = new FakeTimeProvider(TestData.s_now);
+        await using var store = new DuckDbStore(":memory:", timeProvider: clock);
+
+        await SeedVersionAsync(store, clock, "checkout", "main");
         clock.Advance(TimeSpan.FromMinutes(1));
-        await SeedVersionAsync(store, clock, "checkout", "2.0.0");
-        clock.Advance(TimeSpan.FromMinutes(9));
-        await SeedVersionAsync(store, clock, "checkout", "1.0.0");
-        clock.Advance(TimeSpan.FromMinutes(10));
-        await SeedVersionAsync(store, clock, "checkout", "1.0.0");
+        await SeedVersionAsync(store, clock, "checkout", "feature");
+        clock.Advance(TimeSpan.FromMinutes(4));
+        await SeedVersionAsync(store, clock, "checkout", "main");
+
+        // Within the window a switch back is not told from instances side by side.
+        clock.Advance(TimeSpan.FromMinutes(5));
+        Assert.AreSequenceEqual(
+            new (string? From, string To)[] { (null, "main"), ("main", "feature") },
+            await RunChangesChronologicalAsync(store, clock));
+
+        clock.Advance(TimeSpan.FromMinutes(20));
+        var changes = await RunChangesChronologicalAsync(store, clock);
+        Assert.AreSequenceEqual(
+            new (string? From, string To)[] { (null, "main"), ("main", "feature"), ("feature", "main") },
+            changes);
+
+        clock.Advance(TimeSpan.FromMinutes(5));
+        await SeedVersionAsync(store, clock, "checkout", "release");
+        Assert.AreSequenceEqual(
+            new (string? From, string To)[]
+                { (null, "main"), ("main", "feature"), ("feature", "main"), ("main", "release") },
+            await RunChangesChronologicalAsync(store, clock));
+    }
+
+    [TestMethod]
+    public async Task ChangesRecent_NewerVersionStopsWhileOlderRuns_ReportsTheReturnBeforeTheNextUpgrade()
+    {
+        var clock = new FakeTimeProvider(TestData.s_now);
+        await using var store = new DuckDbStore(":memory:", timeProvider: clock);
+
+        await SeedVersionAsync(store, clock, "checkout", "1.0.0", "a");
         clock.Advance(TimeSpan.FromMinutes(1));
-        await SeedVersionAsync(store, clock, "checkout", "3.0.0");
+        await SeedVersionAsync(store, clock, "checkout", "2.0.0", "b");
+        clock.Advance(TimeSpan.FromSeconds(15));
+        // Instance b stops; a's exports repeat its resource for 20 minutes.
+        await SeedVersionAsync(store, clock, "checkout", "1.0.0", "a");
+        clock.Advance(TimeSpan.FromMinutes(20));
+        await SeedVersionAsync(store, clock, "checkout", "3.0.0", "c");
 
         var changes = await RunChangesChronologicalAsync(store, clock);
         Assert.AreSequenceEqual(
@@ -134,6 +200,7 @@ public sealed class ChangesRecentTests(TestContext context)
             {
                 (null, "1.0.0"),
                 ("1.0.0", "2.0.0"),
+                ("2.0.0", "1.0.0"),
                 ("1.0.0", "3.0.0")
             },
             changes);
