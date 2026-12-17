@@ -178,12 +178,21 @@ public sealed class InstrumentationAnalyzer : DiagnosticAnalyzer
         if (call is not (IInvocationOperation or IObjectCreationOperation)) return;
         var builds = call is IInvocationOperation invocation && ChatClientShapes.IsBuild(invocation.TargetMethod);
         // A method of the application that takes the builder builds or extends it if it does so to its parameter.
+        // The body of a generic method names the parameter of the definition. Where no one body is known to run, the
+        // call is judged by what it returns.
         var taken = argument?.Parameter is { } parameter &&
-                    SymbolEqualityComparer.Default.Equals(parameter.ContainingAssembly, context.Compilation.Assembly)
-            ? parameter
+                    SymbolEqualityComparer.Default.Equals(parameter.ContainingAssembly, context.Compilation.Assembly) &&
+                    HasOneBody(parameter.ContainingSymbol)
+            ? parameter.OriginalDefinition
             : null;
         builders.Add(new BuilderUse(builder, call, builds, taken));
     }
+
+    private static bool HasOneBody(ISymbol owner) =>
+        owner is IMethodSymbol { IsAbstract: false, IsExtern: false, MethodKind: not MethodKind.DelegateInvoke } method &&
+        method.ContainingType?.TypeKind != TypeKind.Interface &&
+        !((method.IsVirtual || method.IsOverride) && !method.IsSealed && method.ContainingType?.IsSealed != true) &&
+        !method.OriginalDefinition.DeclaringSyntaxReferences.IsEmpty;
 
     private static ISymbol? HolderOf(IOperation operation) => operation switch
     {

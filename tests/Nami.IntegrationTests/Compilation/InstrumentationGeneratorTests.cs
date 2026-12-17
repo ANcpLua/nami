@@ -845,6 +845,65 @@ public sealed partial class InstrumentationGeneratorTests(TestContext context)
         AssertReportedShapes(Program, build.Output);
     }
 
+    [TestMethod]
+    [Timeout(300_000, CooperativeCancellation = true)]
+    public async Task LateLayer_ThroughAGenericOrAnInterfaceMethod_IsReported()
+    {
+        const string Program = """
+                               using Microsoft.Extensions.AI;
+
+                               _ = Cases.Generic(new SilentModel().AsBuilder());
+                               _ = Cases.Interface(new SilentModel().AsBuilder(), new Tools());
+                               _ = Cases.BuiltByGenericHelper(new SilentModel().AsBuilder());
+
+                               internal interface ILayer
+                               {
+                                   ChatClientBuilder Apply(ChatClientBuilder builder);
+                               }
+
+                               internal sealed class Tools : ILayer
+                               {
+                                   public ChatClientBuilder Apply(ChatClientBuilder builder) => builder.UseFunctionInvocation();
+                               }
+
+                               internal static class Cases
+                               {
+                                   public static IChatClient Generic(ChatClientBuilder builder)
+                                   {
+                                       builder.Build();
+                                       Add<int>(builder); // NAMI002 Perhaps not
+                                       return builder.Build();
+                                   }
+
+                                   public static IChatClient Interface(ChatClientBuilder builder, ILayer layer)
+                                   {
+                                       builder.Build();
+                                       layer.Apply(builder); // NAMI002 Perhaps not
+                                       return builder.Build();
+                                   }
+
+                                   public static IChatClient BuiltByGenericHelper(ChatClientBuilder builder)
+                                   {
+                                       Finish<int>(builder);
+                                       builder.UseFunctionInvocation(); // NAMI002 Perhaps not
+                                       return builder.Build();
+                                   }
+
+                                   private static ChatClientBuilder Add<T>(ChatClientBuilder builder) => builder.UseFunctionInvocation();
+                                   private static void Finish<T>(ChatClientBuilder builder) => builder.Build();
+                               }
+                               """;
+
+        await using var project = new FixtureProject("LateLayerDispatch");
+        Application(project, Program).AddSource("SilentModel.cs", SilentModel)
+            .WithProperty("TreatWarningsAsErrors", "false");
+
+        var build = await project.BuildAsync(context.CancellationToken);
+
+        Assert.AreEqual(0, build.ExitCode, build.Output + build.Error);
+        AssertReportedShapes(Program, build.Output);
+    }
+
     private static void AssertReportedShapes(string program, string output)
     {
         var expected = program.Split('\n').Index().Where(static line => line.Item.Contains("// NAMI002", StringComparison.Ordinal))
