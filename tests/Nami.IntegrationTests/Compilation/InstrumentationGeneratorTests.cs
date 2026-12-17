@@ -927,7 +927,7 @@ public sealed partial class InstrumentationGeneratorTests(TestContext context)
         await using var newerLibrary = new FixtureProject("Nami.Instrumentation");
         newerLibrary.WithProperty("OutputType", "Library").WithProperty("Version", "0.2.0")
             .AddSource("Runtime.cs", """
-                [assembly: System.Reflection.AssemblyMetadata("Nami.Instrumentation.AbiVersion", "2")]
+                [assembly: System.Reflection.AssemblyMetadata("Nami.Instrumentation.AbiVersion", "3")]
                 namespace Nami.Instrumentation;
                 public static class NamiInstrumentation
                 {
@@ -950,7 +950,7 @@ public sealed partial class InstrumentationGeneratorTests(TestContext context)
         var newerBuild = await newerConsumer.BuildAsync(context.CancellationToken);
         Assert.AreNotEqual(0, newerBuild.ExitCode, newerBuild.Output + newerBuild.Error);
         Assert.Contains(
-            $"error NAMI004: Nami.Instrumentation.Generators {generatorVersion} (ABI 1) does not match Nami.Instrumentation 0.2.0 (ABI 2).",
+            $"error NAMI004: Nami.Instrumentation.Generators {generatorVersion} (ABI 2) does not match Nami.Instrumentation 0.2.0 (ABI 3).",
             newerBuild.Output);
         Assert.DoesNotContain("NAMI002", newerBuild.Output);
         Assert.DoesNotContain("CS0117", newerBuild.Output);
@@ -978,14 +978,14 @@ public sealed partial class InstrumentationGeneratorTests(TestContext context)
         var unversionedBuild = await unversionedConsumer.BuildAsync(context.CancellationToken);
         Assert.AreNotEqual(0, unversionedBuild.ExitCode, unversionedBuild.Output + unversionedBuild.Error);
         Assert.Contains(
-            $"error NAMI004: Nami.Instrumentation.Generators {generatorVersion} (ABI 1) does not match Nami.Instrumentation 0.0.1 (no ABI version).",
+            $"error NAMI004: Nami.Instrumentation.Generators {generatorVersion} (ABI 2) does not match Nami.Instrumentation 0.0.1 (no ABI version).",
             unversionedBuild.Output);
 
         // Even when a future ABI renames NamiInstrumentation, the assembly name and ABI metadata still stop the build.
         await using var renamedLibrary = new FixtureProject("Nami.Instrumentation");
         renamedLibrary.WithProperty("OutputType", "Library").WithProperty("Version", "2.0.0")
             .AddSource("Runtime.cs", """
-                [assembly: System.Reflection.AssemblyMetadata("Nami.Instrumentation.AbiVersion", "2")]
+                [assembly: System.Reflection.AssemblyMetadata("Nami.Instrumentation.AbiVersion", "3")]
                 namespace Nami.Instrumentation;
                 public static class RenamedRuntime;
                 """);
@@ -1000,7 +1000,7 @@ public sealed partial class InstrumentationGeneratorTests(TestContext context)
         var renamedBuild = await renamedConsumer.BuildAsync(context.CancellationToken);
         Assert.AreNotEqual(0, renamedBuild.ExitCode, renamedBuild.Output + renamedBuild.Error);
         Assert.Contains(
-            $"error NAMI004: Nami.Instrumentation.Generators {generatorVersion} (ABI 1) does not match Nami.Instrumentation 2.0.0 (ABI 2).",
+            $"error NAMI004: Nami.Instrumentation.Generators {generatorVersion} (ABI 2) does not match Nami.Instrumentation 2.0.0 (ABI 3).",
             renamedBuild.Output);
     }
 

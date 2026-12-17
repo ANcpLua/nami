@@ -10,7 +10,8 @@ namespace Nami.Instrumentation.Generators;
 
 /// <summary>
 ///     Names what nami's instrumentation does not cover (docs/specs/instrumentation.md): NAMI001 a library version
-///     nobody has tried, NAMI002 a call shape that is not reported, NAMI003 an application with an export of its own.
+///     nobody has tried, NAMI002 a call shape that is not reported, NAMI003 an application with an export of its own, NAMI005 a logging
+///     setup where nami cannot add its logger provider.
 ///     An analyzer and not the generator says it: it reads the trees the compiler has bound already, and a
 ///     <c>#pragma</c> at the place silences it.
 /// </summary>
@@ -56,8 +57,13 @@ public sealed class InstrumentationAnalyzer : DiagnosticAnalyzer
         "Send this export to nami too (AddSource(\"*\") and AddMeter(\"*\") hear every library), or set the MSBuild property NamiExport: false keeps it this way, true starts nami's export beside this one.",
         Category, DiagnosticSeverity.Warning, true);
 
+    private static readonly DiagnosticDescriptor s_unreachedLogging = new("NAMI005",
+        "A logging setup nami does not reach",
+        "Logs not reported by nami: {0}",
+        Category, DiagnosticSeverity.Warning, true);
+
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } =
-        [s_untriedVersion, s_unsupportedShape, s_ownExport];
+        [s_untriedVersion, s_unsupportedShape, s_ownExport, s_unreachedLogging];
 
     public override void Initialize(AnalysisContext context)
     {
@@ -69,10 +75,14 @@ public sealed class InstrumentationAnalyzer : DiagnosticAnalyzer
             if (abi.State == RuntimeAbiState.Mismatched) return;
             var referencesRuntime = abi.State == RuntimeAbiState.Matched;
             start.RegisterCompilationEndAction(NameLibraries);
-            if (start.Compilation.Options.OutputKind is OutputKind.ConsoleApplication or OutputKind.WindowsApplication &&
-                referencesRuntime &&
-                ExportChoice.From(start.Options.AnalyzerConfigOptionsProvider.GlobalOptions) is null)
+            var executable = start.Compilation.Options.OutputKind is OutputKind.ConsoleApplication or OutputKind.WindowsApplication;
+            var choice = ExportChoice.From(start.Options.AnalyzerConfigOptionsProvider.GlobalOptions);
+            if (executable && referencesRuntime && choice is null)
                 start.RegisterOperationAction(NameOwnExport, OperationKind.Invocation);
+            // Where nami exports, its logger provider is added where the application builds its loggers; these build them
+            // where no call of the application's can be intercepted.
+            if (executable && referencesRuntime && choice is not false)
+                start.RegisterOperationAction(NameUnreachedLogging, OperationKind.Invocation, OperationKind.ObjectCreation);
             if (start.Compilation.GetTypeByMetadataName("Microsoft.Extensions.AI.ChatClientBuilder") is null) return;
 
             // Asked of every variable, field and call of the application, so each type is looked at once.
@@ -154,6 +164,21 @@ public sealed class InstrumentationAnalyzer : DiagnosticAnalyzer
     {
         if (OpenTelemetrySetup.Is(((IInvocationOperation)context.Operation).TargetMethod))
             context.ReportDiagnostic(Diagnostic.Create(s_ownExport, context.Operation.Syntax.GetLocation()));
+    }
+
+    private static void NameUnreachedLogging(OperationAnalysisContext context)
+    {
+        var reason = context.Operation switch
+        {
+            IInvocationOperation { TargetMethod: { Name: "Create", IsStatic: true } method }
+                when method.ContainingType?.ToDisplayString() == "Microsoft.AspNetCore.Builder.WebApplication" =>
+                "WebApplication.Create builds the application before nami can add its logger provider. Call WebApplication.CreateBuilder(args).Build() instead",
+            IObjectCreationOperation { Type: { } type } when type.ToDisplayString() == "Microsoft.Extensions.Logging.LoggerFactory" =>
+                "a LoggerFactory made with new keeps the providers it is given. Make it with LoggerFactory.Create, or take it from a host",
+            _ => null
+        };
+        if (reason is not null)
+            context.ReportDiagnostic(Diagnostic.Create(s_unreachedLogging, context.Operation.Syntax.GetLocation(), reason));
     }
 
     /// <summary>The calls that build a chat client and, for <see cref="LateLayers" />, where a variable's builder is built or extended.</summary>

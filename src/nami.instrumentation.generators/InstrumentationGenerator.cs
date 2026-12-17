@@ -9,9 +9,9 @@ namespace Nami.Instrumentation.Generators;
 
 /// <summary>
 ///     Gives an application nami's instrumentation without a line written by its developer
-///     (docs/specs/instrumentation.md): a module initializer that starts the export, and one interceptor where the
-///     application builds a chat client, which switches on the telemetry Microsoft.Extensions.AI already has unless
-///     the model call has an owner. What it does not cover is named by <see cref="InstrumentationAnalyzer" />.
+///     (docs/specs/instrumentation.md): a module initializer that starts the export, interceptors where the application
+///     builds what its loggers come from (<see cref="LoggingRoots" />), and one interceptor where it builds a chat
+///     client, which switches on the telemetry Microsoft.Extensions.AI already has unless the model call has an owner. What it does not cover is named by <see cref="InstrumentationAnalyzer" />.
 /// </summary>
 [Generator]
 public sealed class InstrumentationGenerator : IIncrementalGenerator
@@ -38,6 +38,18 @@ public sealed class InstrumentationGenerator : IIncrementalGenerator
             // One owner of the export, as of every span: a second provider in the process would send each span
             // twice and override the application's sampling. The developer's own word goes first.
             if (export ?? !own) EmitStartup(production, app, wherever: export is true);
+        });
+
+        // Where nami exports, the application's loggers write to it too, added where they are built.
+        var loggingRoots = context.SyntaxProvider.CreateSyntaxProvider(
+                static (node, _) => node is InvocationExpressionSyntax call && LoggingRoots.MayBe(NameOf(call)),
+                static (syntax, cancellationToken) => LoggingRoot.From(syntax, cancellationToken))
+            .Where(static root => root.Data.Length != 0)
+            .Collect();
+        context.RegisterSourceOutput(loggingRoots.Combine(application.Combine(choice).Combine(ownExport)), static (production, input) =>
+        {
+            var (roots, ((app, export), own)) = input;
+            if ((export ?? !own) && app.IsExecutable && app.CanIntercept) LoggingRoots.Emit(production, roots);
         });
 
         var builds = context.SyntaxProvider.CreateSyntaxProvider(

@@ -66,6 +66,13 @@ public sealed class FixtureProject : IAsyncDisposable
         return this;
     }
 
+    /// <inheritdoc cref="FixtureProjectDefinition.AddFrameworkReference" />
+    public FixtureProject AddFrameworkReference(string name)
+    {
+        Definition.AddFrameworkReference(name);
+        return this;
+    }
+
     /// <summary>Adds a local NuGet feed mapped to packages matching <paramref name="pattern" />, alongside nuget.org.</summary>
     public FixtureProject AddPackageSource(string path, string pattern = "Nami.*")
     {

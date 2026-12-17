@@ -6,7 +6,7 @@
     <RootNamespace>Nami.Instrumentation</RootNamespace>
     <AssemblyName>Nami.Instrumentation</AssemblyName>
     <PackageId>Nami.Instrumentation</PackageId>
-    <Description>Automatic OpenTelemetry instrumentation for .NET applications reporting to nami: subscribes to every ActivitySource and Meter, exports over OTLP, and enables Microsoft.Extensions.AI telemetry at compile time without runtime IL rewriting (NativeAOT-compatible).</Description>
+    <Description>Automatic OpenTelemetry instrumentation for .NET applications reporting to nami: subscribes to every ActivitySource and Meter, forwards ILogger records, exports over OTLP, and enables Microsoft.Extensions.AI telemetry at compile time without runtime IL rewriting (NativeAOT-compatible).</Description>
     <IsAotCompatible>true</IsAotCompatible>
     <IsPackable>true</IsPackable>
     <!-- Gate on explicit `dotnet pack` (_IsPacking=true): NuGet omits Build from GenerateNuspecDependsOn whenever
