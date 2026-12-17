@@ -7,7 +7,7 @@
       "version": "1.19.0",
       "role": "compiler",
       "tag": "latest",
-      "integrity": null,
+      "integrity": "sha512-kO8maPI28uG0pCU5mNK0aC5YOCn3VE7rUl00neR2zW7FpJjLzY+kBfy88Z6Lop/CQs57DOrGXKla1TIoyfoq3w==",
       "peerDependencies": {},
       "entrypoints": {
         "./experimental/typekit:types": {
@@ -67,8 +67,11 @@
       "version": "1.19.0",
       "role": "core library",
       "tag": "latest",
-      "integrity": null,
-      "peerDependencies": {},
+      "integrity": "sha512-6g8iEFGpUkWmB0ySaHpnJTSM6fdstfXl0hzpyxckA6JaQq55pe3ZRzUH4D8KBtgDyFO5aCN9TrwDKn0JOmvBSg==",
+      "peerDependencies": {
+        "@typespec/streams": "^0.89.0",
+        "@typespec/compiler": "^1.19.0"
+      },
       "entrypoints": {
         "./experimental/typekit:types": {
           "path": "contracts/node_modules/@typespec/http/dist/src/experimental/typekit/index.d.ts",
@@ -117,8 +120,10 @@
       "version": "1.19.0",
       "role": "schema emitter",
       "tag": "latest",
-      "integrity": null,
-      "peerDependencies": {},
+      "integrity": "sha512-yLDev9VdbDoWyOynEc+JfzP3lcSVErlSSRm47cY3DRslypGmzdcLCI7I0l1BC/gRB41KEmJJkpcNwCrJC/YuIw==",
+      "peerDependencies": {
+        "@typespec/compiler": "^1.19.0"
+      },
       "entrypoints": {
         "./testing:types": {
           "path": "contracts/node_modules/@typespec/json-schema/dist/src/testing/index.d.ts",
@@ -147,8 +152,11 @@
       "version": "1.19.0",
       "role": "core library",
       "tag": "latest",
-      "integrity": null,
-      "peerDependencies": {},
+      "integrity": "sha512-tv201UnB3IaYKA86o3PR+njsTvUs8x51ZzHsSMHvjqbNYcskOVuIUHlZ7pSEGZg0pRRpbJfgjrL5fDpZ3/KlVg==",
+      "peerDependencies": {
+        "@typespec/http": "^1.19.0",
+        "@typespec/compiler": "^1.19.0"
+      },
       "entrypoints": {
         "./testing:types": {
           "path": "contracts/node_modules/@typespec/openapi/dist/src/testing/index.d.ts",
@@ -177,8 +185,17 @@
       "version": "1.19.0",
       "role": "schema emitter",
       "tag": "latest",
-      "integrity": null,
-      "peerDependencies": {},
+      "integrity": "sha512-rPzi0TK8n6zjeKNXFQc12NcARnAEnsoDLzFkS+3L3fNw6yql90rkMWIp4j05AWZomAnia8ZF0Cdt/S4rXr8keA==",
+      "peerDependencies": {
+        "@typespec/sse": "^0.89.0",
+        "@typespec/http": "^1.19.0",
+        "@typespec/events": "^0.89.0",
+        "@typespec/openapi": "^1.19.0",
+        "@typespec/streams": "^0.89.0",
+        "@typespec/compiler": "^1.19.0",
+        "@typespec/versioning": "^0.89.0",
+        "@typespec/json-schema": "^1.19.0"
+      },
       "entrypoints": {
         "./testing:types": {
           "path": "contracts/node_modules/@typespec/openapi3/dist/src/testing/index.d.ts",
