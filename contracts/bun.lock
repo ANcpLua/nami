@@ -12,7 +12,6 @@
         "@typespec/json-schema": "1.19.0",
         "@typespec/openapi": "1.19.0",
         "@typespec/openapi3": "1.19.0",
-        "@typespec/versioning": "0.89.0",
         "typescript": "7.1.0-beta",
       },
     },
@@ -118,8 +117,6 @@
     "@typespec/openapi": ["@typespec/openapi@1.19.0", "", { "peerDependencies": { "@typespec/compiler": "^1.19.0", "@typespec/http": "^1.19.0" } }, "sha512-tv201UnB3IaYKA86o3PR+njsTvUs8x51ZzHsSMHvjqbNYcskOVuIUHlZ7pSEGZg0pRRpbJfgjrL5fDpZ3/KlVg=="],
 
     "@typespec/openapi3": ["@typespec/openapi3@1.19.0", "", { "dependencies": { "@scalar/json-magic": "^0.24.0", "@scalar/openapi-parser": "^0.29.30", "@scalar/openapi-types": "^0.9.10", "@scalar/types": "^0.34.0", "@typespec/asset-emitter": "^0.79.3", "yaml": "^2.9.1" }, "peerDependencies": { "@typespec/compiler": "^1.19.0", "@typespec/events": "^0.89.0", "@typespec/http": "^1.19.0", "@typespec/json-schema": "^1.19.0", "@typespec/openapi": "^1.19.0", "@typespec/sse": "^0.89.0", "@typespec/streams": "^0.89.0", "@typespec/versioning": "^0.89.0", "@typespec/xml": "*" }, "optionalPeers": ["@typespec/events", "@typespec/json-schema", "@typespec/sse", "@typespec/streams", "@typespec/versioning", "@typespec/xml"], "bin": { "tsp-openapi3": "cmd/tsp-openapi3.js" } }, "sha512-rPzi0TK8n6zjeKNXFQc12NcARnAEnsoDLzFkS+3L3fNw6yql90rkMWIp4j05AWZomAnia8ZF0Cdt/S4rXr8keA=="],
-
-    "@typespec/versioning": ["@typespec/versioning@0.89.0", "", { "peerDependencies": { "@typespec/compiler": "^1.19.0" } }, "sha512-qjaYAOfiND6tUXWstyuLPFWAo/+kPsWNilizG0ht0w43y7zLGDA1jKzaEGbEXjzHN11goDQqDh/TwDAiuCbWpA=="],
 
     "ajv": ["ajv@8.20.0", "", { "dependencies": { "fast-deep-equal": "^3.1.3", "fast-uri": "^3.0.1", "json-schema-traverse": "^1.0.0", "require-from-string": "^2.0.2" } }, "sha512-Thbli+OlOj+iMPYFBVBfJ3OmCAnaSyNn4M1vz9T6Gka5Jt9ba/HIR56joy65tY6kx/FCF5VXNB819Y7/GUrBGA=="],
 

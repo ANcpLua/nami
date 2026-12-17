@@ -13,8 +13,7 @@ by the updater from the installed packages.
 The equivalent repository tasks are `mise run typespec:check` and `mise run typespec:update`.
 
 The maintained set is what the contract build uses: the compiler, the HTTP and OpenAPI
-libraries and the OpenAPI 3 and JSON Schema emitters, plus Versioning for the versioned
-views described under "Contract generation". Required TypeSpec peers are resolved with
+libraries and the OpenAPI 3 and JSON Schema emitters. Required TypeSpec peers are resolved with
 them, and their version constraints must agree before installation. A package joins the
 set when a `.tsp` file, `tspconfig.yaml` or an in-repo emitter starts to use it, in both
 `typespec-packages.json` and `package.json`; installing it does not activate its emitter or

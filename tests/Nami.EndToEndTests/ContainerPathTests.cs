@@ -10,7 +10,7 @@ using ModelContextProtocol.Protocol;
 using Nami.Collector.Storage;
 using Nami.Tests.Infrastructure;
 using OpenTelemetry.Proto.Collector.Trace.V1;
-using static Nami.Tests.Infrastructure.ToolAnswers;
+using static Nami.EndToEndTests.ToolAnswers;
 
 namespace Nami.EndToEndTests;
 

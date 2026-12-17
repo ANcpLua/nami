@@ -16,10 +16,6 @@
     <TargetFramework>net11.0</TargetFramework>
   </PropertyGroup>
 
-  <PropertyGroup Condition="'$(UsingMSTestSdk)' == 'true'">
-    <TestingExtensionsProfile>AllMicrosoft</TestingExtensionsProfile>
-  </PropertyGroup>
-
   <!-- The analyzers and their rules come from the shared rule set (the Sdk element above): it sets
        EnableNETAnalyzers, EnforceCodeStyleInBuild, AnalysisLevel and AnalysisMode, and nami keeps its values. -->
   <PropertyGroup>
