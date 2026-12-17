@@ -80,12 +80,12 @@ public sealed class ChannelSeparationTests(TestContext context)
         var host = await OwnedProcess.StartAsync(start, context.CancellationToken);
         var readOutput = Task.Run(async () =>
         {
-            while (await host.StandardOutput.ReadLineAsync(CancellationToken.None) is { } line) stdout.Enqueue(line);
-        });
+            while (await host.StandardOutput.ReadLineAsync(context.CancellationToken) is { } line) stdout.Enqueue(line);
+        }, context.CancellationToken);
         var readErrors = Task.Run(async () =>
         {
-            while (await host.StandardError.ReadLineAsync(CancellationToken.None) is { } line) stderr.Enqueue(line);
-        });
+            while (await host.StandardError.ReadLineAsync(context.CancellationToken) is { } line) stderr.Enqueue(line);
+        }, context.CancellationToken);
         try
         {
             async Task SendAsync(string line)
@@ -183,14 +183,17 @@ public sealed class ChannelSeparationTests(TestContext context)
         foreach (var line in stdout)
         {
             JsonRpcMessage? message = null;
+            JsonException? notJson = null;
             try
             {
                 message = JsonSerializer.Deserialize<JsonRpcMessage>(line, McpJsonUtilities.DefaultOptions);
             }
             catch (JsonException error)
             {
-                Assert.Fail($"A line on the host's standard output is no MCP message ({error.Message}): {line}");
+                notJson = error;
             }
+
+            Assert.IsNull(notJson, $"A line on the host's standard output is no MCP message ({notJson?.Message}): {line}");
 
             Assert.IsNotNull(message, "A line on the host's standard output is no MCP message: " + line);
             using var frame = JsonDocument.Parse(line);
@@ -214,14 +217,17 @@ public sealed class ChannelSeparationTests(TestContext context)
         foreach (var line in await ReadFramesAsync(fromEngine, "from the engine"))
         {
             EngineResponse? reply = null;
+            JsonException? notJson = null;
             try
             {
                 reply = JsonSerializer.Deserialize(line, ContractTypes.TypeInfo<EngineResponse>());
             }
             catch (JsonException error)
             {
-                Assert.Fail($"A line from the engine is no frame ({error.Message}): {line}");
+                notJson = error;
             }
+
+            Assert.IsNull(notJson, $"A line from the engine is no frame ({notJson?.Message}): {line}");
 
             Assert.IsNotNull(reply, "A line from the engine is no frame: " + line);
             Assert.AreEqual(ContractRevision.Value, reply.Revision, line);
@@ -282,14 +288,17 @@ public sealed class ChannelSeparationTests(TestContext context)
         Assert.IsNotEmpty(bytes, $"Nothing was sent {direction}.");
         Assert.IsFalse(bytes.AsSpan().StartsWith("\uFEFF"u8), $"The channel {direction} starts with a byte order mark.");
         var text = "";
+        DecoderFallbackException? notUtf8 = null;
         try
         {
             text = new UTF8Encoding(false, true).GetString(bytes);
         }
         catch (DecoderFallbackException error)
         {
-            Assert.Fail($"The bytes {direction} are not UTF-8: {error.Message}");
+            notUtf8 = error;
         }
+
+        Assert.IsNull(notUtf8, $"The bytes {direction} are not UTF-8: {notUtf8?.Message}");
 
         Assert.IsTrue(text.EndsWith('\n'), $"The last frame {direction} is not whole: it has no line feed.");
         var lines = text[..^1].Split('\n');
@@ -300,16 +309,19 @@ public sealed class ChannelSeparationTests(TestContext context)
 
     private static JsonDocument ParseFrame(string line, string direction)
     {
+        // JsonDocument.Parse returns a document or throws, so a null frame means the line was no JSON.
         JsonDocument? frame = null;
+        JsonException? notJson = null;
         try
         {
             frame = JsonDocument.Parse(line);
         }
         catch (JsonException error)
         {
-            Assert.Fail($"A line {direction} is no frame ({error.Message}): {line}");
+            notJson = error;
         }
 
+        Assert.IsNotNull(frame, $"A line {direction} is no frame ({notJson?.Message}): {line}");
         Assert.AreEqual(JsonValueKind.Object, frame.RootElement.ValueKind, $"A line {direction} is no frame: {line}");
         return frame;
     }

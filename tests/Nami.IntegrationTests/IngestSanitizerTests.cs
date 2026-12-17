@@ -72,7 +72,7 @@ public sealed class IngestSanitizerTests(TestContext context)
         // Nothing the store holds, in any table, still carries the token.
         var rows = StoreDump.Read(path).SelectMany(static table => table.Value).ToArray();
         Assert.IsNotEmpty(rows);
-        Assert.IsFalse(rows.Any(static row => row.Contains(Token, StringComparison.Ordinal)), "The token was stored.");
+        Assert.DoesNotContain(static row => row.Contains(Token, StringComparison.Ordinal), rows, "The token was stored.");
     }
 
     private static JsonArray ExceptionAttributes(string message, string stacktrace)

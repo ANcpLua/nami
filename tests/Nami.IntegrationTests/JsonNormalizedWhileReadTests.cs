@@ -200,16 +200,18 @@ public sealed class JsonNormalizedWhileReadTests(TestContext context)
         OtlpJsonIdNormalizer.Read(json).Dispose();
 
         var before = GC.GetAllocatedBytesForCurrentThread();
-        var refused = Assert.ThrowsExactly<InvalidDataException>(() =>
-        {
-            using var normalized = OtlpJsonIdNormalizer.Read(json);
-            normalized.Skip();
-        });
+        var refused = Assert.ThrowsExactly<InvalidDataException>(() => ReadThrough(json));
         var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
         context.WriteLine($"allocated {allocated} bytes to refuse an id of {json.Length - head.Length - 1} bytes");
         Assert.AreEqual($"OTLP/JSON field 'traceId' must be 32 hex characters (16 bytes); got {characters} characters.", refused.Message);
         Assert.IsLessThan(64 * 1024, allocated);
+
+        static void ReadThrough(byte[] json)
+        {
+            using var normalized = OtlpJsonIdNormalizer.Read(json);
+            normalized.Skip();
+        }
     }
 
     /// <summary>

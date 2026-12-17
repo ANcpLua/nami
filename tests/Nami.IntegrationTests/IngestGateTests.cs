@@ -84,9 +84,9 @@ public sealed class IngestGateTests(TestContext context)
                     context.CancellationToken);
                 return null;
             }
-            catch (RpcException turnedAway)
+            // Any other status escapes as the RpcException itself, which fails the test with its status and detail.
+            catch (RpcException turnedAway) when (turnedAway.StatusCode == StatusCode.Unavailable)
             {
-                Assert.AreEqual(StatusCode.Unavailable, turnedAway.StatusCode, turnedAway.Status.Detail);
                 return turnedAway.Status.Detail;
             }
         }

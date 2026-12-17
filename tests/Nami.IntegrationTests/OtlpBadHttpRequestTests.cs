@@ -91,11 +91,11 @@ public sealed class OtlpBadHttpRequestTests(TestContext context)
         Assert.AreEqual(StatusCodes.Status408RequestTimeout, httpContext.Response.StatusCode, body);
         Assert.Contains("The OTLP logs request body was incomplete or timed out.", body);
         AssertNoLogsEndpointWarning(logs);
-        Assert.IsTrue(
-            logs.Entries.Any(static entry =>
+        Assert.Contains(static entry =>
                 entry.Level == LogLevel.Debug &&
                 entry.Category == "OtlpLogsEndpoint" &&
-                entry.Message.Contains("HTTP 408", StringComparison.Ordinal)),
+                entry.Message.Contains("HTTP 408", StringComparison.Ordinal),
+            logs.Entries,
             $"Expected concise Debug log for HTTP 408, got:\n{string.Join('\n', logs.Entries)}");
     }
 
@@ -124,8 +124,7 @@ public sealed class OtlpBadHttpRequestTests(TestContext context)
     }
 
     private static void AssertNoLogsEndpointWarning(CapturedLogs logs) =>
-        Assert.IsFalse(
-            logs.Entries.Any(static entry => entry.Level >= LogLevel.Warning && entry.Category == "OtlpLogsEndpoint"),
+        Assert.DoesNotContain(static entry => entry.Level >= LogLevel.Warning && entry.Category == "OtlpLogsEndpoint", logs.Entries,
             $"Expected no OtlpLogsEndpoint warning, got:\n{string.Join('\n', logs.Entries)}");
 
     private static ServiceProvider CreateServices(CapturedLogs logs)

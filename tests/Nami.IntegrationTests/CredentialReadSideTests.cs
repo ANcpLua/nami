@@ -57,7 +57,7 @@ public sealed class CredentialReadSideTests(TestContext context)
                  })
             Assert.Contains(rest, all);
         Assert.DoesNotContain("-named", all, "the value of an attribute named like a credential goes whole");
-        Assert.AreEqual(9, answers.Count);
+        Assert.HasCount(9, answers);
         Assert.HasCount(1, answers.Where(static answer => answer.Tool.EndsWith("(refusal)", StringComparison.Ordinal)));
     }
 

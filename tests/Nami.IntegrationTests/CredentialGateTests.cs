@@ -156,13 +156,13 @@ public sealed partial class CredentialGateTests(TestContext context)
         foreach (var column in covered)
         {
             var place = s_columns[StoredColumn(column)];
-            Assert.IsTrue(cells.Any(cell => cell.Column == column && cell.Text.Contains("(" + place + ")", StringComparison.Ordinal)),
+            Assert.Contains(cell => cell.Column == column && cell.Text.Contains("(" + place + ")", StringComparison.Ordinal), cells,
                 $"{column} does not hold the text of {place}: the corpus did not reach it, so the gate proves nothing there");
         }
 
-        Assert.IsTrue(answers.Any(static answer => answer.Text.Contains("(span.name)", StringComparison.Ordinal)),
+        Assert.Contains(static answer => answer.Text.Contains("(span.name)", StringComparison.Ordinal), answers,
             "no tool answer holds the span of the corpus");
-        Assert.IsTrue(answers.Any(static answer => answer.Text.Contains("(log.body)", StringComparison.Ordinal)),
+        Assert.Contains(static answer => answer.Text.Contains("(log.body)", StringComparison.Ordinal), answers,
             "no tool answer holds the log record of the corpus");
     }
 

@@ -83,7 +83,7 @@ public sealed class ClaudeCodeConverterTests
         });
 
         Assert.AreEqual(4011L, log.Attributes["duration_ms"].AsInt64());
-        Assert.AreEqual(true, log.Attributes["success"].AsBool());
+        Assert.IsTrue(log.Attributes["success"].AsBool());
         Assert.AreEqual(0.5, log.Attributes["cost_usd"].AsDouble());
     }
 

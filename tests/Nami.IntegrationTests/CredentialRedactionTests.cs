@@ -346,7 +346,7 @@ public sealed class CredentialRedactionTests
         // The words around each token stay, in a key as in a value.
         foreach (var place in planted)
         {
-            Assert.IsTrue(stored.Any(cell => cell.Text!.Contains("(" + place + ")", StringComparison.Ordinal)),
+            Assert.Contains(cell => cell.Text!.Contains("(" + place + ")", StringComparison.Ordinal), stored,
                 $"the text around the token planted in {place} is stored nowhere; its carrier holds: " +
                 string.Join(" | ", stored.Where(cell => cell.Text!.Contains("(" + place[..place.IndexOf('.', StringComparison.Ordinal)], StringComparison.Ordinal))
                     .Select(static cell => cell.Column + "=" + cell.Text![..Math.Min(cell.Text!.Length, 1500)]).Take(2)));
