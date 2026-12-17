@@ -181,4 +181,8 @@ model TraceSummary {
 model Trace extends TraceSummary {
   @doc("All spans in this trace")
   spans: Span[];
+
+  @doc("True when no stored span of the trace is without a parent and root_span names a parent that has not arrived: the trace is still running or incomplete, so its duration and root_span cover only what arrived. Omitted otherwise.")
+  @encodedName("application/json", "root_missing")
+  rootMissing?: boolean;
 }

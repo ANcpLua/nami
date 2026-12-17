@@ -484,6 +484,12 @@
               "additionalProperties": false
             }
           },
+          "checked_count": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "How many distinct names were judged: without names, the attribute keys and metric names the services sent in the window; with names, the distinct names asked for."
+          },
           "names": {
             "type": "array",
             "items": {
@@ -1246,6 +1252,7 @@
                       "enum": [
                         "signal_never_seen",
                         "signal_silent_in_window",
+                        "signal_no_matching_events_in_window",
                         "signal_filtered_empty",
                         "signal_watermark_behind",
                         "signal_active_no_window_records",
@@ -3425,6 +3432,10 @@
                 },
                 "description": "All spans in this trace"
               },
+              "root_missing": {
+                "type": "boolean",
+                "description": "True when no stored span of the trace is without a parent and root_span names a parent that has not arrived: the trace is still running or incomplete, so its duration and root_span cover only what arrived. Omitted otherwise."
+              },
               "trace_id": {
                 "type": "string",
                 "minLength": 32,
@@ -4374,6 +4385,10 @@
                     "error"
                   ],
                   "description": "error when any span of the trace has status error, otherwise ok when any has status ok, otherwise unset."
+                },
+                "root_missing": {
+                  "type": "boolean",
+                  "description": "True when no stored span of the trace is without a parent and the span that names the trace has a parent that has not arrived: the trace is still running or incomplete, so operation and duration_ms cover only what arrived. Omitted otherwise."
                 }
               },
               "description": "A field projection of SlowTrace; omitted members were not requested.",

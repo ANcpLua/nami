@@ -9,6 +9,10 @@
                 "$ref": "#/$defs/SpecificationState"
             }
         },
+        "checkedCount": {
+            "$ref": "#/$defs/Count",
+            "description": "How many distinct names were judged: without names, the attribute keys and metric names the services sent in the window; with names, the distinct names asked for."
+        },
         "names": {
             "type": "array",
             "items": {
@@ -98,6 +102,12 @@
                 "not": {}
             },
             "description": "One set of conventions at the state this nami was built with."
+        },
+        "Count": {
+            "type": "string",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Generic non-negative counter"
         },
         "ProjectedCheckedName": {
             "type": "object",
@@ -409,12 +419,6 @@
         "Cursor": {
             "type": "string",
             "description": "Opaque pagination cursor. Pass the `next_cursor` of one page to receive the\nnext page of the same query. Its content is not part of the contract and\nmust not be parsed or built by a client."
-        },
-        "Count": {
-            "type": "string",
-            "minimum": 0,
-            "maximum": 9007199254740991,
-            "description": "Generic non-negative counter"
         },
         "Timestamp": {
             "type": "string",

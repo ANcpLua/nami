@@ -96,6 +96,36 @@ public sealed class ConventionsCheckTests(TestContext context)
         Assert.HasCount(1, Names(await CheckAsync(store, """{"service":"payments"}""")));
     }
 
+    /// <summary>An empty work list means something only with the number of names that were looked at.</summary>
+    [TestMethod]
+    public async Task CheckedCount_IsTheNumberOfDistinctNamesLookedAt()
+    {
+        var clock = new FakeTimeProvider(TestData.s_now);
+        await using var store = new DuckDbStore(":memory:", timeProvider: clock);
+        Assert.AreEqual(0, (await CheckAsync(store)).GetProperty("checked_count").GetInt32());
+
+        var time = TestData.Nanos(TestData.s_now.AddSeconds(-5));
+        var attributes = new JsonArray(OtlpData.Attribute("http.request.method", "GET"));
+        await StorageTestData.SeedTraces(store, OtlpData.Traces(time, count: 3, attributes: attributes), context.CancellationToken);
+        clock.Advance(TimeSpan.FromSeconds(1));
+        var clean = await CheckAsync(store);
+        Assert.IsEmpty(Names(clean));
+        var resourceAndSpanNames = clean.GetProperty("checked_count").GetInt32();
+        Assert.IsGreaterThan(0, resourceAndSpanNames);
+
+        // One new attribute from a second service and one metric name; what both services share counts once.
+        attributes.Add((JsonNode)OtlpData.Attribute("http.method", "GET"));
+        await StorageTestData.SeedTraces(store, OtlpData.Traces(time, offset: 5, attributes: attributes), context.CancellationToken);
+        await StorageTestData.SeedMetrics(store, OtlpData.Metrics(time), context.CancellationToken);
+        clock.Advance(TimeSpan.FromSeconds(1));
+        var mixed = await CheckAsync(store);
+        Assert.HasCount(1, Names(mixed));
+        Assert.AreEqual(resourceAndSpanNames + 2, mixed.GetProperty("checked_count").GetInt32());
+
+        Assert.AreEqual(2, (await CheckAsync(store, """{"names":["http.method","acme.order.id","http.method"]}"""))
+            .GetProperty("checked_count").GetInt32());
+    }
+
     /// <summary>
     ///     The doubt grows by itself: nothing but the date changes between the rows, as for a nami nobody has updated.
     ///     The source is built here, so the next GenAI release, which registry/upstream.json will learn of, changes nothing.

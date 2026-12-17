@@ -24,7 +24,11 @@ internal static class ConventionsCheckTool
         var rows = requested is null ? Outdated(sent) : requested.SelectMany(name => Judged(name, sent[name]));
         return new ToolRows("names", [.. rows.Select(ToolValues.Json)], query.EvidenceCount,
             ["traces", "metrics", "logs"], ContractFields.For<ProjectedCheckedName>(),
-            Context: new JsonObject { ["specifications"] = Specifications(DateOnly.FromDateTime(window.End.UtcDateTime)) });
+            Context: new JsonObject
+            {
+                ["specifications"] = Specifications(DateOnly.FromDateTime(window.End.UtcDateTime)),
+                ["checked_count"] = requested?.Length ?? query.CheckedCount
+            });
     }
 
     /// <summary>The state of each specification on the day of the snapshot, so a replayed snapshot gives the same answer.</summary>

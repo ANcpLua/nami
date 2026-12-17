@@ -57,6 +57,7 @@ export type SeverityNumber = typeof SeverityNumberValues[keyof typeof SeverityNu
 export const CoverageLimitKindValues = {
   "signalNeverSeen": "signal_never_seen",
   "signalSilentInWindow": "signal_silent_in_window",
+  "signalNoMatchingEventsInWindow": "signal_no_matching_events_in_window",
   "signalFilteredEmpty": "signal_filtered_empty",
   "signalWatermarkBehind": "signal_watermark_behind",
   "signalActiveNoWindowRecords": "signal_active_no_window_records",
@@ -244,6 +245,7 @@ export interface TraceSummary {
 
 export interface Trace extends TraceSummary {
   "spans": Span[];
+  "root_missing"?: boolean;
 }
 
 export interface LogRecord {
@@ -382,6 +384,7 @@ export interface TracesGetResult extends ToolResult {
 
 export interface ProjectedTrace {
   "spans"?: Span[];
+  "root_missing"?: boolean;
   "trace_id"?: string;
   "root_span"?: Span;
   "span_count"?: number;
@@ -407,6 +410,7 @@ export interface ProjectedSlowTrace {
   "duration_ms"?: number;
   "started_at"?: string;
   "status"?: "unset" | "ok" | "error";
+  "root_missing"?: boolean;
 }
 
 export interface SlowTrace {
@@ -415,6 +419,7 @@ export interface SlowTrace {
   "duration_ms": number;
   "started_at": string;
   "status": "unset" | "ok" | "error";
+  "root_missing"?: boolean;
 }
 
 export interface LogsSearchInput extends ToolReadInput {
@@ -474,6 +479,7 @@ export interface ConventionsCheckInput extends ToolReadInput {
 
 export interface ConventionsCheckResult extends ToolResult {
   "specifications": SpecificationState[];
+  "checked_count"?: number;
   "names": ProjectedCheckedName[];
 }
 

@@ -63,7 +63,9 @@ internal static class InstrumentationStatusTool
                 {
                     limits.Add(new CoverageLimit
                     {
-                        Kind = CoverageLimitKind.SignalSilentInWindow,
+                        Kind = hasRecordFilter && signal is not "logs"
+                            ? CoverageLimitKind.SignalNoMatchingEventsInWindow
+                            : CoverageLimitKind.SignalSilentInWindow,
                         Signal = signal,
                         Message = hasRecordFilter && signal is not "logs"
                             ? FilteredSilenceMessage(query, window, signal, silent.LastSeen)
