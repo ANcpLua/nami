@@ -211,7 +211,7 @@ public sealed class ReceivedValuesInMessagesTests(TestContext context)
             }, logged);
         }
 
-        Assert.IsTrue(logs.Lines.Any(static line => BelowWarning(line) && !Held(line)),
+        Assert.Contains(static line => BelowWarning(line) && !Held(line), logs.Lines,
             "The lowered levels did not reach the log, so the test proves nothing.");
         foreach (var received in s_received)
         {

@@ -200,11 +200,11 @@ public sealed partial class CredentialShapeTests(TestContext context)
             survivors.UnionWith(Survivors(where, text, set));
 
         Assert.IsEmpty(survivors, "secret stored=True: " + string.Join("\n", survivors.Take(40)));
-        Assert.IsTrue(cells.Any(static cell => cell.Column == "spans.attributes_json" && cell.Text.Contains("acme.shape.000", StringComparison.Ordinal)),
+        Assert.Contains(static cell => cell.Column == "spans.attributes_json" && cell.Text.Contains("acme.shape.000", StringComparison.Ordinal), cells,
             "the corpus did not reach the span attributes, so the test proves nothing");
-        Assert.IsTrue(cells.Any(static cell => cell.Column == "logs.body" && cell.Text.Contains("corpus body", StringComparison.Ordinal)),
+        Assert.Contains(static cell => cell.Column == "logs.body" && cell.Text.Contains("corpus body", StringComparison.Ordinal), cells,
             "the corpus did not reach the log body, so the test proves nothing");
-        Assert.IsTrue(answers.Any(static answer => answer.Tool == "traces_get" && answer.Text.Contains("acme.shape.000", StringComparison.Ordinal)),
+        Assert.Contains(static answer => answer.Tool == "traces_get" && answer.Text.Contains("acme.shape.000", StringComparison.Ordinal), answers,
             "no tool answer holds the spans of the corpus");
 
         static Resource Service() => new()

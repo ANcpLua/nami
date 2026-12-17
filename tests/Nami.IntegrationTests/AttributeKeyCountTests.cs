@@ -54,8 +54,8 @@ public sealed class AttributeKeyCountTests(TestContext context)
         var elapsed = Stopwatch.GetElapsedTime(started);
 
         var snapshot = await store.ReadSnapshotAsync("default", ct: context.CancellationToken);
-        Assert.IsTrue(snapshot.AttributeStabilities.Count >= Keys,
+        Assert.IsGreaterThanOrEqualTo(Keys, snapshot.AttributeStabilities.Count,
             $"{snapshot.AttributeStabilities.Count} of {Keys} keys catalogued.");
-        Assert.IsTrue(elapsed < TimeSpan.FromSeconds(10), $"Storing one resource of {Keys} keys took {elapsed.TotalSeconds:F1} s.");
+        Assert.IsLessThan(TimeSpan.FromSeconds(10), elapsed, $"Storing one resource of {Keys} keys took {elapsed.TotalSeconds:F1} s.");
     }
 }

@@ -490,7 +490,7 @@ public sealed class AttributeFilterTests(TestContext context)
         foreach (var item in filteredTraces.GetProperty("traces").EnumerateArray())
         {
             var tid = item.GetProperty("trace_id").GetString()!;
-            Assert.IsTrue(spansByTrace[tid].Any(s => s.SessionId == targetSession),
+            Assert.Contains(s => s.SessionId == targetSession, spansByTrace[tid],
                 $"Trace {tid} returned for session {targetSession} had no span with that session.id.");
         }
 

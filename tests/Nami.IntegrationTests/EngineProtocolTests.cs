@@ -74,15 +74,15 @@ public sealed class EngineProtocolTests(TestContext context)
         });
 
         var all = spans.ToArray();
-        Assert.IsTrue(all.Any(static span => span.Name == "tools/call|tools/call" && span.Tags.Contains("gen_ai.tool.name=_OTHER", StringComparison.Ordinal)),
+        Assert.Contains(static span => span.Name == "tools/call|tools/call" && span.Tags.Contains("gen_ai.tool.name=_OTHER", StringComparison.Ordinal), all,
             "No span for the unknown tool: " + string.Join(" / ", all));
-        Assert.IsTrue(all.Any(static span => span.Name.StartsWith("tools/call sources_status|", StringComparison.Ordinal) &&
-                                             span.Tags.Contains("gen_ai.tool.name=sources_status", StringComparison.Ordinal)),
+        Assert.Contains(static span => span.Name.StartsWith("tools/call sources_status|", StringComparison.Ordinal) &&
+                                       span.Tags.Contains("gen_ai.tool.name=sources_status", StringComparison.Ordinal), all,
             "One of nami's own tools keeps its name: " + string.Join(" / ", all));
-        Assert.IsFalse(all.Any(static span => (span.Name + span.Tags).Contains("ZQT900X000ZZZZZZ", StringComparison.Ordinal)),
+        Assert.DoesNotContain(static span => (span.Name + span.Tags).Contains("ZQT900X000ZZZZZZ", StringComparison.Ordinal), all,
             "A received name in a span: " + string.Join(" / ", all));
-        Assert.IsTrue(measured.Any(static tags => tags.Contains("gen_ai.tool.name=_OTHER", StringComparison.Ordinal)));
-        Assert.IsFalse(measured.Any(static tags => tags.Contains("ZQT900X000ZZZZZZ", StringComparison.Ordinal)));
+        Assert.Contains(static tags => tags.Contains("gen_ai.tool.name=_OTHER", StringComparison.Ordinal), measured);
+        Assert.DoesNotContain(static tags => tags.Contains("ZQT900X000ZZZZZZ", StringComparison.Ordinal), measured);
     }
 
     [TestMethod]

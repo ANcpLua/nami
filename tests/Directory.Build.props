@@ -11,6 +11,9 @@
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <!-- Test method names intentionally use underscores. -->
     <NoWarn>$(NoWarn);CA1707</NoWarn>
+    <!-- MSTest.Analyzers raise their recommended rules (assertion choice, cancellation tokens) as warnings,
+         which Release and CI builds treat as errors. -->
+    <MSTestAnalysisMode>Recommended</MSTestAnalysisMode>
   </PropertyGroup>
   <PropertyGroup>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>

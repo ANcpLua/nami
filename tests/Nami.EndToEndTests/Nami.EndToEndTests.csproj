@@ -1,4 +1,7 @@
 <Project Sdk="MSTest.Sdk">
+  <PropertyGroup>
+    <EnableMSTestSourceGeneration>true</EnableMSTestSourceGeneration>
+  </PropertyGroup>
   <ItemGroup>
     <Using Include="Microsoft.VisualStudio.TestTools.UnitTesting"/>
     <ProjectReference Include="../Nami.Tests/Nami.Tests.csproj"/>

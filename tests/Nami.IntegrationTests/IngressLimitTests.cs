@@ -126,7 +126,7 @@ public sealed class IngressLimitTests(TestContext context)
 
         Assert.IsTrue(parse.IsCompleted);
         // The payload is one field OTLP does not define, which nami reads past and does not keep.
-        Assert.AreEqual(0, Google.Protobuf.MessageExtensions.ToByteArray(await parse).Length);
+        Assert.IsEmpty(Google.Protobuf.MessageExtensions.ToByteArray(await parse));
         // The doubling steps below the declared length sum to less than twice that length.
         Assert.IsLessThan(3L * payload.Length, allocated);
     }

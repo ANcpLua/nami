@@ -533,7 +533,7 @@ public sealed class AttributeBoundsTests
         {
             ResourceSpans = { new ResourceSpans { ScopeSpans = { new ScopeSpans { Spans = { innocent, wide } } } } }
         }.ToByteArray();
-        Assert.IsTrue(bytes.Length < 16 * 1024 * 1024, "The export fits the OTLP/HTTP size bound.");
+        Assert.IsLessThan(16 * 1024 * 1024, bytes.Length, "The export fits the OTLP/HTTP size bound.");
 
         var batch = OtlpConverter.ConvertTraceRequest(ExportTraceServiceRequest.Parser.ParseFrom(bytes));
 
@@ -905,7 +905,7 @@ public sealed class AttributeBoundsTests
         Assert.AreEqual(OtlpAttributeValueKind.Empty, span.Attributes["acme.empty"].Kind);
         Assert.AreEqual(OtlpAttributeValueKind.Empty, span.Attributes["acme.absent"].Kind);
         Assert.AreEqual(0L, span.Attributes["acme.zero"].AsInt64());
-        Assert.AreEqual(false, span.Attributes["acme.false"].AsBool());
+        Assert.IsFalse(span.Attributes["acme.false"].AsBool());
         Assert.AreEqual("", span.Attributes["acme.empty_string"].AsString());
         Assert.IsEmpty(span.Attributes["acme.empty_array"].AsArray()!);
         Assert.IsEmpty(span.Attributes["acme.empty_map"].AsKeyValueList()!);
