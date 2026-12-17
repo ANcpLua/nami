@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.Time.Testing;
@@ -24,6 +25,10 @@ public sealed class ChangesRecentTests(TestContext context)
     }
 
     private async Task<(string? From, string To)[]> RunChangesChronologicalAsync(
+        DuckDbStore store, FakeTimeProvider clock, string json = "{}") =>
+        [.. (await RunChangesDatedAsync(store, clock, json)).Select(static c => (c.From, c.To))];
+
+    private async Task<(string? From, string To, DateTimeOffset ObservedAt)[]> RunChangesDatedAsync(
         DuckDbStore store, FakeTimeProvider clock, string json = "{}")
     {
         clock.Advance(TimeSpan.FromSeconds(1));
@@ -37,7 +42,9 @@ public sealed class ChangesRecentTests(TestContext context)
                     From: c.TryGetProperty("from", out var from) && from.ValueKind != JsonValueKind.Null
                         ? from.GetString()
                         : null,
-                    To: c.GetProperty("to").GetString()!))
+                    To: c.GetProperty("to").GetString()!,
+                    ObservedAt: DateTimeOffset.Parse(c.GetProperty("observed_at").GetString()!,
+                        CultureInfo.InvariantCulture)))
                 .Reverse()
         ];
     }
@@ -157,6 +164,7 @@ public sealed class ChangesRecentTests(TestContext context)
         clock.Advance(TimeSpan.FromMinutes(1));
         await SeedVersionAsync(store, clock, "checkout", "feature");
         clock.Advance(TimeSpan.FromMinutes(4));
+        var back = clock.GetUtcNow();
         await SeedVersionAsync(store, clock, "checkout", "main");
 
         // Within the window a switch back is not told from instances side by side.
@@ -166,10 +174,12 @@ public sealed class ChangesRecentTests(TestContext context)
             await RunChangesChronologicalAsync(store, clock));
 
         clock.Advance(TimeSpan.FromMinutes(20));
-        var changes = await RunChangesChronologicalAsync(store, clock);
+        var changes = await RunChangesDatedAsync(store, clock);
         Assert.AreSequenceEqual(
             new (string? From, string To)[] { (null, "main"), ("main", "feature"), ("feature", "main") },
-            changes);
+            changes.Select(static c => (c.From, c.To)).ToArray());
+        // Dated when main came back, not when the window passed.
+        Assert.AreEqual(back, changes[2].ObservedAt);
 
         clock.Advance(TimeSpan.FromMinutes(5));
         await SeedVersionAsync(store, clock, "checkout", "release");
@@ -204,5 +214,36 @@ public sealed class ChangesRecentTests(TestContext context)
                 ("1.0.0", "3.0.0")
             },
             changes);
+    }
+
+    [TestMethod]
+    public async Task ChangesRecent_SettledValueGoneWhileKeyIsMissing_ReportsTheValueSeenLast()
+    {
+        var clock = new FakeTimeProvider(TestData.s_now);
+        await using var store = new DuckDbStore(":memory:", timeProvider: clock);
+
+        await SeedVersionAsync(store, clock, "checkout", "1.0.0");
+        clock.Advance(TimeSpan.FromMinutes(1));
+        await SeedVersionAsync(store, clock, "checkout", "2.0.0");
+        clock.Advance(TimeSpan.FromMinutes(4));
+        var back = clock.GetUtcNow();
+        await SeedVersionAsync(store, clock, "checkout", "1.0.0");
+        clock.Advance(TimeSpan.FromMinutes(5));
+        // From here no row carries service.version: 1.0.0 is seen last, 2.0.0 leaves the window first.
+        await SeedVersionAsync(store, clock, "checkout", null);
+        clock.Advance(TimeSpan.FromMinutes(11));
+        await SeedVersionAsync(store, clock, "checkout", "3.0.0");
+
+        var changes = await RunChangesDatedAsync(store, clock);
+        Assert.AreSequenceEqual(
+            new (string? From, string To)[]
+            {
+                (null, "1.0.0"),
+                ("1.0.0", "2.0.0"),
+                ("2.0.0", "1.0.0"),
+                ("1.0.0", "3.0.0")
+            },
+            changes.Select(static c => (c.From, c.To)).ToArray());
+        Assert.AreEqual(back, changes[2].ObservedAt);
     }
 }

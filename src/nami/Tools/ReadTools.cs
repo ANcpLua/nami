@@ -245,10 +245,10 @@ internal static class ChangesRecentTool
         ComputeChanges(query.Resources, query.TotalResources, window);
 
     // Storage writes a resource row only when the service's resource changes, so a row's values hold until the
-    // service's next row: that row's time is when they were last seen. Values seen less than CoexistWindowNs apart
+    // service's next row: that row's time is when they were last seen. Values seen at most CoexistWindowNs apart
     // belong to instances that run side by side, as in a rolling upgrade, and alternate without a change. A value
-    // that stays unseen for CoexistWindowNs is gone; if the one that stays is not the value the changes last
-    // reported, it took over when its last stretch began, and that is reported as a change too.
+    // unseen for longer than CoexistWindowNs is gone; when it is the value the changes last reported, the value
+    // seen last took over when its latest stretch began, and that is reported as a change too.
     internal static ToolRows ComputeChanges(IReadOnlyList<ResourceObservationRow> resources, long totalResources,
         ToolWindow window)
     {
@@ -309,28 +309,26 @@ internal static class ChangesRecentTool
 
     private sealed class KeyState(string service, string kind)
     {
-        // Each value seen within the coexistence window, with when it was last seen.
-        private readonly Dictionary<string, ulong> _active = new(StringComparer.Ordinal);
+        // Each value seen within the coexistence window: when it was last seen, when its latest stretch as the
+        // current value began, and the key it was stored under then.
+        private readonly Dictionary<string, Sighting> _active = new(StringComparer.Ordinal);
 
         // The value the reported changes end with: the `from` of the next change.
         private string? _settled;
 
-        private ulong _currentSince;
-        private string? _currentKey;
-
         // The value of the service's latest row, or null when that row does not carry the key.
         public string? Current { get; set; }
 
-        // Moves the state to `now`: the current value is still seen, values unseen for the window are gone, and
-        // when the settled value is gone while another one is current, that one took over.
+        // Moves the state to `now`: the current value is still seen, values unseen for longer than the window are
+        // gone, and when the settled value is gone, the value seen last took over when its latest stretch began.
         public void Advance(ulong now, ToolWindow window, List<Change> changes)
         {
-            if (Current is not null) _active[Current] = now;
+            if (Current is not null) _active[Current] = _active[Current] with { LastSeen = now };
 
             List<string>? expired = null;
-            foreach (var (value, lastSeen) in _active)
+            foreach (var (value, sighting) in _active)
             {
-                if (now > lastSeen && now - lastSeen > CoexistWindowNs) (expired ??= []).Add(value);
+                if (now > sighting.LastSeen && now - sighting.LastSeen > CoexistWindowNs) (expired ??= []).Add(value);
             }
 
             if (expired is null) return;
@@ -340,28 +338,25 @@ internal static class ChangesRecentTool
 
             if (_settled is null || _active.ContainsKey(_settled) || _active.Count == 0) return;
 
-            if (Current is not null)
-            {
-                Add(_currentSince, Current, _currentKey!, window, changes);
-                return;
-            }
-
-            // No row carries the key any more: the latest value seen is the one the next change starts from.
-            _settled = _active.OrderByDescending(static a => a.Value)
-                .ThenBy(static a => a.Key, StringComparer.Ordinal).First().Key;
+            var (winner, taken) = _active.OrderByDescending(static a => a.Value.LastSeen)
+                .ThenBy(static a => a.Key, StringComparer.Ordinal).First();
+            Add(taken.Since, winner, taken.Key, window, changes);
         }
 
         public void Observe(string value, string key, ulong t, ToolWindow window, List<Change> changes)
         {
-            if (!_active.ContainsKey(value))
+            if (!_active.TryGetValue(value, out var sighting))
             {
                 if (value != _settled) Add(t, value, key, window, changes);
-                _active[value] = t;
+                sighting = new Sighting(t, t, key);
+            }
+            else if (value != Current)
+            {
+                sighting = new Sighting(t, t, key);
             }
 
-            if (value != Current) _currentSince = t;
+            _active[value] = sighting with { LastSeen = t };
             Current = value;
-            _currentKey = key;
         }
 
         private void Add(ulong t, string value, string key, ToolWindow window, List<Change> changes)
@@ -381,6 +376,8 @@ internal static class ChangesRecentTool
 
             _settled = value;
         }
+
+        private readonly record struct Sighting(ulong LastSeen, ulong Since, string Key);
     }
 
     private static IEnumerable<(string Key, string Kind)> Keys(IEnumerable<string> keys)
