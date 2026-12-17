@@ -111,10 +111,23 @@ Alexander prefers a plain list of what works, what does not and what nobody has 
   runs (<60s) until shutdown unless configured lower (measured 2026-12-16).
 - `AddMeter("*")` exports noisy internal meters (`Private.InternalDiagnostics.System.Net.Quic.MsQuic` 32 metrics,
   `otel.sdk.experimental` 1 metric on .NET `11.0.1` / `OpenTelemetry` `1.22.0`, measured 2026-12-16).
-- Live `agy` `1.5.32` OTLP export against `nami-mac` (`fcec15c`, 2026-12-17): `agy` sends `invoke_agent antigravity` +
-  `chat <model>` traces (`gen_ai.*`, `antigravity.*`) and trace-linked logs, no metrics — surfacing two nami gaps:
-  (1) `sessions_search` / `sessions_get` only read Claude Code sessions, not `agy` sessions (Goal 4 gap);
-  (2) `since` rejects ISO-8601 durations like `PT15M` even though `sources_status` returns `silent_for: "PT1H"`.
+- Live `agy` `1.5.32` OTLP export and 10-tool MCP trial (Claude Sonnet 5.5 Medium on `nami-mac` `fcec15c`,
+  2026-12-17): `agy` sends `invoke_agent antigravity` + `chat <model>` traces (`gen_ai.*`, `antigravity.*`) and
+  trace-linked logs, no metrics — surfacing concrete Goal 2 / 3 / 4 gaps across the read tools:
+  (1) `sessions_search` / `sessions_get` aggregate Claude Code log events rather than `gen_ai.conversation.id` spans,
+      and without `service: "claude-code"` they include non-Claude services (`agy` chats, local hook logs) showing
+      `0` tokens / `0` cost / `0` tool calls instead of saying those sessions are unreadable (forcing manual multi-page
+      summing across `traces_get`); `sessions_get` also leaves `commands`, `commits`, and `test_claims` empty without
+      distinguishing "none happened" from "not exported";
+  (2) `since` rejects ISO-8601 durations like `PT15M` even though `sources_status` returns `silent_for: "PT1H"`;
+  (3) `traces_slowest` / `traces_get` carry no `in_flight` / missing-root flag when a trace is still running (an
+      in-flight trace was named after its 26 ms child span and grew from 8.1 s to 11.8 s across snapshots), and
+      `traces_get` cursor mismatches do not name which parameter (`max_bytes`) differed;
+  (4) `changes_recent` counts every initial resource observation / language-server restart as a `kind: version` change
+      with no `from` value (`1,012` rows in 24h), burying real deploy changes;
+  (5) tool headlines print `"complete window"` even when `freshness.truncated` is `true` (e.g. `21` of `333` matched),
+      `instrumentation_status` prints the `dotnet build` / `NAMI001`–`NAMI003` hint for non-.NET services, and
+      `conventions_check` does not report how many distinct names were checked and found clean.
 - Other languages are not started. `Nami.Instrumentation` is packed locally and not published to nuget.org (no
   publish workflow yet).
 - `NAMI004` checks generator/library ABI compatibility at compile time only: nothing checks a pre-compiled third-party
