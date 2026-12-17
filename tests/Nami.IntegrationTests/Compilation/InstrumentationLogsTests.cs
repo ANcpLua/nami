@@ -1,15 +1,9 @@
-using System.Collections.Concurrent;
 using System.Globalization;
-using System.Net;
 using System.Text.RegularExpressions;
 using Google.Protobuf;
 using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.Extensions.Hosting;
 using OpenTelemetry.Exporter;
-using OpenTelemetry.Proto.Collector.Logs.V1;
 using OpenTelemetry.Proto.Logs.V1;
 
 namespace Nami.IntegrationTests.Compilation;

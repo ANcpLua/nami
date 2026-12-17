@@ -132,6 +132,13 @@ public sealed partial class InstrumentationAgentsTests(TestContext context)
                                                  await new ToolModel("get_forecast").AsBuilder().Build()
                                                      .AsAIAgent(name: "planner", tools: [new Forecast("get_forecast", forecaster)]).RunAsync("weather?");
                                                  break;
+                                             case "two-streams":
+                                                 // Both streams are made before either is enumerated: each runs its own agent.
+                                                 var first = chat.AsAIAgent(name: "planner", tools: tools).RunStreamingAsync("weather?");
+                                                 var second = chat.AsAIAgent(name: "writer", tools: tools).RunStreamingAsync("weather?");
+                                                 await foreach (var _ in first) { }
+                                                 await foreach (var _ in second) { }
+                                                 break;
                                              case "parallel":
                                                  // Four threads run their own agents at once; each run has its own span.
                                                  await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => Task.Run(async () =>
@@ -259,6 +266,10 @@ public sealed partial class InstrumentationAgentsTests(TestContext context)
         var forecasting = Assert.ContainsSingle(static span => span.Name.StartsWith("Experimental.Microsoft.Agents.AI|invoke_agent forecaster(", StringComparison.Ordinal), subagent);
         Assert.IsTrue(IsBeneath(tool, planner, subagent));
         Assert.IsTrue(IsBeneath(forecasting, tool, subagent));
+
+        var streams = await RunAsync(build.NativePath, "two-streams");
+        Assert.ContainsSingle(static span => span.Name.StartsWith(InvokeAgent, StringComparison.Ordinal), streams);
+        Assert.ContainsSingle(static span => span.Name.StartsWith("Experimental.Microsoft.Agents.AI|invoke_agent writer(", StringComparison.Ordinal), streams);
 
         var parallel = await RunAsync(build.NativePath, "parallel");
         Assert.HasCount(100, parallel.Where(static span => span.Name.StartsWith(InvokeAgent, StringComparison.Ordinal)));

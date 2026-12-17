@@ -36,7 +36,7 @@ internal static class AgentRuns
     public static IMethodSymbol? RunOf(IMethodSymbol method)
     {
         var declared = method.OriginalDefinition;
-        return !declared.IsStatic && declared.Name is "RunAsync" or "RunStreamingAsync" &&
+        return !declared.IsStatic && MayBe(declared.Name) &&
                declared.ContainingType?.ToDisplayString() is Agent or ChatClientAgent
             ? declared
             : null;
@@ -86,11 +86,25 @@ internal static class AgentRuns
                             if (!s_agents.TryGetValue(provider, out telemetry!))
                                 // Its spans are wanted, its metrics are the chat call's a second time: they stay out of the export.
                                 s_agents.Add(provider, telemetry = global::Nami.Instrumentation.NamiInstrumentation.WithoutMetrics(
-                                    () => new global::Microsoft.Agents.AI.OpenTelemetryAgent(new NamiAgentTarget(metadata))));
+                                    "Experimental.Microsoft.Agents.AI", () => new global::Microsoft.Agents.AI.OpenTelemetryAgent(new NamiAgentTarget(metadata))));
                         }
 
                         NamiAgentTarget.Next = agent;
                         return telemetry;
+                    }
+
+                    internal static global::System.Collections.Generic.IAsyncEnumerable<global::Microsoft.Agents.AI.AgentResponseUpdate> Stream(
+                        global::Microsoft.Agents.AI.AIAgent agent,
+                        global::System.Func<global::Microsoft.Agents.AI.AIAgent, global::System.Collections.Generic.IAsyncEnumerable<global::Microsoft.Agents.AI.AgentResponseUpdate>> run) =>
+                        agent is null ? run(agent!) : Enumerate(agent, run, default);
+
+                    private static async global::System.Collections.Generic.IAsyncEnumerable<global::Microsoft.Agents.AI.AgentResponseUpdate> Enumerate(
+                        global::Microsoft.Agents.AI.AIAgent agent,
+                        global::System.Func<global::Microsoft.Agents.AI.AIAgent, global::System.Collections.Generic.IAsyncEnumerable<global::Microsoft.Agents.AI.AgentResponseUpdate>> run,
+                        [global::System.Runtime.CompilerServices.EnumeratorCancellation] global::System.Threading.CancellationToken cancellationToken)
+                    {
+                        // Two streams made before either is enumerated each find their own agent here.
+                        await foreach (var update in run(For(agent)).WithCancellation(cancellationToken).ConfigureAwait(false)) yield return update;
                     }
 
                     /// <summary>
@@ -183,8 +197,11 @@ internal static class AgentRuns
         var typeParameters = run.TypeParameters.IsEmpty ? "" : "<" + string.Join(", ", run.TypeParameters.Select(static t => t.Name)) + ">";
         var parameters = string.Concat(run.Parameters.Select(static p => ", " + p.Type.ToDisplayString(s_type) + " " + p.Name));
         var arguments = string.Join(", ", run.Parameters.Select(static p => p.Name));
-        return $"        internal static {run.ReturnType.ToDisplayString(s_type)} {run.Name}WithNami$N{typeParameters}(this {run.ContainingType.ToDisplayString(s_type)} agent{parameters}) =>\n" +
-               $"            NamiAgentTelemetry.For(agent).{run.Name}{typeParameters}({arguments});";
+        var head = $"        internal static {run.ReturnType.ToDisplayString(s_type)} {run.Name}WithNami$N{typeParameters}(this {run.ContainingType.ToDisplayString(s_type)} agent{parameters}) =>\n";
+        // A stream runs when it is enumerated, not when it is made: nami chooses the agent then, in the flow that enumerates.
+        return run.Name == "RunStreamingAsync"
+            ? head + $"            NamiAgentTelemetry.Stream(agent, telemetry => telemetry.RunStreamingAsync({arguments}));"
+            : head + $"            NamiAgentTelemetry.For(agent).{run.Name}{typeParameters}({arguments});";
     }
 }
 
