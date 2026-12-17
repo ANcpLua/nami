@@ -14,7 +14,7 @@ nami exposes 10 narrow, read-only MCP tools (`readOnlyHint: true`) over stored O
 - **Pin one `snapshot_id`:** Call `sources_status` first, copy its `snapshot_id` and exact case-sensitive `service` name, and pass `snapshot_id` (plus `service` on tools that accept it) across follow-up calls so every tool reads the same immutable write sequence. Snapshots expire after 30 minutes; drop `snapshot_id` once expired.
 - **`since` format:** Pass a negative relative duration (`-15m`, `-2h`, `-24h`, `-7d`), an ISO-8601 duration without years or months (`PT15M`, `P1D`, so `silent_for` can be passed back) or a past RFC 3339 timestamp (`2026-12-16T23:00:00Z`).
 - **Pagination (`cursor` and `max_bytes`):** Keep query filters (`service`, `since`, `fields`, `attributes`, `limit`, etc.) identical when passing `next_cursor` as `cursor`. You can adjust `max_bytes` between pages without invalidating the cursor.
-- **Read `freshness.complete` and `freshness.truncated` separately:** `freshness.complete: true` ("complete window") means ingestion watermarks caught up to the snapshot time, not that every matching row fit on one page. When `freshness.truncated: true` (the headline marks `(truncated)`), compare `freshness.returned` against `freshness.matched` and follow top-level `next_cursor` if you need remaining rows.
+- **Read `freshness.complete` and `freshness.truncated` separately:** `freshness.complete: true` ("complete window") means ingestion watermarks caught up to the snapshot time, not that every matching row fit on one page. When `freshness.truncated: true` (marked `(truncated)` in the generic tool headline, or `X of Y observed scopes` / `Repeat ... with next_cursor` in dedicated formatters), compare `freshness.returned` against `freshness.matched` and follow top-level `next_cursor` if you need remaining rows.
 
 ## Quick recipes by question
 
@@ -22,7 +22,7 @@ nami exposes 10 narrow, read-only MCP tools (`readOnlyHint: true`) over stored O
 - **Slow operations or per-turn traces:** Call `traces_slowest(service, since, snapshot_id)` and inspect one trace with `traces_get(trace_id, snapshot_id)`. `root_missing: true` means the root span has not arrived (the trace is still running or incomplete): `operation` and the duration cover only what arrived, so ask again on a fresh snapshot.
 - **Agent sessions (cost, tokens, tool calls):**
   - Call `sessions_search(service, since, snapshot_id)` and drill in with `sessions_get(session_id, snapshot_id)`. Both aggregate Claude Code log events (`session.id`) and OpenTelemetry GenAI conversation spans (`gen_ai.conversation.id`, such as `agy` or `Microsoft.Extensions.AI` agents) without double-counting Claude Code.
-  - Pass `service` (for example `"claude-code"` or `"agy-workeropus"`) to skip unrelated services or bare hook logs carrying `session.id` with `0` tokens and `0` cost. Empty `commands`, `commits`, or `test_claims` on `sessions_get` can mean those details were not exported by the sender rather than that none ran.
+  - Pass `service` (for example `"claude-code"` or `"agy"`) to skip unrelated services or bare hook logs carrying `session.id` with `0` tokens and `0` cost. Empty `commands`, `commits`, or `test_claims` on `sessions_get` can mean those details were not exported by the sender rather than that none ran.
 
 ## Five-step instrumentation investigation playbook
 
