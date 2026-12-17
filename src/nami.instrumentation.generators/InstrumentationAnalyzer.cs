@@ -190,7 +190,6 @@ public sealed class InstrumentationAnalyzer : DiagnosticAnalyzer
 
     private static bool HasOneBody(ISymbol owner) =>
         owner is IMethodSymbol { IsAbstract: false, IsExtern: false, MethodKind: not MethodKind.DelegateInvoke } method &&
-        method.ContainingType?.TypeKind != TypeKind.Interface &&
         !((method.IsVirtual || method.IsOverride) && !method.IsSealed && method.ContainingType?.IsSealed != true) &&
         !method.OriginalDefinition.DeclaringSyntaxReferences.IsEmpty;
 
