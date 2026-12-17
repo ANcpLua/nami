@@ -37,7 +37,6 @@ internal sealed class CollectorHost : IAsyncDisposable
     private readonly HttpClient _http = new();
     private readonly Uri _otlpHttp;
     private readonly Uri _otlpGrpc;
-    private bool _disposed;
 
     private CollectorHost(WebApplication application, int httpPort, int grpcPort)
     {
@@ -56,9 +55,6 @@ internal sealed class CollectorHost : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        // A test that reads the closed DuckDB file disposes before its `await using` does.
-        if (_disposed) return;
-        _disposed = true;
         _channel.Dispose();
         _http.Dispose();
         using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(30));

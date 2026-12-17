@@ -31,7 +31,7 @@ internal sealed record PlantedRun(string Command, bool Success, TimeSpan AfterSe
 /// </summary>
 internal static class ClaudeCodeCapture
 {
-    /// <summary>Three signed-in sessions on the observer's Mac: 16 logs, 11 metrics and 13 traces bodies.</summary>
+    /// <summary>Three signed-in sessions on the observer's Mac: 16 logs, 12 metrics and 13 traces bodies.</summary>
     internal const string SignedInName = "signed-in";
 
     /// <summary>Two sessions without a credential, which never reach the API: 6 bodies.</summary>
@@ -63,7 +63,7 @@ internal static class ClaudeCodeCapture
         "tool.output.output", "tool.output.diff"
     ];
 
-    /// <summary>The 40 bodies of sessions s1, s2 and s3 in the order Claude Code sent them.</summary>
+    /// <summary>The 41 bodies of sessions s1, s2 and s3 in the order Claude Code sent them.</summary>
     internal static IReadOnlyList<OtlpBody> SignedIn() => s_signedIn.Value;
 
     /// <summary>The bodies of one capture in arrival order, each checked against its manifest.</summary>
