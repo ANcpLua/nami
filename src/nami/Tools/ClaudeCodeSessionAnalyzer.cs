@@ -7,9 +7,10 @@ using Nami.Collector.Storage;
 namespace Nami.Tools;
 
 /// <summary>
-///     Derives <see cref="SessionSummary" /> and <see cref="SessionDetail" /> models from stored OTLP log rows.
-///     Shared identically by live DuckDB pushdown and frozen <see cref="TelemetrySnapshot" /> replay so both
-///     produce byte-identical results without reading prompt, response, or arbitrary <c>tool_input</c> text.
+///     Derives <see cref="SessionSummary" /> and <see cref="SessionDetail" /> models from stored OTLP log rows
+///     and OpenTelemetry GenAI conversation spans. Shared identically by live DuckDB pushdown and frozen
+///     <see cref="TelemetrySnapshot" /> replay so both produce byte-identical results without reading prompt,
+///     response, or arbitrary <c>tool_input</c> text.
 /// </summary>
 internal static class ClaudeCodeSessionAnalyzer
 {
@@ -26,6 +27,7 @@ internal static class ClaudeCodeSessionAnalyzer
 
     internal static IReadOnlyList<JsonObject> BuildSummaries(
         IEnumerable<SessionLogCandidate> logs,
+        IEnumerable<SessionSpanCandidate> spans,
         ToolWindow window,
         string? agentNameFilter)
     {
@@ -47,6 +49,25 @@ internal static class ClaudeCodeSessionAnalyzer
             }
 
             accumulator.Observe(log, collectDetails: false);
+        }
+
+        foreach (var span in spans)
+        {
+            if (!IsValidSessionId(span.SessionId) ||
+                !window.Matches(span.ServiceName) ||
+                !window.Contains(span.StartTimeUnixNano, "traces") ||
+                !window.MatchesAttributes(span.AttributesJson, span.ResourceJson, span.SessionId))
+            {
+                continue;
+            }
+
+            if (!bySession.TryGetValue(span.SessionId, out var accumulator))
+            {
+                accumulator = new SessionAccumulator(span.SessionId);
+                bySession[span.SessionId] = accumulator;
+            }
+
+            accumulator.ObserveSpan(span, collectDetails: false);
         }
 
         var summaries = new List<(ulong LastSeen, string OutputSessionId, string RawSessionId, SessionSummary Summary)>(
@@ -81,6 +102,7 @@ internal static class ClaudeCodeSessionAnalyzer
         string sessionId,
         IEnumerable<SessionLogCandidate> sessionLogs,
         IEnumerable<SessionLogCandidate> externalGateLogs,
+        IEnumerable<SessionSpanCandidate> sessionSpans,
         ToolWindow window)
     {
         var whole = window with { Start = DateTimeOffset.UnixEpoch };
@@ -104,6 +126,24 @@ internal static class ClaudeCodeSessionAnalyzer
             }
 
             accumulator.Observe(log, collectDetails: true);
+        }
+
+        foreach (var span in sessionSpans)
+        {
+            if (!string.Equals(span.SessionId, sessionId, StringComparison.Ordinal) ||
+                !whole.Contains(span.StartTimeUnixNano, "traces"))
+            {
+                continue;
+            }
+
+            count++;
+            if (window.Matches(span.ServiceName) &&
+                window.MatchesAttributes(span.AttributesJson, span.ResourceJson, span.SessionId))
+            {
+                matchedAnyFilter = true;
+            }
+
+            accumulator.ObserveSpan(span, collectDetails: true);
         }
 
         if (count == 0 || !matchedAnyFilter)
@@ -316,6 +356,11 @@ internal static class ClaudeCodeSessionAnalyzer
     }
 
     private static string? NonEmpty(string? value) => string.IsNullOrEmpty(value) ? null : value;
+
+    private static string? StripPrefix(string? value, string prefix) =>
+        value is not null && value.StartsWith(prefix, StringComparison.Ordinal) && value.Length > prefix.Length
+            ? value[prefix.Length..]
+            : null;
 
     private static string? ValidHex(string? value, int length)
     {
@@ -623,6 +668,7 @@ internal static class ClaudeCodeSessionAnalyzer
         private long _costUsdMicros;
         private long _toolCallCount;
         private long _toolFailureCount;
+        private bool _hasClaudeCodeEvents;
 
         internal string SessionId { get; } = sessionId;
         internal string? AgentName { get; private set; }
@@ -636,6 +682,8 @@ internal static class ClaudeCodeSessionAnalyzer
 
             var isApiRequest = IsEventKind(log, ApiRequestEvent, ApiRequestBody);
             var isToolResult = !isApiRequest && IsEventKind(log, ToolResultEvent, ToolResultBody);
+            if (isApiRequest || isToolResult)
+                _hasClaudeCodeEvents = true;
 
             // Strictly > so equal-timestamp candidates participate in deterministic tie-breaking.
             if (!isApiRequest && !isToolResult && AgentName is not null && time > _agentNameTime)
@@ -655,6 +703,106 @@ internal static class ClaudeCodeSessionAnalyzer
                 ObserveApiRequest(attrs, time);
             else if (isToolResult)
                 ObserveToolResult(log, attrs, time, collectDetails);
+        }
+
+        internal void ObserveSpan(SessionSpanCandidate span, bool collectDetails)
+        {
+            if (_hasClaudeCodeEvents) return;
+
+            var start = span.StartTimeUnixNano;
+            var end = Math.Max(start, span.EndTimeUnixNano);
+            if (start < _firstSeen) _firstSeen = start;
+            if (end > _lastSeen) _lastSeen = end;
+
+            var spanKey = "span:" + span.TraceId + ":" + span.SpanId;
+            var op = span.GenAiOperationName;
+            var isExecuteTool = string.Equals(op, "execute_tool", StringComparison.Ordinal);
+            var isInvokeAgent = string.Equals(op, "invoke_agent", StringComparison.Ordinal);
+
+            var attrs = ParseAttributes(span.AttributesJson);
+            var candidateAgent = NonEmpty(GetString(attrs, AgentNameKey))
+                                 ?? NonEmpty(GetResourceAttribute(span.ResourceJson, AgentNameKey));
+            if (candidateAgent is not null && IsEarlierAgentCandidate(start, spanKey, candidateAgent))
+            {
+                AgentName = candidateAgent;
+                _agentNameTime = start;
+                _agentNameLogId = spanKey;
+            }
+
+            if (isExecuteTool)
+            {
+                ObserveToolSpan(span, attrs, spanKey, collectDetails);
+                return;
+            }
+
+            if (isInvokeAgent)
+                return;
+
+            var inputTokens = span.GenAiInputTokens ?? GetInt64(attrs, "gen_ai.usage.input_tokens");
+            var outputTokens = span.GenAiOutputTokens ?? GetInt64(attrs, "gen_ai.usage.output_tokens");
+            var cacheReadTokens = span.GenAiCacheReadInputTokens ?? GetInt64(attrs, "gen_ai.usage.cache_read.input_tokens");
+            var cacheCreationTokens = span.GenAiCacheWriteInputTokens
+                                      ?? GetInt64(attrs, "gen_ai.usage.cache_write.input_tokens")
+                                      ?? GetInt64(attrs, "gen_ai.usage.cache_creation.input_tokens");
+
+            if (!string.Equals(op, "chat", StringComparison.Ordinal) &&
+                !inputTokens.HasValue && !outputTokens.HasValue &&
+                !cacheReadTokens.HasValue && !cacheCreationTokens.HasValue)
+            {
+                return;
+            }
+
+            var model = NonEmpty(span.GenAiResponseModel)
+                        ?? NonEmpty(GetString(attrs, "gen_ai.response.model"))
+                        ?? NonEmpty(span.GenAiRequestModel)
+                        ?? NonEmpty(GetString(attrs, "gen_ai.request.model"));
+            if (model is not null)
+                Increment(_models, model, end);
+
+            _inputTokens = SaturatingAdd(_inputTokens, NonNegative(inputTokens));
+            _outputTokens = SaturatingAdd(_outputTokens, NonNegative(outputTokens));
+            _cacheReadTokens = SaturatingAdd(_cacheReadTokens, NonNegative(cacheReadTokens));
+            _cacheCreationTokens = SaturatingAdd(_cacheCreationTokens, NonNegative(cacheCreationTokens));
+        }
+
+        private void ObserveToolSpan(SessionSpanCandidate span, Dictionary<string, AttributeValue?> attrs,
+            string spanKey, bool collectDetails)
+        {
+            var success = span.StatusCode != 2;
+            _toolCallCount = SaturatingAdd(_toolCallCount, 1);
+            if (!success) _toolFailureCount = SaturatingAdd(_toolFailureCount, 1);
+
+            if (!collectDetails) return;
+
+            var toolUseId = SanitizeToolUseId(GetString(attrs, "gen_ai.tool.call.id") ?? span.SpanId, span.SpanId);
+            var toolName = NonEmpty(GetString(attrs, "gen_ai.tool.name"))
+                           ?? StripPrefix(span.Name, "execute_tool ")
+                           ?? NonEmpty(span.Name)
+                           ?? "unknown";
+            var errorType = success
+                ? null
+                : NonEmpty(GetString(attrs, "error.type")) ?? NonEmpty(span.StatusMessage);
+            var durationMs = span.DurationNs / 1_000_000d;
+            var finishedAt = span.EndTimeUnixNano > 0 ? span.EndTimeUnixNano : span.StartTimeUnixNano;
+
+            _toolResults.Add(new ObservedToolResult(
+                spanKey,
+                finishedAt,
+                false,
+                0L,
+                toolUseId,
+                toolName,
+                null,
+                success,
+                errorType,
+                durationMs,
+                null,
+                ValidHex(span.TraceId, 32),
+                ValidHex(span.SpanId, 16),
+                false,
+                null,
+                null,
+                false));
         }
 
         private bool IsEarlierAgentCandidate(ulong time, string logId, string candidateAgent)

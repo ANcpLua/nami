@@ -45,7 +45,78 @@ internal sealed partial class DuckDbStore
         "AND ((attributes_json IS NOT NULL AND json_extract_string(attributes_json, '$.\"vcs.ref.head.revision\"') IS NOT NULL) " +
         "OR (resource_json IS NOT NULL AND json_extract_string(resource_json, '$.\"vcs.ref.head.revision\"') IS NOT NULL))";
 
-    private const string SessionsEvidenceCountSql = "SELECT count(*) FROM logs_at($1, $2)";
+    private const string SessionsEvidenceCountSql =
+        "SELECT (SELECT count(*) FROM logs_at($1, $2)) + (SELECT count(*) FROM spans_at($1, $2))";
+
+    private const string SessionSpanGenAiPredicate =
+        "(nullif(s.gen_ai_operation_name, '') IS NOT NULL " +
+        "OR s.gen_ai_input_tokens IS NOT NULL " +
+        "OR s.gen_ai_output_tokens IS NOT NULL " +
+        "OR s.gen_ai_cache_read_input_tokens IS NOT NULL " +
+        "OR s.gen_ai_cache_write_input_tokens IS NOT NULL)";
+
+    // Prefer span.session_id over gen_ai.conversation.id so Claude Code subagent spans (which carry the parent's
+    // session.id alongside a distinct subagent gen_ai.conversation.id) roll into their parent session, while
+    // standard GenAI spans without session.id (such as agy and Microsoft.Extensions.AI) resolve via conversation ID.
+    private const string SessionSpanResolvedIdExpr =
+        "coalesce(" +
+        "nullif(s.session_id, ''), " +
+        "CASE WHEN s.attributes_json IS NOT NULL " +
+        "AND json_type(json_extract(s.attributes_json, '$.\"gen_ai.conversation.id\"')) = 'VARCHAR' " +
+        "THEN nullif(json_extract_string(s.attributes_json, '$.\"gen_ai.conversation.id\"'), '') " +
+        "ELSE NULL END)";
+
+    private const string SessionSpanCteColumns =
+        "SELECT s.span_id, s.trace_id, " +
+        SessionSpanResolvedIdExpr + " AS session_id, " +
+        "s.start_time_unix_nano, s.end_time_unix_nano, s.duration_ns, s.status_code, s.status_message, " +
+        "s.name, s.service_name, s.gen_ai_operation_name, s.gen_ai_request_model, s.gen_ai_response_model, " +
+        "s.gen_ai_input_tokens, s.gen_ai_output_tokens, s.gen_ai_cache_read_input_tokens, " +
+        "s.gen_ai_cache_write_input_tokens, s.attributes_json, s.resource_json ";
+
+    private const string SessionSpanOuterColumns =
+        "SELECT span_id, trace_id, session_id, start_time_unix_nano, end_time_unix_nano, duration_ns, " +
+        "status_code, status_message, name, service_name, gen_ai_operation_name, gen_ai_request_model, " +
+        "gen_ai_response_model, gen_ai_input_tokens, gen_ai_output_tokens, gen_ai_cache_read_input_tokens, " +
+        "gen_ai_cache_write_input_tokens, attributes_json, resource_json ";
+
+    private const string SessionsSearchSpansUnfilteredSql =
+        "WITH session_spans AS (" +
+        SessionSpanCteColumns +
+        "FROM spans_at($1, $5) s " +
+        "WHERE ($2 IS NULL OR s.service_name = $2) " +
+        "AND s.start_time_unix_nano >= $3 " +
+        "AND s.start_time_unix_nano < $4 " +
+        "AND " + SessionSpanGenAiPredicate +
+        ") " +
+        SessionSpanOuterColumns +
+        "FROM session_spans " +
+        "WHERE session_id IS NOT NULL";
+
+    private const string SessionsSearchSpansFilteredSql =
+        "WITH session_spans AS (" +
+        SessionSpanCteColumns +
+        "FROM spans_at($1, $6) s " +
+        "WHERE ($2 IS NULL OR s.service_name = $2) " +
+        "AND s.start_time_unix_nano >= $3 " +
+        "AND s.start_time_unix_nano < $4 " +
+        "AND " + SessionSpanGenAiPredicate +
+        ") " +
+        SessionSpanOuterColumns +
+        "FROM session_spans " +
+        "WHERE session_id IS NOT NULL " +
+        "AND " + RecordMaybeP5;
+
+    private const string SessionsGetSpansSql =
+        "WITH session_spans AS (" +
+        SessionSpanCteColumns +
+        "FROM spans_at($1, $4) s " +
+        "WHERE s.start_time_unix_nano < $3 " +
+        "AND " + SessionSpanGenAiPredicate +
+        ") " +
+        SessionSpanOuterColumns +
+        "FROM session_spans " +
+        "WHERE session_id = $2";
 
     private static SessionsSearchQueryResult RunSessionsSearchSql(
         DuckDBConnection connection,
@@ -54,6 +125,7 @@ internal sealed partial class DuckDbStore
         string? service,
         IReadOnlyList<AttributeFilter>? attributes,
         ulong startNano,
+        ulong tracesEnd,
         ulong logsEnd,
         CancellationToken ct)
     {
@@ -66,25 +138,50 @@ internal sealed partial class DuckDbStore
             evidenceCount = Convert.ToInt64(countCmd.ExecuteScalar(), CultureInfo.InvariantCulture);
         }
 
+        var hasFilters = attributes is { Count: > 0 };
+        var filtersJson = hasFilters ? AttributeFilterMatcher.SerializeSqlFilters(attributes!) : null;
+
         var logs = new List<SessionLogCandidate>();
-
-        using var cmd = connection.CreateCommand();
-        cmd.Transaction = tx;
-        if (attributes is { Count: > 0 })
+        using (var cmd = connection.CreateCommand())
         {
-            cmd.CommandText = SessionsSearchFilteredSql;
-            AddParameters(cmd, snapshot.ProjectId, (object?)service ?? DBNull.Value, startNano, logsEnd,
-                AttributeFilterMatcher.SerializeSqlFilters(attributes), snapshot.VisibleSequence);
-        }
-        else
-        {
-            cmd.CommandText = SessionsSearchUnfilteredSql;
-            AddParameters(cmd, snapshot.ProjectId, (object?)service ?? DBNull.Value, startNano, logsEnd,
-                snapshot.VisibleSequence);
+            cmd.Transaction = tx;
+            if (filtersJson is not null)
+            {
+                cmd.CommandText = SessionsSearchFilteredSql;
+                AddParameters(cmd, snapshot.ProjectId, (object?)service ?? DBNull.Value, startNano, logsEnd,
+                    filtersJson, snapshot.VisibleSequence);
+            }
+            else
+            {
+                cmd.CommandText = SessionsSearchUnfilteredSql;
+                AddParameters(cmd, snapshot.ProjectId, (object?)service ?? DBNull.Value, startNano, logsEnd,
+                    snapshot.VisibleSequence);
+            }
+
+            ReadSessionLogCandidates(cmd, logs, ct);
         }
 
-        ReadSessionLogCandidates(cmd, logs, ct);
-        return new SessionsSearchQueryResult(snapshot, logs, evidenceCount);
+        var spans = new List<SessionSpanCandidate>();
+        using (var spanCmd = connection.CreateCommand())
+        {
+            spanCmd.Transaction = tx;
+            if (filtersJson is not null)
+            {
+                spanCmd.CommandText = SessionsSearchSpansFilteredSql;
+                AddParameters(spanCmd, snapshot.ProjectId, (object?)service ?? DBNull.Value, startNano, tracesEnd,
+                    filtersJson, snapshot.VisibleSequence);
+            }
+            else
+            {
+                spanCmd.CommandText = SessionsSearchSpansUnfilteredSql;
+                AddParameters(spanCmd, snapshot.ProjectId, (object?)service ?? DBNull.Value, startNano, tracesEnd,
+                    snapshot.VisibleSequence);
+            }
+
+            ReadSessionSpanCandidates(spanCmd, spans, ct);
+        }
+
+        return new SessionsSearchQueryResult(snapshot, logs, spans, evidenceCount);
     }
 
     private static SessionsGetQueryResult RunSessionsGetSql(
@@ -92,6 +189,7 @@ internal sealed partial class DuckDbStore
         DbTransaction tx,
         SnapshotHandle snapshot,
         string sessionId,
+        ulong tracesEnd,
         ulong logsEnd,
         CancellationToken ct)
     {
@@ -104,12 +202,21 @@ internal sealed partial class DuckDbStore
             ReadSessionLogCandidates(cmd, sessionLogs, ct);
         }
 
+        var sessionSpans = new List<SessionSpanCandidate>();
+        using (var spanCmd = connection.CreateCommand())
+        {
+            spanCmd.Transaction = tx;
+            spanCmd.CommandText = SessionsGetSpansSql;
+            AddParameters(spanCmd, snapshot.ProjectId, sessionId, tracesEnd, snapshot.VisibleSequence);
+            ReadSessionSpanCandidates(spanCmd, sessionSpans, ct);
+        }
+
         if (sessionLogs.Count == 0)
-            return new SessionsGetQueryResult(snapshot, sessionLogs, []);
+            return new SessionsGetQueryResult(snapshot, sessionLogs, [], sessionSpans);
 
         var earliestCommitCandidate = FindEarliestCommitCandidateTime(sessionLogs);
         if (earliestCommitCandidate is not { } minCommitTime)
-            return new SessionsGetQueryResult(snapshot, sessionLogs, []);
+            return new SessionsGetQueryResult(snapshot, sessionLogs, [], sessionSpans);
 
         var externalGateLogs = new List<SessionLogCandidate>();
         using (var external = connection.CreateCommand())
@@ -120,7 +227,7 @@ internal sealed partial class DuckDbStore
             ReadSessionLogCandidates(external, externalGateLogs, ct);
         }
 
-        return new SessionsGetQueryResult(snapshot, sessionLogs, externalGateLogs);
+        return new SessionsGetQueryResult(snapshot, sessionLogs, externalGateLogs, sessionSpans);
     }
 
     private static ulong? FindEarliestCommitCandidateTime(List<SessionLogCandidate> sessionLogs)
@@ -164,6 +271,36 @@ internal sealed partial class DuckDbStore
                 DuckDbValueReader.ReadString(reader, 7),
                 DuckDbValueReader.ReadString(reader, 8),
                 DuckDbValueReader.ReadString(reader, 9)));
+        }
+    }
+
+    private static void ReadSessionSpanCandidates(DuckDBCommand cmd, List<SessionSpanCandidate> target,
+        CancellationToken ct)
+    {
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read())
+        {
+            ct.ThrowIfCancellationRequested();
+            target.Add(new SessionSpanCandidate(
+                reader.GetString(0),
+                reader.GetString(1),
+                reader.GetString(2),
+                DuckDbValueReader.Read<ulong>(reader, 3, 0),
+                DuckDbValueReader.Read<ulong>(reader, 4, 0),
+                DuckDbValueReader.Read<ulong>(reader, 5, 0),
+                DuckDbValueReader.Read<byte>(reader, 6, 0),
+                DuckDbValueReader.ReadString(reader, 7),
+                reader.GetString(8),
+                DuckDbValueReader.ReadString(reader, 9),
+                DuckDbValueReader.ReadString(reader, 10),
+                DuckDbValueReader.ReadString(reader, 11),
+                DuckDbValueReader.ReadString(reader, 12),
+                DuckDbValueReader.Read<long>(reader, 13),
+                DuckDbValueReader.Read<long>(reader, 14),
+                DuckDbValueReader.Read<long>(reader, 15),
+                DuckDbValueReader.Read<long>(reader, 16),
+                DuckDbValueReader.ReadString(reader, 17),
+                DuckDbValueReader.ReadString(reader, 18)));
         }
     }
 }
