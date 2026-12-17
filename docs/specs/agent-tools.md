@@ -233,7 +233,7 @@ Illustrative compact response (Paperless-shaped example, ~1.4 KiB):
       },
       {
         "kind": "build_diagnostics_unavailable",
-        "message": "Compile-time diagnostics NAMI001-NAMI003 exist in MSBuild output and are not carried over OTLP; run dotnet build in the application repository to inspect them."
+        "message": "Compile-time diagnostics NAMI001-NAMI005 exist in MSBuild output and are not carried over OTLP; run dotnet build in the application repository to inspect them."
       }
     ]
   }
@@ -250,7 +250,7 @@ Checking [`src/nami/Tools/ToolPaginator.cs`](../../src/nami/Tools/ToolPaginator.
   1. Respect projected `fields`: report `scope_count`, signal statuses, and `coverage_limits` summaries when those members are present in `result.coverage`, and note omitted fields rather than printing `"0 scopes"` or inferring `"never seen"` when `fields` excluded them.
   2. Drive completeness wording from `coverage.coverage_limits` alongside `freshness.unobserved_signals` / `freshness.lagging_signals` (PR #52 `d183026`): render `signal_never_seen`, `signal_silent_in_window`, `signal_filtered_empty`, `signal_active_no_window_records`, and `signal_watermark_behind` (the last one explicitly advises asking again after ingestion catches up). If `fields` omitted `coverage_limits`, fall back to `freshness.unobserved_signals` and `freshness.lagging_signals` so silence is still distinguished from ingestion lag.
   3. Narrow `ToolRows.Signals` to `[signal]` when the caller passes `signal`, so `freshness.unobserved_signals` and `freshness.lagging_signals` reflect only the queried signal.
-  4. Close with `"Repeat instrumentation_status with next_cursor as cursor."` when `next_cursor` is present, otherwise `"Next: conventions_check for deprecated names, or errors_recent / traces_slowest to investigate active signals; run dotnet build locally for NAMI001-NAMI003."`
+  4. Close with `"Repeat instrumentation_status with next_cursor as cursor."` when `next_cursor` is present, otherwise `"Next: conventions_check for deprecated names, or errors_recent / traces_slowest to investigate active signals; run dotnet build locally for NAMI001-NAMI005."`
 
 ### Zero-schema-change path vs optional future additions
 
@@ -296,7 +296,7 @@ sequenceDiagram
         MCP-->>Agent: status, replaced_by, specification age & changes_url
     end
     alt Claude Code / Cowork (has local repo)
-        Agent->>Repo: dotnet build (inspect NAMI001-NAMI004)
+        Agent->>Repo: dotnet build (inspect NAMI001-NAMI005)
         Agent->>Repo: Edit .csproj / C# (minimal instrumentation change)
         Agent->>Repo: Rebuild / PublishAot (required for native interceptors)
         Agent->>Repo: Exercise failing path -> exports OTLP to nami
@@ -315,7 +315,7 @@ To counter Quote 1's failure mode (*"a model with good tools and no playbook sti
 2. **Check coverage before trusting absence:** Whenever a signal is `silent` or an expected dependency (database, HTTP client, AI model, MCP tool, logs) does not appear in `errors_recent` or `traces_slowest`, call `instrumentation_status(service, snapshot_id)` before concluding nothing happened.
 3. **Separate telemetry silence from build-time gaps:**
    - If a signal is `silent` with no `last_seen` (for example `logs` under `Nami.Instrumentation` `0.1.0`), tell the user nothing arrived and check whether that signal's exporter is wired (for .NET logs, an `ILogger` OTLP bridge).
-   - If a library scope is absent on a .NET app using `Nami.Instrumentation`, run `dotnet build` locally (when available) to check `NAMI001`-`NAMI004` (`NAMI002` flags unintercepted `IChatClient` shapes and agent runs; `NAMI003` flags apps with their own `AddOpenTelemetry` / `Sdk.Create*` setup needing `AddSource("*")` + `AddMeter("*")` or `NamiExport`).
+   - If a library scope is absent on a .NET app using `Nami.Instrumentation`, run `dotnet build` locally (when available) to check `NAMI001`-`NAMI005` (`NAMI002` flags unintercepted `IChatClient` shapes and agent runs; `NAMI003` flags apps with their own `AddOpenTelemetry` / `Sdk.Create*` setup needing `AddSource("*")` + `AddMeter("*")` or `NamiExport`).
 4. **Follow nami's listen -> switch on -> intercept rule ([`docs/specs/instrumentation.md`](instrumentation.md)):** Before adding manual spans or attributes, call `conventions_check` (and read `changes_url` when `status` is `superseded` or `check_upstream`, [decision 0005](../decisions/0005-every-answer-says-how-old-its-conventions-are.md)). Prefer enabling a library's own OpenTelemetry switch over wrapping it with duplicate spans.
 5. **Rebuild and verify on a fresh snapshot:** After editing a .NET app (mandatory for NativeAOT binaries, which gain no new interceptors without a rebuild), rebuild, reproduce the operation, and call `instrumentation_status` *without* the old `snapshot_id` to confirm the expected scope arrived.
 

@@ -110,7 +110,9 @@ public static class ContractTypes
         _ when type == typeof(global::Nami.Api.Contracts.Tools.SessionsSearchInput) => "Tools.SessionsSearchInput",
         _ when type == typeof(global::Nami.Api.Contracts.Tools.SessionsSearchResult) => "Tools.SessionsSearchResult",
         _ when type == typeof(global::Nami.Api.Contracts.Tools.SessionSummary) => "Tools.SessionSummary",
+        _ when type == typeof(global::Nami.Api.Contracts.Tools.SessionTelemetrySource) => "Tools.SessionTelemetrySource",
         _ when type == typeof(global::Nami.Api.Contracts.Tools.SessionToolCall) => "Tools.SessionToolCall",
+        _ when type == typeof(global::Nami.Api.Contracts.Tools.SessionUnobservedField) => "Tools.SessionUnobservedField",
         _ when type == typeof(global::Nami.Api.Contracts.Tools.SignalStatus) => "Tools.SignalStatus",
         _ when type == typeof(global::Nami.Api.Contracts.Tools.SilentSignalStatus) => "Tools.SilentSignalStatus",
         _ when type == typeof(global::Nami.Api.Contracts.Tools.SlowTrace) => "Tools.SlowTrace",
@@ -211,7 +213,9 @@ public static class ContractTypes
         "Tools.SessionsSearchInput" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.SessionsSearchInput))!,
         "Tools.SessionsSearchResult" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.SessionsSearchResult))!,
         "Tools.SessionSummary" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.SessionSummary))!,
+        "Tools.SessionTelemetrySource" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.SessionTelemetrySource))!,
         "Tools.SessionToolCall" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.SessionToolCall))!,
+        "Tools.SessionUnobservedField" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.SessionUnobservedField))!,
         "Tools.SignalStatus" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.SignalStatus))!,
         "Tools.SilentSignalStatus" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.SilentSignalStatus))!,
         "Tools.SlowTrace" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.SlowTrace))!,
@@ -314,7 +318,9 @@ public static class ContractTypes
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.SessionsSearchInput))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.SessionsSearchResult))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.SessionSummary))]
+[JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.SessionTelemetrySource))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.SessionToolCall))]
+[JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.SessionUnobservedField))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.SignalStatus))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.SilentSignalStatus))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.SlowTrace))]

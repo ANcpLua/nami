@@ -29,6 +29,17 @@
                 "sessionId": {
                     "$ref": "#/$defs/SessionId"
                 },
+                "telemetrySource": {
+                    "$ref": "#/$defs/SessionTelemetrySource",
+                    "description": "Which telemetry the session was read from: claude_code_logs, genai_spans, or bare_logs (session.id on logs that are neither Claude Code events nor GenAI spans)."
+                },
+                "unobservedFields": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/SessionUnobservedField"
+                    },
+                    "description": "Fields of the session (SessionDetail fields included) that telemetry_source does not export: their 0, empty or absent values mean not exported, not none. Empty for claude_code_logs; for genai_spans effort, efforts, cost_usd_micros, commands, commits and test_claims; for bare_logs every model, token, cost, effort and tool field."
+                },
                 "agentName": {
                     "type": "string",
                     "description": "The gen_ai.agent.name attribute, when present on the session."
@@ -124,6 +135,36 @@
             "maxLength": 128,
             "pattern": "^[A-Za-z0-9._~-]*[A-Za-z0-9_~-][A-Za-z0-9._~-]*$",
             "description": "Unique session identifier: URL-safe characters, at least one, at most 128, not only dots. The same rule the SDK enforces on the baggage header."
+        },
+        "SessionTelemetrySource": {
+            "type": "string",
+            "enum": [
+                "claude_code_logs",
+                "genai_spans",
+                "bare_logs"
+            ],
+            "description": "Which telemetry a session was read from. claude_code_logs: Claude Code api_request/tool_result log events (session.id). genai_spans: OpenTelemetry GenAI conversation spans (gen_ai.conversation.id: chat, execute_tool, invoke_agent) of a session without Claude Code log events. bare_logs: other log records that carry session.id only, such as hook or test logs."
+        },
+        "SessionUnobservedField": {
+            "type": "string",
+            "enum": [
+                "model",
+                "models",
+                "effort",
+                "efforts",
+                "input_tokens",
+                "output_tokens",
+                "cache_read_tokens",
+                "cache_creation_tokens",
+                "cost_usd_micros",
+                "tool_call_count",
+                "tool_failure_count",
+                "tool_calls",
+                "commands",
+                "commits",
+                "test_claims"
+            ],
+            "description": "A session field, by its wire name, that the session's telemetry source does not export, so its value (0, empty or absent) says nothing about what happened."
         },
         "TokenCount": {
             "type": "string",

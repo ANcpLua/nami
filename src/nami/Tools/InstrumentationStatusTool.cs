@@ -11,7 +11,7 @@ namespace Nami.Tools;
 internal static class InstrumentationStatusTool
 {
     private const string BuildDiagnosticsUnavailableMessage =
-        "For .NET applications using Nami.Instrumentation, compile-time diagnostics NAMI001-NAMI003 exist in MSBuild output and are not carried over OTLP; run dotnet build in the application repository to inspect them.";
+        "For .NET applications using Nami.Instrumentation, compile-time diagnostics NAMI001-NAMI005 exist in MSBuild output and are not carried over OTLP; run dotnet build in the application repository to inspect them.";
 
     private static readonly string[] s_allSignals = ["traces", "metrics", "logs"];
 

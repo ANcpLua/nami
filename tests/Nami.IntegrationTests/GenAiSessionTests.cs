@@ -823,6 +823,128 @@ public sealed class GenAiSessionTests(TestContext context)
         Assert.AreEqual("not_found", claudeGet.Content.GetProperty("code").GetString());
     }
 
+    [TestMethod]
+    public async Task SessionsSearch_AndGet_NameTelemetrySourceAndUnobservedFields()
+    {
+        var clock = new FakeTimeProvider(s_now);
+        await using var store = new DuckDbStore(":memory:", timeProvider: clock);
+
+        var t0 = TestData.Nanos(s_now.AddMinutes(-5));
+        const ulong Ms = 1_000_000UL;
+        const string ClaudeId = "cc-source-001";
+        const string EarlierClaudeId = "cc-source-earlier";
+        const string GenAiId = "conv-source-genai";
+        const string BareId = "bare-source-001";
+
+        await store.InsertLogsAsync(
+        [
+            ClaudeApiRequest("src-api-1", ClaudeId, t0),
+            // Its Claude Code event lies 50 minutes back, outside a 10-minute window; a hook log and a GenAI span
+            // in the window still belong to a Claude Code session.
+            ClaudeApiRequest("src-api-2", EarlierClaudeId, TestData.Nanos(s_now.AddMinutes(-50)))
+        ], context.CancellationToken);
+        await StorageTestData.SeedLogs(store,
+            OtlpData.Logs(t0 + 100 * Ms, body: "hook checked", service: "interoception", sessionId: EarlierClaudeId),
+            clock, context.CancellationToken);
+        await StorageTestData.SeedLogs(store,
+            OtlpData.Logs(t0 + 200 * Ms, body: "hook checked", service: "interoception", sessionId: BareId),
+            clock, context.CancellationToken);
+
+        var traceId = 70.ToString("x32", CultureInfo.InvariantCulture);
+        await StorageTestData.SeedTraces(store, BuildTracePayload("agy",
+            [
+                MakeSpan(traceId, 71.ToString("x16", CultureInfo.InvariantCulture), null, "chat gemini-4-neon-b", 3,
+                    t0 + 300 * Ms, t0 + 600 * Ms, 1, null,
+                    [
+                        OtlpData.Attribute("gen_ai.conversation.id", GenAiId),
+                        OtlpData.Attribute("gen_ai.operation.name", "chat"),
+                        OtlpData.Attribute("gen_ai.response.model", "gemini-4-neon-b"),
+                        IntAttr("gen_ai.usage.input_tokens", 40),
+                        IntAttr("gen_ai.usage.output_tokens", 8)
+                    ]),
+                MakeSpan(traceId, 72.ToString("x16", CultureInfo.InvariantCulture), null, "chat claude-haiku-5-5", 3,
+                    t0 + 300 * Ms, t0 + 600 * Ms, 1, null,
+                    [
+                        OtlpData.Attribute("gen_ai.conversation.id", EarlierClaudeId),
+                        OtlpData.Attribute("gen_ai.operation.name", "chat"),
+                        OtlpData.Attribute("gen_ai.response.model", "claude-haiku-5-5"),
+                        IntAttr("gen_ai.usage.input_tokens", 999)
+                    ])
+            ]), context.CancellationToken);
+
+        clock.Advance(TimeSpan.FromSeconds(1));
+        var snapshot = await store.ReadSnapshotAsync(ProjectScope.DefaultProjectId, ct: context.CancellationToken);
+
+        string[] genAiUnobserved = ["effort", "efforts", "cost_usd_micros", "commands", "commits", "test_claims"];
+        string[] bareUnobserved =
+        [
+            "model", "models", "effort", "efforts", "input_tokens", "output_tokens", "cache_read_tokens",
+            "cache_creation_tokens", "cost_usd_micros", "tool_call_count", "tool_failure_count", "tool_calls",
+            "commands", "commits", "test_claims"
+        ];
+        var expected = new Dictionary<string, (string Source, string[] Unobserved)>(StringComparer.Ordinal)
+        {
+            [ClaudeId] = ("claude_code_logs", []),
+            [EarlierClaudeId] = ("claude_code_logs", []),
+            [GenAiId] = ("genai_spans", genAiUnobserved),
+            [BareId] = ("bare_logs", bareUnobserved)
+        };
+
+        var search = await ToolOracle.AnswerAsync(store, "sessions_search", snapshot,
+            """{"since":"-10m"}""", context.CancellationToken);
+        Assert.IsFalse(search.IsError, search.Content.GetRawText());
+        var rows = search.Content.GetProperty("sessions").EnumerateArray()
+            .ToDictionary(static row => row.GetProperty("session_id").GetString()!, StringComparer.Ordinal);
+        Assert.HasCount(expected.Count, rows);
+        foreach (var (id, (source, unobserved)) in expected)
+        {
+            Assert.AreEqual(source, rows[id].GetProperty("telemetry_source").GetString(), id);
+            Assert.AreSequenceEqual(unobserved, Names(rows[id].GetProperty("unobserved_fields")), id);
+        }
+
+        // The out-of-window Claude Code session keeps its GenAI span out: no double count under a Claude Code label.
+        Assert.AreEqual(0L, rows[EarlierClaudeId].GetProperty("input_tokens").GetInt64());
+        Assert.AreEqual(777L, rows[ClaudeId].GetProperty("cost_usd_micros").GetInt64());
+
+        foreach (var (id, (source, unobserved)) in expected)
+        {
+            var get = await ToolOracle.AnswerAsync(store, "sessions_get", snapshot,
+                $$"""{"session_id":"{{id}}"}""", context.CancellationToken);
+            Assert.IsFalse(get.IsError, get.Content.GetRawText());
+            var detail = get.Content.GetProperty("session");
+            Assert.AreEqual(source, detail.GetProperty("telemetry_source").GetString(), id);
+            Assert.AreSequenceEqual(unobserved, Names(detail.GetProperty("unobserved_fields")), id);
+        }
+
+        // A projection returns exactly the requested members, the new ones included.
+        var projected = await ToolOracle.AnswerAsync(store, "sessions_search", snapshot,
+            $$"""{"since":"-10m","session_id":"{{GenAiId}}","fields":["telemetry_source","unobserved_fields"]}""",
+            context.CancellationToken);
+        Assert.IsFalse(projected.IsError, projected.Content.GetRawText());
+        var only = Assert.ContainsSingle(projected.Content.GetProperty("sessions").EnumerateArray().ToArray());
+        Assert.AreSequenceEqual(["telemetry_source", "unobserved_fields"],
+            only.EnumerateObject().Select(static p => p.Name).ToArray());
+        Assert.AreEqual("genai_spans", only.GetProperty("telemetry_source").GetString());
+
+        static string[] Names(JsonElement array) =>
+            array.EnumerateArray().Select(static e => e.GetString()!).ToArray();
+    }
+
+    private static LogStorageRow ClaudeApiRequest(string logId, string sessionId, ulong time) => new()
+    {
+        ProjectId = ProjectScope.DefaultProjectId,
+        LogId = logId,
+        SessionId = sessionId,
+        TimeUnixNano = time,
+        ObservedTimeUnixNano = time,
+        SeverityNumber = 9,
+        EventName = "api_request",
+        Body = "\"claude_code.api_request\"",
+        ServiceName = "claude-code",
+        AttributesJson = """{"model":"claude-haiku-5-5","effort":"medium","input_tokens":{"type":"int","value":"10"},"output_tokens":{"type":"int","value":"20"},"cost_usd_micros":{"type":"int","value":"777"}}""",
+        ResourceJson = """{"service.name":"claude-code"}"""
+    };
+
     private static JsonObject IntAttr(string key, long value) => new()
     {
         ["key"] = key,

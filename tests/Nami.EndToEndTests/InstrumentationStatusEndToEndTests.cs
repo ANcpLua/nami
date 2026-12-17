@@ -24,13 +24,13 @@ public sealed class InstrumentationStatusEndToEndTests(TestContext context)
             context.TestTempDirectory ?? throw new InvalidOperationException("Missing test temp directory"),
             context.CancellationToken);
 
-        // Verify MCP instructions cover all 10 tools and qualify NAMI001-NAMI003 to .NET applications.
+        // Verify MCP instructions cover all 10 tools and qualify NAMI001-NAMI005 to .NET applications.
         var instructions = host.Client.ServerInstructions ?? "";
         foreach (var expectedTerm in new[]
                  {
                      "sources_status", "instrumentation_status", "errors_recent", "traces_slowest", "traces_get",
                      "logs_search", "changes_recent", "sessions_search", "sessions_get", "conventions_check",
-                     "service=\"claude-code\"", ".NET", "NAMI001-NAMI003"
+                     "service=\"claude-code\"", ".NET", "NAMI001-NAMI005"
                  })
         {
             Assert.Contains(expectedTerm, instructions, $"MCP instructions missing '{expectedTerm}': {instructions}");
@@ -93,7 +93,7 @@ public sealed class InstrumentationStatusEndToEndTests(TestContext context)
             coverage.GetProperty("coverage_limits").EnumerateArray()
                 .Select(static l => l.GetProperty("kind").GetString()).ToArray());
         var buildLimitMessage = coverage.GetProperty("coverage_limits")[1].GetProperty("message").GetString();
-        Assert.StartsWith("For .NET applications using Nami.Instrumentation, compile-time diagnostics NAMI001-NAMI003",
+        Assert.StartsWith("For .NET applications using Nami.Instrumentation, compile-time diagnostics NAMI001-NAMI005",
             buildLimitMessage);
 
         var fullHeadline = Assert.IsExactInstanceOfType<TextContentBlock>(full.Content[0]).Text;
@@ -102,7 +102,7 @@ public sealed class InstrumentationStatusEndToEndTests(TestContext context)
         Assert.Contains("traces=active, metrics=active, logs=silent", fullHeadline);
         Assert.Contains("no logs arrived (nothing arrived)", fullHeadline);
         Assert.DoesNotContain("ask again after ingestion catches up", fullHeadline);
-        Assert.Contains("NAMI001-NAMI003", fullHeadline);
+        Assert.Contains("NAMI001-NAMI005", fullHeadline);
 
         // 2. Projected fields omitting scopes, scope_count, signals, and coverage_limits: headline must NOT fabricate "0 scopes".
         var projected = await host.CallAsync("instrumentation_status",
@@ -208,7 +208,7 @@ public sealed class InstrumentationStatusEndToEndTests(TestContext context)
         Assert.Contains("no metrics, logs arrived (nothing arrived)", laggedHeadline);
         Assert.Contains("traces behind window; ask again after ingestion catches up", laggedHeadline);
         Assert.DoesNotContain("dotnet build", laggedHeadline);
-        Assert.DoesNotContain("NAMI001-NAMI003", laggedHeadline);
+        Assert.DoesNotContain("NAMI001-NAMI005", laggedHeadline);
 
         // 2. Paginated call under max_bytes=1024 -> headline reports partial slice + next_cursor repeat hint.
         var paged = await host.CallAsync("instrumentation_status",
@@ -276,13 +276,13 @@ public sealed class InstrumentationStatusEndToEndTests(TestContext context)
         await SeedSpanAsync(2, "scope-nami-svc", "Nami.Instrumentation", null);
         await SeedSpanAsync(3, "sdk-dotnet-svc", "MyApp.CustomWorker", "dotnet");
 
-        // Non-.NET service omits dotnet build / NAMI001-NAMI003 from the headline while retaining the qualified limit.
+        // Non-.NET service omits dotnet build / NAMI001-NAMI005 from the headline while retaining the qualified limit.
         var nonDotNet = await host.CallAsync("instrumentation_status", """{"service":"claude-code"}""",
             context.CancellationToken);
         Assert.AreNotEqual(true, nonDotNet.IsError);
         var nonDotNetHeadline = Assert.IsExactInstanceOfType<TextContentBlock>(nonDotNet.Content[0]).Text;
         Assert.DoesNotContain("dotnet build", nonDotNetHeadline);
-        Assert.DoesNotContain("NAMI001-NAMI003", nonDotNetHeadline);
+        Assert.DoesNotContain("NAMI001-NAMI005", nonDotNetHeadline);
         var buildLimit = Content(nonDotNet).GetProperty("coverage").GetProperty("coverage_limits").EnumerateArray()
             .Single(static l => l.GetProperty("kind").GetString() == "build_diagnostics_unavailable");
         Assert.StartsWith("For .NET applications using Nami.Instrumentation,", buildLimit.GetProperty("message").GetString());
@@ -294,7 +294,7 @@ public sealed class InstrumentationStatusEndToEndTests(TestContext context)
                 new JsonObject { ["service"] = dotnetService }.ToJsonString(), context.CancellationToken);
             Assert.AreNotEqual(true, res.IsError, dotnetService);
             var text = Assert.IsExactInstanceOfType<TextContentBlock>(res.Content[0]).Text;
-            Assert.Contains("; run dotnet build locally for NAMI001-NAMI003.", text, dotnetService + ": " + text);
+            Assert.Contains("; run dotnet build locally for NAMI001-NAMI005.", text, dotnetService + ": " + text);
         }
     }
 }
