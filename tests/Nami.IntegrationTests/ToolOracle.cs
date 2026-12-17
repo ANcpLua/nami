@@ -403,8 +403,13 @@ internal static class ToolOracle
 
         var spans = snapshot.Spans
             .Select(ToSessionSpanCandidate)
-            .OfType<SessionSpanCandidate>();
-        return SessionsSearchTool.BuildRows(logs, spans, claudeCodeSessionIds,
+            .OfType<SessionSpanCandidate>()
+            .ToList();
+        var genAiSessionIds = spans
+            .Where(span => whole.Contains(span.StartTimeUnixNano, "traces"))
+            .Select(static span => span.SessionId)
+            .ToHashSet(StringComparer.Ordinal);
+        return SessionsSearchTool.BuildRows(logs, spans, claudeCodeSessionIds, genAiSessionIds,
             (long)snapshot.Logs.Count + snapshot.Spans.Count, window, agentName);
     }
 

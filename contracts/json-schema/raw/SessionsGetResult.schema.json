@@ -63,7 +63,7 @@
                     "items": {
                         "$ref": "#/$defs/SessionUnobservedField"
                     },
-                    "description": "Fields of the session (SessionDetail fields included) that telemetry_source does not export: their 0, empty or absent values mean not exported, not none. Empty for claude_code_logs; for genai_spans effort, efforts, cost_usd_micros, commands, commits and test_claims; for bare_logs every model, token, cost, effort and tool field."
+                    "description": "Fields of the session (SessionDetail fields included) that nami does not observe for telemetry_source: their 0, empty or absent values mean unobserved, not none. telemetry_source describes the whole session, also when its Claude Code events or GenAI spans lie outside the window or behind a filter. Empty for claude_code_logs; for genai_spans effort, efforts, cost_usd_micros, commands, commits and test_claims; for bare_logs every model, token, cost, effort and tool field."
                 },
                 "agentName": {
                     "type": "string",
@@ -361,7 +361,7 @@
                 "commits",
                 "test_claims"
             ],
-            "description": "A session field, by its wire name, that the session's telemetry source does not export, so its value (0, empty or absent) says nothing about what happened."
+            "description": "A session field, by its wire name, that nami does not observe for the session's telemetry source (the sender does not carry it, or nami does not read it from that source), so its value (0, empty or absent) says nothing about what happened."
         },
         "TokenCount": {
             "type": "string",

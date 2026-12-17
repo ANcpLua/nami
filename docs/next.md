@@ -112,13 +112,14 @@ Alexander prefers a plain list of what works, what does not and what nobody has 
     passed, dated when it happened.
 - Session sources say what they cannot see (2026-12-17): every `sessions_search` row and `sessions_get` session
   carries `telemetry_source` (`claude_code_logs`, `genai_spans`, or `bare_logs` for other logs that carry only
-  `session.id`, such as hook or test logs) and `unobserved_fields`, the fields that source does not export, so a `0` or
-  an empty array there means "not exported", not "none": for `genai_spans` (such as `agy`) `effort`, `efforts`,
-  `cost_usd_micros`, `commands`, `commits` and `test_claims`; for `bare_logs` every model, token, cost, effort and tool
-  field. Bare `session.id` logs still appear without a `service` filter, now labelled. The MCP headline prints
-  `telemetry_source` and writes `not exported` for such a field instead of `cost_usd_micros=0`; an empty result no
-  longer suggests a listed id that does not exist and points to widening `since`, dropping filters or
-  `sources_status`. Build-time wording names `NAMI001-NAMI005`, `NAMI005` included.
+  `session.id`, such as hook or test logs) and `unobserved_fields`, the fields nami does not observe for that source:
+  for `genai_spans` (such as `agy`) `effort`, `efforts`, `cost_usd_micros`, `commands`, `commits` and `test_claims`;
+  for `bare_logs` every model, token, cost, effort and tool field. A `0` or an empty array there means "unobserved",
+  not "none". The source describes the whole session, also when its Claude Code events or GenAI spans lie outside the
+  window or behind a filter, so both tools name the same source. Bare `session.id` logs still appear without a
+  `service` filter, now labelled. The MCP headline prints `telemetry_source` and writes `unobserved` for such a field
+  instead of `cost_usd_micros=0`; an empty result no longer suggests a listed id that does not exist and points to
+  widening `since`, dropping filters or `sources_status`. Build-time wording names `NAMI001-NAMI005`.
 - `Nami.Instrumentation` ABI 2 on `ANcpLua/Paperless` `145b2c8`, 2026-12-17 (reported by the orchestrating Neon session,
   not re-measured here): all 6 C# projects built with 0 warnings and 0 errors, `GetDocument.Insider` stayed silent,
   `PaperlessUI.Vanilla` and `PaperlessUI.Blazor` both showed traces, metrics and logs `active` across 13 scopes, and

@@ -323,17 +323,21 @@ function headline(name: string, result: Record<string, unknown>, error: boolean)
   const isSession = name === "sessions_search" || name === "sessions_get";
   const keys = ["service", "trace_id", "example_trace_id", "error_type", "operation", ...(name === "traces_slowest" ? ["root_missing"] : []), "kind", "count", "session_id", ...(isSession ? ["telemetry_source"] : []), "agent_name", "model", "cost_usd_micros", "tool_call_count"];
   const details = rows.filter(isRecord).map((row) => {
-    // A value the session's sender does not export is named as such: a 0 there is not a measurement.
+    // A value nami does not observe for the session's source is named as such: a 0 there is not a measurement.
     const unobserved = new Set(signalNames(row.unobserved_fields));
     return Object.entries(row)
       .filter(([key]) => keys.includes(key))
       .slice(0, isSession ? 6 : 4)
       // Cut by code points: a cut inside a surrogate pair would leave text that is not valid Unicode.
-      .map(([key, value]) => `${key}=${unobserved.has(key) ? "not exported" : [...JSON.stringify(value)].slice(0, 96).join("")}`).join(", ");
+      .map(([key, value]) => `${key}=${unobserved.has(key) ? "unobserved" : [...JSON.stringify(value)].slice(0, 96).join("")}`).join(", ");
   }).filter(Boolean);
+  // Without unobserved_fields a 0 cost or tool count cannot be told from "unobserved"; say so instead of guessing.
+  const unqualified = isSession && rows.filter(isRecord).some((row) => !("unobserved_fields" in row)
+    && ["cost_usd_micros", "tool_call_count", "model"].some((key) => key in row))
+    ? "unobserved_fields omitted by fields, so a 0 may mean unobserved." : "";
   const empty = freshness.returned === 0;
   const next = result.next_cursor ? `Repeat ${name} with next_cursor as cursor.`
-    : empty ? name === "sources_status" ? "Next: check that the application exports OTLP to nami; nothing has arrived for this project."
+    : empty ? name === "sources_status" ? "Next: widen since or drop the session_id or attributes filter."
       : "Next: widen since or drop filters, or sources_status for the services and signals that arrived."
     : name === "sources_status" ? "Next: errors_recent."
     : name === "sessions_search" ? "Next: sessions_get for a listed session_id."
@@ -347,5 +351,5 @@ function headline(name: string, result: Record<string, unknown>, error: boolean)
       ? `${freshness.returned} of ${freshness.matched} results (truncated)`
       : `${freshness.returned} ${unit} (truncated)`
     : `${freshness.returned} ${unit}`;
-  return [`${name}: ${countSummary}; ${windowStatus(freshness)}.${rootMissing}`, details.join("; "), next].filter(Boolean).join(" ");
+  return [`${name}: ${countSummary}; ${windowStatus(freshness)}.${rootMissing}`, details.join("; "), unqualified, next].filter(Boolean).join(" ");
 }

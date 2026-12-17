@@ -29,6 +29,7 @@ internal static class ClaudeCodeSessionAnalyzer
         IEnumerable<SessionLogCandidate> logs,
         IEnumerable<SessionSpanCandidate> spans,
         IReadOnlySet<string> claudeCodeSessionIds,
+        IReadOnlySet<string> genAiSessionIds,
         ToolWindow window,
         string? agentNameFilter)
     {
@@ -72,12 +73,13 @@ internal static class ClaudeCodeSessionAnalyzer
             accumulator.ObserveSpan(span, collectDetails: false);
         }
 
-        // A session whose Claude Code events lie outside the window is still a Claude Code session: its GenAI
-        // spans were skipped above for that reason, so its source is the Claude Code logs, not the window's rest.
+        // The source is a property of the whole session, as sessions_get reads it: Claude Code events or GenAI spans
+        // outside the window or behind a service or attribute filter still decide what the session's sender exports.
         foreach (var accumulator in bySession.Values)
         {
-            if (claudeCodeSessionIds.Contains(accumulator.SessionId))
-                accumulator.MarkClaudeCodeSession();
+            accumulator.MarkSessionSources(
+                claudeCodeSessionIds.Contains(accumulator.SessionId),
+                genAiSessionIds.Contains(accumulator.SessionId));
         }
 
         var summaries = new List<(ulong LastSeen, string OutputSessionId, string RawSessionId, SessionSummary Summary)>(
@@ -719,7 +721,11 @@ internal static class ClaudeCodeSessionAnalyzer
         internal ulong LastSeenUnixNano => _lastSeen;
         internal bool HasClaudeCodeEvents => _hasClaudeCodeEvents;
 
-        internal void MarkClaudeCodeSession() => _knownClaudeCodeSession = true;
+        internal void MarkSessionSources(bool claudeCode, bool genAi)
+        {
+            _knownClaudeCodeSession |= claudeCode;
+            _hasGenAiSpans |= genAi;
+        }
 
         /// <summary>
         ///     The telemetry the session was read from: Claude Code events win, then GenAI spans; a session with

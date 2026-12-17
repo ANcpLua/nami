@@ -835,14 +835,25 @@ public sealed class GenAiSessionTests(TestContext context)
         const string EarlierClaudeId = "cc-source-earlier";
         const string GenAiId = "conv-source-genai";
         const string BareId = "bare-source-001";
+        const string LogsOnlyClaudeId = "cc-source-logs-only";
+        const string EarlierGenAiId = "conv-source-earlier";
 
         await store.InsertLogsAsync(
         [
             ClaudeApiRequest("src-api-1", ClaudeId, t0),
             // Its Claude Code event lies 50 minutes back, outside a 10-minute window; a hook log and a GenAI span
             // in the window still belong to a Claude Code session.
-            ClaudeApiRequest("src-api-2", EarlierClaudeId, TestData.Nanos(s_now.AddMinutes(-50)))
+            ClaudeApiRequest("src-api-2", EarlierClaudeId, TestData.Nanos(s_now.AddMinutes(-50))),
+            // Same, without any span: only the hook log below is in the window.
+            ClaudeApiRequest("src-api-3", LogsOnlyClaudeId, TestData.Nanos(s_now.AddMinutes(-50)))
         ], context.CancellationToken);
+        await StorageTestData.SeedLogs(store,
+            OtlpData.Logs(t0 + 150 * Ms, body: "hook checked", service: "interoception", sessionId: LogsOnlyClaudeId),
+            clock, context.CancellationToken);
+        // A GenAI session whose spans lie 50 minutes back, with a hook log in the window.
+        await StorageTestData.SeedLogs(store,
+            OtlpData.Logs(t0 + 250 * Ms, body: "hook checked", service: "interoception", sessionId: EarlierGenAiId),
+            clock, context.CancellationToken);
         await StorageTestData.SeedLogs(store,
             OtlpData.Logs(t0 + 100 * Ms, body: "hook checked", service: "interoception", sessionId: EarlierClaudeId),
             clock, context.CancellationToken);
@@ -869,6 +880,14 @@ public sealed class GenAiSessionTests(TestContext context)
                         OtlpData.Attribute("gen_ai.operation.name", "chat"),
                         OtlpData.Attribute("gen_ai.response.model", "claude-haiku-5-5"),
                         IntAttr("gen_ai.usage.input_tokens", 999)
+                    ]),
+                MakeSpan(traceId, 73.ToString("x16", CultureInfo.InvariantCulture), null, "chat gemini-4-neon-b", 3,
+                    TestData.Nanos(s_now.AddMinutes(-50)), TestData.Nanos(s_now.AddMinutes(-49)), 1, null,
+                    [
+                        OtlpData.Attribute("gen_ai.conversation.id", EarlierGenAiId),
+                        OtlpData.Attribute("gen_ai.operation.name", "chat"),
+                        OtlpData.Attribute("gen_ai.response.model", "gemini-4-neon-b"),
+                        IntAttr("gen_ai.usage.input_tokens", 5)
                     ])
             ]), context.CancellationToken);
 
@@ -886,7 +905,9 @@ public sealed class GenAiSessionTests(TestContext context)
         {
             [ClaudeId] = ("claude_code_logs", []),
             [EarlierClaudeId] = ("claude_code_logs", []),
+            [LogsOnlyClaudeId] = ("claude_code_logs", []),
             [GenAiId] = ("genai_spans", genAiUnobserved),
+            [EarlierGenAiId] = ("genai_spans", genAiUnobserved),
             [BareId] = ("bare_logs", bareUnobserved)
         };
 
@@ -901,6 +922,18 @@ public sealed class GenAiSessionTests(TestContext context)
             Assert.AreEqual(source, rows[id].GetProperty("telemetry_source").GetString(), id);
             Assert.AreSequenceEqual(unobserved, Names(rows[id].GetProperty("unobserved_fields")), id);
         }
+
+        // A service filter that leaves only the hook logs does not change a session's source.
+        var hooksOnly = await ToolOracle.AnswerAsync(store, "sessions_search", snapshot,
+            """{"since":"-10m","service":"interoception"}""", context.CancellationToken);
+        Assert.IsFalse(hooksOnly.IsError, hooksOnly.Content.GetRawText());
+        var hookRows = hooksOnly.Content.GetProperty("sessions").EnumerateArray()
+            .ToDictionary(static row => row.GetProperty("session_id").GetString()!, StringComparer.Ordinal);
+        Assert.AreSequenceEqual(
+            [BareId, EarlierClaudeId, LogsOnlyClaudeId, EarlierGenAiId],
+            hookRows.Keys.Order(StringComparer.Ordinal).ToArray());
+        foreach (var (id, row) in hookRows)
+            Assert.AreEqual(expected[id].Source, row.GetProperty("telemetry_source").GetString(), id);
 
         // The out-of-window Claude Code session keeps its GenAI span out: no double count under a Claude Code label.
         Assert.AreEqual(0L, rows[EarlierClaudeId].GetProperty("input_tokens").GetInt64());
