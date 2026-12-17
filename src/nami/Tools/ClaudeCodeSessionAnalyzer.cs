@@ -128,22 +128,25 @@ internal static class ClaudeCodeSessionAnalyzer
             accumulator.Observe(log, collectDetails: true);
         }
 
-        foreach (var span in sessionSpans)
+        if (!accumulator.HasClaudeCodeEvents)
         {
-            if (!string.Equals(span.SessionId, sessionId, StringComparison.Ordinal) ||
-                !whole.Contains(span.StartTimeUnixNano, "traces"))
+            foreach (var span in sessionSpans)
             {
-                continue;
-            }
+                if (!string.Equals(span.SessionId, sessionId, StringComparison.Ordinal) ||
+                    !whole.Contains(span.StartTimeUnixNano, "traces"))
+                {
+                    continue;
+                }
 
-            count++;
-            if (window.Matches(span.ServiceName) &&
-                window.MatchesAttributes(span.AttributesJson, span.ResourceJson, span.SessionId))
-            {
-                matchedAnyFilter = true;
-            }
+                count++;
+                if (window.Matches(span.ServiceName) &&
+                    window.MatchesAttributes(span.AttributesJson, span.ResourceJson, span.SessionId))
+                {
+                    matchedAnyFilter = true;
+                }
 
-            accumulator.ObserveSpan(span, collectDetails: true);
+                accumulator.ObserveSpan(span, collectDetails: true);
+            }
         }
 
         if (count == 0 || !matchedAnyFilter)
@@ -673,6 +676,7 @@ internal static class ClaudeCodeSessionAnalyzer
         internal string SessionId { get; } = sessionId;
         internal string? AgentName { get; private set; }
         internal ulong LastSeenUnixNano => _lastSeen;
+        internal bool HasClaudeCodeEvents => _hasClaudeCodeEvents;
 
         internal void Observe(SessionLogCandidate log, bool collectDetails)
         {
@@ -690,14 +694,7 @@ internal static class ClaudeCodeSessionAnalyzer
                 return;
 
             var attrs = ParseAttributes(log.AttributesJson);
-            var candidateAgent = NonEmpty(GetString(attrs, AgentNameKey))
-                                 ?? NonEmpty(GetResourceAttribute(log.ResourceJson, AgentNameKey));
-            if (candidateAgent is not null && IsEarlierAgentCandidate(time, log.LogId, candidateAgent))
-            {
-                AgentName = candidateAgent;
-                _agentNameTime = time;
-                _agentNameLogId = log.LogId;
-            }
+            TryObserveAgentName(attrs, log.ResourceJson, time, log.LogId);
 
             if (isApiRequest)
                 ObserveApiRequest(attrs, time);
@@ -718,25 +715,37 @@ internal static class ClaudeCodeSessionAnalyzer
             var op = span.GenAiOperationName;
             var isExecuteTool = string.Equals(op, "execute_tool", StringComparison.Ordinal);
             var isInvokeAgent = string.Equals(op, "invoke_agent", StringComparison.Ordinal);
+            var canUpdateAgent = AgentName is null || start <= _agentNameTime;
 
-            var attrs = ParseAttributes(span.AttributesJson);
-            var candidateAgent = NonEmpty(GetString(attrs, AgentNameKey))
-                                 ?? NonEmpty(GetResourceAttribute(span.ResourceJson, AgentNameKey));
-            if (candidateAgent is not null && IsEarlierAgentCandidate(start, spanKey, candidateAgent))
+            if (isInvokeAgent)
             {
-                AgentName = candidateAgent;
-                _agentNameTime = start;
-                _agentNameLogId = spanKey;
+                if (canUpdateAgent)
+                    TryObserveAgentName(ParseAttributes(span.AttributesJson), span.ResourceJson, start, spanKey);
+                return;
             }
 
             if (isExecuteTool)
             {
-                ObserveToolSpan(span, attrs, spanKey, collectDetails);
+                if (collectDetails)
+                {
+                    var toolAttrs = ParseAttributes(span.AttributesJson);
+                    if (canUpdateAgent)
+                        TryObserveAgentName(toolAttrs, span.ResourceJson, start, spanKey);
+                    ObserveToolSpan(span, toolAttrs, spanKey, end, collectDetails: true);
+                }
+                else
+                {
+                    if (canUpdateAgent)
+                        TryObserveAgentName(ParseAttributes(span.AttributesJson), span.ResourceJson, start, spanKey);
+                    ObserveToolSpan(span, null, spanKey, end, collectDetails: false);
+                }
+
                 return;
             }
 
-            if (isInvokeAgent)
-                return;
+            var attrs = ParseAttributes(span.AttributesJson);
+            if (canUpdateAgent)
+                TryObserveAgentName(attrs, span.ResourceJson, start, spanKey);
 
             var inputTokens = span.GenAiInputTokens ?? GetInt64(attrs, "gen_ai.usage.input_tokens");
             var outputTokens = span.GenAiOutputTokens ?? GetInt64(attrs, "gen_ai.usage.output_tokens");
@@ -765,16 +774,29 @@ internal static class ClaudeCodeSessionAnalyzer
             _cacheCreationTokens = SaturatingAdd(_cacheCreationTokens, NonNegative(cacheCreationTokens));
         }
 
-        private void ObserveToolSpan(SessionSpanCandidate span, Dictionary<string, AttributeValue?> attrs,
-            string spanKey, bool collectDetails)
+        private void TryObserveAgentName(Dictionary<string, AttributeValue?> attrs, string? resourceJson, ulong time,
+            string recordKey)
+        {
+            var candidateAgent = NonEmpty(GetString(attrs, AgentNameKey))
+                                 ?? NonEmpty(GetResourceAttribute(resourceJson, AgentNameKey));
+            if (candidateAgent is not null && IsEarlierAgentCandidate(time, recordKey, candidateAgent))
+            {
+                AgentName = candidateAgent;
+                _agentNameTime = time;
+                _agentNameLogId = recordKey;
+            }
+        }
+
+        private void ObserveToolSpan(SessionSpanCandidate span, Dictionary<string, AttributeValue?>? attrs,
+            string spanKey, ulong finishedAt, bool collectDetails)
         {
             var success = span.StatusCode != 2;
             _toolCallCount = SaturatingAdd(_toolCallCount, 1);
             if (!success) _toolFailureCount = SaturatingAdd(_toolFailureCount, 1);
 
-            if (!collectDetails) return;
+            if (!collectDetails || attrs is null) return;
 
-            var toolUseId = SanitizeToolUseId(GetString(attrs, "gen_ai.tool.call.id") ?? span.SpanId, span.SpanId);
+            var toolUseId = SanitizeToolUseId(GetString(attrs, "gen_ai.tool.call.id"), span.SpanId);
             var toolName = NonEmpty(GetString(attrs, "gen_ai.tool.name"))
                            ?? StripPrefix(span.Name, "execute_tool ")
                            ?? NonEmpty(span.Name)
@@ -783,7 +805,6 @@ internal static class ClaudeCodeSessionAnalyzer
                 ? null
                 : NonEmpty(GetString(attrs, "error.type")) ?? NonEmpty(span.StatusMessage);
             var durationMs = span.DurationNs / 1_000_000d;
-            var finishedAt = span.EndTimeUnixNano > 0 ? span.EndTimeUnixNano : span.StartTimeUnixNano;
 
             _toolResults.Add(new ObservedToolResult(
                 spanKey,

@@ -340,10 +340,19 @@ public sealed class GenAiSessionTests(TestContext context)
         var get = await ToolOracle.AnswerAsync(store, "sessions_get", snapshot,
             $$"""{"session_id":"{{SessionId}}"}""", context.CancellationToken);
         Assert.IsFalse(get.IsError, get.Content.GetRawText());
+        Assert.AreEqual(2, get.Content.GetProperty("freshness").GetProperty("examined").GetInt32(),
+            "Claude Code session detail must count only the contributing log rows, not ignored GenAI spans.");
         var detail = get.Content.GetProperty("session");
         Assert.AreEqual(10L, detail.GetProperty("input_tokens").GetInt64());
         var toolCall = Assert.ContainsSingle(detail.GetProperty("tool_calls").EnumerateArray().ToArray());
         Assert.AreEqual("toolu_cc_1", toolCall.GetProperty("tool_use_id").GetString());
+
+        // An attribute filter matching only an ignored Claude Code span must not resurrect the log session in sessions_get.
+        var spanOnlyAttr = await ToolOracle.AnswerAsync(store, "sessions_get", snapshot,
+            $$"""{"session_id":"{{SessionId}}","attributes":[{"key":"gen_ai.operation.name","value":"chat"}]}""",
+            context.CancellationToken);
+        Assert.IsTrue(spanOnlyAttr.IsError);
+        Assert.AreEqual("not_found", spanOnlyAttr.Content.GetProperty("code").GetString());
 
         var subagentGet = await ToolOracle.AnswerAsync(store, "sessions_get", snapshot,
             $$"""{"session_id":"{{SubagentConvId}}"}""", context.CancellationToken);
