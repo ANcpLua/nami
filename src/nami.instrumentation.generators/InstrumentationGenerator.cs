@@ -54,6 +54,18 @@ public sealed class InstrumentationGenerator : IIncrementalGenerator
             if (starts && app.IsExecutable && app.CanIntercept) LoggingRoots.Emit(production, roots);
         });
 
+        // Where the application runs a Microsoft.Agents.AI agent, its own invoke_agent telemetry is switched on.
+        var agentRuns = context.SyntaxProvider.CreateSyntaxProvider(
+                static (node, _) => node is InvocationExpressionSyntax { ArgumentList.Arguments.Count: <= 5 } call &&
+                                    AgentRuns.MayBe(NameOf(call)),
+                static (syntax, cancellationToken) => AgentRun.From(syntax, cancellationToken))
+            .Where(static run => run.Data.Length != 0)
+            .Collect();
+        context.RegisterSourceOutput(agentRuns.Combine(application), static (production, input) =>
+        {
+            if (input.Right.CanIntercept && input.Right.HasAgents) AgentRuns.Emit(production, input.Left);
+        });
+
         var builds = context.SyntaxProvider.CreateSyntaxProvider(
                 static (node, _) => node is InvocationExpressionSyntax { ArgumentList.Arguments.Count: <= 1 } call &&
                                     NameOf(call) == "Build",
@@ -416,7 +428,7 @@ public sealed class InstrumentationGenerator : IIncrementalGenerator
             var invocation = (InvocationExpressionSyntax)context.Node;
             return context.SemanticModel.GetSymbolInfo(invocation, cancellationToken).Symbol is IMethodSymbol method &&
                    ChatClientShapes.IsBuild(method) &&
-                   context.SemanticModel.GetInterceptableLocation(invocation, cancellationToken) is { } location
+                   Interceptors.LocationOf(context.SemanticModel, invocation, cancellationToken) is { } location
                 ? new Build(location.Version, location.Data, location.GetDisplayLocation())
                 : new Build(0, "", "");
         }
@@ -431,7 +443,8 @@ public sealed class InstrumentationGenerator : IIncrementalGenerator
         bool ReferencesRuntime,
         bool CanIntercept,
         bool AnthropicReportsItself,
-        bool OpenAiHasSwitch)
+        bool OpenAiHasSwitch,
+        bool HasAgents)
     {
         public static Application From(Compilation compilation)
         {
@@ -450,7 +463,10 @@ public sealed class InstrumentationGenerator : IIncrementalGenerator
                 anthropic.GetMembers("OpenTelemetry").OfType<IPropertySymbol>().Any(static options =>
                     options.Type.GetMembers("Traces").OfType<IPropertySymbol>().Any(static traces =>
                         traces.Type.GetMembers("Enabled").Length != 0)),
-                compilation.GetTypeByMetadataName("OpenAI.Chat.ChatClient") is not null);
+                compilation.GetTypeByMetadataName("OpenAI.Chat.ChatClient") is not null,
+                // The routing layer is written against these public members of Microsoft.Agents.AI 1.29.0.
+                compilation.GetTypeByMetadataName("Microsoft.Agents.AI.OpenTelemetryAgent") is not null &&
+                compilation.GetTypeByMetadataName("Microsoft.Agents.AI.AIAgentMetadata") is not null);
         }
     }
 }

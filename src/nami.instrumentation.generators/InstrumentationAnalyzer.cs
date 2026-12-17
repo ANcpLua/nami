@@ -38,7 +38,7 @@ public sealed class InstrumentationAnalyzer : DiagnosticAnalyzer
         ("ModelContextProtocol.Core", PinnedVersions.ModelContextProtocol, ByTests),
         ("OpenAI", PinnedVersions.OpenAI, ByTests),
         ("A2A", "1.0.0-preview4", ByHand),
-        ("Microsoft.Agents.AI", "1.29.0", ByHand)
+        ("Microsoft.Agents.AI", PinnedVersions.Microsoft_Agents_AI, ByTests)
     ];
 
     private static readonly DiagnosticDescriptor s_untriedVersion = new("NAMI001",
@@ -99,6 +99,22 @@ public sealed class InstrumentationAnalyzer : DiagnosticAnalyzer
                         foreach (var diagnostic in unreached) end.ReportDiagnostic(diagnostic);
                 });
             }
+            // Where the application runs an agent, nami switches on invoke_agent; named here: the runs it cannot reach.
+            if (start.Compilation.GetTypeByMetadataName("Microsoft.Agents.AI.OpenTelemetryAgent") is not null)
+            {
+                var interceptsRuns = ChatClientShapes.CanIntercept(start.Compilation, referencesRuntime);
+                var unreachedRuns = new ConcurrentBag<Diagnostic>();
+                start.RegisterOperationAction(operation =>
+                {
+                    if (!InNameOf(operation.Operation) && UnreachedRun(operation.Operation, interceptsRuns) is { } reason)
+                        unreachedRuns.Add(Unsupported(operation.Operation, reason));
+                }, OperationKind.Invocation, OperationKind.MethodReference);
+                start.RegisterCompilationEndAction(end =>
+                {
+                    foreach (var diagnostic in unreachedRuns) end.ReportDiagnostic(diagnostic);
+                });
+            }
+
             if (start.Compilation.GetTypeByMetadataName("Microsoft.Extensions.AI.ChatClientBuilder") is null) return;
 
             // Asked of every variable, field and call of the application, so each type is looked at once.
@@ -170,9 +186,6 @@ public sealed class InstrumentationAnalyzer : DiagnosticAnalyzer
             var version = RuntimeAbi.PackageVersion(assembly);
             if (version != tried)
                 context.ReportDiagnostic(Diagnostic.Create(s_untriedVersion, Location.None, library, version, tried, how));
-            if (library == "Microsoft.Agents.AI")
-                context.ReportDiagnostic(Diagnostic.Create(s_unsupportedShape, Location.None, "Not",
-                    "agent invocations of Microsoft.Agents.AI. It reports invoke_agent only after UseOpenTelemetry on the agent, and nami does not switch that on"));
         }
     }
 
@@ -181,6 +194,20 @@ public sealed class InstrumentationAnalyzer : DiagnosticAnalyzer
         if (OpenTelemetrySetup.Is(((IInvocationOperation)context.Operation).TargetMethod))
             context.ReportDiagnostic(Diagnostic.Create(s_ownExport, context.Operation.Syntax.GetLocation()));
     }
+
+    private static string? UnreachedRun(IOperation operation, bool interceptsRuns) =>
+        operation switch
+        {
+            IInvocationOperation run when AgentRuns.RunOf(run.TargetMethod) is not null && !interceptsRuns =>
+                "the agent run here. nami switches on invoke_agent where an agent is run, in C# 12 or newer, in a project that references Nami.Instrumentation",
+            IInvocationOperation { Syntax: InvocationExpressionSyntax syntax } run when AgentRuns.RunOf(run.TargetMethod) is not null &&
+                                                                                         run.SemanticModel is { } model &&
+                                                                                         Interceptors.LocationOf(model, syntax) is null =>
+                "the agent run here. nami intercepts the run where it stands, and cannot here (an expression tree, for one)",
+            IMethodReferenceOperation reference when AgentRuns.RunOf(reference.Method) is not null =>
+                $"the agent runs made through this delegate of {reference.Method.Name}. nami intercepts calls, not delegates: call it directly",
+            _ => null
+        };
 
     /// <summary><c>nameof(WebApplication.Create)</c> names a method; it does not take it.</summary>
     private static bool InNameOf(IOperation operation)
@@ -205,8 +232,8 @@ public sealed class InstrumentationAnalyzer : DiagnosticAnalyzer
             IInvocationOperation root when !interceptsLogging && LoggingRoots.KindOf(root.TargetMethod) is not null =>
                 "nami adds its logger provider where the application builds its loggers, in C# 12 or newer",
             IInvocationOperation { Syntax: InvocationExpressionSyntax syntax } root when LoggingRoots.KindOf(root.TargetMethod) is not null &&
-                                                                                          (LoggingRoots.InExpressionTree(syntax, root.SemanticModel) ||
-                                                                                           root.SemanticModel?.GetInterceptableLocation(syntax) is null) =>
+                                                                                          root.SemanticModel is { } model &&
+                                                                                          Interceptors.LocationOf(model, syntax) is null =>
                 "nami cannot intercept this call where it stands (an expression tree, for one). Make the call outside it",
             IMethodReferenceOperation reference when LoggingRoots.KindOf(reference.Method) is not null =>
                 $"{(reference.Method.ReducedFrom ?? reference.Method).Name} is taken as a delegate, and nami intercepts calls, not delegates. Call it directly",
@@ -225,9 +252,10 @@ public sealed class InstrumentationAnalyzer : DiagnosticAnalyzer
             if (!canIntercept)
                 context.ReportDiagnostic(Unsupported(build,
                     "the chat client built here. nami intercepts Build in C# 12 or newer, in a project that references Nami.Instrumentation"));
-            else if (build.Syntax is InvocationExpressionSyntax syntax &&
-                     build.SemanticModel.GetInterceptableLocation(syntax, context.CancellationToken) is null)
-                context.ReportDiagnostic(Unsupported(build, "the chat client built here. The compiler offers no interceptable location for this call"));
+            else if (build is { Syntax: InvocationExpressionSyntax syntax, SemanticModel: { } model } &&
+                     Interceptors.LocationOf(model, syntax, context.CancellationToken) is null)
+                context.ReportDiagnostic(Unsupported(build,
+                    "the chat client built here. nami intercepts Build where it stands, and cannot here (an expression tree, for one)"));
             return;
         }
 

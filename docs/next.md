@@ -122,8 +122,10 @@ Alexander prefers a plain list of what works, what does not and what nobody has 
 
 ## What does not work, or nobody has tried
 
-- Microsoft Agent Framework: `invoke_agent` is not switched on. OpenAI used directly, without Microsoft.Extensions.AI,
-  is neither reported nor named by the build.
+- Microsoft Agent Framework: `invoke_agent` is switched on where the app's code runs an agent (ABI 3, 2026-12-17), through
+  one pooled `OpenTelemetryAgent` per provider; agents a library runs (workflows, `AsAIFunction`) are not, and a custom
+  agent running another agent directly in `RunCoreAsync` counts as one run. Its restated chat metrics are dropped from
+  nami's export. OpenAI used directly, without Microsoft.Extensions.AI, is neither reported nor named by the build.
 - Anthropic's .NET SDK 13.21.0 makes no call in a native app. Under the JIT it reports itself, and a test covers that.
 - An app that sets up OpenTelemetry itself gets no export from nami, so nami stays empty for it until that export goes
   to nami too, with `AddSource("*")` and `AddMeter("*")`. The build says so (`NAMI003`); `NamiExport` decides otherwise.

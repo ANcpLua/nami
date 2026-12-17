@@ -33,6 +33,9 @@ public static class NamiInstrumentation
     private static OpenTelemetrySdk? s_sdk;
     private static bool s_started;
 
+    // Set while WithoutMetrics makes something: the instruments it publishes meanwhile are not exported.
+    [ThreadStatic] private static bool t_withoutMetrics;
+
     // The application's loggers hand their records to this provider; null while nami exports no logs. Volatile: Flush
     // reads it on a signal or crash thread, outside the lock its writers hold.
     private static volatile LogsProvider? s_logs;
@@ -118,6 +121,32 @@ public static class NamiInstrumentation
             : service.ImplementationType ?? service.ImplementationInstance?.GetType() ??
               service.ImplementationFactory?.GetType().GenericTypeArguments[^1];
 
+    /// <summary>
+    ///     Makes a telemetry object of a library whose spans nami wants and whose metrics it does not: the instruments it
+    ///     creates are dropped from nami's export. The meter listener applies views as an instrument is published, on the
+    ///     thread that creates it (OpenTelemetry 1.22.0). Used by nami's generated code for Microsoft.Agents.AI's
+    ///     OpenTelemetryAgent, which records the chat metrics of a run a second time, tagged chat, on its own meter
+    ///     (Microsoft.Agents.AI 1.29.0, measured 2026-12-17); the chat call's own telemetry keeps them. An application's own
+    ///     OpenTelemetryAgent keeps its metrics.
+    /// </summary>
+    /// <param name="create">Makes the object, on this thread.</param>
+    /// <typeparam name="T">What it makes.</typeparam>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    public static T WithoutMetrics<T>(Func<T> create)
+    {
+        ArgumentNullException.ThrowIfNull(create);
+        var outer = t_withoutMetrics;
+        t_withoutMetrics = true;
+        try
+        {
+            return create();
+        }
+        finally
+        {
+            t_withoutMetrics = outer;
+        }
+    }
+
     /// <summary>Flushes what is still queued and stops listening. Runs at process exit; a second call does nothing.</summary>
     public static void Stop()
     {
@@ -151,7 +180,9 @@ public static class NamiInstrumentation
                 .AddEnvironmentVariableDetector())
             .WithTracing(static tracing => tracing.AddSource("*"))
             .WithMetrics(static metrics => metrics.AddMeter("*")
-                .AddView(static instrument => instrument.Meter.Scope is ExportMeters ? MetricStreamConfiguration.Drop : null))
+                .AddView(static instrument => instrument.Meter.Scope is ExportMeters || t_withoutMetrics
+                    ? MetricStreamConfiguration.Drop
+                    : null))
             // AddOtlpExporter reads the general variables only (OpenTelemetry 1.22.0).
             .UseOtlpExporter();
         // UseOtlpExporter exports every signal that has a provider and does not read OTEL_LOGS_EXPORTER itself.
