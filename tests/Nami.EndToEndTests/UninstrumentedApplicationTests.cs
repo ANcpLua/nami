@@ -121,7 +121,7 @@ public sealed class UninstrumentedApplicationTests(TestContext context)
                 var trace = await ReadTraceAsync(nami, traceIds[0], "tools/call get_forecast", cancellationToken);
                 var spans = trace.GetProperty("spans").EnumerateArray().ToArray();
                 var listing = string.Join('\n', spans.Select(static span => $"{Scope(span)} | {Name(span)} | parent {Parent(span)}"));
-                CollectionAssert.AreEqual(s_application,
+                Assert.AreSequenceEqual(s_application,
                     trace.GetProperty("services").EnumerateArray().Select(static service => service.GetString()).ToArray(), listing);
                 var root = spans.Single(static span => Parent(span) is null);
                 Assert.AreEqual("orchestrate_tools", Name(root), listing);
@@ -137,14 +137,15 @@ public sealed class UninstrumentedApplicationTests(TestContext context)
                 Assert.AreEqual(Model, Scope(tool), listing);
                 Assert.AreEqual(Id(root), Parent(tool), listing);
                 // The MCP client adds its attributes to that span and opens none of its own.
-                Assert.IsTrue(tool.GetProperty("attributes").EnumerateArray().Any(static attribute =>
+                Assert.Contains(static attribute =>
                     attribute.GetProperty("key").GetString() == "mcp.method.name" &&
-                    attribute.GetProperty("value").GetString() == "tools/call"), listing);
+                    attribute.GetProperty("value").GetString() == "tools/call",
+                    tool.GetProperty("attributes").EnumerateArray(), listing);
                 var served = spans.Single(static span => Name(span) == "tools/call get_forecast");
                 Assert.AreEqual("Experimental.ModelContextProtocol", Scope(served), listing);
                 Assert.AreEqual(Id(tool), Parent(served), listing);
                 // nami listens and exports; no span is its own.
-                Assert.IsFalse(spans.Any(static span => Scope(span)!.StartsWith("Nami", StringComparison.OrdinalIgnoreCase)), listing);
+                Assert.DoesNotContain(static span => Scope(span)!.StartsWith("Nami", StringComparison.OrdinalIgnoreCase), spans, listing);
             }
             finally
             {

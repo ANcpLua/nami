@@ -37,7 +37,7 @@ public sealed class JsonStringCopyTests(TestContext context)
         var read = normalized.ReadToEnd();
 
         Assert.AreEqual(json, read);
-        CollectionAssert.AreEqual(sent, Encoding.UTF8.GetBytes(read));
+        Assert.AreSequenceEqual(sent, Encoding.UTF8.GetBytes(read));
     }
 
     /// <summary>

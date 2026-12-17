@@ -7,6 +7,8 @@ using OpenTelemetry.Proto.Common.V1;
 using OpenTelemetry.Proto.Trace.V1;
 using ProtoLog = OpenTelemetry.Proto.Logs.V1.LogRecord;
 
+using Nami.Tests.Infrastructure;
+
 namespace Nami.IntegrationTests.ClaudeCode;
 
 /// <summary>The three markers that <see cref="ClaudeCodeContent.Plant" /> writes.</summary>
@@ -20,7 +22,7 @@ internal sealed record ContentMarkers(string Content, string Detail, string Cont
 /// <param name="Logs">Log records (events) that carry planted content or tool details.</param>
 /// <param name="Spans">Spans that carry planted content or tool details in their own attributes.</param>
 /// <param name="ToolOutputs">Spans that carry a planted <c>tool.output</c> span event.</param>
-internal sealed record PlantedCapture(IReadOnlyList<ClaudeCodeExport> Exports, int Logs, int Spans, int ToolOutputs);
+internal sealed record PlantedCapture(IReadOnlyList<OtlpBody> Exports, int Logs, int Spans, int ToolOutputs);
 
 /// <summary>
 ///     Every place where Claude Code 2.1.346 and 2.1.348 can send prompt, response, file or tool content, and the tool details,
@@ -86,13 +88,6 @@ internal static class ClaudeCodeContent
     /// <summary>Tool details in the <c>tool.output</c> span event.</summary>
     internal static string[] ToolOutputDetailKeys { get; } = ["bash_command", "file_path"];
 
-    /// <summary>Every tool-detail key that is planted, once.</summary>
-    internal static IReadOnlyList<string> DetailKeys { get; } =
-    [
-        .. EventDetailKeys.Values.Concat(SpanDetailKeys.Values).Append(ToolOutputDetailKeys)
-            .SelectMany(static keys => keys).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)
-    ];
-
     /// <summary>The events that Claude Code sends only with content variables, added after each api_request.</summary>
     private static readonly string[] s_bodyEvents = ["api_request_body", "api_response_body"];
 
@@ -100,9 +95,9 @@ internal static class ClaudeCodeContent
     private const string EventNameKey = EventAttributes.Name;
 #pragma warning restore CS0618
 
-    internal static PlantedCapture Plant(IReadOnlyList<ClaudeCodeExport> exports, ContentMarkers markers)
+    internal static PlantedCapture Plant(IReadOnlyList<OtlpBody> exports, ContentMarkers markers)
     {
-        var planted = new List<ClaudeCodeExport>(exports.Count);
+        var planted = new List<OtlpBody>(exports.Count);
         var (logs, spans, toolOutputs) = (0, 0, 0);
         var sessionsWithSystemPrompt = new HashSet<string>(StringComparer.Ordinal);
         foreach (var export in exports)

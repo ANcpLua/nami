@@ -6,20 +6,6 @@ namespace Nami.IntegrationTests.ClaudeCode;
 /// <summary>Reads what a stopped collector left in its DuckDB file, with SQL and without nami's store.</summary>
 internal static class StoredRows
 {
-    /// <summary>The number of stored log records (events) per event name in <paramref name="project" />; "" counts those without one.</summary>
-    internal static SortedDictionary<string, long> EventNames(string path, string project)
-    {
-        using var connection = Open(path);
-        using var command = connection.CreateCommand();
-        command.CommandText =
-            "SELECT coalesce(event_name, ''), count(*) FROM logs WHERE project_id = $1 GROUP BY ALL";
-        command.Parameters.Add(new DuckDBParameter { Value = project });
-        using var reader = command.ExecuteReader();
-        var names = new SortedDictionary<string, long>(StringComparer.Ordinal);
-        while (reader.Read()) names[reader.GetString(0)] = reader.GetInt64(1);
-        return names;
-    }
-
     /// <summary>The rows of a query over the file, each column read as text; a NULL stays null.</summary>
     internal static IReadOnlyList<string?[]> Rows(string path, string sql, params string[] parameters)
     {
@@ -72,29 +58,6 @@ internal static class StoredRows
         }
 
         return found;
-    }
-
-    /// <summary>Up to <paramref name="limit" /> stored values of <c>table.column</c> around <paramref name="marker" />.</summary>
-    internal static IReadOnlyList<string> Excerpts(string path, string tableColumn, string marker, int limit = 3)
-    {
-        var (table, column) = (tableColumn[..tableColumn.IndexOf('.', StringComparison.Ordinal)],
-            tableColumn[(tableColumn.IndexOf('.', StringComparison.Ordinal) + 1)..]);
-        using var connection = Open(path);
-        using var command = connection.CreateCommand();
-        command.CommandText =
-            $"SELECT CAST({Quote(column)} AS VARCHAR) FROM {Quote(table)} WHERE contains(CAST({Quote(column)} AS VARCHAR), $1) LIMIT {limit}";
-        command.Parameters.Add(new DuckDBParameter { Value = marker });
-        using var reader = command.ExecuteReader();
-        var excerpts = new List<string>();
-        while (reader.Read())
-        {
-            var text = reader.GetString(0);
-            var at = text.IndexOf(marker, StringComparison.Ordinal);
-            var start = Math.Max(0, at - 60);
-            excerpts.Add(text[start..Math.Min(text.Length, at + marker.Length + 60)]);
-        }
-
-        return excerpts;
     }
 
     private static DuckDBConnection Open(string path)

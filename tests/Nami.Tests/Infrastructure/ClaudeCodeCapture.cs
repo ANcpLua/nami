@@ -24,14 +24,20 @@ internal sealed record PlantedRun(string Command, bool Success, TimeSpan AfterSe
     bool InBackground = false);
 
 /// <summary>
-///     The scrubbed export of three signed-in Claude Code sessions in
-///     <c>tests/Nami.IntegrationTests/Fixtures/ClaudeCodeOtlp/signed-in</c> (see its README). Bodies load in arrival
+///     The scrubbed Claude Code exports in <c>tests/Nami.IntegrationTests/Fixtures/ClaudeCodeOtlp</c> (see its README):
+///     three signed-in sessions and two sessions without a credential. Bodies load in arrival
 ///     order, and each must match the SHA-256 that <c>manifest.json</c> records, so no test runs on an edited
 ///     fixture. A synthetic variant is a decoded copy changed in memory; the fixture files are never written.
 /// </summary>
 internal static class ClaudeCodeCapture
 {
-    private static readonly Lazy<IReadOnlyList<OtlpBody>> s_signedIn = new(Load);
+    /// <summary>Three signed-in sessions on the observer's Mac: 16 logs, 11 metrics and 13 traces bodies.</summary>
+    internal const string SignedInName = "signed-in";
+
+    /// <summary>Two sessions without a credential, which never reach the API: 6 bodies.</summary>
+    internal const string NotSignedInName = "not-signed-in";
+
+    private static readonly Lazy<IReadOnlyList<OtlpBody>> s_signedIn = new(static () => Load(SignedInName));
 
     /// <summary>Attributes every Claude Code event carries; a new event copies these from its neighbour.</summary>
     private static readonly HashSet<string> s_standardEventKeys =
@@ -57,25 +63,25 @@ internal static class ClaudeCodeCapture
         "tool.output.output", "tool.output.diff"
     ];
 
-    internal static string SignedInDirectory => Path.Combine(ProcessRunner.RepositoryRoot, "tests",
-        "Nami.IntegrationTests", "Fixtures", "ClaudeCodeOtlp", "signed-in");
-
     /// <summary>The 40 bodies of sessions s1, s2 and s3 in the order Claude Code sent them.</summary>
     internal static IReadOnlyList<OtlpBody> SignedIn() => s_signedIn.Value;
 
-    private static List<OtlpBody> Load()
+    /// <summary>The bodies of one capture in arrival order, each checked against its manifest.</summary>
+    internal static IReadOnlyList<OtlpBody> Load(string name)
     {
-        using var manifest = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(SignedInDirectory, "manifest.json")));
+        var directory = Path.Combine(ProcessRunner.RepositoryRoot, "tests", "Nami.IntegrationTests", "Fixtures",
+            "ClaudeCodeOtlp", name);
+        using var manifest = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(directory, "manifest.json")));
         var bodies = new List<OtlpBody>();
         foreach (var capture in manifest.RootElement.GetProperty("captures").EnumerateArray())
         {
             var file = capture.GetProperty("file").GetString()!;
-            var payload = File.ReadAllBytes(Path.Combine(SignedInDirectory, file));
+            var payload = File.ReadAllBytes(Path.Combine(directory, file));
             var recorded = capture.GetProperty("sha256").GetString();
             var actual = Convert.ToHexStringLower(SHA256.HashData(payload));
             if (!string.Equals(actual, recorded, StringComparison.Ordinal))
                 throw new InvalidDataException(
-                    $"{file} has SHA-256 {actual}, but manifest.json records {recorded}; the fixture is read-only.");
+                    $"{name}/{file} has SHA-256 {actual}, but manifest.json records {recorded}; the fixture is read-only.");
             bodies.Add(new OtlpBody(capture.GetProperty("signal").GetString()!,
                 capture.GetProperty("session").GetString()!, file, payload));
         }

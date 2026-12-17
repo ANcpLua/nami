@@ -333,6 +333,5 @@ where `claude` is signed in. It costs about one cent (Haiku).
    regenerate with `./eng/build.sh Contracts`, and pin the stored value with a test beside
    `Ingest_ClaudeCodeCapture_LlmRequestSpansFillTheGenAiColumns`. A key without a column needs
    nothing: it is stored among the attributes as it was sent.
-7. Run `./eng/build.sh Check --Configuration Release`. The `m2-acceptance` lane cannot pass
-   before M2's tools exist; its expected values in `SignedInSessions.cs` are checked against
-   the fixture by reading it, not by a run.
+7. Run `./eng/build.sh Check --Configuration Release`. It includes the sessions acceptance tests,
+   whose expected values are in `SignedInSessions.cs`.

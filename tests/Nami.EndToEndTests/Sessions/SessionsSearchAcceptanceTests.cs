@@ -9,11 +9,10 @@ namespace Nami.EndToEndTests.Sessions;
 /// <summary>
 ///     Finish-line item 3, sessions_search, on the scrubbed capture of three signed-in sessions, with the byte budget,
 ///     field selection, cursor and freshness model of the six tools (their tests in ToolContractTests, ToolEdgeTests
-///     and NativeConformanceTests). Test lane m2-acceptance until M2 lands.
+///     and NativeConformanceTests).
 /// </summary>
 [TestClass]
 [TestCategory("EndToEnd")]
-[TestCategory("M2Acceptance")]
 public sealed class SessionsSearchAcceptanceTests(TestContext context)
 {
     private static readonly string[] s_projection = [SessionId, CostUsdMicros];
