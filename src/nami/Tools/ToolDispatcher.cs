@@ -17,6 +17,12 @@ internal static class ToolDispatcher
     // The most recorded services a refusal names; a longer list is left to sources_status.
     private const int MaxServicesNamed = 20;
 
+    private const string MalformedIsoDurationMessage =
+        "Malformed ISO-8601 duration; use weeks (P2W), days (P1D), or time units (PT15M, P1DT2H30M).";
+
+    private const string OutOfRangeIsoDurationMessage =
+        "ISO-8601 duration is outside its supported range.";
+
     internal const int MaxAnswerValueUtf8Bytes = ToolAnswerRedactor.MaxAnswerValueUtf8Bytes;
 
     private static IReadOnlyList<string> Tools => ContractTypes.Tools;
@@ -283,10 +289,7 @@ internal static class ToolDispatcher
             if (span[index] == 'T')
             {
                 if (inTime)
-                {
-                    throw new ToolInputException("since",
-                        "Malformed ISO-8601 duration; use weeks (P2W), days (P1D), or time units (PT15M, P1DT2H30M).");
-                }
+                    throw new ToolInputException("since", MalformedIsoDurationMessage);
 
                 inTime = true;
                 index++;
@@ -304,13 +307,10 @@ internal static class ToolDispatcher
                 index++;
 
             if (index == start || index == span.Length)
-            {
-                throw new ToolInputException("since",
-                    "Malformed ISO-8601 duration; use weeks (P2W), days (P1D), or time units (PT15M, P1DT2H30M).");
-            }
+                throw new ToolInputException("since", MalformedIsoDurationMessage);
 
             if (!long.TryParse(span[start..index], NumberStyles.None, CultureInfo.InvariantCulture, out var amount))
-                throw new ToolInputException("since", "ISO-8601 duration is outside its supported range.");
+                throw new ToolInputException("since", OutOfRangeIsoDurationMessage);
 
             var unit = span[index++];
             if (!inTime)
@@ -331,17 +331,13 @@ internal static class ToolDispatcher
                         break;
                     case 'D':
                         if (hasDays)
-                        {
-                            throw new ToolInputException("since",
-                                "Malformed ISO-8601 duration; use weeks (P2W), days (P1D), or time units (PT15M, P1DT2H30M).");
-                        }
+                            throw new ToolInputException("since", MalformedIsoDurationMessage);
 
                         hasDays = true;
                         AddIsoTicks(ref totalTicks, amount, TimeSpan.TicksPerDay);
                         break;
                     default:
-                        throw new ToolInputException("since",
-                            "Malformed ISO-8601 duration; use weeks (P2W), days (P1D), or time units (PT15M, P1DT2H30M).");
+                        throw new ToolInputException("since", MalformedIsoDurationMessage);
                 }
             }
             else
@@ -374,7 +370,7 @@ internal static class ToolDispatcher
     private static void AddIsoTicks(ref long totalTicks, long amount, long ticksPerUnit)
     {
         if (amount > (TimeSpan.MaxValue.Ticks - totalTicks) / ticksPerUnit)
-            throw new ToolInputException("since", "ISO-8601 duration is outside its supported range.");
+            throw new ToolInputException("since", OutOfRangeIsoDurationMessage);
         totalTicks += amount * ticksPerUnit;
     }
 

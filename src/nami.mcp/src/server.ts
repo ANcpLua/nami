@@ -301,10 +301,9 @@ function instrumentationHeadline(result: Record<string, unknown>): string {
 
   const omittedNote = omitted.length > 0 ? `${omitted.join(", ")} omitted by fields` : "";
   const body = [scopeSummary, signalsSummary, omittedNote, completenessNote].filter(Boolean).join("; ");
-  const dotnetSuffix = isDotNetCoverage(coverage) ? "; run dotnet build locally for NAMI001-NAMI003" : "";
   const next = result.next_cursor
     ? "Repeat instrumentation_status with next_cursor as cursor."
-    : `Next: conventions_check for deprecated names, or errors_recent / traces_slowest to investigate active signals${dotnetSuffix}.`;
+    : `Next: conventions_check for deprecated names, or errors_recent / traces_slowest to investigate active signals${isDotNetCoverage(coverage) ? "; run dotnet build locally for NAMI001-NAMI003" : ""}.`;
   return `${header}: ${body}. ${next}`;
 }
 function headline(name: string, result: Record<string, unknown>, error: boolean): string {
@@ -323,10 +322,11 @@ function headline(name: string, result: Record<string, unknown>, error: boolean)
     : name === "sessions_search" ? "Next: sessions_get for a listed session_id."
     : name === "sessions_get" ? "Next: sessions_search for other sessions, or traces_get for a recorded trace_id."
     : "Next: traces_get for a listed trace_id.";
+  const unit = freshness.returned === 1 ? "result" : "results";
   const countSummary = freshness.truncated === true
     ? typeof freshness.matched === "number" && typeof freshness.returned === "number" && freshness.matched > freshness.returned
       ? `${freshness.returned} of ${freshness.matched} results (truncated)`
-      : `${freshness.returned} ${freshness.returned === 1 ? "result" : "results"} (truncated)`
-    : `${freshness.returned} results`;
+      : `${freshness.returned} ${unit} (truncated)`
+    : `${freshness.returned} ${unit}`;
   return `${name}: ${countSummary}; ${windowStatus(freshness)}. ${details.join("; ")} ${next}`;
 }
