@@ -33,8 +33,9 @@ public static class NamiInstrumentation
     private static OpenTelemetrySdk? s_sdk;
     private static bool s_started;
 
-    // The application's loggers hand their records to this provider; null while nami exports no logs.
-    private static LogsProvider? s_logs;
+    // The application's loggers hand their records to this provider; null while nami exports no logs. Volatile: Flush
+    // reads it on a signal or crash thread, outside the lock its writers hold.
+    private static volatile LogsProvider? s_logs;
 
     /// <summary>
     ///     Called once by the module initializer that nami's generator adds to the application, before
@@ -97,10 +98,12 @@ public static class NamiInstrumentation
     public static void AddLogging(IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
-        if (Volatile.Read(ref s_logs) is not { } logs) return;
+        if (s_logs is not { } logs) return;
         // One owner per signal: logs the application sends through OpenTelemetry itself are its own.
-        if (services.Any(static service => service.ServiceType == typeof(ILoggerProvider) &&
-                                           ImplementationOf(service) == typeof(OpenTelemetryLoggerProvider))) return;
+        // Registered as a logger provider, or as itself behind one that a factory resolves.
+        if (services.Any(static service => service.ServiceType == typeof(OpenTelemetryLoggerProvider) ||
+                                           (service.ServiceType == typeof(ILoggerProvider) &&
+                                            ImplementationOf(service) == typeof(OpenTelemetryLoggerProvider)))) return;
         // An instance: the container that holds it does not dispose it, and nami's export outlives every container.
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ILoggerProvider>(logs));
     }
@@ -187,7 +190,7 @@ public static class NamiInstrumentation
         {
             sdk.TracerProvider.ForceFlush();
             sdk.MeterProvider.ForceFlush();
-            sdk.LoggerProvider.ForceFlush();
+            if (s_logs is not null) sdk.LoggerProvider.ForceFlush();
         });
     }
 

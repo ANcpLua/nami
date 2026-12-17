@@ -15,7 +15,8 @@ namespace Nami.Instrumentation.Generators;
 internal static class LoggingRoots
 {
     /// <summary>Asked of every call in the application, so it looks at the name alone.</summary>
-    public static bool MayBe(string? name) => name is "Build" or "Create" or "BuildServiceProvider";
+    public static bool MayBe(string? name) =>
+        name is "Build" or "Create" or "BuildServiceProvider" or "RunConsoleAsync" or "Start" or "StartAsync";
 
     /// <summary>The interceptor each kind of root gets, written against public members only.</summary>
     private static readonly ImmutableDictionary<string, string> s_interceptors = new Dictionary<string, string>
@@ -26,6 +27,18 @@ internal static class LoggingRoots
                         // A null builder fails as it does without nami.
                         if (builder is not null) global::Nami.Instrumentation.NamiInstrumentation.AddLogging(builder.Services);
                         return builder!.Build();
+                    }
+            """,
+        // WebApplication.Create is new WebApplicationBuilder(new() { Args = args }).Build() (ASP.NET Core v11.0.1,
+        // src/DefaultBuilder/src/WebApplication.cs, read 2026-12-17), which CreateBuilder(options) makes: nami adds
+        // itself in between. InstrumentationLogsTests binds this to that version (docs/specs/instrumentation.md, rule 2).
+        ["WebApplication"] = """
+                    internal static global::Microsoft.AspNetCore.Builder.WebApplication CreateWithNamiLogs(string[]? args)
+                    {
+                        var builder = global::Microsoft.AspNetCore.Builder.WebApplication.CreateBuilder(
+                            new global::Microsoft.AspNetCore.Builder.WebApplicationOptions { Args = args });
+                        global::Nami.Instrumentation.NamiInstrumentation.AddLogging(builder.Services);
+                        return builder.Build();
                     }
             """,
         ["HostApplicationBuilder"] = """
@@ -48,6 +61,41 @@ internal static class LoggingRoots
                     {
                         builder?.ConfigureServices(static (_, services) => global::Nami.Instrumentation.NamiInstrumentation.AddLogging(services));
                         return builder!.Build();
+                    }
+            """,
+        // The shortcuts of the host builder call its Build inside Microsoft.Extensions.Hosting, where no interceptor reaches.
+        // RunConsoleAsync is unsupported on android, browser, ios and tvos (Microsoft.Extensions.Hosting v11.0.1); the
+        // application's own call is checked for that, the forwarding here is not a second place.
+        ["RunConsoleAsync"] = """
+            #pragma warning disable CA1416
+                    internal static global::System.Threading.Tasks.Task RunConsoleAsyncWithNamiLogs(this global::Microsoft.Extensions.Hosting.IHostBuilder builder, global::System.Threading.CancellationToken cancellationToken)
+                    {
+                        builder?.ConfigureServices(static (_, services) => global::Nami.Instrumentation.NamiInstrumentation.AddLogging(services));
+                        return global::Microsoft.Extensions.Hosting.HostingHostBuilderExtensions.RunConsoleAsync(builder!, cancellationToken);
+                    }
+            #pragma warning restore CA1416
+            """,
+        ["RunConsoleAsyncOptions"] = """
+            #pragma warning disable CA1416
+                    internal static global::System.Threading.Tasks.Task RunConsoleAsyncWithNamiLogs(this global::Microsoft.Extensions.Hosting.IHostBuilder builder, global::System.Action<global::Microsoft.Extensions.Hosting.ConsoleLifetimeOptions> configureOptions, global::System.Threading.CancellationToken cancellationToken)
+                    {
+                        builder?.ConfigureServices(static (_, services) => global::Nami.Instrumentation.NamiInstrumentation.AddLogging(services));
+                        return global::Microsoft.Extensions.Hosting.HostingHostBuilderExtensions.RunConsoleAsync(builder!, configureOptions, cancellationToken);
+                    }
+            #pragma warning restore CA1416
+            """,
+        ["HostBuilderStart"] = """
+                    internal static global::Microsoft.Extensions.Hosting.IHost StartWithNamiLogs(this global::Microsoft.Extensions.Hosting.IHostBuilder builder)
+                    {
+                        builder?.ConfigureServices(static (_, services) => global::Nami.Instrumentation.NamiInstrumentation.AddLogging(services));
+                        return global::Microsoft.Extensions.Hosting.HostingAbstractionsHostBuilderExtensions.Start(builder!);
+                    }
+            """,
+        ["HostBuilderStartAsync"] = """
+                    internal static global::System.Threading.Tasks.Task<global::Microsoft.Extensions.Hosting.IHost> StartAsyncWithNamiLogs(this global::Microsoft.Extensions.Hosting.IHostBuilder builder, global::System.Threading.CancellationToken cancellationToken)
+                    {
+                        builder?.ConfigureServices(static (_, services) => global::Nami.Instrumentation.NamiInstrumentation.AddLogging(services));
+                        return global::Microsoft.Extensions.Hosting.HostingAbstractionsHostBuilderExtensions.StartAsync(builder!, cancellationToken);
                     }
             """,
         ["LoggerFactory"] = """
@@ -84,45 +132,43 @@ internal static class LoggingRoots
             """
     }.ToImmutableDictionary(StringComparer.Ordinal);
 
-    /// <summary>The kind of root a method is, or null.</summary>
+    /// <summary>
+    ///     The kind of root a method is, or null: matched by type, name and the exact parameter types the interceptor of
+    ///     that kind is written for, so an overload a later release adds is left alone.
+    /// </summary>
     public static string? KindOf(IMethodSymbol method)
     {
         var declared = method.ReducedFrom ?? method;
-        var type = declared.ContainingType?.ToDisplayString();
-        return (declared.Name, type, declared.Parameters.Length) switch
+        var parameters = string.Join(",", declared.Parameters.Select(static parameter => parameter.Type.ToDisplayString().TrimEnd('?')));
+        return (declared.ContainingType?.ToDisplayString(), declared.Name, parameters) switch
         {
-            ("Build", "Microsoft.AspNetCore.Builder.WebApplicationBuilder", 0) => "WebApplicationBuilder",
-            ("Build", "Microsoft.Extensions.Hosting.HostApplicationBuilder", 0) => "HostApplicationBuilder",
-            ("Build", "Microsoft.Extensions.Hosting.IHostBuilder", 0) => "IHostBuilder",
-            ("Build", "Microsoft.Extensions.Hosting.HostBuilder", 0) => "HostBuilder",
-            ("Create", "Microsoft.Extensions.Logging.LoggerFactory", 1) when declared.IsStatic => "LoggerFactory",
-            ("BuildServiceProvider", "Microsoft.Extensions.DependencyInjection.ServiceCollectionContainerBuilderExtensions", 1) => "ServiceProvider",
-            ("BuildServiceProvider", "Microsoft.Extensions.DependencyInjection.ServiceCollectionContainerBuilderExtensions", 2) =>
-                declared.Parameters[1].Type.SpecialType == SpecialType.System_Boolean ? "ServiceProviderValidating" : "ServiceProviderOptions",
+            ("Microsoft.AspNetCore.Builder.WebApplicationBuilder", "Build", "") => "WebApplicationBuilder",
+            ("Microsoft.AspNetCore.Builder.WebApplication", "Create", "string[]") => "WebApplication",
+            ("Microsoft.Extensions.Hosting.HostApplicationBuilder", "Build", "") => "HostApplicationBuilder",
+            ("Microsoft.Extensions.Hosting.IHostBuilder", "Build", "") => "IHostBuilder",
+            ("Microsoft.Extensions.Hosting.HostBuilder", "Build", "") => "HostBuilder",
+            ("Microsoft.Extensions.Logging.LoggerFactory", "Create", "System.Action<Microsoft.Extensions.Logging.ILoggingBuilder>") => "LoggerFactory",
+            ("Microsoft.Extensions.Hosting.HostingHostBuilderExtensions", "RunConsoleAsync", HostBuilderParameter + ",System.Threading.CancellationToken") => "RunConsoleAsync",
+            ("Microsoft.Extensions.Hosting.HostingHostBuilderExtensions", "RunConsoleAsync",
+                HostBuilderParameter + ",System.Action<Microsoft.Extensions.Hosting.ConsoleLifetimeOptions>,System.Threading.CancellationToken") => "RunConsoleAsyncOptions",
+            ("Microsoft.Extensions.Hosting.HostingAbstractionsHostBuilderExtensions", "Start", HostBuilderParameter) => "HostBuilderStart",
+            ("Microsoft.Extensions.Hosting.HostingAbstractionsHostBuilderExtensions", "StartAsync", HostBuilderParameter + ",System.Threading.CancellationToken") => "HostBuilderStartAsync",
+            (ContainerBuilder, "BuildServiceProvider", Services) => "ServiceProvider",
+            (ContainerBuilder, "BuildServiceProvider", Services + ",bool") => "ServiceProviderValidating",
+            (ContainerBuilder, "BuildServiceProvider", Services + ",Microsoft.Extensions.DependencyInjection.ServiceProviderOptions") => "ServiceProviderOptions",
             _ => null
         };
     }
+
+    private const string ContainerBuilder = "Microsoft.Extensions.DependencyInjection.ServiceCollectionContainerBuilderExtensions";
+    private const string Services = "Microsoft.Extensions.DependencyInjection.IServiceCollection";
+    private const string HostBuilderParameter = "Microsoft.Extensions.Hosting.IHostBuilder";
 
     public static void Emit(SourceProductionContext production, ImmutableArray<LoggingRoot> roots)
     {
         if (roots.IsEmpty) return;
 
-        var source = new StringBuilder("""
-            // <auto-generated/>
-            #nullable enable
-            namespace System.Runtime.CompilerServices
-            {
-                [global::System.AttributeUsage(global::System.AttributeTargets.Method, AllowMultiple = true)]
-                file sealed class InterceptsLocationAttribute : global::System.Attribute
-                {
-                    public InterceptsLocationAttribute(int version, string data)
-                    {
-                        _ = version;
-                        _ = data;
-                    }
-                }
-            }
-
+        var source = new StringBuilder(Interceptors.Header).Append("""
             namespace Nami.Instrumentation.Generated
             {
                 /// <summary>Where the application builds what its loggers come from, nami adds its logger provider first.</summary>
@@ -133,12 +179,7 @@ internal static class LoggingRoots
         foreach (var kind in roots.GroupBy(static root => root.Kind).OrderBy(static kind => kind.Key, StringComparer.Ordinal))
         {
             foreach (var root in kind.OrderBy(static root => root.Data, StringComparer.Ordinal))
-            {
-                source.Append("        // ").AppendLine(root.Display);
-                source.Append("        [global::System.Runtime.CompilerServices.InterceptsLocation(")
-                    .Append(root.Version.ToString(CultureInfo.InvariantCulture)).Append(", ")
-                    .Append(SymbolDisplay.FormatLiteral(root.Data, true)).AppendLine(")]");
-            }
+                source.AppendLocation(root.Version, root.Data, root.Display);
 
             source.AppendLine(s_interceptors[kind.Key]).AppendLine();
         }
@@ -152,7 +193,10 @@ internal static class LoggingRoots
     }
 }
 
-/// <summary>One call of the application that builds a logging root, as values that compare; empty data for any other call.</summary>
+/// <summary>
+///     One call of the application that builds a logging root, as values that compare; empty data for any other call and
+///     for a root no interceptor can reach (an expression tree), which the analyzer names with NAMI005.
+/// </summary>
 internal readonly record struct LoggingRoot(string Kind, int Version, string Data, string Display)
 {
     public static LoggingRoot From(GeneratorSyntaxContext context, CancellationToken cancellationToken)

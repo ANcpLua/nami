@@ -14,7 +14,11 @@ CLR-Profiler, ohne IL-Umschreiben zur Laufzeit, lauffähig als NativeAOT.
 
 1. **Zuhören.** Meldet eine Bibliothek einen Vorgang selbst (`ActivitySource`, `Meter`), gehört er ihr.
 2. **Einschalten.** Kann sie es, tut es aber erst auf Wunsch, schaltet ein Interceptor genau diesen
-   Wunsch ein, dort, wo der Client gebaut wird. Er baut keinen Aufruf nach.
+   Wunsch ein, dort, wo der Client gebaut wird. Einen Aufruf baut er nur nach, wenn derselbe Ablauf aus
+   öffentlichen Aufrufen derselben Bibliothek entsteht: gelesen an ihrem Quelltext der gepinnten Version, mit Quelle
+   und Datum im Generator, und von einem Test an diese Version gebunden, der beim Anheben fehlschlägt, bis jemand neu
+   gelesen hat. Einziger Fall bisher: `WebApplication.Create` (unten, „Logs"). Die Regel war bis 2026-12-17 ein
+   Verbot und hätte dort nur eine Warnung übrig gelassen, wo nami die Logs auch senden kann.
 3. **Abfangen.** Nur Vorgänge, für die es weder 1 noch 2 gibt, und eigener Code der Anwendung.
 
 Jeder Vorgang hat genau einen Besitzer, der seinen Span anlegt.
@@ -138,8 +142,10 @@ Verkehr einer Anwendung, die selbst mit diesem Host spricht.
 Werten, ihren Scopes und dem Span, in dem es geschrieben wurde. Einen prozessweiten Haken dafür hat .NET nicht; jede
 `LoggerFactory` kennt nur die Provider, die man ihr gibt. Die `EventSource` von Microsoft.Extensions.Logging fiele weg,
 weil NativeAOT `EventSourceSupport` standardmäßig abschaltet. Der Generator fängt deshalb die Stellen ab, an denen die
-Anwendung baut, woraus ihre Logger kommen: `WebApplicationBuilder.Build`, `HostApplicationBuilder.Build`,
-`IHostBuilder.Build`, `HostBuilder.Build`, `BuildServiceProvider` und `LoggerFactory.Create`. Dort trägt
+Anwendung baut, woraus ihre Logger kommen: `WebApplicationBuilder.Build`, `WebApplication.Create`,
+`HostApplicationBuilder.Build`, `IHostBuilder.Build`, `HostBuilder.Build`, die Abkürzungen des Host-Builders
+`RunConsoleAsync`, `Start` und `StartAsync` (sie rufen `Build` in Microsoft.Extensions.Hosting, wo kein Interceptor
+hinreicht), `BuildServiceProvider` und `LoggerFactory.Create`. Dort trägt
 `NamiInstrumentation.AddLogging` einen einzigen Provider ein (`TryAddEnumerable`, eine Instanz, die kein Container
 entsorgt), der jede Kategorie an die `LoggerFactory` von namis eigenem SDK weitergibt (`WithLogging`,
 `IncludeFormattedMessage` und `IncludeScopes`). Abgefangen wird das Bauen und nicht das Erzeugen des Builders: Ein
@@ -150,10 +156,13 @@ Exporter-Einstellung nutzt, gelten die Variablen eines Signals (`OTEL_EXPORTER_O
 als Verkehr der Anwendung, und beim Ende des Prozesses gehen auch die Logs hinaus. `OTEL_LOGS_EXPORTER=none` schaltet
 nur die Logs ab. Auch die Logs haben einen Besitzer: Ist beim Bauen schon ein `OpenTelemetryLoggerProvider`
 eingetragen (`AddOpenTelemetry` am Logging, auch aus einem anderen Projekt wie `ServiceDefaults`), trägt nami sich
-nicht ein, und Spans und Metriken exportiert nami weiter. Zwei Formen erreicht nami nicht, und der Build nennt sie mit
-`NAMI005`: `WebApplication.Create(args)` gibt eine schon gebaute Anwendung zurück, und eine `LoggerFactory`, die mit
-`new` entsteht, behält die Provider, die sie bekommt. Generierter Code ruft damit einen neuen Einstieg der Bibliothek,
-deshalb ist die ABI-Version 2.
+nicht ein, und Spans und Metriken exportiert nami weiter. `WebApplication.Create(args)` gibt eine schon gebaute
+Anwendung zurück. Sie ist in ASP.NET Core v11.0.1 `new WebApplicationBuilder(new() { Args = args }).Build()`
+(`src/DefaultBuilder/src/WebApplication.cs`, gelesen am 2026-12-17), was `CreateBuilder(new WebApplicationOptions
+{ Args = args })` und `Build` öffentlich ebenso tun; nami ruft diese beiden und trägt sich dazwischen ein, sodass
+auch die Logs aus dem Bauen ankommen. Der Test bindet das an ASP.NET Core 11.0.1 (Grundregel 2). Eine `LoggerFactory`, die mit `new` entsteht, auch als Unterklasse, erreicht kein Interceptor (sie greifen an
+Methodenaufrufen, nicht an Konstruktoren); der Build nennt sie mit `NAMI005`, ebenso eine dieser Stellen, die als
+Delegat genommen oder in einem Ausdrucksbaum geschrieben wird, und jede in einem Projekt vor C# 12. Generierter Code ruft damit neue Einstiege der Bibliothek, deshalb ist die ABI-Version 2.
 
 **Wo eingeschaltet wird, und was abgefangen wird.** Ein Interceptor, an `ChatClientBuilder.Build`. Er hängt
 den `OpenTelemetryChatClient` von Microsoft.Extensions.AI als innerste Schicht ein und ruft dann das
@@ -251,14 +260,21 @@ der Stelle nimmt sie zurück.
   Testprojekte) und PR #52 (`d183026`, `Freshness.watermark` nullable und `unobserved_signals`/`lagging_signals`).
 
 - `./eng/test.sh --suite Integration --filter 'FullyQualifiedName~InstrumentationLogsTests'` (2026-12-17, macOS arm64,
-  SDK 11.0.101, OpenTelemetry 1.22.0): nativ veröffentlicht kommt ein `LogDebug` mit `SetMinimumLevel(Debug)` genau
-  einmal an, aus `LoggerFactory.Create`, aus `Host.CreateApplicationBuilder` nach `ClearProviders` und nach SIGTERM:
-  mit formatierter Nachricht, `OrderId` und `City` als Attributen, dem Scope `tenant` und Trace- und Span-ID des
-  offenen Spans; ein `LogTrace` unter der Stufe der Anwendung kommt nicht an, die Metriken enthalten keinen
-  HTTP-Verkehr des Exports, und `OTEL_LOGS_EXPORTER=none` schickt keine Logs, aber Spans. Unter dem JIT: Aus
-  `WebApplication.CreateBuilder(args).Build()` kommt der Log an, `WebApplication.Create` und `new LoggerFactory()` nennt
-  der Build mit `NAMI005` an genau ihren Zeilen; schickt die Anwendung ihre Logs selbst über
-  `Logging.AddOpenTelemetry`, kommt jeder genau einmal an (ohne die Prüfung auf den Provider waren es zwei).
+  SDK 11.0.101, OpenTelemetry 1.22.0, alle 6 grün): nativ veröffentlicht kommt ein `LogDebug` mit
+  `SetMinimumLevel(Debug)` genau einmal an, aus `LoggerFactory.Create`, `HostApplicationBuilder.Build` nach
+  `ClearProviders`, `HostBuilder.Build` (auf einer Variable vom Typ `HostBuilder`), `IHostBuilder.Build`
+  (`Host.CreateDefaultBuilder()`) und nach SIGTERM: mit formatierter Nachricht, `OrderId` und `City` als Attributen, dem
+  Scope `tenant` und Trace- und Span-ID des offenen Spans; ein `LogTrace` unter der Stufe der Anwendung kommt nicht an,
+  die Metriken enthalten keinen HTTP-Verkehr des Exports, und `OTEL_LOGS_EXPORTER=none` schickt keine Logs, aber Spans,
+  auch nach SIGTERM. Unter dem JIT kommt der Log genau einmal an aus `WebApplication.CreateBuilder(args).Build()`,
+  `WebApplication.Create(args)` und `WebApplication.Create()`, aus `RunConsoleAsync()` und
+  `RunConsoleAsync(options)` (bei ersterem auch die Logs des Hosts selbst), `Start` als statischer Aufruf, `StartAsync`,
+  `BuildServiceProvider` statisch, mit `bool` und mit `ServiceProviderOptions`, `?.Build()` und `Create(…)` über
+  `using static`. `NAMI005` steht an genau diesen Zeilen: `new LoggerFactory()`, eine Unterklasse davon, ein als
+  Delegat genommenes `Build` und ein `Build` im Ausdrucksbaum, nicht an `nameof`; mit `LangVersion` 11 an jeder Stelle,
+  an der Logger gebaut werden. Schickt die Anwendung ihre Logs selbst, über `Logging.AddOpenTelemetry` oder
+  `AddOpenTelemetry().WithLogging` (mit `NamiExport=true`, wie aus einem anderen Projekt), kommt jeder genau einmal an
+  (ohne die Prüfung auf den Provider waren es zwei).
 
 ### Widerlegt
 
@@ -333,10 +349,14 @@ der Stelle nimmt sie zurück.
 - Was der Build kostet, ist an einer erzeugten Anwendung gemessen (1500 Dateien, 15 000 Methoden, 2026-12-16): der
   Generator 0,8 s, der Analyzer 1,5 bis 2,4 s Rechenzeit. Solange der Generator auch die Meldungen schrieb und dafür
   jeden Aufruf befragte, waren es 15 s. An einer echten großen Anwendung ist es nicht gemessen.
-- Logs, die nami nicht erreicht und der Build nicht nennt: ein Host, den eine Bibliothek baut (Interceptors sehen nur
-  den Quelltext der Anwendung), und eine Anwendung, die ihre `ILoggerFactory` ganz ersetzt (etwa Serilogs
-  `UseSerilog`). Nativ belegt sind `LoggerFactory.Create` und `Host.CreateApplicationBuilder`; `WebApplication` und
-  der Besitzer-Fall nur unter dem JIT.
+- Logs, die nami nicht erreicht und der Build nicht nennt: ein Host oder Container, den eine Bibliothek baut
+  (Interceptors sehen nur den Quelltext der Anwendung), ein anderer DI-Container als der von Microsoft.Extensions.DependencyInjection, und eine Anwendung, die ihre
+  `ILoggerFactory` ganz ersetzt (etwa Serilogs `UseSerilog`), dazu `dynamic`, Reflection und Aufrufe, die ein anderer
+  Generator schreibt. Nativ belegt sind `LoggerFactory.Create`, `HostApplicationBuilder.Build`, `HostBuilder.Build` und
+  `IHostBuilder.Build`; `WebApplication`, die Abkürzungen, `BuildServiceProvider` und der Besitzer-Fall nur unter dem
+  JIT, der Besitzer aus einem anderen Projekt nur nachgestellt (ein Build mit `NamiExport=true`). Spuren und
+  Metriken eines solchen anderen Projekts bleiben doppelt (oben, „Richtet ein anderes Projekt der Lösung OpenTelemetry
+  ein").
 - Standard-Metrikintervall 60 s: `OTEL_METRIC_EXPORT_INTERVAL` steht in `OpenTelemetry` `1.22.0` standardmäßig auf
   60 s; kurzlebige Läufe (< 60 s) wirken ohne niedrigere Einstellung bis zum Prozessende `silent` (2026-12-16).
 - Laute interne Meter bei `AddMeter("*")`: Auf .NET `11.0.1` / `OpenTelemetry` `1.22.0` exportiert `*` interne

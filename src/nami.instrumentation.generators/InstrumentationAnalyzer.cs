@@ -60,7 +60,7 @@ public sealed class InstrumentationAnalyzer : DiagnosticAnalyzer
     private static readonly DiagnosticDescriptor s_unreachedLogging = new("NAMI005",
         "A logging setup nami does not reach",
         "Logs not reported by nami: {0}",
-        Category, DiagnosticSeverity.Warning, true);
+        Category, DiagnosticSeverity.Warning, true, customTags: WellKnownDiagnosticTags.CompilationEnd);
 
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } =
         [s_untriedVersion, s_unsupportedShape, s_ownExport, s_unreachedLogging];
@@ -79,10 +79,26 @@ public sealed class InstrumentationAnalyzer : DiagnosticAnalyzer
             var choice = ExportChoice.From(start.Options.AnalyzerConfigOptionsProvider.GlobalOptions);
             if (executable && referencesRuntime && choice is null)
                 start.RegisterOperationAction(NameOwnExport, OperationKind.Invocation);
-            // Where nami exports, its logger provider is added where the application builds its loggers; these build them
-            // where no call of the application's can be intercepted.
+            // Where nami exports, its logger provider is added where the application builds its loggers. Named here: where
+            // it cannot be, in the cases the generator starts the export in (NamiExport=true, or no export of its own).
             if (executable && referencesRuntime && choice is not false)
-                start.RegisterOperationAction(NameUnreachedLogging, OperationKind.Invocation, OperationKind.ObjectCreation);
+            {
+                var interceptsLogging = ChatClientShapes.CanIntercept(start.Compilation, referencesRuntime);
+                var unreached = new ConcurrentBag<Diagnostic>();
+                var ownExport = 0;
+                start.RegisterOperationAction(operation =>
+                {
+                    if (operation.Operation is IInvocationOperation call && OpenTelemetrySetup.Is(call.TargetMethod))
+                        Interlocked.Exchange(ref ownExport, 1);
+                    else if (!InNameOf(operation.Operation) && UnreachedLogging(operation.Operation, interceptsLogging) is { } reason)
+                        unreached.Add(Diagnostic.Create(s_unreachedLogging, operation.Operation.Syntax.GetLocation(), reason));
+                }, OperationKind.Invocation, OperationKind.ObjectCreation, OperationKind.MethodReference);
+                start.RegisterCompilationEndAction(end =>
+                {
+                    if (choice is true || Volatile.Read(ref ownExport) == 0)
+                        foreach (var diagnostic in unreached) end.ReportDiagnostic(diagnostic);
+                });
+            }
             if (start.Compilation.GetTypeByMetadataName("Microsoft.Extensions.AI.ChatClientBuilder") is null) return;
 
             // Asked of every variable, field and call of the application, so each type is looked at once.
@@ -166,20 +182,47 @@ public sealed class InstrumentationAnalyzer : DiagnosticAnalyzer
             context.ReportDiagnostic(Diagnostic.Create(s_ownExport, context.Operation.Syntax.GetLocation()));
     }
 
-    private static void NameUnreachedLogging(OperationAnalysisContext context)
+    /// <summary><c>nameof(WebApplication.Create)</c> names a method; it does not take it.</summary>
+    private static bool InNameOf(IOperation operation)
     {
-        var reason = context.Operation switch
+        for (var current = operation.Parent; current is not null; current = current.Parent)
+            if (current.Kind == OperationKind.NameOf)
+                return true;
+        return false;
+    }
+
+    /// <summary>
+    ///     A call in a lambda that becomes an expression tree is data, not a call: what runs it later calls the method
+    ///     itself. GetInterceptableLocation does not tell (Roslyn of SDK 11.0.101, 2026-12-17), the lambda's type does.
+    /// </summary>
+    private static bool InExpressionTree(SyntaxNode syntax, SemanticModel? model) =>
+        model is not null && syntax.Ancestors().OfType<LambdaExpressionSyntax>().Any(lambda =>
+            model.GetTypeInfo(lambda).ConvertedType is INamedTypeSymbol { Name: "Expression", Arity: 1 } type &&
+            type.ContainingNamespace?.ToDisplayString() == "System.Linq.Expressions");
+
+    private static bool DerivesFromLoggerFactory(ITypeSymbol type)
+    {
+        for (ITypeSymbol? current = type; current is not null; current = current.BaseType)
+            if (current.ToDisplayString() == "Microsoft.Extensions.Logging.LoggerFactory")
+                return true;
+        return false;
+    }
+
+    private static string? UnreachedLogging(IOperation operation, bool interceptsLogging) =>
+        operation switch
         {
-            IInvocationOperation { TargetMethod: { Name: "Create", IsStatic: true } method }
-                when method.ContainingType?.ToDisplayString() == "Microsoft.AspNetCore.Builder.WebApplication" =>
-                "WebApplication.Create builds the application before nami can add its logger provider. Call WebApplication.CreateBuilder(args).Build() instead",
-            IObjectCreationOperation { Type: { } type } when type.ToDisplayString() == "Microsoft.Extensions.Logging.LoggerFactory" =>
+            IInvocationOperation root when !interceptsLogging && LoggingRoots.KindOf(root.TargetMethod) is not null =>
+                "nami adds its logger provider where the application builds its loggers, in C# 12 or newer",
+            IInvocationOperation { Syntax: InvocationExpressionSyntax syntax } root when LoggingRoots.KindOf(root.TargetMethod) is not null &&
+                                                                                          (InExpressionTree(syntax, root.SemanticModel) ||
+                                                                                           root.SemanticModel?.GetInterceptableLocation(syntax) is null) =>
+                "nami cannot intercept this call where it stands (an expression tree, for one). Make the call outside it",
+            IMethodReferenceOperation reference when LoggingRoots.KindOf(reference.Method) is not null =>
+                $"{(reference.Method.ReducedFrom ?? reference.Method).Name} is taken as a delegate, and nami intercepts calls, not delegates. Call it directly",
+            IObjectCreationOperation { Type: { } type } when DerivesFromLoggerFactory(type) =>
                 "a LoggerFactory made with new keeps the providers it is given. Make it with LoggerFactory.Create, or take it from a host",
             _ => null
         };
-        if (reason is not null)
-            context.ReportDiagnostic(Diagnostic.Create(s_unreachedLogging, context.Operation.Syntax.GetLocation(), reason));
-    }
 
     /// <summary>The calls that build a chat client and, for <see cref="LateLayers" />, where a variable's builder is built or extended.</summary>
     private static void ReadBuilder(OperationAnalysisContext context, ConcurrentBag<BuilderUse> builders,
