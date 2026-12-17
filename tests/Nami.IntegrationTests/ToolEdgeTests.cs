@@ -487,6 +487,211 @@ public sealed class ToolEdgeTests(TestContext context)
         }
     }
 
+    [TestMethod]
+    public async Task Cursor_ChangingMaxBytesBetweenPages_SucceedsAndCoversAllRows()
+    {
+        var clock = new FakeTimeProvider(TestData.s_now);
+        await using var store = new DuckDbStore(":memory:", timeProvider: clock);
+        var time = TestData.Nanos(TestData.s_now.AddSeconds(-1));
+        await StorageTestData.SeedTraces(store, OtlpData.Traces(time, 40), context.CancellationToken);
+        for (var i = 0; i < 40; i++)
+        {
+            await StorageTestData.SeedLogs(store, OtlpData.Logs(time + (ulong)i * 1_000, body: $"order-{i:D2}"),
+                clock, context.CancellationToken);
+        }
+
+        var snapshot = await store.ReadSnapshotAsync("default", ct: context.CancellationToken);
+
+        // 1. traces_slowest: start at max_bytes=1024, widen to 4096, then omit max_bytes (default 32768).
+        var traceFirst = await RunAsync(store, snapshot, "traces_slowest",
+            """{"limit":100,"max_bytes":1024}""");
+        Assert.IsFalse(traceFirst.IsError, traceFirst.Content.GetRawText());
+        var seenTraces = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var row in traceFirst.Content.GetProperty("traces").EnumerateArray())
+            Assert.IsTrue(seenTraces.Add(row.GetProperty("trace_id").GetString()!));
+        var tracePage1Count = seenTraces.Count;
+        Assert.IsGreaterThan(0, tracePage1Count);
+        Assert.IsLessThan(40, tracePage1Count);
+
+        var traceSecond = await RunAsync(store, snapshot, "traces_slowest",
+            new JsonObject
+            {
+                ["limit"] = 100,
+                ["max_bytes"] = 4096,
+                ["cursor"] = traceFirst.Content.GetProperty("next_cursor").GetString()
+            }.ToJsonString());
+        Assert.IsFalse(traceSecond.IsError, traceSecond.Content.GetRawText());
+        var tracePage2Count = traceSecond.Content.GetProperty("traces").GetArrayLength();
+        Assert.IsGreaterThan(tracePage1Count, tracePage2Count);
+        foreach (var row in traceSecond.Content.GetProperty("traces").EnumerateArray())
+            Assert.IsTrue(seenTraces.Add(row.GetProperty("trace_id").GetString()!));
+
+        var traceRest = await RunAsync(store, snapshot, "traces_slowest",
+            new JsonObject
+            {
+                ["limit"] = 100,
+                ["cursor"] = traceSecond.Content.GetProperty("next_cursor").GetString()
+            }.ToJsonString());
+        Assert.IsFalse(traceRest.IsError, traceRest.Content.GetRawText());
+        foreach (var row in traceRest.Content.GetProperty("traces").EnumerateArray())
+            Assert.IsTrue(seenTraces.Add(row.GetProperty("trace_id").GetString()!));
+        Assert.IsFalse(traceRest.Content.TryGetProperty("next_cursor", out _));
+        Assert.HasCount(40, seenTraces);
+
+        // 2. logs_search: start at max_bytes=1024, then omit max_bytes (default 32768) for the rest.
+        var logsFirst = await RunAsync(store, snapshot, "logs_search",
+            """{"query":"order-","max_bytes":1024}""");
+        Assert.IsFalse(logsFirst.IsError, logsFirst.Content.GetRawText());
+        var seenLogs = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var row in logsFirst.Content.GetProperty("records").EnumerateArray())
+            Assert.IsTrue(seenLogs.Add(row.GetProperty("body").GetString()!));
+        Assert.IsLessThan(40, seenLogs.Count);
+
+        var logsRest = await RunAsync(store, snapshot, "logs_search",
+            new JsonObject
+            {
+                ["query"] = "order-",
+                ["cursor"] = logsFirst.Content.GetProperty("next_cursor").GetString()
+            }.ToJsonString());
+        Assert.IsFalse(logsRest.IsError, logsRest.Content.GetRawText());
+        foreach (var row in logsRest.Content.GetProperty("records").EnumerateArray())
+            Assert.IsTrue(seenLogs.Add(row.GetProperty("body").GetString()!));
+        Assert.IsFalse(logsRest.Content.TryGetProperty("next_cursor", out _));
+        Assert.HasCount(40, seenLogs);
+    }
+
+    [TestMethod]
+    public async Task Cursor_MismatchReasons_NameSnapshotToolQueryOrOffset()
+    {
+        var clock = new FakeTimeProvider(TestData.s_now);
+        await using var store = new DuckDbStore(":memory:", timeProvider: clock);
+        await StorageTestData.SeedTraces(store, OtlpData.Traces(TestData.Nanos(TestData.s_now.AddSeconds(-1)), 30),
+            context.CancellationToken);
+        var snap1 = await store.ReadSnapshotAsync("default", ct: context.CancellationToken);
+        clock.Advance(TimeSpan.FromSeconds(1));
+        var snap2 = await store.ReadSnapshotAsync("default", ct: context.CancellationToken);
+
+        var first = await RunAsync(store, snap1, "traces_slowest", """{"limit":100,"max_bytes":1024}""");
+        Assert.IsFalse(first.IsError, first.Content.GetRawText());
+        var cursor = first.Content.GetProperty("next_cursor").GetString()!;
+
+        // 1. Snapshot mismatch
+        var wrongSnap = await RunAsync(store, snap2, "traces_slowest",
+            new JsonObject { ["limit"] = 100, ["snapshot_id"] = snap2.Id, ["cursor"] = cursor }.ToJsonString());
+        Assert.IsTrue(wrongSnap.IsError);
+        Assert.AreEqual("cursor", wrongSnap.Content.GetProperty("field").GetString());
+        var snapMsg = wrongSnap.Content.GetProperty("message").GetString()!;
+        Assert.Contains("snapshot", snapMsg);
+        Assert.DoesNotContain("snapshot, tool, or query", snapMsg);
+
+        // 2. Tool mismatch
+        var wrongTool = await RunAsync(store, snap1, "errors_recent",
+            new JsonObject { ["cursor"] = cursor }.ToJsonString());
+        Assert.IsTrue(wrongTool.IsError);
+        Assert.AreEqual("cursor", wrongTool.Content.GetProperty("field").GetString());
+        var toolMsg = wrongTool.Content.GetProperty("message").GetString()!;
+        Assert.Contains("tool", toolMsg);
+        Assert.DoesNotContain("snapshot, tool, or query", toolMsg);
+
+        // 3. Query arguments mismatch (limit, service, since, fields all stay in QueryHash)
+        foreach (var mutated in new[]
+                 {
+                     new JsonObject { ["limit"] = 99, ["cursor"] = cursor },
+                     new JsonObject { ["limit"] = 100, ["service"] = "checkout", ["cursor"] = cursor },
+                     new JsonObject { ["limit"] = 100, ["since"] = "-30m", ["cursor"] = cursor },
+                     new JsonObject { ["limit"] = 100, ["fields"] = new JsonArray("trace_id"), ["cursor"] = cursor }
+                 })
+        {
+            var wrongQuery = await RunAsync(store, snap1, "traces_slowest", mutated.ToJsonString());
+            Assert.IsTrue(wrongQuery.IsError, mutated.ToJsonString());
+            Assert.AreEqual("cursor", wrongQuery.Content.GetProperty("field").GetString());
+            var queryMsg = wrongQuery.Content.GetProperty("message").GetString()!;
+            Assert.Contains("query arguments", queryMsg);
+            Assert.DoesNotContain("snapshot, tool, or query", queryMsg);
+        }
+
+        // 4. Offset mismatch (out of range and non-numeric)
+        var padded = cursor.Replace('-', '+').Replace('_', '/');
+        var parts = Encoding.UTF8.GetString(Convert.FromBase64String(padded.PadRight((padded.Length + 3) / 4 * 4, '=')))
+            .Split('|');
+        foreach (var badOffset in new[] { "99999", "bad" })
+        {
+            parts[2] = badOffset;
+            var tampered = Convert.ToBase64String(Encoding.UTF8.GetBytes(string.Join('|', parts)))
+                .TrimEnd('=').Replace('+', '-').Replace('/', '_');
+            var wrongOffset = await RunAsync(store, snap1, "traces_slowest",
+                new JsonObject { ["limit"] = 100, ["cursor"] = tampered }.ToJsonString());
+            Assert.IsTrue(wrongOffset.IsError, badOffset);
+            Assert.AreEqual("cursor", wrongOffset.Content.GetProperty("field").GetString());
+            var offsetMsg = wrongOffset.Content.GetProperty("message").GetString()!;
+            Assert.Contains("offset", offsetMsg);
+            Assert.DoesNotContain("snapshot, tool, or query", offsetMsg);
+        }
+    }
+
+    [TestMethod]
+    public async Task Since_Iso8601DurationsAndSilentForRoundTrip_FiltersWindowAndRefusesInvalid()
+    {
+        var clock = new FakeTimeProvider(TestData.s_now);
+        await using var store = new DuckDbStore(":memory:", timeProvider: clock);
+        // Trace 1 at -90m, Trace 2 at -10m.
+        await StorageTestData.SeedTraces(store, OtlpData.Traces(TestData.Nanos(TestData.s_now.AddMinutes(-90)), offset: 0),
+            context.CancellationToken);
+        await StorageTestData.SeedTraces(store, OtlpData.Traces(TestData.Nanos(TestData.s_now.AddMinutes(-10)), offset: 1),
+            context.CancellationToken);
+        var snapshot = await store.ReadSnapshotAsync("default", ct: context.CancellationToken);
+
+        foreach (var (iso, equivalent, expectedCount) in new[]
+                 {
+                     ("PT15M", "-15m", 1),
+                     ("-PT15M", "-15m", 1),
+                     ("PT1H", "-1h", 1),
+                     ("PT1H30M", "-90m", 2),
+                     ("P1D", "-1d", 2),
+                     ("P1DT2H30M", "-1590m", 2)
+                 })
+        {
+            var isoResult = await RunAsync(store, snapshot, "traces_slowest",
+                new JsonObject { ["since"] = iso }.ToJsonString());
+            Assert.IsFalse(isoResult.IsError, iso + ": " + isoResult.Content.GetRawText());
+            Assert.AreEqual(expectedCount, isoResult.Content.GetProperty("traces").GetArrayLength(), iso);
+            var shortResult = await RunAsync(store, snapshot, "traces_slowest",
+                new JsonObject { ["since"] = equivalent }.ToJsonString());
+            Assert.AreEqual(shortResult.Content.GetRawText(), isoResult.Content.GetRawText(), iso);
+        }
+
+        // Round-trip silent_for from sources_status directly into since.
+        var sources = await RunAsync(store, snapshot, "sources_status", "{}");
+        Assert.IsFalse(sources.IsError);
+        var silentFor = sources.Content.GetProperty("services")[0].GetProperty("signals").EnumerateArray()
+            .First(static s => s.GetProperty("kind").GetString() == "silent")
+            .GetProperty("silent_for").GetString()!;
+        var roundTripped = await RunAsync(store, snapshot, "traces_slowest",
+            new JsonObject { ["since"] = silentFor }.ToJsonString());
+        Assert.IsFalse(roundTripped.IsError, silentFor + ": " + roundTripped.Content.GetRawText());
+        Assert.AreEqual(1, roundTripped.Content.GetProperty("traces").GetArrayLength());
+
+        // Invalid ISO-8601 durations and fallback error message.
+        foreach (var bad in new[] { "P1Y", "P1M", "PT0S", "P", "PT" })
+        {
+            var refused = await RunAsync(store, snapshot, "sources_status",
+                new JsonObject { ["since"] = bad }.ToJsonString());
+            Assert.IsTrue(refused.IsError, bad);
+            Assert.AreEqual("invalid_argument", refused.Content.GetProperty("code").GetString(), bad);
+            Assert.AreEqual("since", refused.Content.GetProperty("field").GetString(), bad);
+        }
+
+        foreach (var fallback in new[] { "tomorrow", "2030-01-01T00:00:00Z" })
+        {
+            var refused = await RunAsync(store, snapshot, "sources_status",
+                new JsonObject { ["since"] = fallback }.ToJsonString());
+            Assert.IsTrue(refused.IsError, fallback);
+            var message = refused.Content.GetProperty("message").GetString()!;
+            Assert.Contains("-15m", message, fallback);
+            Assert.Contains("PT15M", message, fallback);
+        }
+    }
+
     /// <summary>
     ///     A stored span can end before it starts: until a repeated span id replaced the whole row, the store kept
     ///     the first start and took the later end. The tools report such a trace with no duration instead of the

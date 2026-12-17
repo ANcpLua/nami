@@ -92,6 +92,66 @@ public sealed class ContractTests
     }
 
     [TestMethod]
+    public void ParseWindowSpec_Iso8601Durations_MatchesShortRelativeOffsets()
+    {
+        (string Iso, TimeSpan Expected)[] cases =
+        [
+            ("PT15M", TimeSpan.FromMinutes(15)),
+            ("-PT15M", TimeSpan.FromMinutes(15)),
+            ("PT1H", TimeSpan.FromHours(1)),
+            ("PT30S", TimeSpan.FromSeconds(30)),
+            ("P1D", TimeSpan.FromDays(1)),
+            ("P2W", TimeSpan.FromDays(14)),
+            ("PT1H30M", TimeSpan.FromMinutes(90)),
+            ("P1DT2H30M", new TimeSpan(1, 2, 30, 0)),
+            ("-P1DT2H30M45S", new TimeSpan(1, 2, 30, 45))
+        ];
+
+        foreach (var (iso, expected) in cases)
+        {
+            var actual = ToolDispatcher.ParseWindowSpec(iso, null).ResolveStart(TestData.s_now);
+            Assert.AreEqual(TestData.s_now - expected, actual, iso);
+        }
+    }
+
+    [TestMethod]
+    public void ParseWindowSpec_InvalidOrAmbiguousIso8601Durations_RefusedWithClearMessage()
+    {
+        foreach (var ambiguous in new[] { "P1Y", "P1M", "-P1Y", "-P1M", "P1Y2D", "P1MT1H" })
+        {
+            var error = Assert.ThrowsExactly<ToolInputException>(
+                () => ToolDispatcher.ParseWindowSpec(ambiguous, null), ambiguous);
+            Assert.AreEqual("since", error.Field, ambiguous);
+            Assert.Contains("calendar-ambiguous", error.Message, ambiguous);
+        }
+
+        foreach (var zero in new[] { "PT0S", "-PT0S", "P0D", "P0DT0H0M0S", "P0W" })
+        {
+            var error = Assert.ThrowsExactly<ToolInputException>(
+                () => ToolDispatcher.ParseWindowSpec(zero, null), zero);
+            Assert.AreEqual("since", error.Field, zero);
+            Assert.Contains("greater than zero", error.Message, zero);
+        }
+
+        foreach (var malformed in new[]
+                 {
+                     "P", "-P", "PT", "-PT", "P1DT", "P1W1D", "P1WT1H", "PT1M1H", "PT1H2H", "P1D2D",
+                     "P1H", "PT1D", "P999999999999999999999D", "P10675200D"
+                 })
+        {
+            var error = Assert.ThrowsExactly<ToolInputException>(
+                () => ToolDispatcher.ParseWindowSpec(malformed, null), malformed);
+            Assert.AreEqual("since", error.Field, malformed);
+        }
+
+        var fallback = Assert.ThrowsExactly<ToolInputException>(
+            () => ToolDispatcher.ParseWindowSpec("tomorrow", null));
+        Assert.AreEqual("since", fallback.Field);
+        Assert.Contains("-15m", fallback.Message);
+        Assert.Contains("PT15M", fallback.Message);
+    }
+
+    [TestMethod]
     public void Freshness_NullableWatermarkAndSignalLists_ValidateAndRoundTrip()
     {
         var unobservedOnly = new Freshness

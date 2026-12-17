@@ -883,4 +883,80 @@ public sealed class HostTransportTests(TestContext context)
         Assert.Contains("traces behind window", conventionsHeadline);
         Assert.Contains("ask again after ingestion catches up", conventionsHeadline);
     }
+
+    [TestMethod]
+    [Timeout(90000, CooperativeCancellation = true)]
+    public async Task Headline_TruncatedResults_AndCrossPageMaxBytesAndIsoSince_WorkOverMcpHost()
+    {
+        await using var host = await McpHarness.StartAsync(TestData.HostBinary, false,
+            context.TestTempDirectory ?? throw new InvalidOperationException("Missing test temp directory"),
+            context.CancellationToken);
+
+        var baseNano = TestData.Nanos(TimeProvider.System.GetUtcNow().AddSeconds(-10));
+        // Seed 12 traces (guaranteed to exceed max_bytes=1024 in traces_slowest); make trace 1 carry 20 spans so
+        // traces_get truncates under max_bytes=1024.
+        using (var resp = await host.SendJsonAsync("traces", OtlpData.Traces(baseNano, 12), context.CancellationToken))
+            Assert.AreEqual(HttpStatusCode.OK, resp.StatusCode);
+
+        var multiSpanTraceId = 1.ToString("x32", CultureInfo.InvariantCulture);
+        var rootSpanId = 1.ToString("x16", CultureInfo.InvariantCulture);
+        var childBatch = JsonNode.Parse(OtlpData.Traces(baseNano + 50_000, 19, offset: 100))!;
+        foreach (var span in childBatch["resourceSpans"]![0]!["scopeSpans"]![0]!["spans"]!.AsArray())
+        {
+            span!["traceId"] = multiSpanTraceId;
+            span["parentSpanId"] = rootSpanId;
+        }
+
+        using (var resp = await host.SendJsonAsync("traces", childBatch.ToJsonString(), context.CancellationToken))
+            Assert.AreEqual(HttpStatusCode.OK, resp.StatusCode);
+
+        // 1. Truncated list headline shows "returned of matched results (truncated)".
+        var cut = await host.CallAsync("traces_slowest", """{"limit":2,"since":"PT1H"}""", context.CancellationToken);
+        Assert.AreNotEqual(true, cut.IsError);
+        var cutHeadline = Assert.IsExactInstanceOfType<TextContentBlock>(cut.Content[0]).Text;
+        Assert.Contains("2 of 12 results (truncated)", cutHeadline);
+
+        // 2. Non-truncated list headline keeps "12 results;" without "(truncated)".
+        var full = await host.CallAsync("traces_slowest", """{"limit":12,"since":"PT1H"}""", context.CancellationToken);
+        Assert.AreNotEqual(true, full.IsError);
+        var fullHeadline = Assert.IsExactInstanceOfType<TextContentBlock>(full.Content[0]).Text;
+        Assert.Contains("12 results;", fullHeadline);
+        Assert.DoesNotContain("(truncated)", fullHeadline);
+
+        // 3. Truncated single-entity headline (matched==returned==1, truncated==true) shows "1 result (truncated)".
+        var pagedTrace = await host.CallAsync("traces_get",
+            new JsonObject
+            {
+                ["trace_id"] = multiSpanTraceId,
+                ["fields"] = new JsonArray("trace_id", "span_count", "spans"),
+                ["max_bytes"] = 2048
+            }.ToJsonString(),
+            context.CancellationToken);
+        var traceHeadline = Assert.IsExactInstanceOfType<TextContentBlock>(pagedTrace.Content[0]).Text;
+        Assert.AreNotEqual(true, pagedTrace.IsError, traceHeadline);
+        Assert.IsTrue(Content(pagedTrace).GetProperty("freshness").GetProperty("truncated").GetBoolean());
+        Assert.Contains("1 result (truncated)", traceHeadline);
+
+        // 4. Changing max_bytes across pages succeeds over the live MCP host.
+        var page1 = await host.CallAsync("traces_slowest", """{"limit":12,"max_bytes":1024,"since":"PT1H"}""",
+            context.CancellationToken);
+        Assert.AreNotEqual(true, page1.IsError);
+        var page1Json = Content(page1);
+        Assert.IsTrue(page1Json.TryGetProperty("next_cursor", out var nextCursor));
+        var page1Headline = Assert.IsExactInstanceOfType<TextContentBlock>(page1.Content[0]).Text;
+        Assert.Contains("of 12 results (truncated)", page1Headline);
+
+        var page2 = await host.CallAsync("traces_slowest",
+            new JsonObject
+            {
+                ["limit"] = 12,
+                ["since"] = "PT1H",
+                ["cursor"] = nextCursor.GetString()
+            }.ToJsonString(),
+            context.CancellationToken);
+        Assert.AreNotEqual(true, page2.IsError, page2.Content[0].ToString());
+        Assert.AreEqual(12,
+            page1Json.GetProperty("traces").GetArrayLength() +
+            Content(page2).GetProperty("traces").GetArrayLength());
+    }
 }

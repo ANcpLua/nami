@@ -247,11 +247,135 @@ internal static class ToolDispatcher
             return new WindowSpec(null, duration, service, attributes);
         }
 
+        if (TryParseIsoDuration(value, out var isoDuration))
+            return new WindowSpec(null, isoDuration, service, attributes);
+
         if (ContractJson.Validate("Common.Timestamp", ContractJson.ToElement(JsonValue.Create(value))) is not null ||
             !DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind,
                 out var absolute))
-            throw new ToolInputException("since", "Expected a past RFC 3339 timestamp or relative time such as -15m.");
+            throw new ToolInputException("since", WindowSpec.InvalidSinceMessage);
         return new WindowSpec(absolute, null, service, attributes);
+    }
+
+    private static bool TryParseIsoDuration(string value, out TimeSpan duration)
+    {
+        var span = value.StartsWith('-') ? value.AsSpan(1) : value.AsSpan();
+        if (span.IsEmpty || span[0] != 'P')
+        {
+            duration = default;
+            return false;
+        }
+
+        if (span.Length == 1)
+        {
+            throw new ToolInputException("since",
+                "ISO-8601 duration must specify at least one unit (for example PT15M or P1D).");
+        }
+
+        var index = 1;
+        var inTime = false;
+        var hasDays = false;
+        var lastTimeRank = 0;
+        long totalTicks = 0;
+
+        while (index < span.Length)
+        {
+            if (span[index] == 'T')
+            {
+                if (inTime)
+                {
+                    throw new ToolInputException("since",
+                        "Malformed ISO-8601 duration; use weeks (P2W), days (P1D), or time units (PT15M, P1DT2H30M).");
+                }
+
+                inTime = true;
+                index++;
+                if (index == span.Length)
+                {
+                    throw new ToolInputException("since",
+                        "ISO-8601 duration has no time units after 'T' (for example PT15M or P1DT2H).");
+                }
+
+                continue;
+            }
+
+            var start = index;
+            while (index < span.Length && char.IsAsciiDigit(span[index]))
+                index++;
+
+            if (index == start || index == span.Length)
+            {
+                throw new ToolInputException("since",
+                    "Malformed ISO-8601 duration; use weeks (P2W), days (P1D), or time units (PT15M, P1DT2H30M).");
+            }
+
+            if (!long.TryParse(span[start..index], NumberStyles.None, CultureInfo.InvariantCulture, out var amount))
+                throw new ToolInputException("since", "ISO-8601 duration is outside its supported range.");
+
+            var unit = span[index++];
+            if (!inTime)
+            {
+                switch (unit)
+                {
+                    case 'Y' or 'M':
+                        throw new ToolInputException("since",
+                            "ISO-8601 duration cannot use calendar-ambiguous years (Y) or months (M); use weeks (W), days (D), or time units (H, M, S).");
+                    case 'W':
+                        if (hasDays || index != span.Length)
+                        {
+                            throw new ToolInputException("since",
+                                "Malformed ISO-8601 duration; weeks (W) cannot be combined with other units.");
+                        }
+
+                        AddIsoTicks(ref totalTicks, amount, 7 * TimeSpan.TicksPerDay);
+                        break;
+                    case 'D':
+                        if (hasDays)
+                        {
+                            throw new ToolInputException("since",
+                                "Malformed ISO-8601 duration; use weeks (P2W), days (P1D), or time units (PT15M, P1DT2H30M).");
+                        }
+
+                        hasDays = true;
+                        AddIsoTicks(ref totalTicks, amount, TimeSpan.TicksPerDay);
+                        break;
+                    default:
+                        throw new ToolInputException("since",
+                            "Malformed ISO-8601 duration; use weeks (P2W), days (P1D), or time units (PT15M, P1DT2H30M).");
+                }
+            }
+            else
+            {
+                var (rank, ticksPerUnit) = unit switch
+                {
+                    'H' => (1, TimeSpan.TicksPerHour),
+                    'M' => (2, TimeSpan.TicksPerMinute),
+                    'S' => (3, TimeSpan.TicksPerSecond),
+                    _ => (0, 0L)
+                };
+                if (rank == 0 || rank <= lastTimeRank)
+                {
+                    throw new ToolInputException("since",
+                        "Malformed ISO-8601 duration; time units must appear in H, M, S order (for example PT1H30M).");
+                }
+
+                lastTimeRank = rank;
+                AddIsoTicks(ref totalTicks, amount, ticksPerUnit);
+            }
+        }
+
+        if (totalTicks <= 0)
+            throw new ToolInputException("since", "ISO-8601 duration must be greater than zero.");
+
+        duration = TimeSpan.FromTicks(totalTicks);
+        return true;
+    }
+
+    private static void AddIsoTicks(ref long totalTicks, long amount, long ticksPerUnit)
+    {
+        if (amount > (TimeSpan.MaxValue.Ticks - totalTicks) / ticksPerUnit)
+            throw new ToolInputException("since", "ISO-8601 duration is outside its supported range.");
+        totalTicks += amount * ticksPerUnit;
     }
 
     internal static ToolWindow BuildWindow(SnapshotHandle snapshot, WindowSpec spec) =>
