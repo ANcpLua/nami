@@ -150,14 +150,13 @@ public static class NamiInstrumentation
     }
 
     /// <summary>
-    ///     Meters that describe the runtime's or the SDK's own machinery rather than the application: .NET 11.0.1 names
-    ///     its private networking diagnostics <c>Private.InternalDiagnostics.*</c> (32 instruments of
-    ///     <c>Private.InternalDiagnostics.System.Net.Quic.MsQuic</c> on ANcpLua/Paperless, 2026-12-16), and OpenTelemetry
-    ///     1.22.0 reports its processors on the meter <c>otel.sdk.experimental</c> (read from OpenTelemetry.dll).
+    ///     Meters the runtime marks private to itself: .NET 11.0.1 names its networking diagnostics
+    ///     <c>Private.InternalDiagnostics.*</c> (32 instruments of <c>Private.InternalDiagnostics.System.Net.Quic.MsQuic</c>
+    ///     on ANcpLua/Paperless, 2026-12-16). OpenTelemetry 1.22.0's <c>otel.sdk.experimental</c> stays: its processor
+    ///     counters carry <c>error.type=queue_full</c> when spans or logs are dropped before export, the one sign of loss.
     /// </summary>
     private static bool IsInternalMeter(string name) =>
-        name.StartsWith("Private.InternalDiagnostics.", StringComparison.Ordinal)
-        || string.Equals(name, "otel.sdk.experimental", StringComparison.Ordinal);
+        name.StartsWith("Private.InternalDiagnostics.", StringComparison.Ordinal);
 
     /// <summary>Flushes what is still queued and stops listening. Runs at process exit; a second call does nothing.</summary>
     public static void Stop()

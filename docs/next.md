@@ -139,10 +139,10 @@ Alexander prefers a plain list of what works, what does not and what nobody has 
 - Microsoft Agent Framework: `invoke_agent` is switched on where the app's code runs an agent (ABI 3, 2026-12-17), through
   one pooled `OpenTelemetryAgent` per provider; agents a library runs (workflows, `AsAIFunction`) are not, and a custom
   agent running another agent directly in `RunCoreAsync` counts as one run. Its restated chat metrics are dropped from
-  nami's export. OpenAI used directly, without Microsoft.Extensions.AI, is not reported by nami; since 2026-12-17 the
-  build names each such call (`CompleteChat`, `CompleteChatAsync`, `CompleteChatStreaming`, `CompleteChatStreamingAsync`
-  on `OpenAI.Chat.ChatClient` 2.15.0, also as a delegate or on a subclass) with `NAMI002` "Perhaps not reported",
-  because OpenAI reports it itself behind `OpenAI.Experimental.EnableOpenTelemetry`, and points to
+  nami's export. OpenAI used directly, without Microsoft.Extensions.AI, is reported only by OpenAI itself behind its switch;
+  since 2026-12-17 the build names each such call (`CompleteChat`, `CompleteChatAsync`, `CompleteChatStreaming`, `CompleteChatStreamingAsync`
+  on `OpenAI.Chat.ChatClient` 2.15.0, also as a delegate or through a subclass, but not inside the app's own `IChatClient`) with `NAMI002` "Perhaps not
+  reported", because OpenAI reports it itself behind `OpenAI.Experimental.EnableOpenTelemetry`, and points to
   `AsIChatClient().AsBuilder().Build()`.
 - Anthropic's .NET SDK 13.21.0 makes no call in a native app. Under the JIT it reports itself, and a test covers that.
 - An app that sets up OpenTelemetry itself gets no export from nami, so nami stays empty for it until that export goes
@@ -158,10 +158,11 @@ Alexander prefers a plain list of what works, what does not and what nobody has 
   Serilog's `UseSerilog`).
 - Default 60s `OTEL_METRIC_EXPORT_INTERVAL` in `OpenTelemetry` `1.22.0` makes metrics look `silent` in short-lived
   runs (<60s) until shutdown unless configured lower (measured 2026-12-16).
-- Since 2026-12-17 nami drops the runtime's and the SDK's own meters from its export: every `Private.InternalDiagnostics.*`
-  meter (.NET `11.0.1` names its networking diagnostics so; `...System.Net.Quic.MsQuic` sent 32 metrics on Paperless
-  on 2026-12-16) and `otel.sdk.experimental` (`OpenTelemetry` `1.22.0`'s processor metrics). Other noisy meters a
-  library adds are still exported as the library reports them.
+- Since 2026-12-17 nami drops every `Private.InternalDiagnostics.*` meter from its export (.NET `11.0.1` names its
+  private networking diagnostics so; `...System.Net.Quic.MsQuic` sent 32 metrics on Paperless on 2026-12-16).
+  `otel.sdk.experimental` (`OpenTelemetry` `1.22.0`, 1 metric) stays on purpose: its processor counters carry
+  `error.type=queue_full` when spans or logs are dropped before export, the only sign of that loss. Other noisy meters
+  a library adds are exported as the library reports them.
 - Other languages are not started. `Nami.Instrumentation` is packed locally and not published to nuget.org (no
   publish workflow yet).
 - `NAMI004` checks generator/library ABI compatibility at compile time only: nothing checks a pre-compiled third-party
