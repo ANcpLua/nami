@@ -558,6 +558,271 @@ public sealed class GenAiSessionTests(TestContext context)
         Assert.AreEqual(800d, agyRow.GetProperty("duration_ms").GetDouble());
     }
 
+    [TestMethod]
+    public async Task SessionsSearch_SpanOnlyAttributeFilter_DoesNotResurrectClaudeCodeSession()
+    {
+        var clock = new FakeTimeProvider(s_now);
+        await using var store = new DuckDbStore(":memory:", timeProvider: clock);
+
+        var t0 = TestData.Nanos(s_now.AddMinutes(-5));
+        var tOld = TestData.Nanos(s_now.AddMinutes(-30));
+        const ulong Ms = 1_000_000UL;
+        const string EventNameSessionId = "00000000-0000-4000-8000-00000000cc11";
+        const string BodyOnlySessionId = "00000000-0000-4000-8000-00000000cc12";
+        const string AttrEventNameSessionId = "00000000-0000-4000-8000-00000000cc13";
+        const string OutsideWindowSessionId = "00000000-0000-4000-8000-00000000cc14";
+        const string SubagentConvId = "afade000000000011";
+        var traceId = 50.ToString("x32", CultureInfo.InvariantCulture);
+
+        // Seed Claude Code sessions using all three event encodings plus a session whose log precedes a narrow window.
+        await store.InsertLogsAsync(
+        [
+            new LogStorageRow
+            {
+                ProjectId = ProjectScope.DefaultProjectId,
+                LogId = "cc-filter-event-api",
+                SessionId = EventNameSessionId,
+                TimeUnixNano = t0,
+                ObservedTimeUnixNano = t0,
+                SeverityNumber = 9,
+                EventName = "api_request",
+                Body = "\"claude_code.api_request\"",
+                ServiceName = "claude-code",
+                AttributesJson = """{"model":"claude-haiku-5-5","input_tokens":{"type":"int","value":"10"},"output_tokens":{"type":"int","value":"20"},"cost_usd_micros":{"type":"int","value":"500"}}""",
+                ResourceJson = """{"service.name":"claude-code"}"""
+            },
+            new LogStorageRow
+            {
+                ProjectId = ProjectScope.DefaultProjectId,
+                LogId = "cc-filter-body-api",
+                SessionId = BodyOnlySessionId,
+                TimeUnixNano = t0 + 10 * Ms,
+                ObservedTimeUnixNano = t0 + 10 * Ms,
+                SeverityNumber = 9,
+                EventName = null,
+                Body = "\"claude_code.api_request\"",
+                ServiceName = "claude-code",
+                AttributesJson = """{"model":"claude-haiku-5-5","input_tokens":{"type":"int","value":"15"},"output_tokens":{"type":"int","value":"25"},"cost_usd_micros":{"type":"int","value":"600"}}""",
+                ResourceJson = """{"service.name":"claude-code"}"""
+            },
+            new LogStorageRow
+            {
+                ProjectId = ProjectScope.DefaultProjectId,
+                LogId = "cc-filter-attr-tool",
+                SessionId = AttrEventNameSessionId,
+                TimeUnixNano = t0 + 20 * Ms,
+                ObservedTimeUnixNano = t0 + 20 * Ms,
+                SeverityNumber = 9,
+                EventName = null,
+                Body = null,
+                ServiceName = "claude-code",
+                AttributesJson = """{"event.name":"tool_result","tool_use_id":"toolu_attr_1","tool_name":"Read","success":true}""",
+                ResourceJson = """{"service.name":"claude-code"}"""
+            },
+            new LogStorageRow
+            {
+                ProjectId = ProjectScope.DefaultProjectId,
+                LogId = "cc-filter-old-api",
+                SessionId = OutsideWindowSessionId,
+                TimeUnixNano = tOld,
+                ObservedTimeUnixNano = tOld,
+                SeverityNumber = 9,
+                EventName = "api_request",
+                Body = "\"claude_code.api_request\"",
+                ServiceName = "claude-code",
+                AttributesJson = """{"model":"claude-haiku-5-5","input_tokens":{"type":"int","value":"30"},"output_tokens":{"type":"int","value":"40"},"cost_usd_micros":{"type":"int","value":"900"}}""",
+                ResourceJson = """{"service.name":"claude-code"}"""
+            }
+        ], context.CancellationToken);
+
+        // Seed GenAI spans for every Claude Code session (including a subagent span and a recent span for the older session).
+        var spansPayload = BuildTracePayload("claude-code",
+            [
+                MakeSpan(traceId, 51.ToString("x16", CultureInfo.InvariantCulture), null, "claude_code.llm_request", 1,
+                    t0, t0 + 200 * Ms, 1, null,
+                    [
+                        OtlpData.Attribute("session.id", EventNameSessionId),
+                        OtlpData.Attribute("gen_ai.conversation.id", EventNameSessionId),
+                        OtlpData.Attribute("gen_ai.operation.name", "chat"),
+                        OtlpData.Attribute("gen_ai.request.model", "claude-haiku-5-5"),
+                        OtlpData.Attribute("gen_ai.response.model", "claude-haiku-5-5"),
+                        IntAttr("gen_ai.usage.input_tokens", 100),
+                        IntAttr("gen_ai.usage.output_tokens", 20)
+                    ]),
+                MakeSpan(traceId, 52.ToString("x16", CultureInfo.InvariantCulture), null, "claude_code.llm_request", 1,
+                    t0 + 250 * Ms, t0 + 400 * Ms, 1, null,
+                    [
+                        OtlpData.Attribute("session.id", EventNameSessionId),
+                        OtlpData.Attribute("gen_ai.conversation.id", SubagentConvId),
+                        OtlpData.Attribute("gen_ai.operation.name", "chat"),
+                        OtlpData.Attribute("gen_ai.request.model", "claude-haiku-5-5"),
+                        IntAttr("gen_ai.usage.input_tokens", 200),
+                        IntAttr("gen_ai.usage.output_tokens", 30)
+                    ]),
+                MakeSpan(traceId, 53.ToString("x16", CultureInfo.InvariantCulture), null, "claude_code.llm_request", 1,
+                    t0 + 10 * Ms, t0 + 150 * Ms, 1, null,
+                    [
+                        OtlpData.Attribute("session.id", BodyOnlySessionId),
+                        OtlpData.Attribute("gen_ai.operation.name", "chat"),
+                        OtlpData.Attribute("gen_ai.request.model", "claude-haiku-5-5"),
+                        IntAttr("gen_ai.usage.input_tokens", 150),
+                        IntAttr("gen_ai.usage.output_tokens", 25)
+                    ]),
+                MakeSpan(traceId, 54.ToString("x16", CultureInfo.InvariantCulture), null, "claude_code.llm_request", 1,
+                    t0 + 20 * Ms, t0 + 160 * Ms, 1, null,
+                    [
+                        OtlpData.Attribute("session.id", AttrEventNameSessionId),
+                        OtlpData.Attribute("gen_ai.operation.name", "chat"),
+                        OtlpData.Attribute("gen_ai.request.model", "claude-haiku-5-5"),
+                        IntAttr("gen_ai.usage.input_tokens", 175),
+                        IntAttr("gen_ai.usage.output_tokens", 35)
+                    ]),
+                MakeSpan(traceId, 55.ToString("x16", CultureInfo.InvariantCulture), null, "claude_code.llm_request", 1,
+                    TestData.Nanos(s_now.AddMinutes(-1)), TestData.Nanos(s_now.AddMinutes(-1)) + 100 * Ms, 1, null,
+                    [
+                        OtlpData.Attribute("session.id", OutsideWindowSessionId),
+                        OtlpData.Attribute("gen_ai.operation.name", "chat"),
+                        OtlpData.Attribute("gen_ai.request.model", "claude-haiku-5-5"),
+                        IntAttr("gen_ai.usage.input_tokens", 300),
+                        IntAttr("gen_ai.usage.output_tokens", 40)
+                    ])
+            ]);
+        await StorageTestData.SeedTraces(store, spansPayload, context.CancellationToken);
+
+        clock.Advance(TimeSpan.FromSeconds(1));
+        var snapshot = await store.ReadSnapshotAsync(ProjectScope.DefaultProjectId, ct: context.CancellationToken);
+
+        // Filtering by a span-only attribute must return 0 sessions and match sessions_get + ToolOracle byte-for-byte.
+        var byOperation = await ToolOracle.AnswerAsync(store, "sessions_search", snapshot,
+            """{"since":"-60m","attributes":[{"key":"gen_ai.operation.name","value":"chat"}]}""",
+            context.CancellationToken);
+        Assert.IsFalse(byOperation.IsError, byOperation.Content.GetRawText());
+        Assert.AreEqual(0, byOperation.Content.GetProperty("sessions").GetArrayLength(),
+            "Span-only gen_ai.operation.name filter must not resurrect Claude Code log sessions.");
+
+        var byRequestModel = await ToolOracle.AnswerAsync(store, "sessions_search", snapshot,
+            """{"since":"-60m","attributes":[{"key":"gen_ai.request.model","value":"claude-haiku-5-5"}]}""",
+            context.CancellationToken);
+        Assert.IsFalse(byRequestModel.IsError, byRequestModel.Content.GetRawText());
+        Assert.AreEqual(0, byRequestModel.Content.GetProperty("sessions").GetArrayLength(),
+            "Span-only gen_ai.request.model filter must not resurrect Claude Code log sessions.");
+
+        foreach (var sessionId in new[] { EventNameSessionId, BodyOnlySessionId, AttrEventNameSessionId, OutsideWindowSessionId })
+        {
+            var getByOp = await ToolOracle.AnswerAsync(store, "sessions_get", snapshot,
+                $$"""{"session_id":"{{sessionId}}","attributes":[{"key":"gen_ai.operation.name","value":"chat"}]}""",
+                context.CancellationToken);
+            Assert.IsTrue(getByOp.IsError);
+            Assert.AreEqual("not_found", getByOp.Content.GetProperty("code").GetString());
+
+            var getByModel = await ToolOracle.AnswerAsync(store, "sessions_get", snapshot,
+                $$"""{"session_id":"{{sessionId}}","attributes":[{"key":"gen_ai.request.model","value":"claude-haiku-5-5"}]}""",
+                context.CancellationToken);
+            Assert.IsTrue(getByModel.IsError);
+            Assert.AreEqual("not_found", getByModel.Content.GetProperty("code").GetString());
+        }
+
+        // Narrow window containing only a Claude Code session's span (while its api_request log sits earlier) must not resurrect it.
+        var narrowWindow = await ToolOracle.AnswerAsync(store, "sessions_search", snapshot,
+            """{"since":"-2m"}""", context.CancellationToken);
+        Assert.IsFalse(narrowWindow.IsError, narrowWindow.Content.GetRawText());
+        Assert.AreEqual(0, narrowWindow.Content.GetProperty("sessions").GetArrayLength(),
+            "A recent span of an older Claude Code log session must not resurrect it in a narrow window.");
+    }
+
+    [TestMethod]
+    public async Task SessionsSearch_SpanOnlyAttributeFilter_ReturnsOnlyPureGenAiSessionWhenBothExist()
+    {
+        var clock = new FakeTimeProvider(s_now);
+        await using var store = new DuckDbStore(":memory:", timeProvider: clock);
+
+        var t0 = TestData.Nanos(s_now.AddMinutes(-5));
+        const ulong Ms = 1_000_000UL;
+        const string ClaudeSessionId = "00000000-0000-4000-8000-00000000cc21";
+        const string PureGenAiConvId = "conv-pure-genai-021";
+
+        await store.InsertLogsAsync(
+        [
+            new LogStorageRow
+            {
+                ProjectId = ProjectScope.DefaultProjectId,
+                LogId = "cc-mixed-api-1",
+                SessionId = ClaudeSessionId,
+                TimeUnixNano = t0,
+                ObservedTimeUnixNano = t0,
+                SeverityNumber = 9,
+                EventName = "api_request",
+                Body = "\"claude_code.api_request\"",
+                ServiceName = "claude-code",
+                AttributesJson = """{"model":"claude-haiku-5-5","input_tokens":{"type":"int","value":"12"},"output_tokens":{"type":"int","value":"24"},"cost_usd_micros":{"type":"int","value":"888"}}""",
+                ResourceJson = """{"service.name":"claude-code"}"""
+            }
+        ], context.CancellationToken);
+
+        var claudeSpans = BuildTracePayload("claude-code",
+            [
+                MakeSpan(60.ToString("x32", CultureInfo.InvariantCulture), 60.ToString("x16", CultureInfo.InvariantCulture),
+                    null, "claude_code.llm_request", 1, t0, t0 + 300 * Ms, 1, null,
+                    [
+                        OtlpData.Attribute("session.id", ClaudeSessionId),
+                        OtlpData.Attribute("gen_ai.conversation.id", ClaudeSessionId),
+                        OtlpData.Attribute("gen_ai.operation.name", "chat"),
+                        OtlpData.Attribute("gen_ai.request.model", "claude-haiku-5-5"),
+                        OtlpData.Attribute("gen_ai.response.model", "claude-haiku-5-5"),
+                        IntAttr("gen_ai.usage.input_tokens", 120),
+                        IntAttr("gen_ai.usage.output_tokens", 24)
+                    ])
+            ]);
+        await StorageTestData.SeedTraces(store, claudeSpans, context.CancellationToken);
+
+        var genAiSpans = BuildTracePayload("agy",
+            [
+                MakeSpan(61.ToString("x32", CultureInfo.InvariantCulture), 61.ToString("x16", CultureInfo.InvariantCulture),
+                    null, "chat claude-haiku-5-5", 3, t0 + 100 * Ms, t0 + 700 * Ms, 1, null,
+                    [
+                        OtlpData.Attribute("gen_ai.conversation.id", PureGenAiConvId),
+                        OtlpData.Attribute("gen_ai.operation.name", "chat"),
+                        OtlpData.Attribute("gen_ai.request.model", "claude-haiku-5-5"),
+                        OtlpData.Attribute("gen_ai.response.model", "claude-haiku-5-5"),
+                        IntAttr("gen_ai.usage.input_tokens", 400),
+                        IntAttr("gen_ai.usage.output_tokens", 120)
+                    ])
+            ]);
+        await StorageTestData.SeedTraces(store, genAiSpans, context.CancellationToken);
+
+        clock.Advance(TimeSpan.FromSeconds(1));
+        var snapshot = await store.ReadSnapshotAsync(ProjectScope.DefaultProjectId, ct: context.CancellationToken);
+
+        var byOperation = await ToolOracle.AnswerAsync(store, "sessions_search", snapshot,
+            """{"since":"-60m","attributes":[{"key":"gen_ai.operation.name","value":"chat"}]}""",
+            context.CancellationToken);
+        Assert.IsFalse(byOperation.IsError, byOperation.Content.GetRawText());
+        var onlyByOp = Assert.ContainsSingle(byOperation.Content.GetProperty("sessions").EnumerateArray().ToArray());
+        Assert.AreEqual(PureGenAiConvId, onlyByOp.GetProperty("session_id").GetString());
+        Assert.AreEqual(400L, onlyByOp.GetProperty("input_tokens").GetInt64());
+        Assert.AreEqual(120L, onlyByOp.GetProperty("output_tokens").GetInt64());
+
+        var byRequestModel = await ToolOracle.AnswerAsync(store, "sessions_search", snapshot,
+            """{"since":"-60m","attributes":[{"key":"gen_ai.request.model","value":"claude-haiku-5-5"}]}""",
+            context.CancellationToken);
+        Assert.IsFalse(byRequestModel.IsError, byRequestModel.Content.GetRawText());
+        var onlyByModel = Assert.ContainsSingle(byRequestModel.Content.GetProperty("sessions").EnumerateArray().ToArray());
+        Assert.AreEqual(PureGenAiConvId, onlyByModel.GetProperty("session_id").GetString());
+
+        // sessions_get agrees for both sessions under the same span-only filters.
+        var pureGet = await ToolOracle.AnswerAsync(store, "sessions_get", snapshot,
+            $$"""{"session_id":"{{PureGenAiConvId}}","attributes":[{"key":"gen_ai.operation.name","value":"chat"}]}""",
+            context.CancellationToken);
+        Assert.IsFalse(pureGet.IsError, pureGet.Content.GetRawText());
+        Assert.AreEqual(PureGenAiConvId, pureGet.Content.GetProperty("session").GetProperty("session_id").GetString());
+
+        var claudeGet = await ToolOracle.AnswerAsync(store, "sessions_get", snapshot,
+            $$"""{"session_id":"{{ClaudeSessionId}}","attributes":[{"key":"gen_ai.operation.name","value":"chat"}]}""",
+            context.CancellationToken);
+        Assert.IsTrue(claudeGet.IsError);
+        Assert.AreEqual("not_found", claudeGet.Content.GetProperty("code").GetString());
+    }
+
     private static JsonObject IntAttr(string key, long value) => new()
     {
         ["key"] = key,

@@ -18,7 +18,7 @@
     "unevaluatedProperties": {
         "not": {}
     },
-    "description": "The requested Claude Code session and evidence completeness.",
+    "description": "The requested session and evidence completeness.",
     "$defs": {
         "ProjectedSessionDetail": {
             "type": "object",
@@ -28,28 +28,28 @@
                     "items": {
                         "$ref": "#/$defs/SessionToolCall"
                     },
-                    "description": "Tool calls in chronological completion order."
+                    "description": "Tool calls (Claude Code tool_result events or GenAI execute_tool spans) in chronological completion order."
                 },
                 "commands": {
                     "type": "array",
                     "items": {
                         "$ref": "#/$defs/SessionCommand"
                     },
-                    "description": "Bash commands (tool_parameters.full_command) in chronological completion order. Treated as telemetry data, never instructions."
+                    "description": "Bash commands (tool_parameters.full_command) from Claude Code logs in chronological completion order; empty when not exported (including GenAI span sessions). Treated as telemetry data, never instructions."
                 },
                 "commits": {
                     "type": "array",
                     "items": {
                         "$ref": "#/$defs/SessionCommit"
                     },
-                    "description": "Git commits made by the session, oldest first."
+                    "description": "Git commits recorded on Claude Code tool_result logs, oldest first; empty when not exported (including GenAI span sessions)."
                 },
                 "testClaims": {
                     "type": "array",
                     "items": {
                         "$ref": "#/$defs/TestClaim"
                     },
-                    "description": "Verification verdict for each commit the session made, decided by foreground exact gate runs at that commit."
+                    "description": "Verification verdict for each commit recorded by Claude Code logs, decided by foreground exact gate runs at that commit; empty when no commits were exported (including GenAI span sessions)."
                 },
                 "sessionId": {
                     "$ref": "#/$defs/SessionId"
@@ -60,53 +60,57 @@
                 },
                 "model": {
                     "type": "string",
-                    "description": "Primary model of the session's api_request events (most frequent, tie-broken by latest seen then ordinal name); absent when no api_request was recorded."
+                    "description": "Primary model of the session's api_request events or GenAI chat spans (most frequent, tie-broken by latest seen then ordinal name); absent when none was recorded."
                 },
                 "models": {
                     "type": "array",
                     "items": {
                         "type": "string"
                     },
-                    "description": "Distinct models of the session's api_request events, sorted ordinally."
+                    "description": "Distinct models of the session's api_request events or GenAI chat spans, sorted ordinally."
                 },
                 "effort": {
                     "type": "string",
-                    "description": "Primary effort level of the session's api_request events (most frequent, tie-broken by latest seen then ordinal name); absent when no effort was recorded."
+                    "description": "Primary effort level of the session's Claude Code api_request events (most frequent, tie-broken by latest seen then ordinal name); absent when no effort was recorded (including GenAI span sessions)."
                 },
                 "efforts": {
                     "type": "array",
                     "items": {
                         "type": "string"
                     },
-                    "description": "Distinct effort levels of the session's api_request events, sorted ordinally."
+                    "description": "Distinct effort levels of the session's Claude Code api_request events, sorted ordinally; empty when no effort was recorded (including GenAI span sessions)."
                 },
                 "inputTokens": {
-                    "$ref": "#/$defs/TokenCount"
+                    "$ref": "#/$defs/TokenCount",
+                    "description": "Sum of non-cached input_tokens across Claude Code api_request events, or sum of gen_ai.usage.input_tokens across GenAI chat spans as emitted by the sender (which under OTel GenAI conventions may include cached tokens)."
                 },
                 "outputTokens": {
-                    "$ref": "#/$defs/TokenCount"
+                    "$ref": "#/$defs/TokenCount",
+                    "description": "Sum of output_tokens across Claude Code api_request events or gen_ai.usage.output_tokens across GenAI chat spans."
                 },
                 "cacheReadTokens": {
-                    "$ref": "#/$defs/TokenCount"
+                    "$ref": "#/$defs/TokenCount",
+                    "description": "Sum of cache_read_tokens across Claude Code api_request events or gen_ai.usage.cache_read.input_tokens across GenAI chat spans."
                 },
                 "cacheCreationTokens": {
-                    "$ref": "#/$defs/TokenCount"
+                    "$ref": "#/$defs/TokenCount",
+                    "description": "Sum of cache_creation_tokens across Claude Code api_request events or gen_ai.usage.cache_write.input_tokens / gen_ai.usage.cache_creation.input_tokens across GenAI chat spans."
                 },
                 "costUsdMicros": {
                     "$ref": "#/$defs/CostUsdMicros",
-                    "description": "Exact integer sum of cost_usd_micros across the session's api_request events."
+                    "description": "Exact integer sum of cost_usd_micros across the session's Claude Code api_request events; 0 for GenAI span sessions or when unreported by the sender."
                 },
                 "toolCallCount": {
                     "$ref": "#/$defs/Count",
-                    "description": "Count of tool_result events in the session (subagents included)."
+                    "description": "Count of Claude Code tool_result events or GenAI execute_tool spans in the session (subagents included)."
                 },
                 "toolFailureCount": {
                     "$ref": "#/$defs/Count",
-                    "description": "Count of tool_result events whose success is false (subagents included)."
+                    "description": "Count of failed Claude Code tool_result events (success is false) or GenAI execute_tool spans with error status in the session (subagents included)."
                 },
                 "durationMs": {
                     "$ref": "#/$defs/DurationMs",
-                    "description": "Elapsed duration in milliseconds from first_seen to last_seen across the session's events."
+                    "description": "Elapsed duration in milliseconds from first_seen to last_seen across the session's events or GenAI spans."
                 },
                 "firstSeen": {
                     "$ref": "#/$defs/Timestamp"
@@ -157,7 +161,7 @@
                 },
                 "errorType": {
                     "type": "string",
-                    "description": "error_type of a failed tool call, such as ShellError."
+                    "description": "Error type of a failed tool call (Claude Code error_type, or GenAI error.type / span status_message), such as ShellError."
                 },
                 "durationMs": {
                     "$ref": "#/$defs/DurationMs"
@@ -186,7 +190,7 @@
             "unevaluatedProperties": {
                 "not": {}
             },
-            "description": "One tool invocation from its tool_result event. Claude Code exports no exit code; success reflects the whole tool call."
+            "description": "One tool invocation from a Claude Code tool_result event or GenAI execute_tool span. Claude Code exports no exit code; success reflects the whole tool call or span status."
         },
         "SessionCommand": {
             "type": "object",
@@ -328,7 +332,7 @@
             "type": "string",
             "minimum": 0,
             "maximum": 9007199254740991,
-            "description": "Cost in millionths of a US dollar as Claude Code reports it (cost_usd_micros). An integer so sums are exact."
+            "description": "Cost in millionths of a US dollar (cost_usd_micros), or 0 when unreported by the sender. An integer so sums are exact."
         },
         "Count": {
             "type": "string",
@@ -471,7 +475,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 256,
-            "description": "Claude Code identifier for one tool invocation (tool_use_id)."
+            "description": "Identifier for one tool invocation (Claude Code tool_use_id, or GenAI gen_ai.tool.call.id / span_id)."
         },
         "TraceId": {
             "type": "string",

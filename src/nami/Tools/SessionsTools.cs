@@ -11,16 +11,17 @@ internal static class SessionsSearchTool
     private static readonly string[] s_logsAndTraces = ["logs", "traces"];
 
     public static ToolRows RunFromQuery(SessionsSearchQueryResult query, ToolWindow window, string? agentName) =>
-        BuildRows(query.Logs, query.Spans, query.EvidenceCount, window, agentName);
+        BuildRows(query.Logs, query.Spans, query.ClaudeCodeSessionIds, query.EvidenceCount, window, agentName);
 
     internal static ToolRows BuildRows(
         IEnumerable<SessionLogCandidate> logs,
         IEnumerable<SessionSpanCandidate> spans,
+        IReadOnlySet<string> claudeCodeSessionIds,
         long evidenceCount,
         ToolWindow window,
         string? agentName)
     {
-        var rows = ClaudeCodeSessionAnalyzer.BuildSummaries(logs, spans, window, agentName);
+        var rows = ClaudeCodeSessionAnalyzer.BuildSummaries(logs, spans, claudeCodeSessionIds, window, agentName);
         return new ToolRows("sessions", rows, evidenceCount, ResolveSignals(window),
             ContractFields.For<ProjectedSessionSummary>());
     }

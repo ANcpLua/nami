@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using DuckDB.NET.Data;
 using Nami.Api.Contracts.Common;
 
@@ -47,6 +48,23 @@ internal sealed partial class DuckDbStore
 
     private const string SessionsEvidenceCountSql =
         "SELECT (SELECT count(*) FROM logs_at($1, $2)) + (SELECT count(*) FROM spans_at($1, $2))";
+
+    // Identifies which candidate span session_ids have at least one Claude Code api_request/tool_result log visible
+    // up to logsEnd (independent of window start, service, or attribute filters), matching BuildDetail's rule that
+    // Claude Code log sessions ignore their GenAI spans.
+    private const string SessionsClaudeCodeIdsSql =
+        "SELECT DISTINCT l.session_id " +
+        "FROM logs_at($1, $4) l " +
+        "WHERE l.session_id IN (SELECT unnest(from_json($2, '[\"VARCHAR\"]'))) " +
+        "AND coalesce(nullif(l.time_unix_nano, 0), nullif(l.observed_time_unix_nano, 0), l.received_time_unix_nano, 0) < $3 " +
+        "AND (l.event_name IN ('api_request', 'tool_result') " +
+        "OR (l.body IS NOT NULL AND (l.body IN ('\"claude_code.api_request\"', '\"claude_code.tool_result\"') " +
+        "OR (json_valid(l.body) AND json_type(l.body) = 'VARCHAR' " +
+        "AND json_extract_string(l.body, '$') IN ('claude_code.api_request', 'claude_code.tool_result')))) " +
+        "OR (l.event_name IS NULL AND l.attributes_json IS NOT NULL " +
+        "AND strpos(l.attributes_json, '\"event.name\"') > 0 " +
+        "AND json_type(json_extract(l.attributes_json, '$.\"event.name\"')) = 'VARCHAR' " +
+        "AND json_extract_string(l.attributes_json, '$.\"event.name\"') IN ('api_request', 'tool_result')))";
 
     private const string SessionSpanGenAiPredicate =
         "(nullif(s.gen_ai_operation_name, '') IS NOT NULL " +
@@ -148,7 +166,34 @@ internal sealed partial class DuckDbStore
             ReadSessionSpanCandidates(spanCmd, spans, ct);
         }
 
-        return new SessionsSearchQueryResult(snapshot, logs, spans, evidenceCount);
+        IReadOnlySet<string> claudeCodeSessionIds;
+        if (spans.Count == 0)
+        {
+            claudeCodeSessionIds = FrozenSet<string>.Empty;
+        }
+        else
+        {
+            var spanSessionIds = new HashSet<string>(StringComparer.Ordinal);
+            for (var i = 0; i < spans.Count; i++)
+                spanSessionIds.Add(spans[i].SessionId);
+
+            var ids = new HashSet<string>(StringComparer.Ordinal);
+            using var ccCmd = connection.CreateCommand();
+            ccCmd.Transaction = tx;
+            ccCmd.CommandText = SessionsClaudeCodeIdsSql;
+            AddParameters(ccCmd, snapshot.ProjectId, SerializeSessionIdsJson(spanSessionIds), logsEnd,
+                snapshot.VisibleSequence);
+            using var reader = ccCmd.ExecuteReader();
+            while (reader.Read())
+            {
+                ct.ThrowIfCancellationRequested();
+                ids.Add(reader.GetString(0));
+            }
+
+            claudeCodeSessionIds = ids;
+        }
+
+        return new SessionsSearchQueryResult(snapshot, logs, spans, claudeCodeSessionIds, evidenceCount);
     }
 
     private static void ConfigureSessionsSearchCommand(
@@ -221,6 +266,20 @@ internal sealed partial class DuckDbStore
         }
 
         return new SessionsGetQueryResult(snapshot, sessionLogs, externalGateLogs, sessionSpans);
+    }
+
+    private static string SerializeSessionIdsJson(HashSet<string> sessionIds)
+    {
+        var buffer = new ArrayBufferWriter<byte>(256);
+        using (var writer = new Utf8JsonWriter(buffer))
+        {
+            writer.WriteStartArray();
+            foreach (var sessionId in sessionIds)
+                writer.WriteStringValue(sessionId);
+            writer.WriteEndArray();
+        }
+
+        return Encoding.UTF8.GetString(buffer.WrittenSpan);
     }
 
     private static ulong? FindEarliestCommitCandidateTime(List<SessionLogCandidate> sessionLogs)
