@@ -110,6 +110,19 @@ Alexander prefers a plain list of what works, what does not and what nobody has 
     next row, because storage writes a row only when the resource changes: a version steady for hours no longer
     reads as gone when a rolling upgrade starts, and a switch back within 15 minutes is listed once that window has
     passed, dated when it happened.
+- Session sources say what they cannot see (2026-12-17): every `sessions_search` row and `sessions_get` session
+  carries `telemetry_source` (`claude_code_logs`, `genai_spans`, or `bare_logs` for other logs that carry only
+  `session.id`, such as hook or test logs) and `unobserved_fields`, the fields that source does not export, so a `0` or
+  an empty array there means "not exported", not "none": for `genai_spans` (such as `agy`) `effort`, `efforts`,
+  `cost_usd_micros`, `commands`, `commits` and `test_claims`; for `bare_logs` every model, token, cost, effort and tool
+  field. Bare `session.id` logs still appear without a `service` filter, now labelled. The MCP headline prints
+  `telemetry_source` and writes `not exported` for such a field instead of `cost_usd_micros=0`; an empty result no
+  longer suggests a listed id that does not exist and points to widening `since`, dropping filters or
+  `sources_status`. Build-time wording names `NAMI001-NAMI005`, `NAMI005` included.
+- `Nami.Instrumentation` ABI 2 on `ANcpLua/Paperless` `145b2c8`, 2026-12-17 (reported by the orchestrating Neon session,
+  not re-measured here): all 6 C# projects built with 0 warnings and 0 errors, `GetDocument.Insider` stayed silent,
+  `PaperlessUI.Vanilla` and `PaperlessUI.Blazor` both showed traces, metrics and logs `active` across 13 scopes, and
+  `conventions_check` reported 0 findings across 109 and 103 names.
 - OTLP client-abort and transport-timeout handling (PR #53 `457a5c3`, test hardened in PR #61 `5015a61`, 2026-12-17):
   `CollectorEndpointExtensions.cs` handles client disconnects and truncated-body `BadHttpRequestException`s cleanly
   instead of logging `400` decode-error stack traces.
@@ -142,13 +155,6 @@ Alexander prefers a plain list of what works, what does not and what nobody has 
   runs (<60s) until shutdown unless configured lower (measured 2026-12-16).
 - `AddMeter("*")` exports noisy internal meters (`Private.InternalDiagnostics.System.Net.Quic.MsQuic` 32 metrics,
   `otel.sdk.experimental` 1 metric on .NET `11.0.1` / `OpenTelemetry` `1.22.0`, measured 2026-12-16).
-- Remaining session/observability limits observed live on `nami-mac` (`0085ed1`, 2026-12-17):
-  (1) `sessions_search` without a `service` filter still includes bare non-Claude/non-GenAI logs carrying `session.id`
-      (such as local hook logs or test records) with `0` tokens and `0` cost, because existing transport/conformance
-      tests assert bare `session.id` logs appear;
-  (2) `sessions_get` returns empty `commands`, `commits`, and `test_claims` arrays without distinguishing "none ran"
-      from "not exported by this sender" (for example `agy`, which exports GenAI spans without Claude Code bash/commit
-      log payloads or `cost_usd_micros`).
 - Other languages are not started. `Nami.Instrumentation` is packed locally and not published to nuget.org (no
   publish workflow yet).
 - `NAMI004` checks generator/library ABI compatibility at compile time only: nothing checks a pre-compiled third-party

@@ -72,6 +72,14 @@ internal static class ClaudeCodeSessionAnalyzer
             accumulator.ObserveSpan(span, collectDetails: false);
         }
 
+        // A session whose Claude Code events lie outside the window is still a Claude Code session: its GenAI
+        // spans were skipped above for that reason, so its source is the Claude Code logs, not the window's rest.
+        foreach (var accumulator in bySession.Values)
+        {
+            if (claudeCodeSessionIds.Contains(accumulator.SessionId))
+                accumulator.MarkClaudeCodeSession();
+        }
+
         var summaries = new List<(ulong LastSeen, string OutputSessionId, string RawSessionId, SessionSummary Summary)>(
             bySession.Count);
         foreach (var accumulator in bySession.Values)
@@ -658,6 +666,33 @@ internal static class ClaudeCodeSessionAnalyzer
         string? GitCommitId,
         string? GitBranch);
 
+    // Claude Code logs export every session field. GenAI conversation spans carry models, tokens and tool calls,
+    // but no effort, no cost and no Bash command, commit or gate payloads. Other logs with session.id carry only
+    // the session's existence and its time range.
+    private static readonly SessionUnobservedField[] GenAiSpanUnobserved =
+    [
+        SessionUnobservedField.Effort, SessionUnobservedField.Efforts, SessionUnobservedField.CostUsdMicros,
+        SessionUnobservedField.Commands, SessionUnobservedField.Commits, SessionUnobservedField.TestClaims
+    ];
+
+    private static readonly SessionUnobservedField[] BareLogUnobserved =
+    [
+        SessionUnobservedField.Model, SessionUnobservedField.Models, SessionUnobservedField.Effort,
+        SessionUnobservedField.Efforts, SessionUnobservedField.InputTokens, SessionUnobservedField.OutputTokens,
+        SessionUnobservedField.CacheReadTokens, SessionUnobservedField.CacheCreationTokens,
+        SessionUnobservedField.CostUsdMicros, SessionUnobservedField.ToolCallCount,
+        SessionUnobservedField.ToolFailureCount, SessionUnobservedField.ToolCalls, SessionUnobservedField.Commands,
+        SessionUnobservedField.Commits, SessionUnobservedField.TestClaims
+    ];
+
+    internal static IReadOnlyList<SessionUnobservedField> UnobservedFieldsOf(SessionTelemetrySource source) =>
+        source switch
+        {
+            SessionTelemetrySource.GenAiSpans => GenAiSpanUnobserved,
+            SessionTelemetrySource.BareLogs => BareLogUnobserved,
+            _ => []
+        };
+
     private sealed class SessionAccumulator(string sessionId)
     {
         private readonly Dictionary<string, (int Count, ulong LastSeen)> _models = new(StringComparer.Ordinal);
@@ -676,11 +711,24 @@ internal static class ClaudeCodeSessionAnalyzer
         private long _toolCallCount;
         private long _toolFailureCount;
         private bool _hasClaudeCodeEvents;
+        private bool _knownClaudeCodeSession;
+        private bool _hasGenAiSpans;
 
         internal string SessionId { get; } = sessionId;
         internal string? AgentName { get; private set; }
         internal ulong LastSeenUnixNano => _lastSeen;
         internal bool HasClaudeCodeEvents => _hasClaudeCodeEvents;
+
+        internal void MarkClaudeCodeSession() => _knownClaudeCodeSession = true;
+
+        /// <summary>
+        ///     The telemetry the session was read from: Claude Code events win, then GenAI spans; a session with
+        ///     neither carried session.id on other logs only.
+        /// </summary>
+        internal SessionTelemetrySource Source =>
+            _hasClaudeCodeEvents || _knownClaudeCodeSession ? SessionTelemetrySource.ClaudeCodeLogs
+            : _hasGenAiSpans ? SessionTelemetrySource.GenAiSpans
+            : SessionTelemetrySource.BareLogs;
 
         internal void Observe(SessionLogCandidate log, bool collectDetails)
         {
@@ -710,6 +758,7 @@ internal static class ClaudeCodeSessionAnalyzer
         {
             if (_hasClaudeCodeEvents) return;
 
+            _hasGenAiSpans = true;
             var start = span.StartTimeUnixNano;
             var end = Math.Max(start, span.EndTimeUnixNano);
             if (start < _firstSeen) _firstSeen = start;
@@ -917,6 +966,8 @@ internal static class ClaudeCodeSessionAnalyzer
             return new SessionSummary
             {
                 SessionId = SanitizeSessionIdForOutput(SessionId),
+                TelemetrySource = Source,
+                UnobservedFields = UnobservedFieldsOf(Source),
                 AgentName = AgentName,
                 Model = SelectPrimary(_models),
                 Models = SortedKeys(_models),
@@ -1019,6 +1070,8 @@ internal static class ClaudeCodeSessionAnalyzer
             return new SessionDetail
             {
                 SessionId = summary.SessionId,
+                TelemetrySource = summary.TelemetrySource,
+                UnobservedFields = summary.UnobservedFields,
                 AgentName = summary.AgentName,
                 Model = summary.Model,
                 Models = summary.Models,

@@ -251,7 +251,7 @@ model NameUse {
   @encodedName("application/json", "last_seen") lastSeen: Timestamp;
 }
 
-@doc("Inspect one service's instrumentation coverage as observed over OTLP in the window (since, default the last hour): per-signal activity (traces, metrics, logs), observed telemetry SDKs, distinct instrumentation scopes with counts, metric instrument counts, and sample names, plus explicit coverage_limits naming silent signals, ingestion lag, and build-time diagnostics NAMI001-NAMI003 that do not travel over OTLP. Requires service (exact, case-sensitive service.name from sources_status). Narrow scopes with signal or scope_prefix, or filter records with session_id and attributes. Scopes are ordered by signal (traces, metrics, logs), then record_count descending, and paged under max_bytes via next_cursor.")
+@doc("Inspect one service's instrumentation coverage as observed over OTLP in the window (since, default the last hour): per-signal activity (traces, metrics, logs), observed telemetry SDKs, distinct instrumentation scopes with counts, metric instrument counts, and sample names, plus explicit coverage_limits naming silent signals, ingestion lag, and build-time diagnostics NAMI001-NAMI005 that do not travel over OTLP. Requires service (exact, case-sensitive service.name from sources_status). Narrow scopes with signal or scope_prefix, or filter records with session_id and attributes. Scopes are ordered by signal (traces, metrics, logs), then record_count descending, and paged under max_bytes via next_cursor.")
 @jsonSchema
 model InstrumentationStatusInput {
   ...OmitProperties<ToolReadInput, "service">;

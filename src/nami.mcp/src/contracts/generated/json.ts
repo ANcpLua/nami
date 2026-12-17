@@ -65,6 +65,32 @@ export const CoverageLimitKindValues = {
 } as const;
 export type CoverageLimitKind = typeof CoverageLimitKindValues[keyof typeof CoverageLimitKindValues];
 
+export const SessionTelemetrySourceValues = {
+  "claudeCodeLogs": "claude_code_logs",
+  "genAiSpans": "genai_spans",
+  "bareLogs": "bare_logs",
+} as const;
+export type SessionTelemetrySource = typeof SessionTelemetrySourceValues[keyof typeof SessionTelemetrySourceValues];
+
+export const SessionUnobservedFieldValues = {
+  "model": "model",
+  "models": "models",
+  "effort": "effort",
+  "efforts": "efforts",
+  "inputTokens": "input_tokens",
+  "outputTokens": "output_tokens",
+  "cacheReadTokens": "cache_read_tokens",
+  "cacheCreationTokens": "cache_creation_tokens",
+  "costUsdMicros": "cost_usd_micros",
+  "toolCallCount": "tool_call_count",
+  "toolFailureCount": "tool_failure_count",
+  "toolCalls": "tool_calls",
+  "commands": "commands",
+  "commits": "commits",
+  "testClaims": "test_claims",
+} as const;
+export type SessionUnobservedField = typeof SessionUnobservedFieldValues[keyof typeof SessionUnobservedFieldValues];
+
 export type AttributeDouble = number | "NaN" | "Infinity" | "-Infinity";
 
 export type AttributeValue = null | string | boolean | AttributeValue[] | AttributeObjectValue;
@@ -602,6 +628,8 @@ export interface SessionsSearchResult extends ToolResult {
 
 export interface ProjectedSessionSummary {
   "session_id"?: string;
+  "telemetry_source"?: SessionTelemetrySource;
+  "unobserved_fields"?: SessionUnobservedField[];
   "agent_name"?: string;
   "model"?: string;
   "models"?: string[];
@@ -621,6 +649,8 @@ export interface ProjectedSessionSummary {
 
 export interface SessionSummary {
   "session_id": string;
+  "telemetry_source": SessionTelemetrySource;
+  "unobserved_fields": SessionUnobservedField[];
   "agent_name"?: string;
   "model"?: string;
   "models": string[];
@@ -659,6 +689,8 @@ export interface ProjectedSessionDetail {
   "commits"?: SessionCommit[];
   "test_claims"?: TestClaim[];
   "session_id"?: string;
+  "telemetry_source"?: SessionTelemetrySource;
+  "unobserved_fields"?: SessionUnobservedField[];
   "agent_name"?: string;
   "model"?: string;
   "models"?: string[];

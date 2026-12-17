@@ -993,6 +993,12 @@ public sealed class ProjectedSessionSummary
     [JsonPropertyName("session_id")]
     public string? SessionId { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("telemetry_source")]
+    public Nami.Api.Contracts.Tools.SessionTelemetrySource? TelemetrySource { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("unobserved_fields")]
+    public IReadOnlyList<Nami.Api.Contracts.Tools.SessionUnobservedField>? UnobservedFields { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("agent_name")]
     public string? AgentName { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -1065,6 +1071,10 @@ public sealed class SessionSummary
     public const double DurationMsMinimum = 0;
     [JsonPropertyName("session_id")]
     public required string SessionId { get; init; }
+    [JsonPropertyName("telemetry_source")]
+    public required Nami.Api.Contracts.Tools.SessionTelemetrySource TelemetrySource { get; init; }
+    [JsonPropertyName("unobserved_fields")]
+    public required IReadOnlyList<Nami.Api.Contracts.Tools.SessionUnobservedField> UnobservedFields { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("agent_name")]
     public string? AgentName { get; init; }
@@ -1184,6 +1194,12 @@ public sealed class ProjectedSessionDetail
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("session_id")]
     public string? SessionId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("telemetry_source")]
+    public Nami.Api.Contracts.Tools.SessionTelemetrySource? TelemetrySource { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("unobserved_fields")]
+    public IReadOnlyList<Nami.Api.Contracts.Tools.SessionUnobservedField>? UnobservedFields { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("agent_name")]
     public string? AgentName { get; init; }
@@ -1363,6 +1379,10 @@ public sealed class SessionDetail
     public const double DurationMsMinimum = 0;
     [JsonPropertyName("session_id")]
     public required string SessionId { get; init; }
+    [JsonPropertyName("telemetry_source")]
+    public required Nami.Api.Contracts.Tools.SessionTelemetrySource TelemetrySource { get; init; }
+    [JsonPropertyName("unobserved_fields")]
+    public required IReadOnlyList<Nami.Api.Contracts.Tools.SessionUnobservedField> UnobservedFields { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("agent_name")]
     public string? AgentName { get; init; }
@@ -1441,4 +1461,76 @@ public static class CoverageLimitKindValues
     public const string SignalWatermarkBehind = "signal_watermark_behind";
     public const string SignalActiveNoWindowRecords = "signal_active_no_window_records";
     public const string BuildDiagnosticsUnavailable = "build_diagnostics_unavailable";
+}
+
+[JsonConverter(typeof(global::Nami.Api.Contracts.StringEnumConverter<SessionTelemetrySource>))]
+public enum SessionTelemetrySource
+{
+    [JsonStringEnumMemberName("claude_code_logs")]
+    ClaudeCodeLogs,
+    [JsonStringEnumMemberName("genai_spans")]
+    GenAiSpans,
+    [JsonStringEnumMemberName("bare_logs")]
+    BareLogs
+}
+
+public static class SessionTelemetrySourceValues
+{
+    public const string ClaudeCodeLogs = "claude_code_logs";
+    public const string GenAiSpans = "genai_spans";
+    public const string BareLogs = "bare_logs";
+}
+
+[JsonConverter(typeof(global::Nami.Api.Contracts.StringEnumConverter<SessionUnobservedField>))]
+public enum SessionUnobservedField
+{
+    [JsonStringEnumMemberName("model")]
+    Model,
+    [JsonStringEnumMemberName("models")]
+    Models,
+    [JsonStringEnumMemberName("effort")]
+    Effort,
+    [JsonStringEnumMemberName("efforts")]
+    Efforts,
+    [JsonStringEnumMemberName("input_tokens")]
+    InputTokens,
+    [JsonStringEnumMemberName("output_tokens")]
+    OutputTokens,
+    [JsonStringEnumMemberName("cache_read_tokens")]
+    CacheReadTokens,
+    [JsonStringEnumMemberName("cache_creation_tokens")]
+    CacheCreationTokens,
+    [JsonStringEnumMemberName("cost_usd_micros")]
+    CostUsdMicros,
+    [JsonStringEnumMemberName("tool_call_count")]
+    ToolCallCount,
+    [JsonStringEnumMemberName("tool_failure_count")]
+    ToolFailureCount,
+    [JsonStringEnumMemberName("tool_calls")]
+    ToolCalls,
+    [JsonStringEnumMemberName("commands")]
+    Commands,
+    [JsonStringEnumMemberName("commits")]
+    Commits,
+    [JsonStringEnumMemberName("test_claims")]
+    TestClaims
+}
+
+public static class SessionUnobservedFieldValues
+{
+    public const string Model = "model";
+    public const string Models = "models";
+    public const string Effort = "effort";
+    public const string Efforts = "efforts";
+    public const string InputTokens = "input_tokens";
+    public const string OutputTokens = "output_tokens";
+    public const string CacheReadTokens = "cache_read_tokens";
+    public const string CacheCreationTokens = "cache_creation_tokens";
+    public const string CostUsdMicros = "cost_usd_micros";
+    public const string ToolCallCount = "tool_call_count";
+    public const string ToolFailureCount = "tool_failure_count";
+    public const string ToolCalls = "tool_calls";
+    public const string Commands = "commands";
+    public const string Commits = "commits";
+    public const string TestClaims = "test_claims";
 }

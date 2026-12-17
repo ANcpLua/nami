@@ -726,6 +726,61 @@ public sealed class HostTransportTests(TestContext context)
 
     [TestMethod]
     [Timeout(90000, CooperativeCancellation = true)]
+    public async Task Headline_SessionSources_NameUnexportedFields_AndEmptyResultsSuggestNoListedId()
+    {
+        await using var host = await McpHarness.StartAsync(TestData.HostBinary, false,
+            context.TestTempDirectory ?? throw new InvalidOperationException("Missing test temp directory"),
+            context.CancellationToken);
+        var now = TestData.Nanos(DateTimeOffset.UtcNow.AddSeconds(-2));
+        var genAi = new JsonArray(OtlpData.Attribute("gen_ai.conversation.id", "e2e-conv-genai"),
+            OtlpData.Attribute("gen_ai.operation.name", "chat"),
+            OtlpData.Attribute("gen_ai.response.model", "gemini-4-neon-b"));
+        using (var resp = await host.SendJsonAsync("traces",
+                   OtlpData.Traces(now, service: "agy", attributes: genAi, operation: "chat gemini-4-neon-b"),
+                   context.CancellationToken))
+            Assert.AreEqual(HttpStatusCode.OK, resp.StatusCode);
+        using (var resp = await host.SendJsonAsync("logs",
+                   OtlpData.Logs(now, body: "hook checked", service: "interoception", sessionId: "e2e-bare-hook"),
+                   context.CancellationToken))
+            Assert.AreEqual(HttpStatusCode.OK, resp.StatusCode);
+
+        var genAiCall = await host.CallAsync("sessions_get", """{"session_id":"e2e-conv-genai"}""",
+            context.CancellationToken);
+        Assert.AreNotEqual(true, genAiCall.IsError);
+        Assert.AreEqual("genai_spans", Content(genAiCall).GetProperty("session").GetProperty("telemetry_source").GetString());
+        var genAiHeadline = Assert.IsExactInstanceOfType<TextContentBlock>(genAiCall.Content[0]).Text;
+        Assert.Contains("telemetry_source=\"genai_spans\"", genAiHeadline);
+        Assert.Contains("cost_usd_micros=not exported", genAiHeadline);
+        Assert.DoesNotContain("cost_usd_micros=0", genAiHeadline);
+
+        var bareCall = await host.CallAsync("sessions_search", """{"service":"interoception"}""",
+            context.CancellationToken);
+        Assert.AreNotEqual(true, bareCall.IsError);
+        var bareHeadline = Assert.IsExactInstanceOfType<TextContentBlock>(bareCall.Content[0]).Text;
+        Assert.Contains("telemetry_source=\"bare_logs\"", bareHeadline);
+        Assert.Contains("tool_call_count=not exported", bareHeadline);
+        Assert.Contains("Next: sessions_get for a listed session_id.", bareHeadline);
+
+        foreach (var (tool, arguments, listedNext) in new[]
+                 {
+                     ("sessions_search", """{"session_id":"e2e-none"}""", "sessions_get for a listed session_id"),
+                     ("errors_recent", """{"service":"agy"}""", "traces_get for a listed trace_id"),
+                     ("logs_search", """{"query":"no-such-text-e2e"}""", "traces_get for a listed trace_id")
+                 })
+        {
+            var call = await host.CallAsync(tool, arguments, context.CancellationToken);
+            Assert.AreNotEqual(true, call.IsError, tool);
+            Assert.AreEqual(0, Content(call).GetProperty("freshness").GetProperty("returned").GetInt32(), tool);
+            var headline = Assert.IsExactInstanceOfType<TextContentBlock>(call.Content[0]).Text;
+            Assert.StartsWith(tool + ": 0 results;", headline, headline);
+            Assert.DoesNotContain("  ", headline, headline);
+            Assert.DoesNotContain(listedNext, headline, headline);
+            Assert.Contains("Next: widen since or drop filters, or sources_status", headline, headline);
+        }
+    }
+
+    [TestMethod]
+    [Timeout(90000, CooperativeCancellation = true)]
     public async Task Freshness_TracesOnlyStore_PreservesWatermarkAndHeadlineNamesUnobservedSignals()
     {
         await using var host = await McpHarness.StartAsync(TestData.HostBinary, false,
