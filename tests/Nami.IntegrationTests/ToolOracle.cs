@@ -342,12 +342,58 @@ internal static class ToolOracle
             row.AttributesJson,
             row.ResourceJson);
 
+    private static SessionSpanCandidate? ToSessionSpanCandidate(SpanStorageRow span)
+    {
+        if (string.IsNullOrEmpty(span.GenAiOperationName) &&
+            !span.GenAiInputTokens.HasValue &&
+            !span.GenAiOutputTokens.HasValue &&
+            !span.GenAiCacheReadInputTokens.HasValue &&
+            !span.GenAiCacheWriteInputTokens.HasValue)
+        {
+            return null;
+        }
+
+        var resolvedSessionId = !string.IsNullOrEmpty(span.SessionId)
+            ? span.SessionId
+            : StoredAttributeJson.Attribute(span.AttributesJson, "gen_ai.conversation.id") is
+                AttributeValue.StringValue { Value: { Length: > 0 } conversationId }
+                ? conversationId
+                : null;
+        if (resolvedSessionId is null)
+            return null;
+
+        return new SessionSpanCandidate(
+            span.SpanId,
+            span.TraceId,
+            resolvedSessionId,
+            span.StartTimeUnixNano,
+            span.EndTimeUnixNano,
+            span.DurationNs,
+            span.StatusCode,
+            span.StatusMessage,
+            span.Name,
+            span.ServiceName,
+            span.GenAiOperationName,
+            span.GenAiRequestModel,
+            span.GenAiResponseModel,
+            span.GenAiInputTokens,
+            span.GenAiOutputTokens,
+            span.GenAiCacheReadInputTokens,
+            span.GenAiCacheWriteInputTokens,
+            span.AttributesJson,
+            span.ResourceJson);
+    }
+
     private static ToolRows SessionsSearch(StorageSnapshot snapshot, ToolWindow window, string? agentName)
     {
-        var candidates = snapshot.Logs
+        var logs = snapshot.Logs
             .Where(static l => l.SessionId is not null)
             .Select(ToSessionCandidate);
-        return SessionsSearchTool.BuildRows(candidates, snapshot.Logs.Count, window, agentName);
+        var spans = snapshot.Spans
+            .Select(ToSessionSpanCandidate)
+            .OfType<SessionSpanCandidate>();
+        return SessionsSearchTool.BuildRows(logs, spans, (long)snapshot.Logs.Count + snapshot.Spans.Count,
+            window, agentName);
     }
 
     private static ToolRows SessionsGet(StorageSnapshot snapshot, ToolWindow window, string sessionId)
@@ -363,7 +409,17 @@ internal static class ToolOracle
                 externalLogs.Add(ToSessionCandidate(log));
         }
 
-        return SessionsGetTool.BuildResult(sessionId, sessionLogs, externalLogs, window);
+        var sessionSpans = new List<SessionSpanCandidate>();
+        foreach (var span in snapshot.Spans)
+        {
+            if (ToSessionSpanCandidate(span) is { } candidate &&
+                string.Equals(candidate.SessionId, sessionId, StringComparison.Ordinal))
+            {
+                sessionSpans.Add(candidate);
+            }
+        }
+
+        return SessionsGetTool.BuildResult(sessionId, sessionLogs, externalLogs, sessionSpans, window);
     }
 
     private static ToolRows InstrumentationStatus(

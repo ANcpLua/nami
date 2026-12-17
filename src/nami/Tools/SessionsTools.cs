@@ -6,39 +6,57 @@ namespace Nami.Tools;
 
 internal static class SessionsSearchTool
 {
+    private static readonly string[] s_logsOnly = ["logs"];
+    private static readonly string[] s_tracesOnly = ["traces"];
+    private static readonly string[] s_logsAndTraces = ["logs", "traces"];
+
     public static ToolRows RunFromQuery(SessionsSearchQueryResult query, ToolWindow window, string? agentName) =>
-        BuildRows(query.Logs, query.EvidenceCount, window, agentName);
+        BuildRows(query.Logs, query.Spans, query.EvidenceCount, window, agentName);
 
     internal static ToolRows BuildRows(
-        IEnumerable<SessionLogCandidate> candidates,
+        IEnumerable<SessionLogCandidate> logs,
+        IEnumerable<SessionSpanCandidate> spans,
         long evidenceCount,
         ToolWindow window,
         string? agentName)
     {
-        var rows = ClaudeCodeSessionAnalyzer.BuildSummaries(candidates, window, agentName);
-        return new ToolRows("sessions", rows, evidenceCount, ["logs"],
+        var rows = ClaudeCodeSessionAnalyzer.BuildSummaries(logs, spans, window, agentName);
+        return new ToolRows("sessions", rows, evidenceCount, ResolveSignals(window),
             ContractFields.For<ProjectedSessionSummary>());
+    }
+
+    internal static IReadOnlyList<string> ResolveSignals(ToolWindow window)
+    {
+        var hasLogs = window.Watermarks?.ContainsKey("logs") == true;
+        var hasTraces = window.Watermarks?.ContainsKey("traces") == true;
+        return (hasLogs, hasTraces) switch
+        {
+            (true, true) => s_logsAndTraces,
+            (false, true) => s_tracesOnly,
+            _ => s_logsOnly
+        };
     }
 }
 
 internal static class SessionsGetTool
 {
     public static ToolRows RunFromQuery(SessionsGetQueryResult query, ToolWindow window, string sessionId) =>
-        BuildResult(sessionId, query.SessionLogs, query.ExternalGateLogs, window);
+        BuildResult(sessionId, query.SessionLogs, query.ExternalGateLogs, query.SessionSpans, window);
 
     internal static ToolRows BuildResult(
         string sessionId,
         IReadOnlyList<SessionLogCandidate> sessionLogs,
         IReadOnlyList<SessionLogCandidate> externalGateLogs,
+        IReadOnlyList<SessionSpanCandidate> sessionSpans,
         ToolWindow window)
     {
-        if (ClaudeCodeSessionAnalyzer.BuildDetail(sessionId, sessionLogs, externalGateLogs, window) is not
+        if (ClaudeCodeSessionAnalyzer.BuildDetail(sessionId, sessionLogs, externalGateLogs, sessionSpans, window) is not
             { } result)
         {
             throw new ToolNotFoundException("session_id", sessionId);
         }
 
-        return new ToolRows("session", [result.Detail], result.Examined, ["logs"],
+        return new ToolRows("session", [result.Detail], result.Examined, SessionsSearchTool.ResolveSignals(window),
             ContractFields.For<ProjectedSessionDetail>(), Single: true, PagedArrayMember: "tool_calls");
     }
 }

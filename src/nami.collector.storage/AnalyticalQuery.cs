@@ -171,6 +171,27 @@ internal sealed record SessionLogCandidate(
     string? AttributesJson,
     string? ResourceJson);
 
+internal sealed record SessionSpanCandidate(
+    string SpanId,
+    string TraceId,
+    string SessionId,
+    ulong StartTimeUnixNano,
+    ulong EndTimeUnixNano,
+    ulong DurationNs,
+    byte StatusCode,
+    string? StatusMessage,
+    string Name,
+    string? ServiceName,
+    string? GenAiOperationName,
+    string? GenAiRequestModel,
+    string? GenAiResponseModel,
+    long? GenAiInputTokens,
+    long? GenAiOutputTokens,
+    long? GenAiCacheReadInputTokens,
+    long? GenAiCacheWriteInputTokens,
+    string? AttributesJson,
+    string? ResourceJson);
+
 internal sealed record TracesGetQueryResult(
     SnapshotHandle Snapshot,
     IReadOnlyList<SpanStorageRow> Spans);
@@ -178,12 +199,14 @@ internal sealed record TracesGetQueryResult(
 internal sealed record SessionsSearchQueryResult(
     SnapshotHandle Snapshot,
     IReadOnlyList<SessionLogCandidate> Logs,
+    IReadOnlyList<SessionSpanCandidate> Spans,
     long EvidenceCount);
 
 internal sealed record SessionsGetQueryResult(
     SnapshotHandle Snapshot,
     IReadOnlyList<SessionLogCandidate> SessionLogs,
-    IReadOnlyList<SessionLogCandidate> ExternalGateLogs);
+    IReadOnlyList<SessionLogCandidate> ExternalGateLogs,
+    IReadOnlyList<SessionSpanCandidate> SessionSpans);
 
 /// <summary>How many spans, log records or metric series (<paramref name="Signal" />) of one service carried a name, and the latest.</summary>
 internal sealed record SentName(
