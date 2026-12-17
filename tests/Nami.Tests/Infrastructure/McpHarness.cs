@@ -302,3 +302,12 @@ internal sealed class McpHarness : IAsyncDisposable
         return await Http.SendAsync(request, cancellationToken).ConfigureAwait(false);
     }
 }
+
+internal static class ToolAnswers
+{
+    /// <summary>The structured content of a tool call's answer; an answer without one fails the test.</summary>
+    internal static JsonElement Content(CallToolResult result) =>
+        (object?)result.StructuredContent is JsonElement json
+            ? json
+            : throw new InvalidOperationException("No structured content");
+}

@@ -119,7 +119,7 @@ public sealed class StorageBatchWriteTests(TestContext context)
         }
 
         Assert.AreEqual(4L, Scalar(batched, "SELECT count(*) FROM spans"));
-        CollectionAssert.AreEqual(StoreDump.Read(single, "spans.ingest_seq")["spans"],
+        Assert.AreSequenceEqual(StoreDump.Read(single, "spans.ingest_seq")["spans"],
             StoreDump.Read(batched, "spans.ingest_seq")["spans"]);
         Assert.AreEqual("last|service b|<null>|7|<null>", Scalar(batched,
             "SELECT concat_ws('|', name, service_name, coalesce(session_id, '<null>'), gen_ai_input_tokens, " +
@@ -273,7 +273,7 @@ public sealed class StorageBatchWriteTests(TestContext context)
         foreach (var table in tables)
         {
             Assert.IsNotEmpty(expected[table], table);
-            CollectionAssert.AreEqual(expected[table], actual[table], table);
+            Assert.AreSequenceEqual(expected[table], actual[table], table);
         }
 
         // The first of the three measurements is the one the point keeps.

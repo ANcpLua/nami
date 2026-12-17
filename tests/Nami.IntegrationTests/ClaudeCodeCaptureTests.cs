@@ -8,9 +8,8 @@ using OpenTelemetry.Proto.Common.V1;
 namespace Nami.IntegrationTests;
 
 /// <summary>
-///     The scrubbed Claude Code capture and the synthetic variants that M2's acceptance tests post (EndToEnd test
-///     lane m2-acceptance), proven in the gate before any M2 tool exists: the planted runs and the content sentinels
-///     are what those tests say they are, and the capture is read only as manifest.json records it.
+///     The scrubbed Claude Code capture and the synthetic variants that the sessions acceptance tests (EndToEnd)
+///     post: the planted runs and the content sentinels are what those tests say they are, and the capture is read only as manifest.json records it.
 /// </summary>
 [TestClass]
 [TestCategory("Integration")]
@@ -141,7 +140,7 @@ public sealed class ClaudeCodeCaptureTests
         foreach (var name in ClaudeCodeCapture.ContentSentinelNames)
             Assert.Contains(Sentinel + name, text, "The sentinel of " + name + " is planted.");
         Assert.AreSequenceEqual(Commands(capture), Commands(planted), "Commands in tool_parameters stay as sent.");
-        Assert.IsFalse(Commands(planted).Any(static c => c.Contains(Sentinel, StringComparison.Ordinal)));
+        Assert.DoesNotContain(static c => c.Contains(Sentinel, StringComparison.Ordinal), Commands(planted));
     }
 
     private static string[] Commands(IReadOnlyList<OtlpBody> bodies)

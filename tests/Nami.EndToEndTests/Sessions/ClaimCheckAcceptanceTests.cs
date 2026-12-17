@@ -10,11 +10,10 @@ namespace Nami.EndToEndTests.Sessions;
 ///     later run at that commit failed; unverified otherwise. A run is in the background when its <c>tool_input</c>
 ///     says <c>"run_in_background":true</c>; nothing else on its events tells. A session's claims are its commits.
 ///     Every case is the signed-in capture with runs planted into s1 after its commit <c>c0ffee…01</c>: copies of its
-///     passing test run with another command and outcome, built in memory. Test lane m2-acceptance until M2 lands.
+///     passing test run with another command and outcome, built in memory.
 /// </summary>
 [TestClass]
 [TestCategory("EndToEnd")]
-[TestCategory("M2Acceptance")]
 public sealed class ClaimCheckAcceptanceTests(TestContext context)
 {
     private static readonly TimeSpan s_first = TimeSpan.FromSeconds(2);

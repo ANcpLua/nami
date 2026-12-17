@@ -405,8 +405,8 @@ alone against its own floor:
 ```
 
 Each lane has a Fallout target (`LiveNami`) that `Check` does not depend on. `live-nami` has no CI job.
-The 30 M2 acceptance tests in `tests/Nami.EndToEndTests/Sessions` (`[TestCategory("M2Acceptance")]`) joined the
-`EndToEnd` gate when `sessions_search`, `sessions_get`, and the claim check landed.
+The acceptance tests for `sessions_search`, `sessions_get` and the claim check, in
+`tests/Nami.EndToEndTests/Sessions`, are ordinary `EndToEnd` gate tests.
 
 | Lane | Category | Tests | Leaves the lane |
 | --- | --- | --- | --- |

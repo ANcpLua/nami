@@ -17,6 +17,7 @@ using Nami.Tests.Infrastructure;
 using OpenTelemetry.Proto.Collector.Logs.V1;
 using OpenTelemetry.Proto.Collector.Metrics.V1;
 using OpenTelemetry.Proto.Collector.Trace.V1;
+using static Nami.Tests.Infrastructure.ToolAnswers;
 
 namespace Nami.EndToEndTests;
 
@@ -26,13 +27,6 @@ public sealed class HostTransportTests(TestContext context)
 {
     private static readonly string[] s_toolNames =
         ["changes_recent", "conventions_check", "errors_recent", "instrumentation_status", "logs_search", "sessions_get", "sessions_search", "sources_status", "traces_get", "traces_slowest"];
-
-    private static JsonElement Content(CallToolResult result)
-    {
-        return (object?)result.StructuredContent is JsonElement json
-            ? json
-            : throw new InvalidOperationException("No structured content");
-    }
 
     [TestMethod]
     [Timeout(30000, CooperativeCancellation = true)]
@@ -622,7 +616,7 @@ public sealed class HostTransportTests(TestContext context)
         var calls = Enumerable.Range(0, EngineLimits.MaxPendingDefault + 1)
             .Select(_ => host.CallAsync("sources_status", "{}", context.CancellationToken).AsTask()).ToArray();
         await Task.WhenAny(calls).WaitAsync(TimeSpan.FromSeconds(15), context.CancellationToken);
-        Assert.AreEqual(1, calls.Count(static call => call.IsCompleted),
+        _ = Assert.ContainsSingle(static call => call.IsCompleted, calls,
             "Only the call beyond the limit may have an answer while the engine is stopped.");
         await LinuxProcess.SignalAsync(engine, "KILL", context.CancellationToken);
         foreach (var result in await Task.WhenAll(calls).WaitAsync(TimeSpan.FromSeconds(15), context.CancellationToken))
@@ -673,7 +667,7 @@ public sealed class HostTransportTests(TestContext context)
             }
         }
 
-        Assert.IsFalse(LinuxProcess.RunningIn(directory, owner).Except([host.HostProcessId, engine]).Any(),
+        Assert.IsEmpty(LinuxProcess.RunningIn(directory, owner).Except([host.HostProcessId, engine]),
             "Precondition: nothing but the host and its engine runs in the test's directory.");
         await LinuxProcess.SignalAsync(host.HostProcessId, "TERM", context.CancellationToken);
         Assert.IsTrue(await host.WaitForHostExitAsync(TimeSpan.FromSeconds(15), context.CancellationToken),
@@ -755,7 +749,7 @@ public sealed class HostTransportTests(TestContext context)
             var freshness = Content(call).GetProperty("freshness");
             var watermarkText = freshness.GetProperty("watermark").GetString();
             Assert.IsNotNull(watermarkText, tool);
-            Assert.IsTrue(DateTimeOffset.Parse(watermarkText, CultureInfo.InvariantCulture) >= before,
+            Assert.IsGreaterThanOrEqualTo(before, DateTimeOffset.Parse(watermarkText, CultureInfo.InvariantCulture),
                 $"{tool}: watermark {watermarkText} preceded send time {before}");
             Assert.IsFalse(freshness.GetProperty("complete").GetBoolean(), tool);
             Assert.AreSequenceEqual(expectedUnobserved,

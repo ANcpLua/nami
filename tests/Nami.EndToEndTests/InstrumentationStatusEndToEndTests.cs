@@ -6,6 +6,7 @@ using DuckDB.NET.Data;
 using ModelContextProtocol.Protocol;
 using Nami.Api.Contracts;
 using Nami.Tests.Infrastructure;
+using static Nami.Tests.Infrastructure.ToolAnswers;
 
 namespace Nami.EndToEndTests;
 
@@ -13,11 +14,6 @@ namespace Nami.EndToEndTests;
 [TestCategory("EndToEnd")]
 public sealed class InstrumentationStatusEndToEndTests(TestContext context)
 {
-    private static JsonElement Content(CallToolResult result) =>
-        (object?)result.StructuredContent is JsonElement json
-            ? json
-            : throw new InvalidOperationException("No structured content");
-
     [TestMethod]
     [Timeout(90000, CooperativeCancellation = true)]
     [DataRow(false, DisplayName = "HTTP MCP instrumentation_status")]

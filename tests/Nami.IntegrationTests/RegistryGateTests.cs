@@ -159,7 +159,7 @@ public sealed partial class RegistryGateTests(TestContext context)
         var sources = AttributeCatalog.All.Select(static attribute => attribute.SourceSchema)
             .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
         string[] constants = [RegistryInfo.CoreSchemaUrl, RegistryInfo.GenAiSchemaUrl, RegistryInfo.NamiSchemaUrl];
-        CollectionAssert.AreEqual(constants.Order(StringComparer.Ordinal).ToArray(), sources);
+        Assert.AreSequenceEqual(constants.Order(StringComparer.Ordinal).ToArray(), sources);
     }
 
     [DependsOn(nameof(Catalog_MatchesResolvedRegistry))]

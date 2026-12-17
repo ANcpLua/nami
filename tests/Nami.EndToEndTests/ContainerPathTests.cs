@@ -10,6 +10,7 @@ using ModelContextProtocol.Protocol;
 using Nami.Collector.Storage;
 using Nami.Tests.Infrastructure;
 using OpenTelemetry.Proto.Collector.Trace.V1;
+using static Nami.Tests.Infrastructure.ToolAnswers;
 
 namespace Nami.EndToEndTests;
 
@@ -29,13 +30,6 @@ public sealed class ContainerPathTests(TestContext context)
         $$"""{"demo":[{"key":"{{IngestKey}}","roles":["ingest"]},{"key":"{{ReadKey}}","roles":["read"]}]}""";
 
     private string Directory => context.TestTempDirectory ?? throw new InvalidOperationException("Missing test temp directory");
-
-    private static JsonElement Content(CallToolResult result)
-    {
-        return (object?)result.StructuredContent is JsonElement json
-            ? json
-            : throw new InvalidOperationException("No structured content");
-    }
 
     [TestMethod]
     [Timeout(120000, CooperativeCancellation = true)]

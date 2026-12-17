@@ -3,10 +3,11 @@ using System.Text;
 using System.Text.Json;
 using Google.Protobuf;
 using Nami.Api.Contracts.Common;
+using Nami.Collector.Ingestion.Configuration;
 using Nami.Collector.Storage;
 using OpenTelemetry.Proto.Collector.Logs.V1;
 using OpenTelemetry.Proto.Collector.Trace.V1;
-using WireCapture = Nami.Tests.Infrastructure.ClaudeCodeCapture;
+using Nami.Tests.Infrastructure;
 
 namespace Nami.IntegrationTests.ClaudeCode;
 
@@ -44,8 +45,8 @@ public sealed class ClaudeCodeIngestTests(TestContext context)
     ///     as sent.
     /// </summary>
     [TestMethod]
-    [DataRow(ClaudeCodeCapture.SignedIn, 1, 1)]
-    [DataRow(ClaudeCodeCapture.NotSignedIn, 4, 2)]
+    [DataRow(ClaudeCodeCapture.SignedInName, 1, 1)]
+    [DataRow(ClaudeCodeCapture.NotSignedInName, 4, 2)]
     public async Task Ingest_ClaudeCodeCapture_KeepsTheStatusCodeAndMessageOfAFailedSpan(string capture, int failed,
         int withMessage)
     {
@@ -88,7 +89,7 @@ public sealed class ClaudeCodeIngestTests(TestContext context)
                       $"password={secret}-password;retry in 5 s\n" +
                       new string('é', 1024) + tail;
         var (changedEvents, changedSpans) = (0, 0);
-        var exports = ClaudeCodeCapture.Load(ClaudeCodeCapture.SignedIn).Select(export =>
+        var exports = ClaudeCodeCapture.Load(ClaudeCodeCapture.SignedInName).Select(export =>
         {
             switch (export.Signal)
             {
@@ -99,7 +100,7 @@ public sealed class ClaudeCodeIngestTests(TestContext context)
                                      .SelectMany(static scope => scope.LogRecords).SelectMany(static record => record.Attributes)
                                      .Where(static attribute => attribute.Key == "error"))
                         {
-                            error.Value = WireCapture.Text(message);
+                            error.Value = ClaudeCodeCapture.Text(message);
                             changedEvents++;
                         }
 
@@ -113,7 +114,7 @@ public sealed class ClaudeCodeIngestTests(TestContext context)
                                      .Where(static span => span.Status is { Message.Length: > 0 }))
                         {
                             span.Status.Message = message;
-                            span.Attributes.Single(static attribute => attribute.Key == "error").Value = WireCapture.Text(message);
+                            span.Attributes.Single(static attribute => attribute.Key == "error").Value = ClaudeCodeCapture.Text(message);
                             changedSpans++;
                         }
 
@@ -172,8 +173,8 @@ public sealed class ClaudeCodeIngestTests(TestContext context)
     ///     <c>service.name</c>, which ingest copies from the resource onto every span.)
     /// </summary>
     [TestMethod]
-    [DataRow(ClaudeCodeCapture.SignedIn, 79)]
-    [DataRow(ClaudeCodeCapture.NotSignedIn, 16)]
+    [DataRow(ClaudeCodeCapture.SignedInName, 79)]
+    [DataRow(ClaudeCodeCapture.NotSignedInName, 16)]
     public async Task Ingest_ClaudeCodeCapture_StoresEveryEventAndSpanAsItWasSent(string capture, int events)
     {
         var exports = ClaudeCodeCapture.Load(capture);
@@ -215,8 +216,8 @@ public sealed class ClaudeCodeIngestTests(TestContext context)
     ///     a credential) has the operation and the requested model, and neither a response model nor a token count.
     /// </summary>
     [TestMethod]
-    [DataRow(ClaudeCodeCapture.SignedIn, 17, 17, 3)]
-    [DataRow(ClaudeCodeCapture.NotSignedIn, 2, 0, 0)]
+    [DataRow(ClaudeCodeCapture.SignedInName, 17, 17, 3)]
+    [DataRow(ClaudeCodeCapture.NotSignedInName, 2, 0, 0)]
     public async Task Ingest_ClaudeCodeCapture_LlmRequestSpansFillTheGenAiColumns(string capture, int requests, int answered,
         int reasoning)
     {
@@ -342,7 +343,7 @@ public sealed class ClaudeCodeIngestTests(TestContext context)
     /// </summary>
     private async Task<string> IngestPlantedCaptureAsync()
     {
-        var planted = ClaudeCodeContent.Plant(ClaudeCodeCapture.Load(ClaudeCodeCapture.SignedIn),
+        var planted = ClaudeCodeContent.Plant(ClaudeCodeCapture.Load(ClaudeCodeCapture.SignedInName),
             new ContentMarkers(Sentinel, Detail, Control));
         var path = await IngestAsync(planted.Exports);
 
@@ -354,14 +355,17 @@ public sealed class ClaudeCodeIngestTests(TestContext context)
     }
 
     /// <summary>Posts every body to a fresh collector, stops it, and returns its closed DuckDB file.</summary>
-    private async Task<string> IngestAsync(IReadOnlyList<ClaudeCodeExport> exports)
+    private async Task<string> IngestAsync(IReadOnlyList<OtlpBody> exports)
     {
         var cancellationToken = context.CancellationToken;
         var directory = context.TestTempDirectory ?? throw new InvalidOperationException("Missing test temp directory");
-        await using var host = await CollectorHost.StartAsync(directory, cancellationToken);
+        var path = Path.Combine(directory, "nami.duckdb");
+        // Retention off: the capture's timestamps are fixed and grow old.
+        await using var host = await CollectorHost.StartAsync(path, cancellationToken,
+            settings: new Dictionary<string, string?> { [CollectorConfigurationKeys.RetentionDays] = "0" });
         foreach (var export in exports)
         {
-            using var response = await OtlpHttp.PostAsync(host.Endpoint, export.Payload, cancellationToken,
+            using var response = await OtlpHttp.PostAsync(host.HttpEndpoint, export.Payload, cancellationToken,
                 export.Signal);
             var body = await response.Content.ReadAsByteArrayAsync(cancellationToken);
             Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, Encoding.UTF8.GetString(body));
@@ -369,8 +373,9 @@ public sealed class ClaudeCodeIngestTests(TestContext context)
                 Signals.PartialSuccess(export.Signal, body)?.Message);
         }
 
-        await host.StopAsync(cancellationToken);
-        return host.DataPath;
+        // Disposal stops the collector and closes its store, which waits for every queued write.
+        await host.DisposeAsync();
+        return path;
     }
 
     private static string Describe(IReadOnlyDictionary<string, long> counts)

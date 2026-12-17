@@ -81,9 +81,9 @@ public sealed class Utf8ReplacementCostTests(TestContext context)
         Assert.AreEqual("kept €", read.Attributes[0].Value.StringValue);
         Assert.AreEqual(expected, read.Attributes[1].Key);
         var members = read.Attributes[1].Value.KvlistValue.Values;
-        CollectionAssert.AreEqual(invalid, members[0].Value.BytesValue.ToByteArray(), "A bytes value is no string.");
+        Assert.AreSequenceEqual(invalid, members[0].Value.BytesValue.ToByteArray(), "A bytes value is no string.");
         Assert.AreEqual(expected, members[1].Value.ArrayValue.Values[0].StringValue);
-        CollectionAssert.AreEqual(invalid, read.TraceId.ToByteArray());
+        Assert.AreSequenceEqual(invalid, read.TraceId.ToByteArray());
     }
 
     /// <summary>

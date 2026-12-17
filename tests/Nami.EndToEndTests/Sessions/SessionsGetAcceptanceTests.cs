@@ -8,11 +8,10 @@ namespace Nami.EndToEndTests.Sessions;
 
 /// <summary>
 ///     Finish-line item 3, sessions_get: one session with its tool calls, commands and their success, commits and test
-///     claims, on the scrubbed capture; and item 5 at the new tools. Test lane m2-acceptance until M2 lands.
+///     claims, on the scrubbed capture; and item 5 at the new tools.
 /// </summary>
 [TestClass]
 [TestCategory("EndToEnd")]
-[TestCategory("M2Acceptance")]
 public sealed partial class SessionsGetAcceptanceTests(TestContext context)
 {
     private static readonly string[] s_projection = [SessionId, Commits];
