@@ -7,7 +7,7 @@
       "version": "1.19.0",
       "role": "compiler",
       "tag": "latest",
-      "integrity": "sha512-kO8maPI28uG0pCU5mNK0aC5YOCn3VE7rUl00neR2zW7FpJjLzY+kBfy88Z6Lop/CQs57DOrGXKla1TIoyfoq3w==",
+      "integrity": null,
       "peerDependencies": {},
       "entrypoints": {
         "./experimental/typekit:types": {
@@ -67,11 +67,8 @@
       "version": "1.19.0",
       "role": "core library",
       "tag": "latest",
-      "integrity": "sha512-6g8iEFGpUkWmB0ySaHpnJTSM6fdstfXl0hzpyxckA6JaQq55pe3ZRzUH4D8KBtgDyFO5aCN9TrwDKn0JOmvBSg==",
-      "peerDependencies": {
-        "@typespec/streams": "^0.89.0",
-        "@typespec/compiler": "^1.19.0"
-      },
+      "integrity": null,
+      "peerDependencies": {},
       "entrypoints": {
         "./experimental/typekit:types": {
           "path": "contracts/node_modules/@typespec/http/dist/src/experimental/typekit/index.d.ts",
@@ -120,10 +117,8 @@
       "version": "1.19.0",
       "role": "schema emitter",
       "tag": "latest",
-      "integrity": "sha512-yLDev9VdbDoWyOynEc+JfzP3lcSVErlSSRm47cY3DRslypGmzdcLCI7I0l1BC/gRB41KEmJJkpcNwCrJC/YuIw==",
-      "peerDependencies": {
-        "@typespec/compiler": "^1.19.0"
-      },
+      "integrity": null,
+      "peerDependencies": {},
       "entrypoints": {
         "./testing:types": {
           "path": "contracts/node_modules/@typespec/json-schema/dist/src/testing/index.d.ts",
@@ -152,11 +147,8 @@
       "version": "1.19.0",
       "role": "core library",
       "tag": "latest",
-      "integrity": "sha512-tv201UnB3IaYKA86o3PR+njsTvUs8x51ZzHsSMHvjqbNYcskOVuIUHlZ7pSEGZg0pRRpbJfgjrL5fDpZ3/KlVg==",
-      "peerDependencies": {
-        "@typespec/http": "^1.19.0",
-        "@typespec/compiler": "^1.19.0"
-      },
+      "integrity": null,
+      "peerDependencies": {},
       "entrypoints": {
         "./testing:types": {
           "path": "contracts/node_modules/@typespec/openapi/dist/src/testing/index.d.ts",
@@ -185,17 +177,8 @@
       "version": "1.19.0",
       "role": "schema emitter",
       "tag": "latest",
-      "integrity": "sha512-rPzi0TK8n6zjeKNXFQc12NcARnAEnsoDLzFkS+3L3fNw6yql90rkMWIp4j05AWZomAnia8ZF0Cdt/S4rXr8keA==",
-      "peerDependencies": {
-        "@typespec/sse": "^0.89.0",
-        "@typespec/http": "^1.19.0",
-        "@typespec/events": "^0.89.0",
-        "@typespec/openapi": "^1.19.0",
-        "@typespec/streams": "^0.89.0",
-        "@typespec/compiler": "^1.19.0",
-        "@typespec/versioning": "^0.89.0",
-        "@typespec/json-schema": "^1.19.0"
-      },
+      "integrity": null,
+      "peerDependencies": {},
       "entrypoints": {
         "./testing:types": {
           "path": "contracts/node_modules/@typespec/openapi3/dist/src/testing/index.d.ts",
@@ -216,38 +199,6 @@
           "path": "contracts/node_modules/@typespec/openapi3/lib/main.tsp",
           "exists": true,
           "sha256": "adf2f31312ac6de6fbee975f92257d945863ac0e829031a64315ebccc22dd2ee"
-        }
-      }
-    },
-    {
-      "package": "@typespec/versioning",
-      "version": "0.89.0",
-      "role": "preview library",
-      "tag": "latest",
-      "integrity": "sha512-qjaYAOfiND6tUXWstyuLPFWAo/+kPsWNilizG0ht0w43y7zLGDA1jKzaEGbEXjzHN11goDQqDh/TwDAiuCbWpA==",
-      "peerDependencies": {
-        "@typespec/compiler": "^1.19.0"
-      },
-      "entrypoints": {
-        "./testing:types": {
-          "path": "contracts/node_modules/@typespec/versioning/dist/src/testing/index.d.ts",
-          "exists": true,
-          "sha256": "7ba914069250a8651688b98a64fa7596902b7937872c4dcd7e4568cbcd1a6fc2"
-        },
-        ".:types": {
-          "path": "contracts/node_modules/@typespec/versioning/dist/src/index.d.ts",
-          "exists": true,
-          "sha256": "48ca54211e003d6575ea113591be6f7e09fa5073fb34667bfecf19f6e7288da1"
-        },
-        ".:typespec": {
-          "path": "contracts/node_modules/@typespec/versioning/lib/main.tsp",
-          "exists": true,
-          "sha256": "9ab577a373f5c38d08c9c2bb8bb1df238f8e833f3df7e52db7fce3b42d04825a"
-        },
-        "tspMain": {
-          "path": "contracts/node_modules/@typespec/versioning/lib/main.tsp",
-          "exists": true,
-          "sha256": "9ab577a373f5c38d08c9c2bb8bb1df238f8e833f3df7e52db7fce3b42d04825a"
         }
       }
     }

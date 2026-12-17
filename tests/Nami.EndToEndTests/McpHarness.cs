@@ -3,8 +3,10 @@ using System.Text;
 using System.Text.Json;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
+using Nami.Tests;
+using Nami.Tests.Infrastructure;
 
-namespace Nami.Tests.Infrastructure;
+namespace Nami.EndToEndTests;
 
 /// <summary>
 ///     Starts the TypeScript MCP server under Bun and connects through stdio or HTTP using the .NET MCP client SDK.

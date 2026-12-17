@@ -6,7 +6,7 @@ using DuckDB.NET.Data;
 using ModelContextProtocol.Protocol;
 using Nami.Api.Contracts;
 using Nami.Tests.Infrastructure;
-using static Nami.Tests.Infrastructure.ToolAnswers;
+using static Nami.EndToEndTests.ToolAnswers;
 
 namespace Nami.EndToEndTests;
 

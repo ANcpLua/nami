@@ -10,7 +10,7 @@
     <ProjectReference Include="../../internal/nami.contracts/Nami.Api.Contracts.csproj"/>
     <ProjectReference Include="../../src/nami.collector.ingestion/nami.collector.ingestion.csproj"/>
     <PackageReference Include="Google.Protobuf"/>
-    <PackageReference Include="ModelContextProtocol"/>
+    <PackageReference Include="JetBrains.Annotations" PrivateAssets="all"/>
     <InternalsVisibleTo Include="Nami.UnitTests"/>
     <InternalsVisibleTo Include="Nami.IntegrationTests"/>
     <InternalsVisibleTo Include="Nami.EndToEndTests"/>

@@ -33,7 +33,7 @@
 
   <PropertyGroup Label="Build and test tooling">
     <!-- Fallout's 11.0.x packages are older unlisted builds, not the active release line. -->
-    <FalloutVersion>10.5.0</FalloutVersion>
+    <FalloutVersion>10.5.1</FalloutVersion>
     <!-- Fixture helpers consume Versioning; the build host compiles against Frameworks. SDK 11.0.101
          ships both assemblies at this version. -->
     <NuGetVersion>8.0.1</NuGetVersion>
