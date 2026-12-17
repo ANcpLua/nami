@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Text;
+using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Nami.Instrumentation.Generators;
 
@@ -26,6 +28,21 @@ internal static class Interceptors
 
 
         """;
+
+    /// <summary>
+    ///     Where a call can be intercepted, or null. A call in a lambda that becomes an expression tree is data, not a call:
+    ///     GetInterceptableLocation still gives a location there and the compiler accepts an interceptor for it (Roslyn of
+    ///     SDK 11.0.101, 2026-12-17), so the lambda's type decides. Every interceptor of nami asks here, and every analyzer
+    ///     finding of a call nami cannot reach.
+    /// </summary>
+    public static InterceptableLocation? LocationOf(SemanticModel model, InvocationExpressionSyntax call,
+        CancellationToken cancellationToken = default) =>
+        InExpressionTree(call, model) ? null : model.GetInterceptableLocation(call, cancellationToken);
+
+    private static bool InExpressionTree(SyntaxNode syntax, SemanticModel model) =>
+        syntax.Ancestors().OfType<LambdaExpressionSyntax>().Any(lambda =>
+            model.GetTypeInfo(lambda).ConvertedType is INamedTypeSymbol { Name: "Expression", Arity: 1 } type &&
+            type.ContainingNamespace?.ToDisplayString() == "System.Linq.Expressions");
 
     /// <summary>One intercepted call: where it is, for a reader, and the location the compiler matches.</summary>
     public static StringBuilder AppendLocation(this StringBuilder source, int version, string data, string display) =>

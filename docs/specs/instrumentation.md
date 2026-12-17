@@ -85,7 +85,7 @@ MSBuild-Ziele `buildTransitive/Nami.Instrumentation.targets` (hängt `Nami.Instr
 Projektdatei an `InterceptorsNamespaces` an und macht `NamiExport`, `IsTestProject` und `IsTestingPlatformApplication` sichtbar) sowie
 `OpenTelemetry.Exporter.OpenTelemetryProtocol` als einzige NuGet-Abhängigkeit. `samples/Nami.Uninstrumented` baut
 gegen das lokal gepackte `.nupkg` (noch nicht auf nuget.org veröffentlicht). Beide Assemblies tragen die gemeinsame
-ABI-Version (`AssemblyMetadata("Nami.Instrumentation.AbiVersion", "2")` aus
+ABI-Version (`AssemblyMetadata("Nami.Instrumentation.AbiVersion", "3")` aus
 `src/nami.instrumentation/InstrumentationAbi.cs`): passen Generator und Bibliothek nicht zusammen, hält `NAMI004`
 (Fehler, nicht abschaltbar) den Build an und nennt beide mit Version und ABI. Wohin exportiert wird, sagen die
 Umgebungsvariablen von OpenTelemetry (`OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS`,
@@ -162,7 +162,27 @@ Anwendung zurück. Sie ist in ASP.NET Core v11.0.1 `new WebApplicationBuilder(ne
 { Args = args })` und `Build` öffentlich ebenso tun; nami ruft diese beiden und trägt sich dazwischen ein, sodass
 auch die Logs aus dem Bauen ankommen. Der Test bindet das an ASP.NET Core 11.0.1 (Grundregel 2). Eine `LoggerFactory`, die mit `new` entsteht, auch als Unterklasse, erreicht kein Interceptor (sie greifen an
 Methodenaufrufen, nicht an Konstruktoren); der Build nennt sie mit `NAMI005`, ebenso eine dieser Stellen, die als
-Delegat genommen oder in einem Ausdrucksbaum geschrieben wird, und jede in einem Projekt vor C# 12. Generierter Code ruft damit neue Einstiege der Bibliothek, deshalb ist die ABI-Version 2.
+Delegat genommen oder in einem Ausdrucksbaum geschrieben wird, und jede in einem Projekt vor C# 12. Generierter Code ruft damit neue Einstiege der Bibliothek, deshalb war die ABI-Version 2 (seit den Agenten 3).
+
+**Agenten.** Microsoft.Agents.AI 1.29.0 meldet einen Lauf erst mit seinem `OpenTelemetryAgent`. Der Generator fängt
+deshalb jeden Lauf eines Agenten im Quelltext der Anwendung ab: die acht `RunAsync`- und `RunStreamingAsync`-Überladungen
+von `AIAgent`, die vier für strukturierte Antworten und die zwölf von `ChatClientAgent` mit `ChatClientAgentRunOptions`
+(die ihre Läufe mit umgewandelten Optionen an die von `AIAgent` geben, `ChatClient/ChatClientAgentCustomOptions.cs`,
+gelesen am 2026-12-17). Das erreicht jeden Agenten, ob mit `AsAIAgent`, mit `new ChatClientAgent` oder einem Builder
+gemacht. Den Span legt die Bibliothek an: nami gibt den Lauf an ein `OpenTelemetryAgent`. Eines je Agent ginge nicht:
+Jedes öffnet über einen eigenen `OpenTelemetryChatClient` eine `ActivitySource` und einen `Meter`, und 20 000 Agenten
+behielten 84 MiB (gemessen am 2026-12-17). nami hält deshalb eines je Anbieter für den ganzen Prozess, über einer Schicht,
+die jeden Lauf an den Agenten gibt, nach dem gefragt wurde (`AsyncLocal`); Id, Name und Beschreibung liest die
+Bibliothek je Lauf, den Anbieter beim Anlegen. So bleiben 20 000 Agenten unter 1 MiB. Trägt ein Agent schon ein eigenes
+`OpenTelemetryAgent` (`UseOpenTelemetry`), tritt nami zur Seite. Ein Lauf im Code der Anwendung innerhalb eines anderen
+Laufs, ohne Werkzeug dazwischen (eine Schicht, die an den Agenten unter ihr weitergibt), ist derselbe Lauf; ein Agent,
+den ein Werkzeug laufen lässt, bekommt seinen eigenen Span darunter. Das `OpenTelemetryAgent` misst seinen Lauf über
+seinen `OpenTelemetryChatClient` noch einmal mit den Metriken des Chat-Aufrufs, auf dem Meter
+`Experimental.Microsoft.Agents.AI`, markiert als `chat`, mit denselben Token-Zahlen: Summiert zählte jedes Token doppelt
+(gemessen am 2026-12-17). Die Instrumente von namis eigenem `OpenTelemetryAgent` verwirft namis Export deshalb
+(`NamiInstrumentation.WithoutMetrics`: Views gelten beim Veröffentlichen eines Instruments, auf dem Thread, der es anlegt,
+OpenTelemetry 1.22.0); ein `OpenTelemetryAgent` der Anwendung behält seine. Mit eigenem Export der Anwendung (`NAMI003`)
+oder `NamiExport=false` gilt namis View nicht. Die ABI-Version ist 3.
 
 **Wo eingeschaltet wird, und was abgefangen wird.** Ein Interceptor, an `ChatClientBuilder.Build`. Er hängt
 den `OpenTelemetryChatClient` von Microsoft.Extensions.AI als innerste Schicht ein und ruft dann das
@@ -198,10 +218,10 @@ gegen die sie geschrieben ist; fehlen sie, schaltet nami ein, und ein doppelter 
 ein fehlender unsichtbar.
 
 Welche Version als versucht gilt, pflegt niemand von Hand, soweit die Tests sie ausführen: Für Microsoft.Extensions.AI,
-OpenAI und ModelContextProtocol (nativ) und Anthropic (JIT) schreibt der Build die Version aus
+OpenAI, ModelContextProtocol und Microsoft.Agents.AI (nativ) und Anthropic (JIT) schreibt der Build die Version aus
 `Directory.Packages.props` in den Analyzer. Hebt Renovate sie an, führt das Gate desselben Pull Requests die neue
-Version aus, und erst wenn es grün ist, gilt sie. Nur A2A und Microsoft.Agents.AI, die kein Test ausführt, stehen mit
-dem Datum ihres Versuchs von Hand im Analyzer.
+Version aus, und erst wenn es grün ist, gilt sie. Nur A2A, das kein Test ausführt, steht mit dem Datum
+seines Versuchs von Hand im Analyzer.
 
 **Eine Aufrufform, die nicht gemeldet wird.** Der Build nennt sie an ihrer Stelle mit `NAMI002`. Ein Analyzer folgt
 jedem Chat-Client, der mit `new …` oder aus einer Bibliothek (`AsIChatClient()`) entsteht, durch den Quelltext der
@@ -213,8 +233,9 @@ Quelltext (eine Liste, ein Konstruktor einer Bibliothek, ein `out`-Parameter, ei
 beschrieben, oder der Container erzeugt ihn (`AddSingleton<IChatClient, …>`, `AddSingleton(typeof(…))` und ihre
 Verwandten). Sicher genannt werden `AddChatClient` und `AddKeyedChatClient` (dort baut die Bibliothek die Kette selbst),
 `Build` als Methodenverweis (baut eine Anwendung denselben Builder im selben Moment darüber und zum ersten Mal direkt, kann der
-Bau scheitern, denn nami trägt sich dann ein), ein Projekt mit C# vor Version 12 oder ohne Verweis auf `Nami.Instrumentation` und jede
-Anwendung, die Microsoft.Agents.AI referenziert (nami schaltet `invoke_agent` noch nicht ein). In diesem Repository
+Bau scheitern, denn nami trägt sich dann ein), ein Projekt mit C# vor Version 12 oder ohne Verweis auf `Nami.Instrumentation`, und für
+Microsoft.Agents.AI ein Lauf eines Agenten, den nami nicht abfangen kann: als Delegat genommen, in einem Ausdrucksbaum
+oder in einem Projekt vor C# 12. In diesem Repository
 sind Warnungen im Release-Build Fehler, eine solche Stelle hält den Build also an; `#pragma warning disable NAMI002` an
 der Stelle nimmt sie zurück.
 
@@ -276,6 +297,17 @@ der Stelle nimmt sie zurück.
   `AddOpenTelemetry().WithLogging` (mit `NamiExport=true`, wie aus einem anderen Projekt), kommt jeder genau einmal an
   (ohne die Prüfung auf den Provider waren es zwei).
 
+- `./eng/test.sh --suite Integration --filter 'FullyQualifiedName~InstrumentationAgentsTests'` (2026-12-17, macOS arm64,
+  SDK 11.0.101, Microsoft.Agents.AI 1.29.0, alle 3 grün): nativ veröffentlicht genau ein `invoke_agent planner(<id>)` als
+  Wurzel über zwei `chat` und einem `execute_tool get_forecast` je Lauf, aus `AsAIAgent`, gestreamt, mit `new
+  ChatClientAgent` über dessen eigene Überladung, mit eigenem `UseOpenTelemetry` der Anwendung und durch eine Schicht der
+  Anwendung; ein Werkzeug, das einen zweiten Agenten fragt, ergibt dessen `invoke_agent` unter `execute_tool`; vier Threads
+  ergeben 100 Läufe mit 100 `invoke_agent`- und 200 `chat`-Spans. Unter dem JIT behalten 20 000 Agenten unter 1 MiB, ein
+  strukturierter Lauf (`RunAsync<T>`) hat einen Span, und `NAMI002` steht genau am Lauf als Delegat, am Lauf im
+  Ausdrucksbaum und am `ChatClientBuilder.Build` im Ausdrucksbaum, die alle kein Interceptor erreicht. Exportiert kommen
+  die Token eines Laufs einmal an (`gen_ai.client.token.usage` nur aus `Experimental.Microsoft.Extensions.AI`, Summe der
+  Eingabe 20 für zwei Aufrufe zu je 10), ein eigenes `OpenTelemetryAgent` der Anwendung behält seine Metriken.
+
 ### Widerlegt
 
 - „Ein Modul-Initialisierer mit OTLP-Export genügt." Für MCP, A2A, HttpClient und ASP.NET Core ja. Für
@@ -300,9 +332,15 @@ der Stelle nimmt sie zurück.
 
 ## Offen
 
-- `invoke_agent` von Microsoft.Agents.AI: Der Schalter ist belegt, eingeschaltet wird er noch nicht. Der Ort
-  wäre `AIAgentBuilder.Build`; ein Agent, der mit `new ChatClientAgent(…)` entsteht, hat keinen abfangbaren
-  Aufruf (Interceptors greifen an Methodenaufrufen, nicht an Konstruktoren).
+- `invoke_agent` von Microsoft.Agents.AI: Agenten, die eine Bibliothek laufen lässt (Workflows, ein Agent als
+  Werkzeug über `AsAIFunction`), meldet nami nicht; nur Läufe im Quelltext der Anwendung werden abgefangen. Ein eigener
+  Agent der Anwendung, der in seinem `RunCoreAsync` einen anderen Agenten direkt laufen lässt, ohne Werkzeug dazwischen,
+  zählt zu dessen Lauf und bekommt keinen eigenen Span: nami kann beim Abfangen nicht unterscheiden, ob das eine Schicht
+  derselben Kette ist oder ein zweiter Agent. Beantwortet eine Schicht der Anwendung `GetService` nicht und verdeckt so
+  ein eigenes `OpenTelemetryAgent`, entstehen zwei `invoke_agent`-Spans. Ohne namis `chat`-Schicht (ein Chat-Client, der
+  nicht über `ChatClientBuilder.Build` entsteht) fehlt unter `invoke_agent` der `chat`-Span: durch namis Weiterleitung
+  sieht das `OpenTelemetryAgent` keinen `ChatClientAgent` und schaltet dessen Chat-Telemetrie nicht ein; der Build nennt
+  den Chat-Client mit `NAMI002`.
 - Unter Anthropic als Besitzer des Modellaufrufs fehlt `execute_tool` für lokale Funktionen: Microsoft.Extensions.AI
   meldet es nur mit seinem eigenen Client in der Kette. MCP-Werkzeuge melden sich weiter selbst.
 - Direkte Aufrufe an `OpenAI.Chat.ChatClient` ohne Microsoft.Extensions.AI melden nichts und werden vom Build
@@ -336,7 +374,6 @@ der Stelle nimmt sie zurück.
 - Der Span über einem Router trägt keinen Anbieter und kein angefragtes Modell, wenn der Router sie nicht nennt.
 - Wickelt die Anwendung einen gebauten Client von Hand in `new OpenTelemetryChatClient(…)`, entstehen zwei
   `chat`-Spans.
-- `NAMI002` für Microsoft.Agents.AI ist geschrieben, aber von keinem Test ausgeführt.
 - `NAMI001` bis `NAMI003` und `NAMI005` stehen im Build, nicht in der Telemetrie: Ein Agent, der nur namis Werkzeuge liest,
   sieht sie nicht.
 - Die PRD-Kriterien I1 bis I18 sind am Durchstich nicht einzeln nachgewiesen (Sampling bei nicht gesampeltem

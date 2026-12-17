@@ -23,7 +23,6 @@ namespace Nami.IntegrationTests.Compilation;
 [TestCategory("Compiler")]
 public sealed partial class InstrumentationLogsTests(TestContext context)
 {
-    private const string Logs = "/v1/logs";
     private const string Shipped = "Order 42 shipped to Lisbon";
 
     private const string LogsProgram = """
@@ -213,7 +212,7 @@ public sealed partial class InstrumentationLogsTests(TestContext context)
             .PublishAsync(true, context.CancellationToken);
         Assert.AreEqual(0, build.ExitCode, build.Output + build.Error);
 
-        await using var collector = await Collector.StartAsync(context.CancellationToken);
+        await using var collector = await OtlpCollector.StartAsync(context.CancellationToken);
 
         foreach (var (mode, exitCode) in new[] { ("factory", 0), ("host", 0), ("hostbuilder", 0), ("default", 0), ("signal", 143) })
         {
@@ -277,7 +276,7 @@ public sealed partial class InstrumentationLogsTests(TestContext context)
             Reached(build.Output),
             build.Output);
 
-        await using var collector = await Collector.StartAsync(context.CancellationToken);
+        await using var collector = await OtlpCollector.StartAsync(context.CancellationToken);
         foreach (var arguments in new[] { new[] { build.AssemblyPath }, [build.AssemblyPath, "--create"], [build.AssemblyPath, "--none"] })
         {
             collector.Clear();
@@ -311,7 +310,7 @@ public sealed partial class InstrumentationLogsTests(TestContext context)
         Assert.Contains("RunConsoleAsyncWithNamiLogs", generated);
         Assert.DoesNotContain("Program.cs(10,", generated);
 
-        await using var collector = await Collector.StartAsync(context.CancellationToken);
+        await using var collector = await OtlpCollector.StartAsync(context.CancellationToken);
         foreach (var mode in new[]
                  {
                      "console", "console-options", "start", "startasync", "provider", "provider-validating", "provider-options",
@@ -374,7 +373,7 @@ public sealed partial class InstrumentationLogsTests(TestContext context)
         // Logs alone are the application's; its spans and metrics are still nami's to export.
         Assert.DoesNotContain("NAMI003", build.Output);
 
-        await using var collector = await Collector.StartAsync(context.CancellationToken);
+        await using var collector = await OtlpCollector.StartAsync(context.CancellationToken);
         await AssertOneRecordAsync(build.AssemblyPath);
 
         // The shape of Aspire's ServiceDefaults: in its own project it stops nami's export of everything (NAMI003); in
@@ -408,44 +407,4 @@ public sealed partial class InstrumentationLogsTests(TestContext context)
         .. ReachedLines().Matches(output).Select(static match => int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture))
             .Distinct().Order()
     ];
-
-    /// <summary>An OTLP/HTTP endpoint that keeps every request's bytes by path.</summary>
-    private sealed class Collector : IAsyncDisposable
-    {
-        private readonly WebApplication _app;
-        private readonly ConcurrentQueue<(string Path, byte[] Body)> _requests = new();
-
-        private Collector(WebApplication app) => _app = app;
-
-        public string Endpoint => _app.Urls.First();
-
-        public static async Task<Collector> StartAsync(CancellationToken cancellationToken)
-        {
-            var builder = LoopbackHost.CreateBuilder();
-            builder.WebHost.ConfigureKestrel(static kestrel =>
-                kestrel.Listen(IPAddress.Loopback, 0, static http => http.Protocols = HttpProtocols.Http1));
-            var collector = new Collector(builder.Build());
-            collector._app.MapPost("/{**path}", async http =>
-            {
-                using var body = new MemoryStream();
-                await http.Request.Body.CopyToAsync(body, http.RequestAborted);
-                collector._requests.Enqueue((http.Request.Path, body.ToArray()));
-            });
-            await collector._app.StartAsync(cancellationToken);
-            return collector;
-        }
-
-        public void Clear() => _requests.Clear();
-
-        public byte[][] Bodies(string path) =>
-            [.. _requests.Where(request => request.Path == path).Select(static request => request.Body)];
-
-        public LogRecord[] LogRecords() =>
-        [
-            .. Bodies(Logs).SelectMany(static body => ExportLogsServiceRequest.Parser.ParseFrom(body).ResourceLogs)
-                .SelectMany(static resource => resource.ScopeLogs).SelectMany(static scope => scope.LogRecords)
-        ];
-
-        public ValueTask DisposeAsync() => _app.StopAndDisposeAsync(CancellationToken.None);
-    }
 }

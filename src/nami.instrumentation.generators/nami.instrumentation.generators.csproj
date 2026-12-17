@@ -33,7 +33,7 @@
        Directory.Packages.props, which Renovate raises. InstrumentationAnalyzer.s_tried names each of them. -->
   <Target Name="GeneratePinnedVersions" BeforeTargets="CoreCompile">
     <ItemGroup>
-      <_TriedByTests Include="@(PackageVersion)" Condition="'%(Identity)' == 'Anthropic' Or '%(Identity)' == 'Microsoft.Extensions.AI' Or '%(Identity)' == 'ModelContextProtocol' Or '%(Identity)' == 'OpenAI'"/>
+      <_TriedByTests Include="@(PackageVersion)" Condition="'%(Identity)' == 'Anthropic' Or '%(Identity)' == 'Microsoft.Extensions.AI' Or '%(Identity)' == 'ModelContextProtocol' Or '%(Identity)' == 'OpenAI' Or '%(Identity)' == 'Microsoft.Agents.AI'"/>
       <_TriedByTests Update="@(_TriedByTests)" Line="    public const string $([System.String]::Copy('%(Identity)').Replace('.', '_')) = &quot;%(Version)&quot;%3B"/>
       <Compile Include="$(IntermediateOutputPath)PinnedVersions.g.cs"/>
       <FileWrites Include="$(IntermediateOutputPath)PinnedVersions.g.cs"/>
