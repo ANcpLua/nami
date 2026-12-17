@@ -376,7 +376,7 @@ internal static class ToolOracle
         var endNano = TestData.Nanos(window.End);
 
         var scopes = new List<ObservedScopeCandidate>();
-        var sdks = new HashSet<ObservedSdkCandidate>();
+        var sdks = new Dictionary<ObservedSdkCandidate, ulong>();
         long examined = 0;
 
         bool MatchesScopePrefix(string? scopeName) =>
@@ -434,7 +434,7 @@ internal static class ToolOracle
                 if (!window.MatchesAttributes(span.AttributesJson, span.ResourceJson, span.SessionId))
                     continue;
                 if (DuckDbStore.TryExtractSdkFromResourceJson(span.ResourceJson) is { } sdk)
-                    sdks.Add(sdk);
+                    sdks.Observe(sdk, span.StartTimeUnixNano);
                 if (!MatchesScopePrefix(span.ScopeName))
                     continue;
                 AddScopeRecord(groups, span.ScopeName, span.ScopeVersion, span.ScopeSchemaUrl,
@@ -456,7 +456,7 @@ internal static class ToolOracle
                 if (!window.MatchesAttributes(series.AttributesJson, series.ResourceJson))
                     continue;
                 if (DuckDbStore.TryExtractSdkFromResourceJson(series.ResourceJson) is { } sdk)
-                    sdks.Add(sdk);
+                    sdks.Observe(sdk, series.LastSeenUnixNano);
                 if (!MatchesScopePrefix(series.ScopeName))
                     continue;
                 AddScopeRecord(groups, series.ScopeName, series.ScopeVersion, series.ScopeSchemaUrl,
@@ -478,7 +478,7 @@ internal static class ToolOracle
                 if (!window.MatchesAttributes(log.AttributesJson, log.ResourceJson, log.SessionId))
                     continue;
                 if (DuckDbStore.TryExtractSdkFromResourceJson(log.ResourceJson) is { } sdk)
-                    sdks.Add(sdk);
+                    sdks.Observe(sdk, time);
                 if (!MatchesScopePrefix(log.ScopeName))
                     continue;
                 AddScopeRecord(groups, log.ScopeName, log.ScopeVersion, log.ScopeSchemaUrl,
@@ -496,7 +496,7 @@ internal static class ToolOracle
                 .ThenByDescending(static r => r.SequenceNumber)
                 .FirstOrDefault();
             if (latest is not null && DuckDbStore.TryExtractSdkFromResourceJson(latest.AttributesJson) is { } sdk)
-                sdks.Add(sdk);
+                sdks.Observe(sdk, 0);
         }
 
         List<SignalActivity>? filteredSignals = null;

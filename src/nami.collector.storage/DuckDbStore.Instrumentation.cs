@@ -122,20 +122,20 @@ internal sealed partial class DuckDbStore
         "FROM scope_agg a LEFT JOIN top_names t" + ScopeJoinOn;
 
     private const string ResourceSdkSelect =
-        "SELECT DISTINCT " +
+        "SELECT " +
         "CAST(json_extract(resource_json, '$.\"telemetry.sdk.name\"') AS VARCHAR), " +
         "CAST(json_extract(resource_json, '$.\"telemetry.sdk.version\"') AS VARCHAR), " +
         "CAST(json_extract(resource_json, '$.\"telemetry.sdk.language\"') AS VARCHAR), " +
-        "CAST(json_extract(resource_json, '$.\"service.version\"') AS VARCHAR) ";
+        "CAST(json_extract(resource_json, '$.\"service.version\"') AS VARCHAR), ";
 
     private const string InstrSpansSdksSql =
-        ResourceSdkSelect + InstrSpansWindow + "AND ($3 = '[]' OR " + RecordDefiniteP3 + ") AND resource_json IS NOT NULL";
+        ResourceSdkSelect + "max(start_time_unix_nano) " + InstrSpansWindow + "AND ($3 = '[]' OR " + RecordDefiniteP3 + ") AND resource_json IS NOT NULL GROUP BY 1, 2, 3, 4";
 
     private const string InstrLogsSdksSql =
-        ResourceSdkSelect + InstrLogsWindow + "AND ($3 = '[]' OR " + RecordDefiniteP3 + ") AND resource_json IS NOT NULL";
+        ResourceSdkSelect + "max(" + LogTimeSql + ") " + InstrLogsWindow + "AND ($3 = '[]' OR " + RecordDefiniteP3 + ") AND resource_json IS NOT NULL GROUP BY 1, 2, 3, 4";
 
     private const string InstrMetricsSdksSql =
-        ResourceSdkSelect + InstrMetricsWindow + "AND ($3 = '[]' OR " + MetricDefiniteP3 + ") AND resource_json IS NOT NULL";
+        ResourceSdkSelect + "max(last_seen_unix_nano) " + InstrMetricsWindow + "AND ($3 = '[]' OR " + MetricDefiniteP3 + ") AND resource_json IS NOT NULL GROUP BY 1, 2, 3, 4";
 
     // Uniform 9-column candidate layout for C# fallback streaming:
     // (0 scope_name, 1 scope_version, 2 scope_schema_url, 3 seen, 4 raw_sample_name, 5 instrument_id,
@@ -178,7 +178,7 @@ internal sealed partial class DuckDbStore
         var includeLogs = signal is null or "logs";
 
         var scopes = new List<ObservedScopeCandidate>();
-        var sdks = new HashSet<ObservedSdkCandidate>();
+        var sdks = new Dictionary<ObservedSdkCandidate, ulong>();
         long examined = 0;
 
         if (includeTraces)
@@ -239,7 +239,7 @@ internal sealed partial class DuckDbStore
             AddParameters(fallbackCmd, snapshot.ProjectId, service, endNano, snapshot.VisibleSequence);
             using var reader = fallbackCmd.ExecuteReader();
             if (reader.Read() && TryExtractSdkFromResourceJson(DuckDbValueReader.ReadString(reader, 0)) is { } sdk)
-                sdks.Add(sdk);
+                sdks.Observe(sdk, 0);
         }
 
         List<SignalActivity>? filteredSignals = null;
@@ -312,7 +312,7 @@ internal sealed partial class DuckDbStore
         ulong startNano,
         ulong endNano,
         List<ObservedScopeCandidate> scopes,
-        HashSet<ObservedSdkCandidate> sdks,
+        Dictionary<ObservedSdkCandidate, ulong> sdks,
         CancellationToken ct)
     {
         using (var cmd = connection.CreateCommand())
@@ -354,7 +354,7 @@ internal sealed partial class DuckDbStore
                     DecodeRawJsonField(DuckDbValueReader.ReadString(reader, 2)),
                     DecodeRawJsonField(DuckDbValueReader.ReadString(reader, 3)));
                 if (sdk is not null)
-                    sdks.Add(sdk);
+                    sdks.Observe(sdk, DuckDbValueReader.Read<ulong>(reader, 4, 0));
             }
         }
     }
@@ -374,7 +374,7 @@ internal sealed partial class DuckDbStore
         ulong startNano,
         ulong signalEnd,
         List<ObservedScopeCandidate> scopes,
-        HashSet<ObservedSdkCandidate> sdks,
+        Dictionary<ObservedSdkCandidate, ulong> sdks,
         CancellationToken ct)
     {
         var groups = new Dictionary<ScopeKey, ScopeAccumulator>();
@@ -392,7 +392,7 @@ internal sealed partial class DuckDbStore
             if (filters is not null && !AttributeFilterMatcher.MatchesRecord(filters, attrsJson, resourceJson, sessionId))
                 continue;
             if (TryExtractSdkFromResourceJson(resourceJson) is { } sdk)
-                sdks.Add(sdk);
+                sdks.Observe(sdk, DuckDbValueReader.Read<ulong>(reader, 3, 0));
 
             var scopeName = DuckDbValueReader.ReadString(reader, 0);
             if (scopePrefix is not null && (scopeName is null || !scopeName.StartsWith(scopePrefix, StringComparison.Ordinal)))
@@ -492,12 +492,15 @@ internal sealed partial class DuckDbStore
     }
 
     internal static (IReadOnlyList<ObservedSdkCandidate> Sdks, bool Truncated) OrderAndCapSdks(
-        IReadOnlySet<ObservedSdkCandidate> sdks)
+        IReadOnlyDictionary<ObservedSdkCandidate, ulong> sdks)
     {
-        List<ObservedSdkCandidate> list = [.. sdks];
-        list.Sort(static (left, right) =>
+        // Most recently seen first, so the cap drops retired versions and not the one that runs now.
+        List<ObservedSdkCandidate> list = [.. sdks.Keys];
+        list.Sort((left, right) =>
         {
-            var cmp = CompareOrdinalNullsLast(left.TelemetrySdkName, right.TelemetrySdkName);
+            var cmp = sdks[right].CompareTo(sdks[left]);
+            if (cmp != 0) return cmp;
+            cmp = CompareOrdinalNullsLast(left.TelemetrySdkName, right.TelemetrySdkName);
             if (cmp != 0) return cmp;
             cmp = CompareOrdinalNullsLast(left.TelemetrySdkVersion, right.TelemetrySdkVersion);
             if (cmp != 0) return cmp;

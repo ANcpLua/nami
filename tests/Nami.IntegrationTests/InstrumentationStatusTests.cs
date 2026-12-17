@@ -390,13 +390,13 @@ public sealed class InstrumentationStatusTests(TestContext context)
         Assert.IsFalse(silentFiltered.IsError, silentFiltered.Content.GetRawText());
         Assert.AreEqual(0, silentFiltered.Content.GetProperty("coverage").GetProperty("resource_sdks").GetArrayLength());
 
-        // Part B: 18 distinct non-empty SDK tuples (+ 1 span with no SDK/version attributes) -> sorted ordinally NULLS LAST, capped at 16, truncated=true.
+        // Part B: 18 distinct non-empty SDK tuples (+ 1 span with no SDK/version attributes) -> sorted most recently seen first, capped at 16, truncated=true.
         var nowNano = TestData.Nanos(clock.GetUtcNow().AddMinutes(-1));
         var spans = new List<SpanStorageRow>
         {
             // All four SDK/version keys absent -> omitted.
             MakeSpan(100, 100, "op", nowNano, "many-sdks", "Scope", null, null, """{"service.name":"many-sdks"}"""),
-            // Only service_version present (sdk_name is NULL -> sorts NULLS LAST after named SDKs).
+            // Only service_version present (sdk_name is NULL); older than every named SDK here, so the cap drops it.
             MakeSpan(101, 101, "op", nowNano + 1, "many-sdks", "Scope", null, null,
                 """{"service.name":"many-sdks","service.version":"0.0.1"}""")
         };
@@ -414,8 +414,87 @@ public sealed class InstrumentationStatusTests(TestContext context)
         var sdks = manyCov.GetProperty("resource_sdks").EnumerateArray().ToArray();
         Assert.HasCount(16, sdks);
         Assert.IsTrue(manyCov.GetProperty("resource_sdks_truncated").GetBoolean());
-        Assert.AreEqual("sdk-01", sdks[0].GetProperty("telemetry_sdk_name").GetString());
-        Assert.AreEqual("sdk-16", sdks[15].GetProperty("telemetry_sdk_name").GetString());
+        Assert.AreEqual("sdk-17", sdks[0].GetProperty("telemetry_sdk_name").GetString());
+        Assert.AreEqual("sdk-02", sdks[15].GetProperty("telemetry_sdk_name").GetString());
+    }
+
+    [TestMethod]
+    public async Task CoverageLimits_FilteredBackdatedRecords_AreNotReportedAsNotArrived()
+    {
+        var clock = new FakeTimeProvider(TestData.s_now.AddHours(-3));
+        await using var store = new DuckDbStore(":memory:", timeProvider: clock);
+        var old = TestData.Nanos(TestData.s_now.AddHours(-2));
+        const string Resource = """{"service.name":"edge-svc","env":"prod"}""";
+
+        // Received before the window: nothing to say about arrivals in it.
+        await InsertMetricSeriesAsync(store, [
+            MakeMetric("old-m", "old.metric", "i-old", old, "old-svc", "OldMeter", null, null,
+                """{"service.name":"old-svc","env":"prod"}""", null)
+        ], context.CancellationToken);
+
+        clock.SetUtcNow(TestData.s_now);
+        await store.EnqueueAsync(new SpanBatch([
+            MakeSpan(1, 1, "backdated", old, "edge-svc", "BackdatedScope", null, null, Resource)
+        ]), context.CancellationToken);
+        await InsertMetricSeriesAsync(store, [
+            MakeMetric("late-m", "late.metric", "i-late", old, "edge-svc", "LateMeter", null, null, Resource, null)
+        ], context.CancellationToken);
+        var snapshot = await store.ReadSnapshotAsync(Project, ct: context.CancellationToken);
+
+        foreach (var signal in new[] { "traces", "metrics" })
+        {
+            var message = await SilentMessage("edge-svc", signal);
+            Assert.StartsWith($"No matching {signal} for edge-svc had event timestamps in the requested window (latest matching event at ", message);
+            Assert.Contains($"The service did receive {signal} in the window", message);
+            Assert.DoesNotContain("arrived for", message);
+        }
+
+        var before = await SilentMessage("old-svc", "metrics");
+        Assert.StartsWith("No matching metrics for old-svc had event timestamps in the requested window", before);
+        Assert.DoesNotContain("did receive", before);
+
+        async Task<string> SilentMessage(string service, string signal)
+        {
+            var result = await RunAsync(store, snapshot,
+                $$"""{"service":"{{service}}","signal":"{{signal}}","attributes":[{"key":"env","value":"prod"}]}""");
+            Assert.IsFalse(result.IsError, result.Content.GetRawText());
+            var limit = Assert.ContainsSingle(result.Content.GetProperty("coverage").GetProperty("coverage_limits")
+                .EnumerateArray()
+                .Where(static l => l.GetProperty("kind").GetString() == "signal_silent_in_window").ToArray());
+            return limit.GetProperty("message").GetString()!;
+        }
+    }
+
+    [TestMethod]
+    public async Task ResourceSdks_AboveTheCap_KeepTheMostRecentlySeenVersions()
+    {
+        var clock = new FakeTimeProvider(TestData.s_now);
+        await using var store = new DuckDbStore(":memory:", timeProvider: clock);
+        var t0 = TestData.Nanos(TestData.s_now.AddMinutes(-30));
+        const ulong Minute = 60_000_000_000;
+
+        // v01 sorts first by name and is the oldest; v20 sorts last and is what runs now. Each version also has
+        // one older span, so a tuple's time is its latest record and not its first.
+        var spans = new List<SpanStorageRow>();
+        for (var i = 1; i <= 20; i++)
+        {
+            var resource = $$"""{"service.name":"deploys","service.version":"v{{i:D2}}"}""";
+            spans.Add(MakeSpan(i, i, "op", t0 + (ulong)i * Minute, "deploys", "Scope", null, null, resource));
+            spans.Add(MakeSpan(100 + i, 100 + i, "op", t0 + (ulong)(21 - i), "deploys", "Scope", null, null, resource));
+        }
+
+        await store.EnqueueAsync(new SpanBatch(spans), context.CancellationToken);
+        clock.Advance(TimeSpan.FromSeconds(1));
+        var snapshot = await store.ReadSnapshotAsync(Project, ct: context.CancellationToken);
+
+        var result = await RunAsync(store, snapshot, """{"service":"deploys","since":"-1h"}""");
+        Assert.IsFalse(result.IsError, result.Content.GetRawText());
+        var coverage = result.Content.GetProperty("coverage");
+        Assert.IsTrue(coverage.GetProperty("resource_sdks_truncated").GetBoolean());
+        Assert.AreSequenceEqual(
+            Enumerable.Range(5, 16).Reverse().Select(static i => $"v{i:D2}").ToArray(),
+            coverage.GetProperty("resource_sdks").EnumerateArray()
+                .Select(static s => s.GetProperty("service_version").GetString()).ToArray());
     }
 
     [TestMethod]

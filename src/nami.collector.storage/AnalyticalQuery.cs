@@ -204,6 +204,16 @@ internal sealed record ObservedSdkCandidate(
     string? TelemetrySdkLanguage,
     string? ServiceVersion);
 
+/// <summary>Adds one sighting of an SDK tuple, keeping the latest time it was seen.</summary>
+internal static class ObservedSdks
+{
+    internal static void Observe(this Dictionary<ObservedSdkCandidate, ulong> sdks, ObservedSdkCandidate sdk, ulong seen)
+    {
+        if (!sdks.TryGetValue(sdk, out var latest) || seen > latest)
+            sdks[sdk] = seen;
+    }
+}
+
 internal sealed record ObservedScopeCandidate(
     string Signal,
     string? ScopeName,

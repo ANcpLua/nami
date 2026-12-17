@@ -43,7 +43,7 @@ When a signal shows `silent` in `sources_status`, or when an expected dependency
 Read `coverage.signals` together with `coverage.coverage_limits`:
 
 - `signal_never_seen`: nothing arrived for that signal. "Nothing arrived" does not prove the service emitted nothing — check whether OTLP export is wired for that signal (for example, `agy` `1.5.32` exports traces and logs without metrics, and `Nami.Instrumentation` `0.1.0` wires tracing and metrics without an `ILogger` OTLP bridge).
-- `signal_silent_in_window`: records exist earlier in retention (`last_seen` is set), but none arrived inside `since`. Widen `since` (for example `-24h`) or check why traffic stopped.
+- `signal_silent_in_window`: records exist earlier in retention (`last_seen` is set), but none arrived inside `since`. Widen `since` (for example `-24h`) or check why traffic stopped. With a `session_id` or `attributes` filter, traces and metrics are judged by event time, so late or clock-skewed records can have arrived; the message says whether the service received that signal in the window.
 - `signal_filtered_empty`: zero records matched the active `session_id` or `attributes` filter across retention; broaden or drop the filter to check unfiltered coverage.
 - `signal_watermark_behind`: an active signal's ingest watermark lags behind the snapshot time; wait for ingestion to catch up and query again on a fresh snapshot.
 - `signal_active_no_window_records`: records arrived recently by receipt time, but none carry event timestamps inside `[since, signalEnd)` (typically backdated or clock-skewed telemetry).

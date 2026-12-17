@@ -65,7 +65,9 @@ internal static class InstrumentationStatusTool
                     {
                         Kind = CoverageLimitKind.SignalSilentInWindow,
                         Signal = signal,
-                        Message = $"No {signal} arrived for {query.Service} in the requested window (last seen at {silent.LastSeen}; silent for {silent.SilentFor}). Nothing arrived in the window does not mean nothing happened."
+                        Message = hasRecordFilter && signal is not "logs"
+                            ? FilteredSilenceMessage(query, window, signal, silent.LastSeen)
+                            : $"No {signal} arrived for {query.Service} in the requested window (last seen at {silent.LastSeen}; silent for {silent.SilentFor}). Nothing arrived in the window does not mean nothing happened."
                     });
                 }
                 else if (!hasRecordFilter)
@@ -166,6 +168,19 @@ internal static class InstrumentationStatusTool
             ContractFields.For<ProjectedServiceCoverage>(),
             Single: true,
             PagedArrayMember: "scopes");
+    }
+
+    // Under a filter the last-seen time of spans and metric series is an event time; only the unfiltered signal has
+    // its receipt time. Late or clock-skewed records therefore look silent without having failed to arrive.
+    private static string FilteredSilenceMessage(InstrumentationStatusQueryResult query, ToolWindow window,
+        string signal, string latestEvent)
+    {
+        var message = $"No matching {signal} for {query.Service} had event timestamps in the requested window (latest matching event at {latestEvent}).";
+        var start = NamiTimeConversions.ToUnixNanoUnsigned(window.Start);
+        return query.Snapshot.Signals.Any(row =>
+            row.ServiceName == query.Service && row.Signal == signal && row.LastSeenUnixNano >= start)
+            ? $"{message} The service did receive {signal} in the window: they can be backdated or clock-skewed, or not match the filter."
+            : message;
     }
 
     private static List<ObservedScopeCandidate> OrderScopes(IReadOnlyList<ObservedScopeCandidate> scopes)
