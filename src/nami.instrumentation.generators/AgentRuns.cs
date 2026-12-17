@@ -142,6 +142,11 @@ internal static class AgentRuns
                     private static global::Microsoft.Agents.AI.AIAgent Current => s_next.Value ?? throw new global::System.InvalidOperationException(
                         "This agent belongs to nami and runs the agents nami reports. Run the agent it was asked from.");
 
+                    internal static void Clear(global::Microsoft.Agents.AI.AIAgent agent)
+                    {
+                        if (ReferenceEquals(s_next.Value, agent)) s_next.Value = null;
+                    }
+
                     // The run starts here: the agent is taken, so that an agent it runs in turn is not mistaken for it.
                     private static global::Microsoft.Agents.AI.AIAgent Take()
                     {
@@ -201,7 +206,13 @@ internal static class AgentRuns
         // A stream runs when it is enumerated, not when it is made: nami chooses the agent then, in the flow that enumerates.
         return run.Name == "RunStreamingAsync"
             ? head + $"            NamiAgentTelemetry.Stream(agent, telemetry => telemetry.RunStreamingAsync({arguments}));"
-            : head + $"            NamiAgentTelemetry.For(agent).{run.Name}{typeParameters}({arguments});";
+            : head.Replace(" =>\n", "\n") +
+              "        {\n" +
+              "            var telemetry = NamiAgentTelemetry.For(agent);\n" +
+              "            // A run that fails before it starts leaves no agent behind for the next one.\n" +
+              $"            try {{ return telemetry.{run.Name}{typeParameters}({arguments}); }}\n" +
+              "            catch { NamiAgentTarget.Clear(agent); throw; }\n" +
+              "        }";
     }
 }
 
