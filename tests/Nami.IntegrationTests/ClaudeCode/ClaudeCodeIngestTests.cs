@@ -1,6 +1,5 @@
 using System.Net;
 using System.Text;
-using System.Text.Json;
 using Google.Protobuf;
 using Nami.Api.Contracts.Common;
 using Nami.Collector.Ingestion.Configuration;
@@ -89,7 +88,7 @@ public sealed class ClaudeCodeIngestTests(TestContext context)
                       $"password={secret}-password;retry in 5 s\n" +
                       new string('é', 1024) + tail;
         var (changedEvents, changedSpans) = (0, 0);
-        var exports = ClaudeCodeCapture.Load(ClaudeCodeCapture.SignedInName).Select(export =>
+        var exports = ClaudeCodeCapture.SignedIn().Select(export =>
         {
             switch (export.Signal)
             {
@@ -343,7 +342,7 @@ public sealed class ClaudeCodeIngestTests(TestContext context)
     /// </summary>
     private async Task<string> IngestPlantedCaptureAsync()
     {
-        var planted = ClaudeCodeContent.Plant(ClaudeCodeCapture.Load(ClaudeCodeCapture.SignedInName),
+        var planted = ClaudeCodeContent.Plant(ClaudeCodeCapture.SignedIn(),
             new ContentMarkers(Sentinel, Detail, Control));
         var path = await IngestAsync(planted.Exports);
 
@@ -361,20 +360,20 @@ public sealed class ClaudeCodeIngestTests(TestContext context)
         var directory = context.TestTempDirectory ?? throw new InvalidOperationException("Missing test temp directory");
         var path = Path.Combine(directory, "nami.duckdb");
         // Retention off: the capture's timestamps are fixed and grow old.
-        await using var host = await CollectorHost.StartAsync(path, cancellationToken,
-            settings: new Dictionary<string, string?> { [CollectorConfigurationKeys.RetentionDays] = "0" });
-        foreach (var export in exports)
+        // Leaving the block stops the collector and closes its store, which waits for every queued write.
+        await using (var host = await CollectorHost.StartAsync(path, cancellationToken,
+                         settings: new Dictionary<string, string?> { [CollectorConfigurationKeys.RetentionDays] = "0" }))
         {
-            using var response = await OtlpHttp.PostAsync(host.HttpEndpoint, export.Payload, cancellationToken,
-                export.Signal);
-            var body = await response.Content.ReadAsByteArrayAsync(cancellationToken);
-            Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, Encoding.UTF8.GetString(body));
-            Assert.AreEqual(0L, Signals.PartialSuccess(export.Signal, body)?.Rejected ?? 0L,
-                Signals.PartialSuccess(export.Signal, body)?.Message);
+            foreach (var export in exports)
+            {
+                using var response = await host.PostProtobufAsync(export.Signal, export.Payload, cancellationToken);
+                var body = await response.Content.ReadAsByteArrayAsync(cancellationToken);
+                Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, Encoding.UTF8.GetString(body));
+                Assert.AreEqual(0L, Signals.PartialSuccess(export.Signal, body)?.Rejected ?? 0L,
+                    Signals.PartialSuccess(export.Signal, body)?.Message);
+            }
         }
 
-        // Disposal stops the collector and closes its store, which waits for every queued write.
-        await host.DisposeAsync();
         return path;
     }
 

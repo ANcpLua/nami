@@ -50,14 +50,14 @@ internal static class SessionTools
     internal static Task<McpHarness> StartAsync(string directory, CancellationToken cancellationToken) =>
         McpHarness.StartAsync(TestData.HostBinary, false, directory, cancellationToken, environment: s_retentionOff);
 
-    /// <summary>Fails with the tool list when M2's two tools are not offered.</summary>
+    /// <summary>Fails with the tool list when the two sessions tools are not offered.</summary>
     internal static async Task RequireSessionToolsAsync(McpHarness host, CancellationToken cancellationToken)
     {
         var tools = await host.Client.ListToolsAsync(cancellationToken: cancellationToken);
         var names = tools.Select(static tool => tool.Name).ToArray();
         var missing = s_sessionTools.Where(name => !names.Contains(name, StringComparer.Ordinal)).ToArray();
         if (missing.Length > 0)
-            Assert.Fail($"M2 has not delivered {string.Join(" and ", missing)}: tools/list offers {string.Join(", ", names)}.");
+            Assert.Fail($"Missing {string.Join(" and ", missing)}: tools/list offers {string.Join(", ", names)}.");
     }
 
     /// <summary>Calls a tool that must answer; a refusal fails the test with the refusal.</summary>

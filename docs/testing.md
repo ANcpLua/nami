@@ -418,9 +418,9 @@ runs, content sentinels) are decoded copies built in memory by `Nami.Tests/Infra
 The capture is from 16 Dec 2026 (Claude Code 2.1.348), so these tests pass absolute windows and start nami with
 `NAMI_RETENTION_DAYS=0`. The capture's README says how it is recorded again with `eng/capture/` when a Claude Code
 release changes the telemetry, and which pinned values follow.
-Two classes need no new tool and run in the gate: `ContentAtIngestTests` (EndToEnd: prompt, response and tool
-content is in the stopped engine's store as the session sent it) and `ClaudeCodeCaptureTests` (Integration: the planted
-gate runs and the content sentinels are what the acceptance tests say they are).
+Beside them, `ContentAtIngestTests` (EndToEnd) checks that prompt, response and tool content is in the stopped
+engine's store as the session sent it, and `ClaudeCodeCaptureTests` (Integration) that the planted gate runs and the
+content sentinels are what the acceptance tests say they are.
 
 ## Measurements outside the gate
 
