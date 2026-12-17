@@ -197,11 +197,7 @@ internal sealed record SentName(
 internal sealed record NamesSentQueryResult(
     SnapshotHandle Snapshot,
     IReadOnlyList<SentName> Names,
-    long EvidenceCount)
-{
-    /// <summary>A name sent by several services, in several signals or as several kinds is one name.</summary>
-    internal int CheckedCount => Names.Select(static name => name.Name).Distinct(StringComparer.Ordinal).Count();
-}
+    long EvidenceCount);
 
 internal sealed record ObservedSdkCandidate(
     string? TelemetrySdkName,

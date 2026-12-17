@@ -930,8 +930,9 @@ public sealed class HostTransportTests(TestContext context)
 
         var inFlight = 2.ToString("x32", CultureInfo.InvariantCulture);
         Assert.Contains("root_missing=true", await HeadlineAsync("traces_slowest", "{}"));
-        Assert.Contains("root missing (in-flight or incomplete trace)",
-            await HeadlineAsync("traces_get", $$"""{"trace_id":"{{inFlight}}"}"""));
+        var trace = await HeadlineAsync("traces_get", $$"""{"trace_id":"{{inFlight}}"}""");
+        Assert.Contains("root missing (in-flight or incomplete trace)", trace);
+        Assert.DoesNotContain("root_missing", trace);
     }
 
     [TestMethod]
