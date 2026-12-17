@@ -894,7 +894,7 @@ public sealed class HostTransportTests(TestContext context)
 
         var baseNano = TestData.Nanos(TimeProvider.System.GetUtcNow().AddSeconds(-10));
         // Seed 12 traces (guaranteed to exceed max_bytes=1024 in traces_slowest); make trace 1 carry 20 spans so
-        // traces_get truncates under max_bytes=1024.
+        // traces_get truncates under max_bytes=2048.
         using (var resp = await host.SendJsonAsync("traces", OtlpData.Traces(baseNano, 12), context.CancellationToken))
             Assert.AreEqual(HttpStatusCode.OK, resp.StatusCode);
 
