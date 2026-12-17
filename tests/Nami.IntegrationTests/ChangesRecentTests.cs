@@ -97,9 +97,12 @@ public sealed class ChangesRecentTests(TestContext context)
 
         await SeedVersionAsync(store, clock, "checkout", "1.0.0");
         clock.Advance(TimeSpan.FromHours(2));
+        // Same version after >15m idle must not emit a self-transition (1.0.0 -> 1.0.0).
+        await SeedVersionAsync(store, clock, "checkout", "1.0.0");
+        clock.Advance(TimeSpan.FromHours(2));
         await SeedVersionAsync(store, clock, "checkout", "2.0.0");
 
-        var changes = await RunChangesChronologicalAsync(store, clock, "{\"since\":\"-3h\"}");
+        var changes = await RunChangesChronologicalAsync(store, clock, "{\"since\":\"-5h\"}");
         Assert.AreSequenceEqual(
             new (string? From, string To)[]
             {

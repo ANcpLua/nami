@@ -247,6 +247,7 @@ internal static class ChangesRecentTool
         ToolWindow window)
     {
         var changes = new List<Change>();
+        var windowEnd = NamiTimeConversions.ToUnixNanoUnsigned(window.End);
         foreach (var service in resources.Where(r =>
                          window.Matches(r.ServiceName) && window.MatchesResource(r.AttributesJson))
                      .GroupBy(static r => r.ServiceName).OrderBy(static g => g.Key, StringComparer.Ordinal))
@@ -256,7 +257,7 @@ internal static class ChangesRecentTool
                          .ThenBy(static r => r.SequenceNumber))
             {
                 var t = resource.ObservedUnixNano;
-                if (t >= NamiTimeConversions.ToUnixNanoUnsigned(window.End)) continue;
+                if (t >= windowEnd) continue;
                 var attributes = StoredAttributeJson.Attributes(resource.AttributesJson)
                     .ToDictionary(static a => a.Key, static a => a.Value, StringComparer.Ordinal);
                 foreach (var (name, kind) in Keys(attributes.Keys))
@@ -282,7 +283,7 @@ internal static class ChangesRecentTool
                     }
 
                     var previous = state.LatestValue;
-                    if (window.Contains(t))
+                    if (value != previous && window.Contains(t))
                     {
                         changes.Add(new Change
                         {
