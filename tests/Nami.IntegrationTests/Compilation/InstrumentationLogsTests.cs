@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Net;
 using System.Text.RegularExpressions;
 using Google.Protobuf;
@@ -43,6 +44,21 @@ public sealed partial class InstrumentationLogsTests(TestContext context)
                                            host = builder.Build();
                                            factory = host.Services.GetRequiredService<ILoggerFactory>();
                                        }
+                                       else if (args[0] == "hostbuilder")
+                                       {
+                                           // HostBuilder.Build: the call is made on the HostBuilder, not on what ConfigureLogging returns.
+                                           var hostBuilder = new HostBuilder();
+                                           hostBuilder.ConfigureLogging(static logging => logging.ClearProviders().SetMinimumLevel(LogLevel.Debug));
+                                           host = hostBuilder.Build();
+                                           factory = host.Services.GetRequiredService<ILoggerFactory>();
+                                       }
+                                       else if (args[0] == "default")
+                                       {
+                                           // IHostBuilder.Build, on the default builder.
+                                           host = Host.CreateDefaultBuilder()
+                                               .ConfigureLogging(static logging => logging.ClearProviders().SetMinimumLevel(LogLevel.Debug)).Build();
+                                           factory = host.Services.GetRequiredService<ILoggerFactory>();
+                                       }
                                        else
                                        {
                                            factory = LoggerFactory.Create(static logging => logging.SetMinimumLevel(LogLevel.Debug));
@@ -60,33 +76,126 @@ public sealed partial class InstrumentationLogsTests(TestContext context)
                                        Console.WriteLine("started");
                                        if (args[0] == "signal")
                                            using (Process.Start("/bin/kill", ["-TERM", $"{Environment.ProcessId}"])) Thread.Sleep(TimeSpan.FromSeconds(30));
-                                       host?.Dispose();
-                                       factory.Dispose();
+                                       // The host's factory is the host's to dispose.
+                                       if (host is null) factory.Dispose();
+                                       else host.Dispose();
                                        """;
 
-    // WebApplication.Create and new LoggerFactory in WebProgram.
-    private static readonly string[] s_unreachedLines = ["5", "6"];
+    // The two roots of the program in OlderLanguageVersion_NamesEveryLoggingRoot.
+    private static readonly int[] s_oldLanguageLines = [4, 5];
+
+    // In ShortcutsProgram: the delegate taken of Build, the subclass of LoggerFactory and the expression tree; nameof is no use.
+    private static readonly int[] s_shortcutLines = [7, 8, 10];
+
+    // new LoggerFactory in WebProgram.
+    private static readonly int[] s_unreachedLines = [11];
 
     private const string WebProgram = """
                                       using Microsoft.AspNetCore.Builder;
                                       using Microsoft.Extensions.Logging;
 
-                                      if (args.Length > 0)
-                                          _ = WebApplication.Create(args);
+                                      // WebApplication.Create, with and without arguments, is rebuilt from CreateBuilder and Build.
+                                      var app = args switch
+                                      {
+                                          [] => WebApplication.CreateBuilder(args).Build(),
+                                          ["--create"] => WebApplication.Create(args),
+                                          _ => WebApplication.Create()
+                                      };
                                       using var own = new LoggerFactory();
-                                      var app = WebApplication.CreateBuilder(args).Build();
                                       app.Logger.LogWarning("Order {OrderId} shipped to {City}", 42, "Lisbon");
                                       Console.WriteLine("started");
                                       """;
+
+    private const string ShortcutsProgram = """
+                                            using System.Linq.Expressions;
+                                            using Microsoft.Extensions.DependencyInjection;
+                                            using Microsoft.Extensions.Hosting;
+                                            using Microsoft.Extensions.Logging;
+                                            using static Microsoft.Extensions.Logging.LoggerFactory;
+
+                                            Func<IHost> later = new HostBuilder().Build;
+                                            using var own = new OwnFactory();
+                                            _ = nameof(LoggerFactory.Create);
+                                            Expression<Func<IHost>> tree = () => Host.CreateApplicationBuilder().Build();
+                                            switch (args[0])
+                                            {
+                                                case "console":
+                                                    // Builds inside Microsoft.Extensions.Hosting; the hosted service logs and stops it.
+                                                    await new HostBuilder().ConfigureServices(static services => services.AddHostedService<Stopper>())
+                                                        .ConfigureLogging(Quiet).RunConsoleAsync();
+                                                    break;
+                                                case "console-options":
+                                                    await new HostBuilder().ConfigureServices(static services => services.AddHostedService<Stopper>())
+                                                        .ConfigureLogging(Quiet).RunConsoleAsync(static options => options.SuppressStatusMessages = true);
+                                                    break;
+                                                case "start":
+                                                    using (var host = HostingAbstractionsHostBuilderExtensions.Start(new HostBuilder().ConfigureLogging(Quiet)))
+                                                        Write(host.Services);
+                                                    break;
+                                                case "startasync":
+                                                    using (var host = await new HostBuilder().ConfigureLogging(Quiet).StartAsync())
+                                                        Write(host.Services);
+                                                    break;
+                                                case "provider":
+                                                    using (var provider = ServiceCollectionContainerBuilderExtensions.BuildServiceProvider(new ServiceCollection().AddLogging(Quiet)))
+                                                        Write(provider);
+                                                    break;
+                                                case "provider-validating":
+                                                    using (var provider = new ServiceCollection().AddLogging(Quiet).BuildServiceProvider(true))
+                                                        Write(provider);
+                                                    break;
+                                                case "provider-options":
+                                                    using (var provider = new ServiceCollection().AddLogging(Quiet).BuildServiceProvider(new ServiceProviderOptions()))
+                                                        Write(provider);
+                                                    break;
+                                                case "conditional":
+                                                    HostApplicationBuilder? builder = Host.CreateApplicationBuilder();
+                                                    builder.Logging.ClearProviders();
+                                                    using (var host = builder?.Build())
+                                                        Write(host!.Services);
+                                                    break;
+                                                case "static":
+                                                    using (var factory = Create(Quiet))
+                                                        WriteTo(factory);
+                                                    break;
+                                            }
+
+                                            Console.WriteLine("started");
+
+                                            static void Quiet(ILoggingBuilder logging) => logging.ClearProviders();
+
+                                            static void Write(IServiceProvider services) => WriteTo(services.GetRequiredService<ILoggerFactory>());
+
+                                            static void WriteTo(ILoggerFactory factory) =>
+                                                factory.CreateLogger("Fixture.Orders").LogWarning("Order {OrderId} shipped to {City}", 42, "Lisbon");
+
+                                            sealed class OwnFactory : LoggerFactory;
+
+                                            sealed class Stopper(ILogger<Stopper> logger, IHostApplicationLifetime lifetime) : BackgroundService
+                                            {
+                                                protected override Task ExecuteAsync(CancellationToken stoppingToken)
+                                                {
+                                                    logger.LogWarning("Order {OrderId} shipped to {City}", 42, "Lisbon");
+                                                    lifetime.StopApplication();
+                                                    return Task.CompletedTask;
+                                                }
+                                            }
+                                            """;
 
     private const string OwnLogsProgram = """
                                           using Microsoft.Extensions.DependencyInjection;
                                           using Microsoft.Extensions.Hosting;
                                           using Microsoft.Extensions.Logging;
+                                          using OpenTelemetry;
                                           using OpenTelemetry.Logs;
 
                                           var builder = Host.CreateApplicationBuilder();
+                                          #if SERVICES
+                                          // The shape of Aspire's ServiceDefaults.
+                                          builder.Services.AddOpenTelemetry().WithLogging(static logging => logging.AddOtlpExporter());
+                                          #else
                                           builder.Logging.AddOpenTelemetry(static logging => logging.AddOtlpExporter());
+                                          #endif
                                           using var host = builder.Build();
                                           host.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Fixture.Orders")
                                               .LogWarning("Order {OrderId} shipped to {City}", 42, "Lisbon");
@@ -106,7 +215,7 @@ public sealed partial class InstrumentationLogsTests(TestContext context)
 
         await using var collector = await Collector.StartAsync(context.CancellationToken);
 
-        foreach (var (mode, exitCode) in new[] { ("factory", 0), ("host", 0), ("signal", 143) })
+        foreach (var (mode, exitCode) in new[] { ("factory", 0), ("host", 0), ("hostbuilder", 0), ("default", 0), ("signal", 143) })
         {
             var (run, records) = await RunAsync(mode, exitCode);
             var record = Assert.ContainsSingle(records, $"{mode}: {run.Output}");
@@ -126,9 +235,12 @@ public sealed partial class InstrumentationLogsTests(TestContext context)
                 Assert.DoesNotContain("System.Net.Http", System.Text.Encoding.UTF8.GetString(metrics), mode);
         }
 
-        var (_, none) = await RunAsync("factory", 0, ("OTEL_LOGS_EXPORTER", "none"));
-        Assert.IsEmpty(none);
-        Assert.IsNotEmpty(collector.Bodies("/v1/traces"), "Only the logs are turned off.");
+        foreach (var (mode, exitCode) in new[] { ("factory", 0), ("signal", 143) })
+        {
+            var (_, none) = await RunAsync(mode, exitCode, ("OTEL_LOGS_EXPORTER", "none"));
+            Assert.IsEmpty(none, mode);
+            Assert.IsNotEmpty(collector.Bodies("/v1/traces"), $"{mode}: only the logs are turned off.");
+        }
 
         async Task<((int ExitCode, string Output, string Error) Run, LogRecord[] Records)> RunAsync(string mode, int expectedExit,
             params (string Name, string Value)[] settings)
@@ -148,6 +260,12 @@ public sealed partial class InstrumentationLogsTests(TestContext context)
     [Timeout(300_000, CooperativeCancellation = true)]
     public async Task WebApplication_LogsArrive_AndTheShapesNamiCannotReachAreNamed()
     {
+        // nami rebuilds WebApplication.Create from CreateBuilder(options) and Build, as ASP.NET Core v11.0.1 does it
+        // (src/DefaultBuilder/src/WebApplication.cs, read 2026-12-17). A raised ASP.NET Core stops here until its
+        // WebApplication.Create is read again and this version follows (docs/specs/instrumentation.md, Grundregel 2).
+        Assert.AreEqual("11.0.1", InstrumentationGeneratorTests.PackageVersion(typeof(WebApplication)),
+            "Read WebApplication.Create at the new ASP.NET Core tag; if it is still CreateBuilder(new() { Args = args }).Build(), raise this version.");
+
         await using var project = new FixtureProject("WebLogs");
         var build = await InstrumentationGeneratorTests.WithNamiPackage(project)
             .AddFrameworkReference("Microsoft.AspNetCore.App")
@@ -156,17 +274,82 @@ public sealed partial class InstrumentationLogsTests(TestContext context)
             .BuildAsync(context.CancellationToken);
         Assert.AreEqual(0, build.ExitCode, build.Output + build.Error);
         Assert.AreSequenceEqual(s_unreachedLines,
-            ReachedLines().Matches(build.Output).Select(static match => match.Groups[1].Value).Distinct().Order(StringComparer.Ordinal).ToArray(),
+            Reached(build.Output),
             build.Output);
 
         await using var collector = await Collector.StartAsync(context.CancellationToken);
-        var start = new ProcessStartInfo(ChildProcess.DotnetHost, build.AssemblyPath);
-        start.Environment["OTEL_EXPORTER_OTLP_ENDPOINT"] = collector.Endpoint;
-        var run = await ChildProcess.RunAsync(start, "the application", context.CancellationToken);
-        Assert.AreEqual(0, run.ExitCode, run.Output + run.Error);
+        foreach (var arguments in new[] { new[] { build.AssemblyPath }, [build.AssemblyPath, "--create"], [build.AssemblyPath, "--none"] })
+        {
+            collector.Clear();
+            var start = new ProcessStartInfo(ChildProcess.DotnetHost, arguments);
+            start.Environment["OTEL_EXPORTER_OTLP_ENDPOINT"] = collector.Endpoint;
+            var run = await ChildProcess.RunAsync(start, "the application", context.CancellationToken);
+            Assert.AreEqual(0, run.ExitCode, run.Output + run.Error);
 
-        var record = Assert.ContainsSingle(collector.LogRecords(), run.Output);
-        Assert.AreEqual(Shipped, record.Body.StringValue);
+            var record = Assert.ContainsSingle(collector.LogRecords(), $"{arguments.Length}: {run.Output}");
+            Assert.AreEqual(Shipped, record.Body.StringValue);
+        }
+    }
+
+    [TestMethod]
+    [Timeout(300_000, CooperativeCancellation = true)]
+    public async Task HostShortcuts_LogsArrive_AndDelegatesAreNamed()
+    {
+        await using var project = new FixtureProject("ShortcutLogs");
+        var build = await InstrumentationGeneratorTests.WithNamiPackage(project)
+            .AddPackageReference("Microsoft.Extensions.Hosting", InstrumentationGeneratorTests.PackageVersion(typeof(Host)))
+            .WithProperty("TreatWarningsAsErrors", "false")
+            .AddSource("Program.cs", ShortcutsProgram)
+            .BuildAsync(context.CancellationToken);
+        Assert.AreEqual(0, build.ExitCode, build.Output + build.Error);
+        Assert.AreSequenceEqual(s_shortcutLines,
+            Reached(build.Output),
+            build.Output);
+
+        await using var collector = await Collector.StartAsync(context.CancellationToken);
+        foreach (var mode in new[]
+                 {
+                     "console", "console-options", "start", "startasync", "provider", "provider-validating", "provider-options",
+                     "conditional", "static"
+                 })
+        {
+            collector.Clear();
+            var start = new ProcessStartInfo(ChildProcess.DotnetHost, [build.AssemblyPath, mode]);
+            start.Environment["OTEL_EXPORTER_OTLP_ENDPOINT"] = collector.Endpoint;
+            var run = await ChildProcess.RunAsync(start, $"the application ({mode})", context.CancellationToken);
+            Assert.AreEqual(0, run.ExitCode, run.Output + run.Error);
+
+            var records = collector.LogRecords();
+            _ = Assert.ContainsSingle(static record => record.Body.StringValue == Shipped, records, $"{mode}: {run.Output}");
+            // The host's own records come too: the console lifetime writes its start before the hosted service stops it.
+            if (mode == "console")
+                Assert.Contains(static record => record.Body.StringValue.StartsWith("Application started", StringComparison.Ordinal), records);
+        }
+    }
+
+    [TestMethod]
+    [Timeout(300_000, CooperativeCancellation = true)]
+    public async Task OlderLanguageVersion_NamesEveryLoggingRoot()
+    {
+        await using var project = new FixtureProject("OldLogs");
+        var build = await InstrumentationGeneratorTests.WithNamiPackage(project)
+            .AddPackageReference("Microsoft.Extensions.Hosting", InstrumentationGeneratorTests.PackageVersion(typeof(Host)))
+            .WithProperty("LangVersion", "11")
+            .WithProperty("TreatWarningsAsErrors", "false")
+            .AddSource("Program.cs", """
+                using Microsoft.Extensions.Hosting;
+                using Microsoft.Extensions.Logging;
+
+                using var host = Host.CreateApplicationBuilder().Build();
+                using var factory = LoggerFactory.Create(static _ => { });
+                """)
+            .BuildAsync(context.CancellationToken);
+
+        Assert.AreEqual(0, build.ExitCode, build.Output + build.Error);
+        Assert.AreSequenceEqual(s_oldLanguageLines,
+            Reached(build.Output),
+            build.Output);
+        Assert.Contains("in C# 12 or newer", build.Output);
     }
 
     [TestMethod]
@@ -178,6 +361,8 @@ public sealed partial class InstrumentationLogsTests(TestContext context)
             .AddPackageReference("Microsoft.Extensions.Hosting", InstrumentationGeneratorTests.PackageVersion(typeof(Host)))
             .AddPackageReference("OpenTelemetry.Exporter.OpenTelemetryProtocol",
                 InstrumentationGeneratorTests.PackageVersion(typeof(OtlpExporterOptions)))
+            .AddPackageReference("OpenTelemetry.Extensions.Hosting",
+                InstrumentationGeneratorTests.PackageVersion(typeof(OtlpExporterOptions)))
             .AddSource("Program.cs", OwnLogsProgram)
             .BuildAsync(context.CancellationToken);
         Assert.AreEqual(0, build.ExitCode, build.Output + build.Error);
@@ -185,19 +370,39 @@ public sealed partial class InstrumentationLogsTests(TestContext context)
         Assert.DoesNotContain("NAMI003", build.Output);
 
         await using var collector = await Collector.StartAsync(context.CancellationToken);
-        var start = new ProcessStartInfo(ChildProcess.DotnetHost, build.AssemblyPath);
-        start.Environment["OTEL_EXPORTER_OTLP_ENDPOINT"] = collector.Endpoint;
-        start.Environment["OTEL_EXPORTER_OTLP_PROTOCOL"] = "http/protobuf";
-        var run = await ChildProcess.RunAsync(start, "the application", context.CancellationToken);
-        Assert.AreEqual(0, run.ExitCode, run.Output + run.Error);
+        await AssertOneRecordAsync(build.AssemblyPath);
 
-        var record = Assert.ContainsSingle(collector.LogRecords(), run.Output);
-        // The application's own provider formats no message unless asked: the record is its, not nami's.
-        Assert.AreEqual("Order {OrderId} shipped to {City}", record.Body.StringValue);
+        // The shape of Aspire's ServiceDefaults: in its own project it stops nami's export of everything (NAMI003); in
+        // another project of the solution, which this build stands for with NamiExport, only the logs stay its own.
+        var services = await project.WithProperty("DefineConstants", "SERVICES").WithProperty("NamiExport", "true")
+            .BuildAsync(context.CancellationToken);
+        Assert.AreEqual(0, services.ExitCode, services.Output + services.Error);
+        await AssertOneRecordAsync(services.AssemblyPath);
+
+        async Task AssertOneRecordAsync(string assembly)
+        {
+            collector.Clear();
+            var start = new ProcessStartInfo(ChildProcess.DotnetHost, assembly);
+            start.Environment["OTEL_EXPORTER_OTLP_ENDPOINT"] = collector.Endpoint;
+            start.Environment["OTEL_EXPORTER_OTLP_PROTOCOL"] = "http/protobuf";
+            var run = await ChildProcess.RunAsync(start, "the application", context.CancellationToken);
+            Assert.AreEqual(0, run.ExitCode, run.Output + run.Error);
+
+            var record = Assert.ContainsSingle(collector.LogRecords(), run.Output);
+            // The application's own provider formats no message unless asked: the record is its, not nami's.
+            Assert.AreEqual("Order {OrderId} shipped to {City}", record.Body.StringValue);
+        }
     }
 
     [GeneratedRegex(@"Program\.cs\((\d+),\d+\): warning NAMI005: Logs not reported by nami")]
     private static partial Regex ReachedLines();
+
+    /// <summary>The lines of Program.cs that NAMI005 names, in order.</summary>
+    private static int[] Reached(string output) =>
+    [
+        .. ReachedLines().Matches(output).Select(static match => int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture))
+            .Distinct().Order()
+    ];
 
     /// <summary>An OTLP/HTTP endpoint that keeps every request's bytes by path.</summary>
     private sealed class Collector : IAsyncDisposable

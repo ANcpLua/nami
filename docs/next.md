@@ -129,10 +129,13 @@ Alexander prefers a plain list of what works, what does not and what nobody has 
   to nami too, with `AddSource("*")` and `AddMeter("*")`. The build says so (`NAMI003`); `NamiExport` decides otherwise.
 - Inside an app nami listens to everything. Nobody can choose a part of it.
 - `Nami.Instrumentation` exports the application's `ILogger` records since ABI 2 (2026-12-17): the generator adds one
-  logger provider where the app builds its host, service provider or logger factory, after the app's own setup. Not
-  reached, and named by the build with `NAMI005`: `WebApplication.Create(args)` and `new LoggerFactory(...)`. Not
-  reached and not named: a host built inside a library, and a logger factory replaced wholesale (such as Serilog's
-  `UseSerilog`).
+  logger provider where the app builds its host, service provider or logger factory, after the app's own setup: the
+  builders' `Build`, `WebApplication.Create` (rebuilt from `CreateBuilder` and `Build`, bound to ASP.NET Core 11.0.1 by
+  a test), the host builder's `RunConsoleAsync`, `Start` and `StartAsync`, `BuildServiceProvider` and
+  `LoggerFactory.Create`. Named by the build with `NAMI005`: `new LoggerFactory(...)` and its subclasses, a root taken
+  as a delegate, a root in an expression tree, and every root below C# 12. Not reached and not named: a host or
+  container built inside a library, a non-Microsoft DI container, and a logger factory replaced wholesale (such as
+  Serilog's `UseSerilog`).
 - Default 60s `OTEL_METRIC_EXPORT_INTERVAL` in `OpenTelemetry` `1.22.0` makes metrics look `silent` in short-lived
   runs (<60s) until shutdown unless configured lower (measured 2026-12-16).
 - `AddMeter("*")` exports noisy internal meters (`Private.InternalDiagnostics.System.Net.Quic.MsQuic` 32 metrics,
