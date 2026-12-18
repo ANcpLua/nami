@@ -58,18 +58,11 @@ internal static class ToolOracle
             var end = snapshot.CapturedAt;
             var start = ParseSince(ToolDispatcher.Text(input, "since") ?? ToolReadInput.SinceDefault, end);
             var service = ToolDispatcher.Text(input, "service");
-            var sessionIdFilter = name != "sessions_get" ? ToolDispatcher.Text(input, "session_id") : null;
-            var hasExplicitAttributes = input.TryGetProperty("attributes", out var attrArray) &&
-                                        attrArray.ValueKind == JsonValueKind.Array &&
-                                        attrArray.GetArrayLength() > 0;
-            var attributes = ToolDispatcher.ReadAttributeFilters(input, includeSessionId: name != "sessions_get");
+            var sessionIdFilter = ToolDispatcher.ReadSessionIdFilter(input, includeSessionId: name != "sessions_get");
+            var attributes = ToolDispatcher.ReadAttributeFilters(input);
             if (service is not null && UnknownService(snapshot, service, serviceRequired: name == "instrumentation_status") is { } unknown)
                 return unknown;
-            var window = ToolDispatcher.BuildWindow(snapshot.Signals, start, end, service, attributes) with
-            {
-                SessionIdFilter = sessionIdFilter,
-                HasExplicitAttributes = hasExplicitAttributes
-            };
+            var window = ToolDispatcher.BuildWindow(snapshot.Signals, start, end, service, attributes, sessionIdFilter);
             if (!ToolDispatcher.TryReadProjectionAndBudget(input, out var fields, out var maxBytes, out refusal))
                 return refusal;
 
@@ -179,7 +172,7 @@ internal static class ToolOracle
 
     private static ToolRows SourcesStatus(StorageSnapshot snapshot, ToolWindow window)
     {
-        if (window.Attributes is not { Count: > 0 })
+        if (!window.HasRecordFilters)
         {
             var services = snapshot.Signals.Select(static s => s.ServiceName)
                 .Concat(snapshot.Resources.Select(static r => r.ServiceName)).Distinct(StringComparer.Ordinal)
@@ -456,7 +449,7 @@ internal static class ToolOracle
         var includeTraces = signal is null or "traces";
         var includeMetrics = signal is null or "metrics";
         var includeLogs = signal is null or "logs";
-        var hasFilters = window.Attributes is { Count: > 0 };
+        var hasFilters = window.HasRecordFilters;
         var startNano = TestData.Nanos(window.Start);
         var endNano = TestData.Nanos(window.End);
 

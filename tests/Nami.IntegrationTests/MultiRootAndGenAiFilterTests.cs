@@ -273,6 +273,182 @@ public sealed class MultiRootAndGenAiFilterTests(TestContext context)
         Assert.AreEqual("2.0.0", change.GetProperty("to").GetString());
     }
 
+    [TestMethod]
+    public async Task ExplicitSessionIdAttribute_RemainsExactKey_AndNonStringConversationIdIsIgnored()
+    {
+        var clock = new FakeTimeProvider(s_now);
+        await using var store = new DuckDbStore(":memory:", timeProvider: clock);
+
+        var t0 = TestData.Nanos(s_now.AddMinutes(-10));
+        const ulong Millisecond = 1_000_000UL;
+        const string ParentSession = "parent-sess-1";
+        const string ChildConv = "child-conv-1";
+
+        var dualTraceId = 401.ToString("x32", CultureInfo.InvariantCulture);
+        var boolConvTraceId = 402.ToString("x32", CultureInfo.InvariantCulture);
+
+        // Span with BOTH session.id="parent-sess-1" and gen_ai.conversation.id="child-conv-1",
+        // plus a second span with non-string gen_ai.conversation.id=true.
+        await StorageTestData.SeedTraces(store, BuildTracePayload("agy",
+        [
+            MakeSpan(dualTraceId, 1.ToString("x16", CultureInfo.InvariantCulture), null,
+                "invoke_agent subagent", t0, t0 + 400 * Millisecond, 2,
+                [
+                    OtlpData.Attribute("session.id", ParentSession),
+                    OtlpData.Attribute("gen_ai.conversation.id", ChildConv)
+                ], "subagent err"),
+            MakeSpan(boolConvTraceId, 2.ToString("x16", CultureInfo.InvariantCulture), null,
+                "bool conv span", t0 + 500 * Millisecond, t0 + 700 * Millisecond, 1,
+                [BoolAttr("gen_ai.conversation.id", true)])
+        ]), context.CancellationToken);
+
+        // Exception log with only gen_ai.conversation.id="child-conv-1" (no session.id) and resource version change.
+        await StorageTestData.SeedLogs(store, BuildLogPayload("agy", t0 + 100 * Millisecond,
+            "child conv exception log",
+            [
+                OtlpData.Attribute("event.name", "exception"),
+                OtlpData.Attribute("exception.type", "ChildConvFailure"),
+                OtlpData.Attribute("gen_ai.conversation.id", ChildConv)
+            ],
+            extraResourceAttributes:
+            [
+                OtlpData.Attribute("gen_ai.conversation.id", ChildConv),
+                OtlpData.Attribute("service.version", "3.0.0")
+            ]),
+            clock, context.CancellationToken);
+
+        // Resource observation with non-string gen_ai.conversation.id=true and version change.
+        await StorageTestData.SeedLogs(store, BuildLogPayload("agy", t0 + 200 * Millisecond,
+            "bool conv resource log", [],
+            extraResourceAttributes:
+            [
+                BoolAttr("gen_ai.conversation.id", true),
+                OtlpData.Attribute("service.version", "3.1.0")
+            ]),
+            clock, context.CancellationToken);
+
+        // Metric carrying only gen_ai.conversation.id="child-conv-1".
+        await StorageTestData.SeedMetrics(store, BuildMetricPayload("agy", t0 + 150 * Millisecond,
+            "gen_ai.client.token.usage", [OtlpData.Attribute("gen_ai.conversation.id", ChildConv)]),
+            context.CancellationToken);
+
+        clock.Advance(TimeSpan.FromSeconds(1));
+        var snapshot = await store.ReadSnapshotAsync(ProjectScope.DefaultProjectId, ct: context.CancellationToken);
+
+        // 1. Explicit attributes[{key:"session.id",value:"child-conv-1"}] MUST stay exact-key across every read tool.
+        var explicitSlowest = await ToolOracle.AnswerAsync(store, "traces_slowest", snapshot,
+            $$"""{"service":"agy","attributes":[{"key":"session.id","value":"{{ChildConv}}"}],"since":"-1h"}""",
+            context.CancellationToken);
+        Assert.IsFalse(explicitSlowest.IsError, explicitSlowest.Content.GetRawText());
+        Assert.AreEqual(0, explicitSlowest.Content.GetProperty("traces").GetArrayLength());
+
+        var explicitTraceGet = await ToolOracle.AnswerAsync(store, "traces_get", snapshot,
+            $$"""{"trace_id":"{{dualTraceId}}","attributes":[{"key":"session.id","value":"{{ChildConv}}"}]}""",
+            context.CancellationToken);
+        Assert.IsTrue(explicitTraceGet.IsError);
+        Assert.AreEqual("not_found", explicitTraceGet.Content.GetProperty("code").GetString());
+
+        var explicitErrors = await ToolOracle.AnswerAsync(store, "errors_recent", snapshot,
+            $$"""{"service":"agy","attributes":[{"key":"session.id","value":"{{ChildConv}}"}],"since":"-1h"}""",
+            context.CancellationToken);
+        Assert.IsFalse(explicitErrors.IsError, explicitErrors.Content.GetRawText());
+        Assert.AreEqual(0, explicitErrors.Content.GetProperty("groups").GetArrayLength());
+
+        var explicitChanges = await ToolOracle.AnswerAsync(store, "changes_recent", snapshot,
+            $$"""{"service":"agy","attributes":[{"key":"session.id","value":"{{ChildConv}}"}],"since":"-1h"}""",
+            context.CancellationToken);
+        Assert.IsFalse(explicitChanges.IsError, explicitChanges.Content.GetRawText());
+        Assert.AreEqual(0, explicitChanges.Content.GetProperty("changes").GetArrayLength());
+
+        var explicitInstr = await ToolOracle.AnswerAsync(store, "instrumentation_status", snapshot,
+            $$"""{"service":"agy","attributes":[{"key":"session.id","value":"{{ChildConv}}"}],"since":"-1h"}""",
+            context.CancellationToken);
+        Assert.IsFalse(explicitInstr.IsError, explicitInstr.Content.GetRawText());
+        Assert.AreEqual(0L, explicitInstr.Content.GetProperty("coverage").GetProperty("scope_count").GetInt64());
+        foreach (var sig in explicitInstr.Content.GetProperty("coverage").GetProperty("signals").EnumerateArray())
+            Assert.AreEqual("silent", sig.GetProperty("kind").GetString());
+
+        var explicitLogs = await ToolOracle.AnswerAsync(store, "logs_search", snapshot,
+            $$"""{"query":"child conv","attributes":[{"key":"session.id","value":"{{ChildConv}}"}],"since":"-1h"}""",
+            context.CancellationToken);
+        Assert.IsFalse(explicitLogs.IsError, explicitLogs.Content.GetRawText());
+        Assert.AreEqual(0, explicitLogs.Content.GetProperty("records").GetArrayLength());
+
+        var explicitSessions = await ToolOracle.AnswerAsync(store, "sessions_search", snapshot,
+            $$"""{"service":"agy","attributes":[{"key":"session.id","value":"{{ChildConv}}"}],"since":"-1h"}""",
+            context.CancellationToken);
+        Assert.IsFalse(explicitSessions.IsError, explicitSessions.Content.GetRawText());
+        Assert.AreEqual(0, explicitSessions.Content.GetProperty("sessions").GetArrayLength());
+
+        var explicitSources = await ToolOracle.AnswerAsync(store, "sources_status", snapshot,
+            $$"""{"service":"agy","attributes":[{"key":"session.id","value":"{{ChildConv}}"}],"since":"-1h"}""",
+            context.CancellationToken);
+        Assert.IsFalse(explicitSources.IsError, explicitSources.Content.GetRawText());
+        foreach (var svc in explicitSources.Content.GetProperty("services").EnumerateArray())
+        {
+            foreach (var sig in svc.GetProperty("signals").EnumerateArray())
+                Assert.AreEqual("silent", sig.GetProperty("kind").GetString());
+        }
+
+        var explicitConventions = await ToolOracle.AnswerAsync(store, "conventions_check", snapshot,
+            $$"""{"service":"agy","attributes":[{"key":"session.id","value":"{{ChildConv}}"}],"since":"-1h"}""",
+            context.CancellationToken);
+        Assert.IsFalse(explicitConventions.IsError, explicitConventions.Content.GetRawText());
+        Assert.AreEqual(0, explicitConventions.Content.GetProperty("names").GetArrayLength());
+
+        // 2. Combining top-level session_id with explicit attributes[{key:"session.id",...}] ANDs both predicates:
+        //    ChildConv fails (no literal session.id="child-conv-1"), while ParentSession succeeds.
+        var combinedSlowest = await ToolOracle.AnswerAsync(store, "traces_slowest", snapshot,
+            $$"""{"service":"agy","session_id":"{{ChildConv}}","attributes":[{"key":"session.id","value":"{{ChildConv}}"}],"since":"-1h"}""",
+            context.CancellationToken);
+        Assert.IsFalse(combinedSlowest.IsError, combinedSlowest.Content.GetRawText());
+        Assert.AreEqual(0, combinedSlowest.Content.GetProperty("traces").GetArrayLength());
+
+        var positiveCombined = await ToolOracle.AnswerAsync(store, "traces_slowest", snapshot,
+            $$"""{"service":"agy","session_id":"{{ParentSession}}","attributes":[{"key":"session.id","value":"{{ParentSession}}"}],"since":"-1h"}""",
+            context.CancellationToken);
+        Assert.IsFalse(positiveCombined.IsError, positiveCombined.Content.GetRawText());
+        Assert.AreEqual(dualTraceId, Assert.ContainsSingle(
+            positiveCombined.Content.GetProperty("traces").EnumerateArray().ToArray()).GetProperty("trace_id").GetString());
+
+        // 3. Top-level session_id shorthand STILL matches gen_ai.conversation.id="child-conv-1" across spans and logs.
+        var shorthandSlowest = await ToolOracle.AnswerAsync(store, "traces_slowest", snapshot,
+            $$"""{"service":"agy","session_id":"{{ChildConv}}","since":"-1h"}""", context.CancellationToken);
+        Assert.IsFalse(shorthandSlowest.IsError, shorthandSlowest.Content.GetRawText());
+        Assert.AreEqual(dualTraceId, Assert.ContainsSingle(
+            shorthandSlowest.Content.GetProperty("traces").EnumerateArray().ToArray()).GetProperty("trace_id").GetString());
+
+        var shorthandErrors = await ToolOracle.AnswerAsync(store, "errors_recent", snapshot,
+            $$"""{"service":"agy","session_id":"{{ChildConv}}","since":"-1h"}""", context.CancellationToken);
+        Assert.IsFalse(shorthandErrors.IsError, shorthandErrors.Content.GetRawText());
+        Assert.IsGreaterThan(0, shorthandErrors.Content.GetProperty("groups").GetArrayLength());
+
+        // 4. Non-string gen_ai.conversation.id=true does NOT match session_id="true" in either SQL or snapshot oracle.
+        var boolSlowest = await ToolOracle.AnswerAsync(store, "traces_slowest", snapshot,
+            """{"service":"agy","session_id":"true","since":"-1h"}""", context.CancellationToken);
+        Assert.IsFalse(boolSlowest.IsError, boolSlowest.Content.GetRawText());
+        Assert.AreEqual(0, boolSlowest.Content.GetProperty("traces").GetArrayLength());
+
+        var boolTraceGet = await ToolOracle.AnswerAsync(store, "traces_get", snapshot,
+            $$"""{"trace_id":"{{boolConvTraceId}}","session_id":"true"}""", context.CancellationToken);
+        Assert.IsTrue(boolTraceGet.IsError);
+        Assert.AreEqual("not_found", boolTraceGet.Content.GetProperty("code").GetString());
+
+        var boolChanges = await ToolOracle.AnswerAsync(store, "changes_recent", snapshot,
+            """{"service":"agy","session_id":"true","since":"-1h"}""", context.CancellationToken);
+        Assert.IsFalse(boolChanges.IsError, boolChanges.Content.GetRawText());
+        Assert.AreEqual(0, boolChanges.Content.GetProperty("changes").GetArrayLength());
+
+        var boolSources = await ToolOracle.AnswerAsync(store, "sources_status", snapshot,
+            """{"service":"agy","session_id":"true","since":"-1h"}""", context.CancellationToken);
+        Assert.IsFalse(boolSources.IsError, boolSources.Content.GetRawText());
+        foreach (var svc in boolSources.Content.GetProperty("services").EnumerateArray())
+        {
+            foreach (var sig in svc.GetProperty("signals").EnumerateArray())
+                Assert.AreEqual("silent", sig.GetProperty("kind").GetString());
+        }
+    }
+
     private static JsonObject MakeSpan(
         string traceId,
         string spanId,
@@ -317,6 +493,13 @@ public sealed class MultiRootAndGenAiFilterTests(TestContext context)
                 })
             })
         }.ToJsonString();
+
+    private static JsonObject BoolAttr(string key, bool value) =>
+        new()
+        {
+            ["key"] = key,
+            ["value"] = new JsonObject { ["boolValue"] = value }
+        };
 
     private static JsonObject ArrayAttr(string key, params string[] values) =>
         new()

@@ -78,7 +78,7 @@ internal sealed partial class DuckDbStore
         DbTransaction tx,
         SnapshotHandle snapshot,
         string? service,
-        IReadOnlyList<AttributeFilter>? attributes,
+        IReadOnlyList<QueryAttributeFilter>? attributes,
         ulong startNano,
         ulong tracesEnd,
         ulong logsEnd,
