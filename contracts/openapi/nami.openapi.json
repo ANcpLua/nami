@@ -583,7 +583,7 @@
           },
           "session_id": {
             "$ref": "#/components/schemas/Common.SessionId",
-            "description": "Only telemetry carrying this session.id on the record or its resource. Shorthand for an attributes filter on session.id; combined with attributes when both are passed."
+            "description": "Only telemetry carrying this session.id or gen_ai.conversation.id on the record or its resource (so sessions listed by sessions_search, including GenAI span sessions, pivot cleanly to traces, errors, logs and coverage). Combined with attributes when both are passed."
           },
           "attributes": {
             "type": "array",
@@ -1574,6 +1574,10 @@
           "root_missing": {
             "type": "boolean",
             "description": "True when no stored span of the trace is without a parent and root_span names a parent that has not arrived: the trace is still running or incomplete, so its duration and root_span cover only what arrived. Omitted otherwise."
+          },
+          "root_count": {
+            "$ref": "#/components/schemas/Common.Count",
+            "description": "Count of parentless spans (parent_span_id absent) in this trace when more than one exists: multiple roots share one trace_id, so duration_ns spans from the earliest to the latest root and may reflect unrelated operations rather than one slow request. Omitted when 0 or 1."
           }
         },
         "unevaluatedProperties": {
@@ -2076,7 +2080,7 @@
         "properties": {
           "session_id": {
             "$ref": "#/components/schemas/Common.SessionId",
-            "description": "Only telemetry carrying this session.id on the record or its resource. Shorthand for an attributes filter on session.id; combined with attributes when both are passed."
+            "description": "Only telemetry carrying this session.id or gen_ai.conversation.id on the record or its resource (so sessions listed by sessions_search, including GenAI span sessions, pivot cleanly to traces, errors, logs and coverage). Combined with attributes when both are passed."
           },
           "attributes": {
             "type": "array",
@@ -2616,7 +2620,7 @@
             "items": {
               "$ref": "#/components/schemas/Tools.SessionUnobservedField"
             },
-            "description": "Fields of the session (SessionDetail fields included) that nami does not observe for telemetry_source: their 0, empty or absent values mean unobserved, not none. telemetry_source describes the whole session, also when its Claude Code events or GenAI spans lie outside the window or behind a filter. Empty for claude_code_logs; for genai_spans effort, efforts, cost_usd_micros, commands, commits and test_claims; for bare_logs every model, token, cost, effort and tool field."
+            "description": "Fields of the session (SessionDetail fields included) that the read records do not observe: their 0, empty or absent values mean unobserved, not none. telemetry_source describes the whole session, also when its Claude Code events or GenAI spans lie outside the window or behind a filter; when only other logs matched the active window or filter, all 15 fields are listed. Otherwise: empty for claude_code_logs when tool details were sent (commands, commits and test_claims when Bash ran without OTEL_LOG_TOOL_DETAILS=1); effort, efforts, cost_usd_micros, commands, commits and test_claims for genai_spans; all 15 model, token, cost, effort and tool fields for bare_logs."
           },
           "agent_name": {
             "type": "string",
@@ -2703,7 +2707,7 @@
             "items": {
               "$ref": "#/components/schemas/Tools.SessionUnobservedField"
             },
-            "description": "Fields of the session (SessionDetail fields included) that nami does not observe for telemetry_source: their 0, empty or absent values mean unobserved, not none. telemetry_source describes the whole session, also when its Claude Code events or GenAI spans lie outside the window or behind a filter. Empty for claude_code_logs; for genai_spans effort, efforts, cost_usd_micros, commands, commits and test_claims; for bare_logs every model, token, cost, effort and tool field."
+            "description": "Fields of the session (SessionDetail fields included) that the read records do not observe: their 0, empty or absent values mean unobserved, not none. telemetry_source describes the whole session, also when its Claude Code events or GenAI spans lie outside the window or behind a filter; when only other logs matched the active window or filter, all 15 fields are listed. Otherwise: empty for claude_code_logs when tool details were sent (commands, commits and test_claims when Bash ran without OTEL_LOG_TOOL_DETAILS=1); effort, efforts, cost_usd_micros, commands, commits and test_claims for genai_spans; all 15 model, token, cost, effort and tool fields for bare_logs."
           },
           "agent_name": {
             "type": "string",
@@ -2802,6 +2806,10 @@
           "root_missing": {
             "type": "boolean",
             "description": "True when no stored span of the trace is without a parent and the span that names the trace has a parent that has not arrived: the trace is still running or incomplete, so operation and duration_ms cover only what arrived. Omitted otherwise."
+          },
+          "root_count": {
+            "$ref": "#/components/schemas/Common.Count",
+            "description": "Count of parentless spans (parent_span_id absent) in this trace when more than one exists: multiple roots share one trace_id, so duration_ms spans from the earliest to the latest root and may reflect unrelated operations rather than one slow request. Omitted when 0 or 1."
           }
         },
         "unevaluatedProperties": {
@@ -2840,6 +2848,10 @@
           "root_missing": {
             "type": "boolean",
             "description": "True when no stored span of the trace is without a parent and root_span names a parent that has not arrived: the trace is still running or incomplete, so its duration and root_span cover only what arrived. Omitted otherwise."
+          },
+          "root_count": {
+            "$ref": "#/components/schemas/Common.Count",
+            "description": "Count of parentless spans (parent_span_id absent) in this trace when more than one exists: multiple roots share one trace_id, so duration_ns spans from the earliest to the latest root and may reflect unrelated operations rather than one slow request. Omitted when 0 or 1."
           },
           "trace_id": {
             "$ref": "#/components/schemas/Common.TraceId",
@@ -3101,7 +3113,7 @@
             "items": {
               "$ref": "#/components/schemas/Tools.SessionUnobservedField"
             },
-            "description": "Fields of the session (SessionDetail fields included) that nami does not observe for telemetry_source: their 0, empty or absent values mean unobserved, not none. telemetry_source describes the whole session, also when its Claude Code events or GenAI spans lie outside the window or behind a filter. Empty for claude_code_logs; for genai_spans effort, efforts, cost_usd_micros, commands, commits and test_claims; for bare_logs every model, token, cost, effort and tool field."
+            "description": "Fields of the session (SessionDetail fields included) that the read records do not observe: their 0, empty or absent values mean unobserved, not none. telemetry_source describes the whole session, also when its Claude Code events or GenAI spans lie outside the window or behind a filter; when only other logs matched the active window or filter, all 15 fields are listed. Otherwise: empty for claude_code_logs when tool details were sent (commands, commits and test_claims when Bash ran without OTEL_LOG_TOOL_DETAILS=1); effort, efforts, cost_usd_micros, commands, commits and test_claims for genai_spans; all 15 model, token, cost, effort and tool fields for bare_logs."
           },
           "agent_name": {
             "type": "string",
@@ -3457,6 +3469,10 @@
           "root_missing": {
             "type": "boolean",
             "description": "True when no stored span of the trace is without a parent and the span that names the trace has a parent that has not arrived: the trace is still running or incomplete, so operation and duration_ms cover only what arrived. Omitted otherwise."
+          },
+          "root_count": {
+            "$ref": "#/components/schemas/Common.Count",
+            "description": "Count of parentless spans (parent_span_id absent) in this trace when more than one exists: multiple roots share one trace_id, so duration_ms spans from the earliest to the latest root and may reflect unrelated operations rather than one slow request. Omitted when 0 or 1."
           }
         },
         "unevaluatedProperties": {
@@ -3690,7 +3706,7 @@
             "$ref": "#/components/schemas/Common.ToolReadInput"
           }
         ],
-        "description": "Rank the traces that started in the window (since, default the last hour) by duration, longest first, and return up to limit of them (default 10, at most 100) with trace ID, root operation, duration in milliseconds, start time and status (error if any span failed). Use it for latency questions; for failures start with errors_recent. operation keeps only traces whose root span has exactly this name (case-sensitive; take names from an earlier traces_slowest or traces_get answer). Pass a trace_id from the answer to traces_get for the spans."
+        "description": "Rank the traces that started in the window (since, default the last hour) by duration, longest first, and return up to limit of them (default 10, at most 100) with trace ID, root operation, duration in milliseconds, start time and status (error if any span failed). service keeps any trace that contains at least one span from that service. Use it for latency questions; for failures start with errors_recent. operation keeps only traces whose root span has exactly this name (case-sensitive; take names from an earlier traces_slowest or traces_get answer). Pass a trace_id from the answer to traces_get for the spans."
       },
       "Tools.TracesSlowestResult": {
         "type": "object",

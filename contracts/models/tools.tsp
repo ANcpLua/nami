@@ -75,7 +75,7 @@ model TracesGetResult extends ToolResult {
   trace: ProjectedTrace;
 }
 
-@doc("Rank the traces that started in the window (since, default the last hour) by duration, longest first, and return up to limit of them (default 10, at most 100) with trace ID, root operation, duration in milliseconds, start time and status (error if any span failed). Use it for latency questions; for failures start with errors_recent. operation keeps only traces whose root span has exactly this name (case-sensitive; take names from an earlier traces_slowest or traces_get answer). Pass a trace_id from the answer to traces_get for the spans.")
+@doc("Rank the traces that started in the window (since, default the last hour) by duration, longest first, and return up to limit of them (default 10, at most 100) with trace ID, root operation, duration in milliseconds, start time and status (error if any span failed). service keeps any trace that contains at least one span from that service. Use it for latency questions; for failures start with errors_recent. operation keeps only traces whose root span has exactly this name (case-sensitive; take names from an earlier traces_slowest or traces_get answer). Pass a trace_id from the answer to traces_get for the spans.")
 @jsonSchema
 model TracesSlowestInput extends ToolReadInput {
   @doc("Exact, case-sensitive name of the trace's root span, for example GET /orders/{id}. Omit for all operations.")
@@ -106,6 +106,10 @@ model SlowTrace {
   @doc("True when no stored span of the trace is without a parent and the span that names the trace has a parent that has not arrived: the trace is still running or incomplete, so operation and duration_ms cover only what arrived. Omitted otherwise.")
   @encodedName("application/json", "root_missing")
   rootMissing?: boolean;
+
+  @doc("Count of parentless spans (parent_span_id absent) in this trace when more than one exists: multiple roots share one trace_id, so duration_ms spans from the earliest to the latest root and may reflect unrelated operations rather than one slow request. Omitted when 0 or 1.")
+  @encodedName("application/json", "root_count")
+  rootCount?: Count;
 }
 
 @doc("Find log records whose body contains query as literal, case-sensitive text (not a regular expression, no wildcards), newest first, in the window (since, default the last hour). Only the body is searched, not attributes, severity or the service name; narrow by service with service, or by record and resource attributes with session_id or attributes. Each record has its timestamp, severity, body, service and, when the log was written inside a span, trace_id and span_id for traces_get. Prefer several short, distinctive queries (an error code, an exception class name) over one long sentence.")

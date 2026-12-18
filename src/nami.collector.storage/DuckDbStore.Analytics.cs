@@ -11,7 +11,9 @@ internal sealed partial class DuckDbStore
     // Compile-time constant SQL predicates for two-valued (never NULL) attribute filter evaluation in DuckDB 2.0.
     // Every filter array is passed as a single bound JSON parameter parsed via from_json; no SQL text is built at runtime.
     private const string RecordDefiniteMatchBody =
-        "((f.s AND session_id IS NOT NULL AND session_id = f.v)" +
+        "((f.s AND ((session_id IS NOT NULL AND session_id = f.v)" +
+        "   OR (attributes_json IS NOT NULL AND coalesce(json_type(json_extract(attributes_json, '$.\"gen_ai.conversation.id\"')) = 'VARCHAR' AND json_extract_string(attributes_json, '$.\"gen_ai.conversation.id\"') = f.v, FALSE))" +
+        "   OR (resource_json IS NOT NULL AND coalesce(json_type(json_extract(resource_json, '$.\"gen_ai.conversation.id\"')) = 'VARCHAR' AND json_extract_string(resource_json, '$.\"gen_ai.conversation.id\"') = f.v, FALSE))))" +
         " OR (f.e AND attributes_json IS NOT NULL AND coalesce(CASE json_type(json_extract(attributes_json, f.p))" +
         "   WHEN 'VARCHAR' THEN json_extract_string(attributes_json, f.p) = f.v" +
         "   WHEN 'BOOLEAN' THEN (CASE WHEN TRY_CAST(json_extract(attributes_json, f.p) AS BOOLEAN) THEN 'true' ELSE 'false' END) = f.v" +
@@ -38,7 +40,9 @@ internal sealed partial class DuckDbStore
         "   ELSE json_type(json_extract(resource_json, f.p)) IS NOT NULL END, FALSE)))";
 
     private const string LogAliasDefiniteMatchBody =
-        "((f.s AND l.session_id IS NOT NULL AND l.session_id = f.v)" +
+        "((f.s AND ((l.session_id IS NOT NULL AND l.session_id = f.v)" +
+        "   OR (l.attributes_json IS NOT NULL AND coalesce(json_type(json_extract(l.attributes_json, '$.\"gen_ai.conversation.id\"')) = 'VARCHAR' AND json_extract_string(l.attributes_json, '$.\"gen_ai.conversation.id\"') = f.v, FALSE))" +
+        "   OR (l.resource_json IS NOT NULL AND coalesce(json_type(json_extract(l.resource_json, '$.\"gen_ai.conversation.id\"')) = 'VARCHAR' AND json_extract_string(l.resource_json, '$.\"gen_ai.conversation.id\"') = f.v, FALSE))))" +
         " OR (f.e AND l.attributes_json IS NOT NULL AND coalesce(CASE json_type(json_extract(l.attributes_json, f.p))" +
         "   WHEN 'VARCHAR' THEN json_extract_string(l.attributes_json, f.p) = f.v" +
         "   WHEN 'BOOLEAN' THEN (CASE WHEN TRY_CAST(json_extract(l.attributes_json, f.p) AS BOOLEAN) THEN 'true' ELSE 'false' END) = f.v" +
@@ -65,7 +69,9 @@ internal sealed partial class DuckDbStore
         "   ELSE json_type(json_extract(l.resource_json, f.p)) IS NOT NULL END, FALSE)))";
 
     private const string MetricDefiniteMatchBody =
-        "((f.e AND attributes_json IS NOT NULL AND coalesce(CASE json_type(json_extract(attributes_json, f.p))" +
+        "((f.s AND ((attributes_json IS NOT NULL AND coalesce(json_type(json_extract(attributes_json, '$.\"gen_ai.conversation.id\"')) = 'VARCHAR' AND json_extract_string(attributes_json, '$.\"gen_ai.conversation.id\"') = f.v, FALSE))" +
+        "   OR (resource_json IS NOT NULL AND coalesce(json_type(json_extract(resource_json, '$.\"gen_ai.conversation.id\"')) = 'VARCHAR' AND json_extract_string(resource_json, '$.\"gen_ai.conversation.id\"') = f.v, FALSE))))" +
+        " OR (f.e AND attributes_json IS NOT NULL AND coalesce(CASE json_type(json_extract(attributes_json, f.p))" +
         "   WHEN 'VARCHAR' THEN json_extract_string(attributes_json, f.p) = f.v" +
         "   WHEN 'BOOLEAN' THEN (CASE WHEN TRY_CAST(json_extract(attributes_json, f.p) AS BOOLEAN) THEN 'true' ELSE 'false' END) = f.v" +
         "   WHEN 'OBJECT' THEN json_extract_string(json_extract(attributes_json, f.p), '$.type') = 'int'" +
@@ -91,12 +97,13 @@ internal sealed partial class DuckDbStore
         "   ELSE json_type(json_extract(resource_json, f.p)) IS NOT NULL END, FALSE)))";
 
     private const string ResourceDefiniteMatchBody =
-        "(f.e AND attributes_json IS NOT NULL AND coalesce(CASE json_type(json_extract(attributes_json, f.p))" +
+        "((f.s AND attributes_json IS NOT NULL AND coalesce(json_type(json_extract(attributes_json, '$.\"gen_ai.conversation.id\"')) = 'VARCHAR' AND json_extract_string(attributes_json, '$.\"gen_ai.conversation.id\"') = f.v, FALSE))" +
+        " OR (f.e AND attributes_json IS NOT NULL AND coalesce(CASE json_type(json_extract(attributes_json, f.p))" +
         "   WHEN 'VARCHAR' THEN json_extract_string(attributes_json, f.p) = f.v" +
         "   WHEN 'BOOLEAN' THEN (CASE WHEN TRY_CAST(json_extract(attributes_json, f.p) AS BOOLEAN) THEN 'true' ELSE 'false' END) = f.v" +
         "   WHEN 'OBJECT' THEN json_extract_string(json_extract(attributes_json, f.p), '$.type') = 'int'" +
         "     AND json_extract_string(json_extract(attributes_json, f.p), '$.value') = f.v" +
-        "   ELSE FALSE END, FALSE))";
+        "   ELSE FALSE END, FALSE)))";
 
     private const string ResourceMaybeMatchBody =
         "(" + ResourceDefiniteMatchBody +
@@ -274,12 +281,13 @@ internal sealed partial class DuckDbStore
         "    min(start_time_unix_nano) AS trace_start, " +
         "    CASE WHEN max(end_time_unix_nano) > min(start_time_unix_nano) THEN max(end_time_unix_nano) - min(start_time_unix_nano) ELSE 0::UBIGINT END AS elapsed_ns, " +
         "    CASE WHEN bool_or(status_code = 2) THEN 'error' WHEN bool_or(status_code = 1) THEN 'ok' ELSE 'unset' END AS status, " +
-        "    bool_and(parent_span_id IS NOT NULL) AND bool_or(root_rank = 0) AS root_missing " +
+        "    bool_and(parent_span_id IS NOT NULL) AND bool_or(root_rank = 0) AS root_missing, " +
+        "    count(*) FILTER (WHERE parent_span_id IS NULL) AS root_count " +
         "  FROM roots GROUP BY trace_id" +
         "), filtered AS (" +
-        "  SELECT trace_id, root_name, elapsed_ns, trace_start, status, root_missing FROM per_trace " +
+        "  SELECT trace_id, root_name, elapsed_ns, trace_start, status, root_missing, root_count FROM per_trace " +
         "  WHERE trace_start >= $3 AND trace_start < $4 AND ($5 IS NULL OR root_name = $5)" +
-        ") SELECT trace_id, root_name, elapsed_ns, trace_start, status, count(*) OVER () AS matched_count, root_missing " +
+        ") SELECT trace_id, root_name, elapsed_ns, trace_start, status, count(*) OVER () AS matched_count, root_missing, root_count " +
         "FROM filtered ORDER BY elapsed_ns DESC, trace_id ASC LIMIT $6";
 
     internal const string TracesSlowestCandidatesSql =
@@ -339,12 +347,13 @@ internal sealed partial class DuckDbStore
                      WHEN bool_or(status_code = 1) THEN 'ok'
                      ELSE 'unset' END AS status,
                 bool_and(parent_span_id IS NOT NULL) AND bool_or(root_rank = 0) AS root_missing,
+                count(*) FILTER (WHERE parent_span_id IS NULL) AS root_count,
                 coalesce(bool_or($2 IS NULL OR service_name = $2), false) AS matches_service
             FROM roots
             GROUP BY trace_id
         ),
         filtered AS (
-            SELECT trace_id, root_name, elapsed_ns, trace_start, status, root_missing
+            SELECT trace_id, root_name, elapsed_ns, trace_start, status, root_missing, root_count
             FROM per_trace
             WHERE trace_start >= $3 AND trace_start < $4
               AND matches_service
@@ -357,7 +366,8 @@ internal sealed partial class DuckDbStore
             trace_start,
             status,
             count(*) OVER () AS matched_count,
-            root_missing
+            root_missing,
+            root_count
         FROM filtered
         ORDER BY elapsed_ns DESC, trace_id ASC
         LIMIT $6
@@ -955,7 +965,8 @@ internal sealed partial class DuckDbStore
                     DuckDbValueReader.Read<ulong>(reader, 2, 0),
                     DuckDbValueReader.Read<ulong>(reader, 3, 0),
                     reader.GetString(4),
-                    reader.GetBoolean(6)));
+                    reader.GetBoolean(6),
+                    reader.GetInt64(7)));
                 matched = Convert.ToInt32(reader.GetInt64(5), CultureInfo.InvariantCulture);
             }
         }
@@ -1042,10 +1053,12 @@ internal sealed partial class DuckDbStore
             var traceEnd = 0UL;
             var hasError = false;
             var hasOk = false;
+            long rootCount = 0;
             for (var i = 0; i < list.Count; i++)
             {
                 var span = list[i];
                 ids.Add(span.SpanId);
+                if (span.ParentSpanId is null) rootCount++;
                 if (span.StartTimeUnixNano < traceStart) traceStart = span.StartTimeUnixNano;
                 if (span.EndTimeUnixNano > traceEnd) traceEnd = span.EndTimeUnixNano;
                 if (span.StatusCode == 2) hasError = true;
@@ -1074,7 +1087,8 @@ internal sealed partial class DuckDbStore
 
             var elapsed = traceEnd > traceStart ? traceEnd - traceStart : 0UL;
             var status = hasError ? "error" : hasOk ? "ok" : "unset";
-            ranked.Add(new SlowTraceCandidate(root.TraceId, root.Name, elapsed, traceStart, status, rootMissing));
+            ranked.Add(new SlowTraceCandidate(root.TraceId, root.Name, elapsed, traceStart, status, rootMissing,
+                rootCount));
         }
 
         ranked.Sort(static (left, right) =>

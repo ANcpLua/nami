@@ -34,6 +34,10 @@
                     "type": "boolean",
                     "description": "True when no stored span of the trace is without a parent and root_span names a parent that has not arrived: the trace is still running or incomplete, so its duration and root_span cover only what arrived. Omitted otherwise."
                 },
+                "rootCount": {
+                    "$ref": "#/$defs/Count",
+                    "description": "Count of parentless spans (parent_span_id absent) in this trace when more than one exists: multiple roots share one trace_id, so duration_ns spans from the earliest to the latest root and may reflect unrelated operations rather than one slow request. Omitted when 0 or 1."
+                },
                 "traceId": {
                     "$ref": "#/$defs/TraceId",
                     "description": "Trace identifier"
@@ -196,6 +200,12 @@
                 "not": {}
             },
             "description": "OpenTelemetry Span representing a single operation in a distributed trace"
+        },
+        "Count": {
+            "type": "string",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Generic non-negative counter"
         },
         "TraceId": {
             "type": "string",
@@ -435,12 +445,6 @@
                 "not": {}
             },
             "description": "Key-value attribute pair following OTel conventions"
-        },
-        "Count": {
-            "type": "string",
-            "minimum": 0,
-            "maximum": 9007199254740991,
-            "description": "Generic non-negative counter"
         },
         "SpanEvent": {
             "type": "object",

@@ -9,9 +9,12 @@ namespace Nami.Collector.Storage;
 /// </summary>
 internal static class AttributeFilterMatcher
 {
+    private const string GenAiConversationIdKey = "gen_ai.conversation.id";
+
     /// <summary>
     ///     Returns true when every filter in <paramref name="filters" /> matches the record's own attributes, its
-    ///     resource attributes, or (for <c>session.id</c>) its typed <paramref name="sessionId" /> column.
+    ///     resource attributes, or (for <c>session.id</c>) its typed <paramref name="sessionId" /> column or
+    ///     <c>gen_ai.conversation.id</c> attribute.
     /// </summary>
     internal static bool MatchesRecord(
         IReadOnlyList<AttributeFilter>? filters,
@@ -34,10 +37,16 @@ internal static class AttributeFilterMatcher
         for (var i = 0; i < filters.Count; i++)
         {
             var filter = filters[i];
-            if (filter.Key == CollectorSemanticAttributeCatalog.SessionId &&
-                sessionId is not null &&
-                string.Equals(sessionId, filter.Value, StringComparison.Ordinal))
-                continue;
+            if (filter.Key == CollectorSemanticAttributeCatalog.SessionId)
+            {
+                if ((sessionId is not null && string.Equals(sessionId, filter.Value, StringComparison.Ordinal)) ||
+                    MatchesProperty(attributesDoc, filter.Key, filter.Value) ||
+                    MatchesProperty(resourceDoc, filter.Key, filter.Value) ||
+                    MatchesProperty(attributesDoc, GenAiConversationIdKey, filter.Value) ||
+                    MatchesProperty(resourceDoc, GenAiConversationIdKey, filter.Value))
+                    continue;
+                return false;
+            }
 
             if (!MatchesProperty(attributesDoc, filter.Key, filter.Value) &&
                 !MatchesProperty(resourceDoc, filter.Key, filter.Value))
@@ -65,6 +74,14 @@ internal static class AttributeFilterMatcher
         for (var i = 0; i < filters.Count; i++)
         {
             var filter = filters[i];
+            if (filter.Key == CollectorSemanticAttributeCatalog.SessionId)
+            {
+                if (MatchesProperty(resourceDoc, filter.Key, filter.Value) ||
+                    MatchesProperty(resourceDoc, GenAiConversationIdKey, filter.Value))
+                    continue;
+                return false;
+            }
+
             if (!MatchesProperty(resourceDoc, filter.Key, filter.Value))
                 return false;
         }

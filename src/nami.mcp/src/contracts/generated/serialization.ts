@@ -172,7 +172,7 @@ export const TraceSummaryJson = {
   toJson: (value: Model.TraceSummary): Json.TraceSummary => convert(value, TraceSummaryShape, true) as Json.TraceSummary,
   fromJson: (value: Json.TraceSummary): Model.TraceSummary => convert(value, TraceSummaryShape, false) as Model.TraceSummary,
 };
-const TraceShape: Shape = { fields: [["spans", "spans", { array: () => SpanShape }], ["rootMissing", "root_missing", "boolean"], ["traceId", "trace_id", "string"], ["rootSpan", "root_span", () => SpanShape], ["spanCount", "span_count", "number"], ["durationNs", "duration_ns", { decimal: true, minimum: "0" }], ["startTime", "start_time", "string"], ["endTime", "end_time", "string"], ["services", "services", { array: "string" }], ["hasError", "has_error", "boolean"]] };
+const TraceShape: Shape = { fields: [["spans", "spans", { array: () => SpanShape }], ["rootMissing", "root_missing", "boolean"], ["rootCount", "root_count", "number"], ["traceId", "trace_id", "string"], ["rootSpan", "root_span", () => SpanShape], ["spanCount", "span_count", "number"], ["durationNs", "duration_ns", { decimal: true, minimum: "0" }], ["startTime", "start_time", "string"], ["endTime", "end_time", "string"], ["services", "services", { array: "string" }], ["hasError", "has_error", "boolean"]] };
 export const TraceJson = {
   toJson: (value: Model.Trace): Json.Trace => convert(value, TraceShape, true) as Json.Trace,
   fromJson: (value: Json.Trace): Model.Trace => convert(value, TraceShape, false) as Model.Trace,
@@ -292,7 +292,7 @@ export const TracesGetResultJson = {
   toJson: (value: Model.TracesGetResult): Json.TracesGetResult => convert(value, TracesGetResultShape, true) as Json.TracesGetResult,
   fromJson: (value: Json.TracesGetResult): Model.TracesGetResult => convert(value, TracesGetResultShape, false) as Model.TracesGetResult,
 };
-const ProjectedTraceShape: Shape = { fields: [["spans", "spans", { array: () => SpanShape }], ["rootMissing", "root_missing", "boolean"], ["traceId", "trace_id", "string"], ["rootSpan", "root_span", () => SpanShape], ["spanCount", "span_count", "number"], ["durationNs", "duration_ns", { decimal: true, minimum: "0" }], ["startTime", "start_time", "string"], ["endTime", "end_time", "string"], ["services", "services", { array: "string" }], ["hasError", "has_error", "boolean"]] };
+const ProjectedTraceShape: Shape = { fields: [["spans", "spans", { array: () => SpanShape }], ["rootMissing", "root_missing", "boolean"], ["rootCount", "root_count", "number"], ["traceId", "trace_id", "string"], ["rootSpan", "root_span", () => SpanShape], ["spanCount", "span_count", "number"], ["durationNs", "duration_ns", { decimal: true, minimum: "0" }], ["startTime", "start_time", "string"], ["endTime", "end_time", "string"], ["services", "services", { array: "string" }], ["hasError", "has_error", "boolean"]] };
 export const ProjectedTraceJson = {
   toJson: (value: Model.ProjectedTrace): Json.ProjectedTrace => convert(value, ProjectedTraceShape, true) as Json.ProjectedTrace,
   fromJson: (value: Json.ProjectedTrace): Model.ProjectedTrace => convert(value, ProjectedTraceShape, false) as Model.ProjectedTrace,
@@ -307,12 +307,12 @@ export const TracesSlowestResultJson = {
   toJson: (value: Model.TracesSlowestResult): Json.TracesSlowestResult => convert(value, TracesSlowestResultShape, true) as Json.TracesSlowestResult,
   fromJson: (value: Json.TracesSlowestResult): Model.TracesSlowestResult => convert(value, TracesSlowestResultShape, false) as Model.TracesSlowestResult,
 };
-const ProjectedSlowTraceShape: Shape = { fields: [["traceId", "trace_id", "string"], ["operation", "operation", "string"], ["durationMs", "duration_ms", "number"], ["startedAt", "started_at", "string"], ["status", "status", { union: [{ literal: "unset" }, { literal: "ok" }, { literal: "error" }] }], ["rootMissing", "root_missing", "boolean"]] };
+const ProjectedSlowTraceShape: Shape = { fields: [["traceId", "trace_id", "string"], ["operation", "operation", "string"], ["durationMs", "duration_ms", "number"], ["startedAt", "started_at", "string"], ["status", "status", { union: [{ literal: "unset" }, { literal: "ok" }, { literal: "error" }] }], ["rootMissing", "root_missing", "boolean"], ["rootCount", "root_count", "number"]] };
 export const ProjectedSlowTraceJson = {
   toJson: (value: Model.ProjectedSlowTrace): Json.ProjectedSlowTrace => convert(value, ProjectedSlowTraceShape, true) as Json.ProjectedSlowTrace,
   fromJson: (value: Json.ProjectedSlowTrace): Model.ProjectedSlowTrace => convert(value, ProjectedSlowTraceShape, false) as Model.ProjectedSlowTrace,
 };
-const SlowTraceShape: Shape = { fields: [["traceId", "trace_id", "string"], ["operation", "operation", "string"], ["durationMs", "duration_ms", "number"], ["startedAt", "started_at", "string"], ["status", "status", { union: [{ literal: "unset" }, { literal: "ok" }, { literal: "error" }] }], ["rootMissing", "root_missing", "boolean"]] };
+const SlowTraceShape: Shape = { fields: [["traceId", "trace_id", "string"], ["operation", "operation", "string"], ["durationMs", "duration_ms", "number"], ["startedAt", "started_at", "string"], ["status", "status", { union: [{ literal: "unset" }, { literal: "ok" }, { literal: "error" }] }], ["rootMissing", "root_missing", "boolean"], ["rootCount", "root_count", "number"]] };
 export const SlowTraceJson = {
   toJson: (value: Model.SlowTrace): Json.SlowTrace => convert(value, SlowTraceShape, true) as Json.SlowTrace,
   fromJson: (value: Json.SlowTrace): Model.SlowTrace => convert(value, SlowTraceShape, false) as Model.SlowTrace,

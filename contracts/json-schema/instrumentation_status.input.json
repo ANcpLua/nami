@@ -9,7 +9,7 @@
       "minLength": 1,
       "maxLength": 128,
       "pattern": "^[A-Za-z0-9._~-]*[A-Za-z0-9_~-][A-Za-z0-9._~-]*$",
-      "description": "Only telemetry carrying this session.id on the record or its resource. Shorthand for an attributes filter on session.id; combined with attributes when both are passed."
+      "description": "Only telemetry carrying this session.id or gen_ai.conversation.id on the record or its resource (so sessions listed by sessions_search, including GenAI span sessions, pivot cleanly to traces, errors, logs and coverage). Combined with attributes when both are passed."
     },
     "attributes": {
       "type": "array",

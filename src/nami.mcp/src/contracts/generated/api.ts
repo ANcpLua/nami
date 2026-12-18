@@ -272,6 +272,7 @@ export interface TraceSummary {
 export interface Trace extends TraceSummary {
   "spans": Span[];
   "rootMissing"?: boolean;
+  "rootCount"?: number;
 }
 
 export interface LogRecord {
@@ -411,6 +412,7 @@ export interface TracesGetResult extends ToolResult {
 export interface ProjectedTrace {
   "spans"?: Span[];
   "rootMissing"?: boolean;
+  "rootCount"?: number;
   "traceId"?: string;
   "rootSpan"?: Span;
   "spanCount"?: number;
@@ -437,6 +439,7 @@ export interface ProjectedSlowTrace {
   "startedAt"?: string;
   "status"?: "unset" | "ok" | "error";
   "rootMissing"?: boolean;
+  "rootCount"?: number;
 }
 
 export interface SlowTrace {
@@ -446,6 +449,7 @@ export interface SlowTrace {
   "startedAt": string;
   "status": "unset" | "ok" | "error";
   "rootMissing"?: boolean;
+  "rootCount"?: number;
 }
 
 export interface LogsSearchInput extends ToolReadInput {

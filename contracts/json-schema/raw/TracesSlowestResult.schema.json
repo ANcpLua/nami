@@ -58,6 +58,10 @@
                 "rootMissing": {
                     "type": "boolean",
                     "description": "True when no stored span of the trace is without a parent and the span that names the trace has a parent that has not arrived: the trace is still running or incomplete, so operation and duration_ms cover only what arrived. Omitted otherwise."
+                },
+                "rootCount": {
+                    "$ref": "#/$defs/Count",
+                    "description": "Count of parentless spans (parent_span_id absent) in this trace when more than one exists: multiple roots share one trace_id, so duration_ms spans from the earliest to the latest root and may reflect unrelated operations rather than one slow request. Omitted when 0 or 1."
                 }
             },
             "unevaluatedProperties": {
@@ -103,6 +107,12 @@
             "type": "string",
             "pattern": "^(?:[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|02-(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)[Tt](?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]+)?(?:[Zz]|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$",
             "description": "RFC 3339 timestamp preserved exactly as text, including fractional precision and offset. Leap seconds are not supported. Execution windows additionally require an instant representable by the telemetry store."
+        },
+        "Count": {
+            "type": "string",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Generic non-negative counter"
         },
         "Freshness": {
             "type": "object",
@@ -224,12 +234,6 @@
         "Cursor": {
             "type": "string",
             "description": "Opaque pagination cursor. Pass the `next_cursor` of one page to receive the\nnext page of the same query. Its content is not part of the contract and\nmust not be parsed or built by a client."
-        },
-        "Count": {
-            "type": "string",
-            "minimum": 0,
-            "maximum": 9007199254740991,
-            "description": "Generic non-negative counter"
         }
     }
 }
