@@ -124,6 +124,17 @@ Alexander prefers a plain list of what works, what does not and what nobody has 
   not re-measured here): all 6 C# projects built with 0 warnings and 0 errors, `GetDocument.Insider` stayed silent,
   `PaperlessUI.Vanilla` and `PaperlessUI.Blazor` both showed traces, metrics and logs `active` across 13 scopes, and
   `conventions_check` reported 0 findings across 109 and 103 names.
+- `Nami.Instrumentation` ABI 3 (`0.1.0`, packed from `fd2487d`) on `ANcpLua/Paperless` `4b5befe`, measured 2026-12-18
+  against an isolated loopback `nami` build (`Unsecured`, SDK `11.0.101`, runtime `11.0.1`, `ANcpLua.NET.Sdk` `6.2.16`):
+  - Release build with `TreatWarningsAsErrors=true` across all 8 C# projects: 0 warnings, 0 errors, 0 `NAMI001`–`NAMI005`.
+    `GetDocument.Insider` and 297 unit tests (`223` in `PaperlessREST.Tests`, `74` in `PaperlessServices.Tests`) sent 0 OTLP requests.
+  - Live `PaperlessUI.Vanilla` (17 scopes) and `PaperlessUI.Blazor` (14 scopes) reported `traces`, `metrics` and `logs`
+    `active` (`8` `ILogger` records each, carrying category scope names and `IncludeScopes` `RequestPath` attributes);
+    crashing `PaperlessREST` (exit 134 without Postgres) flushed traces, metrics, and (`Debug` rerun) `7` `ILogger` records.
+  - `Private.InternalDiagnostics.*` (`MsQuic`) came out at 0 scopes and 0 records across all 4 services (`scope_prefix="Private."`),
+    while `otel.sdk.experimental` `1.22.0` stayed present in all 4 services.
+  - `conventions_check`: `Vanilla` 85 names (0 findings), `Blazor` 73 names (0 findings), `PaperlessREST` 51/63 names
+    (1 deprecated metric `db.client.connection.max` → `db.client.connection.limit` from `Npgsql` `11.0.0`; 0 removed/unknown).
 - OTLP client-abort and transport-timeout handling (PR #53 `457a5c3`, test hardened in PR #61 `5015a61`, 2026-12-17):
   `CollectorEndpointExtensions.cs` handles client disconnects and truncated-body `BadHttpRequestException`s cleanly
   instead of logging `400` decode-error stack traces.
@@ -158,6 +169,9 @@ Alexander prefers a plain list of what works, what does not and what nobody has 
   Serilog's `UseSerilog`).
 - Default 60s `OTEL_METRIC_EXPORT_INTERVAL` in `OpenTelemetry` `1.22.0` makes metrics look `silent` in short-lived
   runs (<60s) until shutdown unless configured lower (measured 2026-12-16).
+- `NamiInstrumentation`'s `UnhandledException` handler flushes queued telemetry on crash, but does not emit the unhandled
+  exception itself as an OTLP log record: a crash outside an instrumented library (measured on `PaperlessREST` exit 134,
+  2026-12-18) reaches nami only if a library already recorded the exception on a span or log.
 - Since 2026-12-17 nami drops every `Private.InternalDiagnostics.*` meter from its export (.NET `11.0.1` names its
   private networking diagnostics so; `...System.Net.Quic.MsQuic` sent 32 metrics on Paperless on 2026-12-16).
   `otel.sdk.experimental` (`OpenTelemetry` `1.22.0`, 1 metric) stays on purpose: its processor counters carry
