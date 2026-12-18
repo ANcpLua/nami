@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Diagnostics.Metrics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -22,6 +23,7 @@ public static class NamiInstrumentation
 {
     private const string ProtocolVariable = "OTEL_EXPORTER_OTLP_PROTOCOL";
     private const string LogsExporterVariable = "OTEL_LOGS_EXPORTER";
+    private static readonly EventId s_unhandledExceptionEvent = new(0, "exception");
 
     /// <summary>How long a process that is ending waits for a collector that does not answer.</summary>
     private static readonly TimeSpan s_patience = TimeSpan.FromSeconds(5);
@@ -66,7 +68,7 @@ public static class NamiInstrumentation
                 AppDomain.CurrentDomain.ProcessExit += static (_, _) => Stop();
                 // ProcessExit is not raised after an unhandled exception, nor when a signal ends the process
                 // (.NET 11.0.1, 2026-12-16): without these the failing run is the one that leaves no trace.
-                AppDomain.CurrentDomain.UnhandledException += static (_, _) => Flush();
+                AppDomain.CurrentDomain.UnhandledException += static (_, args) => OnUnhandledException(args);
                 ReadOnlySpan<PosixSignal> endings = [PosixSignal.SIGTERM, PosixSignal.SIGINT, PosixSignal.SIGHUP];
                 foreach (var ending in endings) s_signals.Add(PosixSignalRegistration.Create(ending, OnSignal));
             }
@@ -225,6 +227,55 @@ public static class NamiInstrumentation
     private static void OnSignal(PosixSignalContext signal)
     {
         if (!signal.Cancel) Flush();
+    }
+
+    /// <summary>
+    ///     Records the unhandled exception as an OTLP log event named <c>exception</c> (which nami's
+    ///     <c>errors_recent</c> counts as a <c>log_event</c>) before flushing every buffered signal. Without this,
+    ///     a crash outside an instrumented library leaves no error record in nami.
+    /// </summary>
+    private static void OnUnhandledException(UnhandledExceptionEventArgs args)
+    {
+        try
+        {
+            RecordUnhandledException(args.ExceptionObject);
+        }
+        finally
+        {
+            Flush();
+        }
+    }
+
+    private static void RecordUnhandledException(object? exceptionObject)
+    {
+        if (s_logs is not { } logs || exceptionObject is null) return;
+        try
+        {
+            var logger = logs.CreateLogger(typeof(NamiInstrumentation).FullName ?? nameof(NamiInstrumentation));
+            switch (exceptionObject)
+            {
+                case RuntimeWrappedException wrapped:
+                    logger.Log(LogLevel.Critical, s_unhandledExceptionEvent,
+                        wrapped.WrappedException?.ToString() ?? wrapped.Message, wrapped,
+                        static (state, _) => state);
+                    break;
+                case Exception exception:
+                    logger.Log(LogLevel.Critical, s_unhandledExceptionEvent,
+                        exception.Message, exception,
+                        static (state, _) => state);
+                    break;
+                default:
+                    logger.Log(LogLevel.Critical, s_unhandledExceptionEvent,
+                        exceptionObject.ToString() ?? exceptionObject.GetType().FullName ?? "Unhandled non-exception",
+                        null,
+                        static (state, _) => state);
+                    break;
+            }
+        }
+        catch (ObjectDisposedException)
+        {
+            // Stop() already disposed the SDK concurrently while the process was ending.
+        }
     }
 
     private static void Flush()

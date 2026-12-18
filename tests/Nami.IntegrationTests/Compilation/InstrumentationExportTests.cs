@@ -16,6 +16,7 @@ namespace Nami.IntegrationTests.Compilation;
 [TestCategory("Compiler")]
 public sealed class InstrumentationExportTests(TestContext context)
 {
+    private const string Logs = "/v1/logs";
     private const string Traces = "/v1/traces";
     private const string Metrics = "/v1/metrics";
     private const string GrpcTraces = "/opentelemetry.proto.collector.trace.v1.TraceService/Export";
@@ -86,7 +87,8 @@ public sealed class InstrumentationExportTests(TestContext context)
 
             Assert.AreSequenceEqual(s_everything, await ReceivedAfterAsync("plain", 0));
             // .NET raises ProcessExit for neither of these two: 128 + SIGABRT and 128 + SIGTERM.
-            Assert.AreSequenceEqual(s_everything, await ReceivedAfterAsync("crash", 134));
+            // A crash also emits an OTLP exception log record before flushing.
+            Assert.AreSequenceEqual([Logs, .. s_everything], await ReceivedAfterAsync("crash", 134));
             Assert.AreSequenceEqual(s_everything, await ReceivedAfterAsync("signal", 143));
             // The settings of one signal come before the general ones and before nami's default protocol.
             Assert.AreSequenceEqual(new[] { GrpcTraces, Metrics }, await ReceivedAfterAsync("plain", 0,
