@@ -1,10 +1,12 @@
 name: container
-# The image, built and run. A workflow of its own, not a job of check.yml: it needs no toolchain but Docker, it
-# runs on two runners (NativeAOT does not cross-compile, so each architecture is built natively), and the gate's
-# Integration suite has no minutes to spare (ledger N79). Nothing is pushed to a registry.
+# The image, built, smoke-tested, and (on main, v* tags, or manual dispatch in ANcpLua/nami) published as a
+# multi-architecture manifest list to ghcr.io/ancplua/nami. NativeAOT does not cross-compile here, so each
+# architecture builds natively on its own runner, runs eng/scripts/container_smoke.sh on that exact image, and
+# the publish job combines the two tested digests without rebuilding.
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
 permissions:
@@ -27,6 +29,9 @@ jobs:
     name: image (${{ matrix.platform }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       # 2026-12-16: GitHub Actions shared runner IPs hit Docker Hub 401/429 pulling oven/bun.
@@ -50,13 +55,20 @@ jobs:
           sudo systemctl restart docker
           mirrors=$(docker info --format '{{.RegistryConfig.Mirrors}}')
           echo "registry mirrors: $mirrors"
-          echo "$mirrors" | grep -q 'mirror.gcr.io'
+          grep -q 'mirror.gcr.io' <<< "$mirrors"
       - name: Build
         env:
           PLATFORM: ${{ matrix.platform }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+          SHA: ${{ github.sha }}
         run: |
           docker version --format 'client {{.Client.Version}}, server {{.Server.Version}}'
-          docker build --platform "$PLATFORM" -f src/nami/Dockerfile -t nami:ci .
+          docker build --platform "$PLATFORM" -f src/nami/Dockerfile \
+            --label "org.opencontainers.image.source=$REPO_URL" \
+            --label "org.opencontainers.image.revision=$SHA" \
+            --label "org.opencontainers.image.licenses=MIT" \
+            --label "org.opencontainers.image.description=NativeAOT OpenTelemetry collector and MCP server for AI agents" \
+            -t nami:ci .
           test "$(docker image inspect nami:ci --format '{{.Os}}/{{.Architecture}}')" = "$PLATFORM"
       - name: Smoke
         run: eng/scripts/container_smoke.sh --image nami:ci --bind-ready
@@ -91,3 +103,78 @@ jobs:
         env:
           NAMI_OTLP_PROJECT_KEYS: '{"demo":[{"key":"fake-ingest-key-0001","roles":["ingest"]}]}'
         run: docker compose config --quiet
+      - name: Push tested architecture image to GHCR
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.repository == 'ANcpLua/nami'
+        env:
+          ARCH: ${{ matrix.architecture }}
+          ACTOR: ${{ github.actor }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          image_repo="ghcr.io/${REPO,,}"
+          short_sha="${SHA:0:12}"
+          arch_tag="${image_repo}:sha-${short_sha}-${ARCH}"
+          printf '%s' "$GITHUB_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          docker tag nami:ci "$arch_tag"
+          docker push "$arch_tag"
+          digest=$(docker inspect --format='{{index .RepoDigests 0}}' "$arch_tag")
+          test -n "$digest"
+          mkdir -p "$RUNNER_TEMP/digest"
+          printf '%s\n' "$digest" > "$RUNNER_TEMP/digest/${ARCH}.txt"
+          echo "pushed $digest"
+      - name: Upload architecture digest
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.repository == 'ANcpLua/nami'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: digest-${{ matrix.architecture }}
+          path: ${{ runner.temp }}/digest/${{ matrix.architecture }}.txt
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    name: publish manifest (ghcr.io/ancplua/nami)
+    needs: [image]
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.repository == 'ANcpLua/nami'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Download architecture digests
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: digest-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/digests
+      - name: Create and verify multi-architecture manifest list
+        env:
+          ACTOR: ${{ github.actor }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REF: ${{ github.ref }}
+          REF_NAME: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          image_repo="ghcr.io/${REPO,,}"
+          short_sha="${SHA:0:12}"
+          amd64=$(cat "$RUNNER_TEMP/digests/amd64.txt")
+          arm64=$(cat "$RUNNER_TEMP/digests/arm64.txt")
+          test -n "$amd64" && test -n "$arm64"
+          printf '%s' "$GITHUB_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+
+          tags=(-t "${image_repo}:sha-${short_sha}")
+          if [[ "$REF" == "refs/heads/main" ]]; then
+            tags+=(-t "${image_repo}:latest")
+          fi
+          if [[ "$REF_TYPE" == "tag" ]]; then
+            tags+=(-t "${image_repo}:${REF_NAME}")
+          fi
+
+          docker buildx imagetools create "${tags[@]}" "$amd64" "$arm64"
+          manifest=$(docker buildx imagetools inspect "${image_repo}:sha-${short_sha}")
+          echo "$manifest"
+          grep -q 'linux/amd64' <<< "$manifest"
+          grep -q 'linux/arm64' <<< "$manifest"
