@@ -401,11 +401,10 @@ internal static class TracesGetTool
     {
         if (spans.Count == 0)
             throw new ToolNotFoundException("trace_id", traceId);
-        // traces_get folds session_id into its attribute filters, so the message names it apart from attributes.
         if (!spans.Any(s =>
                 window.Matches(s.ServiceName) &&
                 window.MatchesAttributes(s.AttributesJson, s.ResourceJson, s.SessionId)))
-            throw new ToolNotFoundException("trace_id", traceId, window, sessionIdFilter: true);
+            throw new ToolNotFoundException("trace_id", traceId, window);
         var root = ToolValues.FindRootSpan(spans);
         var start = spans.Min(static s => s.StartTimeUnixNano);
         var end = spans.Max(static s => s.EndTimeUnixNano);

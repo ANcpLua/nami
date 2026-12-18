@@ -60,7 +60,7 @@ internal static class SessionsGetTool
         {
             throw examined == 0
                 ? new ToolNotFoundException("session_id", sessionId)
-                : new ToolNotFoundException("session_id", sessionId, window, sessionIdFilter: false);
+                : new ToolNotFoundException("session_id", sessionId, window);
         }
 
         return new ToolRows("session", [detail], examined, SessionsSearchTool.ResolveSignals(window),

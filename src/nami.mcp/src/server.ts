@@ -119,8 +119,14 @@ export function createServer(engine: Engine, credential: string | null = null): 
     cacheHints: { "server/discover": { ttlMs: 3600000, cacheScope: "public" },
       "tools/list": { ttlMs: 3600000, cacheScope: "public" } }, maxToolInputElements: 32768
   });
-  const answer = (name: string, data: Record<string, unknown>, error: boolean, requestedFields: ReadonlySet<string> | null = null): CallToolResult => ({
-    content: [{ type: "text", text: headline(name, data, error, requestedFields) }, { type: "text", text: JSON.stringify(data) }],
+  const answer = (
+    name: string,
+    data: Record<string, unknown>,
+    error: boolean,
+    requestedFields: ReadonlySet<string> | null = null,
+    requestedSignal: string | null = null,
+  ): CallToolResult => ({
+    content: [{ type: "text", text: headline(name, data, error, requestedFields, requestedSignal) }, { type: "text", text: JSON.stringify(data) }],
     structuredContent: data, isError: error, _meta: { contract_revision: CONTRACT_REVISION } });
   const execute = async (name: string, input: unknown, context: ServerContext): Promise<CallToolResult> => {
     const metadata = context.mcpReq._meta;
@@ -180,9 +186,13 @@ export function createServer(engine: Engine, credential: string | null = null): 
     annotations: { readOnlyHint: true, idempotentHint: true, destructiveHint: false, openWorldHint: false }
   }, async (input, context) => {
     const result = await execute(tool.name, input, context);
-    if (result.isError || !isRecord(result.structuredContent) || !isRecord(input) || !Array.isArray(input.fields))
+    if (result.isError || !isRecord(result.structuredContent) || !isRecord(input))
       return result;
-    return answer(tool.name, result.structuredContent, false, new Set(signalNames(input.fields)));
+    const requestedFields = Array.isArray(input.fields) ? new Set(signalNames(input.fields)) : null;
+    const requestedSignal = typeof input.signal === "string" ? input.signal : null;
+    if (requestedFields === null && requestedSignal === null)
+      return result;
+    return answer(tool.name, result.structuredContent, false, requestedFields, requestedSignal);
   });
   if (!framed) throw new Error("The MCP tool-call frame was not registered.");
   return server;
@@ -244,8 +254,16 @@ function isDotNetCoverage(coverage: Record<string, unknown>): boolean {
   });
 }
 
+const EMPTY_SIGNAL_LIMIT_KINDS = new Set([
+  "signal_never_seen",
+  "signal_silent_in_window",
+  "signal_filtered_empty",
+  "signal_no_matching_events_in_window",
+  "signal_active_no_window_records",
+]);
+
 /** Summarizes observed OTLP coverage, respecting projected fields and driving silence/lag wording from coverage_limits. */
-function instrumentationHeadline(result: Record<string, unknown>): string {
+function instrumentationHeadline(result: Record<string, unknown>, requestedSignal: string | null = null): string {
   const coverage = isRecord(result.coverage) ? result.coverage : {};
   const freshness = isRecord(result.freshness) ? result.freshness : {};
   const header = typeof coverage.service === "string"
@@ -313,13 +331,21 @@ function instrumentationHeadline(result: Record<string, unknown>): string {
 
   const omittedNote = omitted.length > 0 ? `${omitted.join(", ")} omitted by fields` : "";
   const body = [scopeSummary, signalsSummary, omittedNote, completenessNote].filter(Boolean).join("; ");
+  const limitsArr = Array.isArray(coverage.coverage_limits) ? coverage.coverage_limits.filter(isRecord) : undefined;
+  const emptyLimitSignals = new Set((limitsArr ?? [])
+    .filter((entry) => typeof entry.kind === "string" && EMPTY_SIGNAL_LIMIT_KINDS.has(entry.kind) && typeof entry.signal === "string")
+    .map((entry) => entry.signal as string));
   const noScopes = typeof coverage.scope_count === "number"
     ? coverage.scope_count === 0
     : scopesArr !== undefined && scopesArr.length === 0;
   const signalsArr = Array.isArray(coverage.signals) ? coverage.signals.filter(isRecord) : undefined;
   const noActiveSignal = signalsArr !== undefined && signalsArr.length > 0
-    && signalsArr.every((entry) => entry.kind !== "active" || noMatchingEvents.has(entry.signal));
-  const emptyCoverage = noScopes || noActiveSignal;
+    && signalsArr.every((entry) => entry.kind !== "active" || (typeof entry.signal === "string" && emptyLimitSignals.has(entry.signal)));
+  const allLimitsEmpty = coverage.scope_count === undefined && scopesArr === undefined && signalsArr === undefined && limitsArr !== undefined
+    && (requestedSignal !== null
+      ? emptyLimitSignals.has(requestedSignal)
+      : ["traces", "metrics", "logs"].every((signal) => emptyLimitSignals.has(signal)));
+  const emptyCoverage = noScopes || noActiveSignal || allLimitsEmpty;
   const dotnetSuffix = isDotNetCoverage(coverage) ? "; run dotnet build locally for NAMI001-NAMI005" : "";
   const next = result.next_cursor
     ? "Repeat instrumentation_status with next_cursor as cursor."
@@ -387,13 +413,15 @@ function headline(
   result: Record<string, unknown>,
   error: boolean,
   requestedFields: ReadonlySet<string> | null = null,
+  requestedSignal: string | null = null,
 ): string {
   if (error) return typeof result.message === "string" ? result.message : "Tool failed.";
   if (name === "conventions_check") return conventionsHeadline(result);
-  if (name === "instrumentation_status") return instrumentationHeadline(result);
+  if (name === "instrumentation_status") return instrumentationHeadline(result, requestedSignal);
   const freshness = isRecord(result.freshness) ? result.freshness : {};
-  const rows = Object.entries(result).flatMap(([key, value]) =>
-    key === "trace" || key === "session" ? [value] : Array.isArray(value) ? value.slice(0, 3) : []);
+  const allRows = Object.entries(result).flatMap(([key, value]) =>
+    key === "trace" || key === "session" ? [value] : Array.isArray(value) ? value : []);
+  const rows = allRows.slice(0, 3);
   const isSession = name === "sessions_search" || name === "sessions_get";
   const keys = ["service", "trace_id", "example_trace_id", "error_type", "operation", ...(name === "traces_slowest" ? ["root_missing", "root_count"] : []), "kind", "count", "session_id", ...(isSession ? ["telemetry_source"] : []), "agent_name", "model", "cost_usd_micros", "tool_call_count"];
   const details = rows.filter(isRecord).map((row) => {
@@ -405,8 +433,8 @@ function headline(
       // Cut by code points: a cut inside a surrogate pair would leave text that is not valid Unicode.
       .map(([key, value]) => `${key}=${unobserved.has(key) ? "unobserved" : [...JSON.stringify(value)].slice(0, 96).join("")}`).join(", ");
   }).filter(Boolean);
-  // Without unobserved_fields, a zero or empty projected value may mean the source or filter did not observe it.
-  const unqualified = isSession && rows.filter(isRecord).some((row) => rowHasUnqualifiedZero(name, row, requestedFields))
+  // Without unobserved_fields, a zero or empty projected value anywhere on the page may mean unobserved.
+  const unqualified = isSession && allRows.filter(isRecord).some((row) => rowHasUnqualifiedZero(name, row, requestedFields))
     ? "unobserved_fields omitted by fields, so a 0 or empty value may mean unobserved." : "";
   const empty = freshness.returned === 0;
   const next = result.next_cursor ? `Repeat ${name} with next_cursor as cursor.`

@@ -393,6 +393,9 @@ internal static class ToolDispatcher
 
 internal readonly partial record struct ToolWindow
 {
+    internal string? SessionIdFilter { get; init; }
+    internal bool HasExplicitAttributes { get; init; }
+
     internal bool Matches(string? service) => Service is null || Service == service;
 
     internal bool MatchesAttributes(string? attributesJson, string? resourceJson, string? sessionId = null) =>
@@ -432,12 +435,12 @@ internal sealed class ToolNotFoundException : Exception
     }
 
     /// <summary>
-    ///     Records of the resource are retained, but the window's service or attribute filters excluded every one of
-    ///     them: the message names those filters, so the caller drops them instead of concluding the resource is gone.
-    ///     With <paramref name="sessionIdFilter" /> a <c>session.id</c> filter came from the tool's session_id argument.
+    ///     Records of the resource are retained, but the window's service, session_id or attribute filters excluded
+    ///     every one of them: the message names those filters, so the caller drops them instead of concluding the
+    ///     resource is gone.
     /// </summary>
-    internal ToolNotFoundException(string fieldName, string resourceId, ToolWindow window, bool sessionIdFilter)
-        : base(ExcludedMessage(fieldName, resourceId, window, sessionIdFilter))
+    internal ToolNotFoundException(string fieldName, string resourceId, ToolWindow window)
+        : base(ExcludedMessage(fieldName, resourceId, window))
     {
         Field = fieldName;
         ResourceId = resourceId;
@@ -446,7 +449,7 @@ internal sealed class ToolNotFoundException : Exception
     internal string Field { get; }
     internal string ResourceId { get; }
 
-    private static string ExcludedMessage(string fieldName, string resourceId, ToolWindow window, bool sessionIdFilter)
+    private static string ExcludedMessage(string fieldName, string resourceId, ToolWindow window)
     {
         var applied = new List<string>(3);
         var arguments = new List<string>(3);
@@ -456,18 +459,13 @@ internal sealed class ToolNotFoundException : Exception
             arguments.Add("service");
         }
 
-        var filters = window.Attributes ?? [];
-        if (sessionIdFilter && filters.FirstOrDefault(static filter =>
-                string.Equals(filter.Key, CollectorSemanticAttributeCatalog.SessionId, StringComparison.Ordinal)) is
-            { } session)
+        if (window.SessionIdFilter is { } sessionId)
         {
-            applied.Add($"session_id={session.Value}");
+            applied.Add($"session_id={sessionId}");
             arguments.Add("session_id");
         }
 
-        if (filters.Any(filter => !sessionIdFilter ||
-                                  !string.Equals(filter.Key, CollectorSemanticAttributeCatalog.SessionId,
-                                      StringComparison.Ordinal)))
+        if (window.HasExplicitAttributes || (window.SessionIdFilter is null && window.Attributes is { Count: > 0 }))
         {
             applied.Add("the attributes filter");
             arguments.Add("attributes");
@@ -494,6 +492,10 @@ internal sealed class NamiToolService(INamiStore store)
             if (!ToolDispatcher.TryReadProjectionAndBudget(input, out var fields, out var maxBytes, out refusal))
                 return refusal;
             var service = ToolDispatcher.Text(input, "service");
+            var sessionIdFilter = name != "sessions_get" ? ToolDispatcher.Text(input, "session_id") : null;
+            var hasExplicitAttributes = input.TryGetProperty("attributes", out var attrArray) &&
+                                        attrArray.ValueKind == JsonValueKind.Array &&
+                                        attrArray.GetArrayLength() > 0;
             var attributes = ToolDispatcher.ReadAttributeFilters(input, includeSessionId: name != "sessions_get");
             var windowSpec = ToolDispatcher.ParseWindowSpec(
                 ToolDispatcher.Text(input, "since") ?? ToolReadInput.SinceDefault, service, attributes);
@@ -529,7 +531,11 @@ internal sealed class NamiToolService(INamiStore store)
 
             ToolRunResult PageWithWindow(SnapshotHandle snapshot, Func<ToolWindow, ToolRows> run)
             {
-                var window = ToolDispatcher.BuildWindow(snapshot, windowSpec);
+                var window = ToolDispatcher.BuildWindow(snapshot, windowSpec) with
+                {
+                    SessionIdFilter = sessionIdFilter,
+                    HasExplicitAttributes = hasExplicitAttributes
+                };
                 return PageResult(snapshot, run(window), window);
             }
 

@@ -58,10 +58,18 @@ internal static class ToolOracle
             var end = snapshot.CapturedAt;
             var start = ParseSince(ToolDispatcher.Text(input, "since") ?? ToolReadInput.SinceDefault, end);
             var service = ToolDispatcher.Text(input, "service");
+            var sessionIdFilter = name != "sessions_get" ? ToolDispatcher.Text(input, "session_id") : null;
+            var hasExplicitAttributes = input.TryGetProperty("attributes", out var attrArray) &&
+                                        attrArray.ValueKind == JsonValueKind.Array &&
+                                        attrArray.GetArrayLength() > 0;
             var attributes = ToolDispatcher.ReadAttributeFilters(input, includeSessionId: name != "sessions_get");
             if (service is not null && UnknownService(snapshot, service, serviceRequired: name == "instrumentation_status") is { } unknown)
                 return unknown;
-            var window = ToolDispatcher.BuildWindow(snapshot.Signals, start, end, service, attributes);
+            var window = ToolDispatcher.BuildWindow(snapshot.Signals, start, end, service, attributes) with
+            {
+                SessionIdFilter = sessionIdFilter,
+                HasExplicitAttributes = hasExplicitAttributes
+            };
             if (!ToolDispatcher.TryReadProjectionAndBudget(input, out var fields, out var maxBytes, out refusal))
                 return refusal;
 
