@@ -8,13 +8,9 @@ If you deploy with this button, Railway pays us a share of what you pay them. It
 
 As of **2026-12-18**, the public multi-architecture image `ghcr.io/ancplua/nami:latest` (`linux/amd64` and `linux/arm64`, published by [`.github/workflows/container.yml`](../.github/workflows/container.yml)) and the published Railway template ([`railway.com/deploy/nami`](https://railway.com/deploy/nami)) are live and verified end-to-end with Railway CLI `5.91.0` (persistent `/data` volume, `${{secret(32)}}` + `${{NAMI_*_KEY}}` JSON interpolation, IPv6 private-network OTLP ingestion, and role-isolated public HTTPS `/mcp`).
 
-## Hosting model and how it fits with the other ways to run nami
+## Self-hosting and privacy
 
-`nami` stays MIT open source with a multi-architecture container image (`ghcr.io/ancplua/nami:latest`, `linux/amd64` and `linux/arm64`, published by `.github/workflows/container.yml` on `main` pushes and `v*` tags). Keep the three distribution paths distinct:
-
-1. **Self-hosted MIT core + Railway template (this guide):** You deploy the public MIT image into your own Railway project with your own persistent DuckDB volume. Your telemetry never leaves your Railway project. If you deploy through the [Railway template](https://railway.com/deploy/nami), Railway pays ANcpLua a usage kickback (and an Open Source Partner share once verified: 15% base usage kickback, plus 10% for answering community questions) at no extra cost to you. Deploying the same `ghcr.io/ancplua/nami` image manually on Railway or any other container host behaves identically.
-2. **Claude Directory Remote MCP (separate track):** A hosted OAuth 2.0 remote connector for Claude.ai users who prefer click-to-connect with no infrastructure.
-3. **Optional future Open-Core / team features (not built):** Only distinct multi-user team capabilities (such as team RBAC, cold archival, or alerting) would ever live outside the MIT core; the MIT `nami` image stays public and self-hostable.
+`nami` is MIT open source with a public multi-architecture container image (`ghcr.io/ancplua/nami:latest`, `linux/amd64` and `linux/arm64`, published by [`.github/workflows/container.yml`](../.github/workflows/container.yml) on `main` pushes and `v*` tags). Deploying into your own Railway project keeps your telemetry inside your project's persistent DuckDB volume—nothing is sent to ANcpLua. Deploying the same image manually on Railway or any other container host behaves identically. For the separate hosted Claude.ai OAuth connector plan, see [distribution.md](distribution.md).
 
 ## Requirements and Railway plan behavior
 
@@ -71,8 +67,8 @@ OTEL_EXPORTER_OTLP_HEADERS=x-otlp-api-key=${{nami.NAMI_INGEST_KEY}}
 OTEL_SERVICE_NAME=my-service
 ```
 
-- **.NET 11 apps using `Nami.Instrumentation`:** Add `<PackageReference Include="Nami.Instrumentation" />` and set the four variables above—no OpenTelemetry setup code is required. Traces, metrics, `ILogger` records, and `AppDomain.CurrentDomain.UnhandledException` crash logs export over `http://${{nami.RAILWAY_PRIVATE_DOMAIN}}:4318`.
-- **Any other language / OpenTelemetry SDK:** Use standard OTLP/HTTP protobuf export with the same four variables (or OTLP/gRPC on port `4317` with header `x-otlp-api-key`).
+- **Any language / OpenTelemetry SDK:** Use standard OTLP/HTTP protobuf export with the four variables above (or OTLP/gRPC on port `4317` with header `x-otlp-api-key`).
+- **.NET 11 apps using `Nami.Instrumentation` (in-repo, not yet published on NuGet.org):** Reference the `Nami.Instrumentation` project/package from this repository and set the four variables above to export traces, metrics, `ILogger` records, and `UnhandledException` crash logs without manual OpenTelemetry setup code.
 
 ## Connect an AI agent over HTTPS `/mcp`
 
@@ -148,10 +144,10 @@ Apply the environment variables and deploy settings from the tables above (or ru
 - **Redeploy fails with `Could not set lock on file`:** Confirm `overlapSeconds` is `0` so Railway stops the old replica before starting the replacement against the same `/data` volume.
 - **`401` on OTLP ingest or `403` on `/mcp`:** Check that producers send `x-otlp-api-key` with `NAMI_INGEST_KEY` (`ingest` role) and MCP clients send `x-otlp-api-key` with `NAMI_READ_KEY` (`read` role), and verify `NAMI_OTLP_PROJECT_KEYS` JSON parses cleanly.
 
-## Live trial evidence (2026-12-18)
+## Verified configuration (2026-12-18)
 
-Verified end-to-end in an ephemeral 7-service Railway project (`nami` built from `src/nami/Dockerfile` at `f25a0a5`, PostgreSQL 19, RabbitMQ 4.4.2, MinIO, Elasticsearch 9.6.0, `paperless-rest`, and `paperless-services` with zero-code `Nami.Instrumentation` `0.1.0` ABI 3):
+Verified end-to-end on Railway (CLI `5.91.0`) both via a multi-service application stack and via a zero-override one-click deploy of [`railway.com/deploy/nami`](https://railway.com/deploy/nami):
 
-- **Volume persistence across restart:** `/data/nami.duckdb` and `/data/nami.duckdb.wal` persisted across `railway restart --service nami --yes` with `RAILWAY_RUN_UID=0` and `overlapSeconds=0`; `/health` returned `200 healthy` (`duckdb` `3.49 ms`) and pre-restart traces and crash logs queried intact after restart.
-- **`${{NAMI_*_KEY}}` JSON interpolation & role isolation:** `NAMI_OTLP_PROJECT_KEYS` interpolating `${{NAMI_INGEST_KEY}}` and `${{NAMI_READ_KEY}}` returned `401` (no key), `403` (ingest key on `/mcp`), and `200` (read key on `/mcp`), while both sibling services ingested over `http://${{nami.RAILWAY_PRIVATE_DOMAIN}}:4318` using `x-otlp-api-key=${{nami.NAMI_INGEST_KEY}}`.
-- **Distributed trace & crash proof:** Uploading `sample.pdf` produced a 6-span cross-service trace (`paperless-rest` → MinIO → PostgreSQL → RabbitMQ → `paperless-services` OCR) plus live `Critical` `UnhandledException` OTLP log capture (`Nami.Instrumentation.NamiInstrumentation`), verified independently over public HTTPS `/mcp` by Claude Sonnet 5.5 (`traces`, `metrics`, and `logs` active on both services, `Private.InternalDiagnostics.*` = `0`, `otel.sdk.experimental` retained).
+- **Volume persistence across restarts:** `/data/nami.duckdb` and its WAL persisted across `railway restart --service nami --yes` with `RAILWAY_RUN_UID=0` and non-overlapping volume redeploys; `/health` returned `200 healthy` (`duckdb` < 4 ms) and previously stored traces and logs queried intact after restart.
+- **`${{secret(32)}}` generation and role isolation:** Deploying the template with default settings generated two distinct 32-character secrets, interpolated them into `NAMI_OTLP_PROJECT_KEYS`, and returned `401` (no key), `403` (ingest key on `/mcp`), and `200` (read key on `/mcp`), while sibling services ingested OTLP over `http://${{nami.RAILWAY_PRIVATE_DOMAIN}}:4318`.
+- **Distributed traces, metrics, and logs:** Cross-service traces, runtime metrics, structured logs, and unhandled-exception crash logs arrived over Railway's IPv6 private network and were queried cleanly over public HTTPS `/mcp`.
