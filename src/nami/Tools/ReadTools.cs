@@ -187,7 +187,8 @@ internal static class TracesSlowestTool
             DurationMs = t.ElapsedNs / 1_000_000d,
             StartedAt = ToolDispatcher.Timestamp(t.StartTimeUnixNano),
             Status = t.Status,
-            RootMissing = t.RootMissing ? true : null
+            RootMissing = t.RootMissing ? true : null,
+            RootCount = t.RootCount > 1 ? t.RootCount : null
         })).ToArray();
         return new ToolRows("traces", traces, query.EvidenceCount, ["traces"],
             ContractFields.For<ProjectedSlowTrace>());
@@ -417,7 +418,8 @@ internal static class TracesGetTool
                 .Order(StringComparer.Ordinal)],
             HasError = spans.Any(static span => span.StatusCode == 2),
             Spans = [.. spans.Select(ToolValues.SpanModel)],
-            RootMissing = ToolValues.RootMissing(spans, root) ? true : null
+            RootMissing = ToolValues.RootMissing(spans, root) ? true : null,
+            RootCount = ToolValues.RootCount(spans) is > 1 and var rootCount ? rootCount : null
         });
         return new ToolRows("trace", [result], spans.Count, ["traces"],
             ContractFields.For<ProjectedTrace>(), Single: true, PagedArrayMember: "spans");
@@ -450,6 +452,10 @@ internal static class ToolValues
     /// </summary>
     internal static bool RootMissing(IReadOnlyList<SpanStorageRow> spans, SpanStorageRow root) =>
         root.ParentSpanId is { } parent && spans.All(span => span.ParentSpanId is not null && span.SpanId != parent);
+
+    /// <summary>Count of parentless spans sharing a trace_id; more than one means multiple roots share one trace.</summary>
+    internal static long RootCount(IReadOnlyList<SpanStorageRow> spans) =>
+        spans.Count(static span => span.ParentSpanId is null);
 
     internal static JsonObject Json<T>(T value)
     {

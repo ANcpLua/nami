@@ -114,7 +114,8 @@ internal sealed record SlowTraceCandidate(
     ulong ElapsedNs,
     ulong StartTimeUnixNano,
     string Status,
-    bool RootMissing);
+    bool RootMissing,
+    long RootCount = 0);
 
 internal sealed record LogSearchCandidate(
     string LogId,

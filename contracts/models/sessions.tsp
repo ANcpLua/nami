@@ -96,7 +96,7 @@ model SessionSummary {
   @encodedName("application/json", "telemetry_source")
   telemetrySource: SessionTelemetrySource;
 
-  @doc("Fields of the session (SessionDetail fields included) that nami does not observe for telemetry_source: their 0, empty or absent values mean unobserved, not none. telemetry_source describes the whole session, also when its Claude Code events or GenAI spans lie outside the window or behind a filter. Empty for claude_code_logs; for genai_spans effort, efforts, cost_usd_micros, commands, commits and test_claims; for bare_logs every model, token, cost, effort and tool field.")
+  @doc("Fields of the session (SessionDetail fields included) that the read records do not observe: their 0, empty or absent values mean unobserved, not none. telemetry_source describes the whole session, also when its Claude Code events or GenAI spans lie outside the window or behind a filter; when only other logs matched the active window or filter, all 15 fields are listed. Otherwise: empty for claude_code_logs when tool details were sent (commands, commits and test_claims when Bash ran without OTEL_LOG_TOOL_DETAILS=1); effort, efforts, cost_usd_micros, commands, commits and test_claims for genai_spans; all 15 model, token, cost, effort and tool fields for bare_logs.")
   @encodedName("application/json", "unobserved_fields")
   unobservedFields: SessionUnobservedField[];
 

@@ -25,7 +25,7 @@
     "unevaluatedProperties": {
         "not": {}
     },
-    "description": "Rank the traces that started in the window (since, default the last hour) by duration, longest first, and return up to limit of them (default 10, at most 100) with trace ID, root operation, duration in milliseconds, start time and status (error if any span failed). Use it for latency questions; for failures start with errors_recent. operation keeps only traces whose root span has exactly this name (case-sensitive; take names from an earlier traces_slowest or traces_get answer). Pass a trace_id from the answer to traces_get for the spans.",
+    "description": "Rank the traces that started in the window (since, default the last hour) by duration, longest first, and return up to limit of them (default 10, at most 100) with trace ID, root operation, duration in milliseconds, start time and status (error if any span failed). service keeps any trace that contains at least one span from that service. Use it for latency questions; for failures start with errors_recent. operation keeps only traces whose root span has exactly this name (case-sensitive; take names from an earlier traces_slowest or traces_get answer). Pass a trace_id from the answer to traces_get for the spans.",
     "$defs": {
         "ToolReadInput": {
             "type": "object",
@@ -38,7 +38,7 @@
                 },
                 "sessionId": {
                     "$ref": "#/$defs/SessionId",
-                    "description": "Only telemetry carrying this session.id on the record or its resource. Shorthand for an attributes filter on session.id; combined with attributes when both are passed."
+                    "description": "Only telemetry carrying this session.id or gen_ai.conversation.id on the record or its resource (so sessions listed by sessions_search, including GenAI span sessions, pivot cleanly to traces, errors, logs and coverage). Combined with attributes when both are passed."
                 },
                 "attributes": {
                     "type": "array",

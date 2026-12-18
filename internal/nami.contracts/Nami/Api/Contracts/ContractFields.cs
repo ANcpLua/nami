@@ -14,8 +14,8 @@ public static class ContractFields
         var type when type == typeof(global::Nami.Api.Contracts.Tools.ProjectedSessionDetail) => ["tool_calls", "commands", "commits", "test_claims", "session_id", "telemetry_source", "unobserved_fields", "agent_name", "model", "models", "effort", "efforts", "input_tokens", "output_tokens", "cache_read_tokens", "cache_creation_tokens", "cost_usd_micros", "tool_call_count", "tool_failure_count", "duration_ms", "first_seen", "last_seen"],
         var type when type == typeof(global::Nami.Api.Contracts.Tools.ProjectedSessionSummary) => ["session_id", "telemetry_source", "unobserved_fields", "agent_name", "model", "models", "effort", "efforts", "input_tokens", "output_tokens", "cache_read_tokens", "cache_creation_tokens", "cost_usd_micros", "tool_call_count", "tool_failure_count", "duration_ms", "first_seen", "last_seen"],
         var type when type == typeof(global::Nami.Api.Contracts.Tools.ProjectedSourceStatus) => ["service", "signals"],
-        var type when type == typeof(global::Nami.Api.Contracts.Tools.ProjectedTrace) => ["spans", "root_missing", "trace_id", "root_span", "span_count", "duration_ns", "start_time", "end_time", "services", "has_error"],
-        var type when type == typeof(global::Nami.Api.Contracts.Tools.ProjectedSlowTrace) => ["trace_id", "operation", "duration_ms", "started_at", "status", "root_missing"],
+        var type when type == typeof(global::Nami.Api.Contracts.Tools.ProjectedTrace) => ["spans", "root_missing", "root_count", "trace_id", "root_span", "span_count", "duration_ns", "start_time", "end_time", "services", "has_error"],
+        var type when type == typeof(global::Nami.Api.Contracts.Tools.ProjectedSlowTrace) => ["trace_id", "operation", "duration_ms", "started_at", "status", "root_missing", "root_count"],
         _ => throw new ArgumentException($"No generated projection fields for {typeof(T)}.")
     };
 }

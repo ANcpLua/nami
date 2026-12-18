@@ -321,7 +321,7 @@ function headline(name: string, result: Record<string, unknown>, error: boolean)
   const rows = Object.entries(result).flatMap(([key, value]) =>
     key === "trace" || key === "session" ? [value] : Array.isArray(value) ? value.slice(0, 3) : []);
   const isSession = name === "sessions_search" || name === "sessions_get";
-  const keys = ["service", "trace_id", "example_trace_id", "error_type", "operation", ...(name === "traces_slowest" ? ["root_missing"] : []), "kind", "count", "session_id", ...(isSession ? ["telemetry_source"] : []), "agent_name", "model", "cost_usd_micros", "tool_call_count"];
+  const keys = ["service", "trace_id", "example_trace_id", "error_type", "operation", ...(name === "traces_slowest" ? ["root_missing", "root_count"] : []), "kind", "count", "session_id", ...(isSession ? ["telemetry_source"] : []), "agent_name", "model", "cost_usd_micros", "tool_call_count"];
   const details = rows.filter(isRecord).map((row) => {
     // A value nami does not observe for the session's source is named as such: a 0 there is not a measurement.
     const unobserved = new Set(signalNames(row.unobserved_fields));
@@ -345,11 +345,13 @@ function headline(name: string, result: Record<string, unknown>, error: boolean)
     : "Next: traces_get for a listed trace_id.";
   const rootMissing = name === "traces_get" && isRecord(result.trace) && result.trace.root_missing === true
     ? " root missing (in-flight or incomplete trace);" : "";
+  const multipleRoots = name === "traces_get" && isRecord(result.trace) && typeof result.trace.root_count === "number" && result.trace.root_count > 1
+    ? ` multiple roots (${result.trace.root_count} parentless spans share this trace_id);` : "";
   const unit = freshness.returned === 1 ? "result" : "results";
   const countSummary = freshness.truncated === true
     ? typeof freshness.matched === "number" && typeof freshness.returned === "number" && freshness.matched > freshness.returned
       ? `${freshness.returned} of ${freshness.matched} results (truncated)`
       : `${freshness.returned} ${unit} (truncated)`
     : `${freshness.returned} ${unit}`;
-  return [`${name}: ${countSummary}; ${windowStatus(freshness)}.${rootMissing}`, details.join("; "), unqualified, next].filter(Boolean).join(" ");
+  return [`${name}: ${countSummary}; ${windowStatus(freshness)}.${rootMissing}${multipleRoots}`, details.join("; "), unqualified, next].filter(Boolean).join(" ");
 }

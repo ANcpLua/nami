@@ -155,6 +155,8 @@ public sealed class TraceSummary
 public sealed class Trace
 {
     public const ulong DurationNsMinimum = 0;
+    public const long RootCountMinimum = 0;
+    public const long RootCountMaximum = 9007199254740991;
     [JsonPropertyName("trace_id")]
     public required string TraceId { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -179,4 +181,8 @@ public sealed class Trace
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("root_missing")]
     public bool? RootMissing { get; init; }
+    [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<long>))]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("root_count")]
+    public long? RootCount { get; init; }
 }

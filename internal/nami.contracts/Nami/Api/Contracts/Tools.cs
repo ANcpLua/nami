@@ -285,6 +285,8 @@ public sealed class TracesGetResult
 
 public sealed class ProjectedTrace
 {
+    public const long RootCountMinimum = 0;
+    public const long RootCountMaximum = 9007199254740991;
     public const ulong DurationNsMinimum = 0;
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("spans")]
@@ -292,6 +294,10 @@ public sealed class ProjectedTrace
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("root_missing")]
     public bool? RootMissing { get; init; }
+    [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<long>))]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("root_count")]
+    public long? RootCount { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("trace_id")]
     public string? TraceId { get; init; }
@@ -379,6 +385,8 @@ public sealed class TracesSlowestResult
 public sealed class ProjectedSlowTrace
 {
     public const double DurationMsMinimum = 0;
+    public const long RootCountMinimum = 0;
+    public const long RootCountMaximum = 9007199254740991;
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("trace_id")]
     public string? TraceId { get; init; }
@@ -397,11 +405,17 @@ public sealed class ProjectedSlowTrace
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("root_missing")]
     public bool? RootMissing { get; init; }
+    [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<long>))]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("root_count")]
+    public long? RootCount { get; init; }
 }
 
 public sealed class SlowTrace
 {
     public const double DurationMsMinimum = 0;
+    public const long RootCountMinimum = 0;
+    public const long RootCountMaximum = 9007199254740991;
     [JsonPropertyName("trace_id")]
     public required string TraceId { get; init; }
     [JsonPropertyName("operation")]
@@ -415,6 +429,10 @@ public sealed class SlowTrace
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("root_missing")]
     public bool? RootMissing { get; init; }
+    [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<long>))]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("root_count")]
+    public long? RootCount { get; init; }
 }
 
 public sealed class LogsSearchInput
