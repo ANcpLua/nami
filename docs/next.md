@@ -1,6 +1,6 @@
 # Start here: what nami is for, what works, what comes next
 
-As of 2026-12-17, after `Nami.Instrumentation` packaging and generator/runtime ABI versioning (step 2, now ABI `3`), the first real-app trial on `ANcpLua/Paperless` `145b2c8` (step 3), and Step 1 Slice 1 through PR #73 (`9c54306`: `instrumentation_status`, GenAI sessions with `telemetry_source`/`unobserved_fields`, `ILogger` export, `Microsoft.Agents.AI` `invoke_agent`, and internal-meter / direct-OpenAI polish under Alexander's confirmed forks `1A`–`7A` in [specs/agent-tools.md](specs/agent-tools.md)). Written for the next agent, whichever model it is, so that nobody needs an old chat to go on. When you finish a step, change this file in the same pull request: a list that is wrong is worse than none.
+As of 2026-12-18, after `Nami.Instrumentation` packaging and generator/runtime ABI versioning (step 2, now ABI `3`), real-app trials on `ANcpLua/Paperless` (`145b2c8` and `4b5befe`, step 3), and Step 1 Slice 1 through PR #86 (`b5183e7`: `instrumentation_status`, GenAI sessions with `telemetry_source`/`unobserved_fields`, `ILogger` + `UnhandledException` OTLP log export, `Microsoft.Agents.AI` `invoke_agent`, multi-root `root_count`, `session_id` GenAI pivoting, and live dogfooding fixes under Alexander's confirmed forks `1A`–`7A` in [specs/agent-tools.md](specs/agent-tools.md)). Written for the next agent, whichever model it is, so that nobody needs an old chat to go on. When you finish a step, change this file in the same pull request: a list that is wrong is worse than none.
 
 ## The whole goal: five points Alexander set on 2026-12-16
 
@@ -135,6 +135,11 @@ Alexander prefers a plain list of what works, what does not and what nobody has 
     while `otel.sdk.experimental` `1.22.0` stayed present in all 4 services.
   - `conventions_check`: `Vanilla` 85 names (0 findings), `Blazor` 73 names (0 findings), `PaperlessREST` 51/63 names
     (1 deprecated metric `db.client.connection.max` → `db.client.connection.limit` from `Npgsql` `11.0.0`; 0 removed/unknown).
+- Phase 2 live dogfooding fixes, `UnhandledException` crash log, and live re-verification on `nami-mac` (`b5183e7`, measured 2026-12-18T20:58Z, snapshot `9360ac56`, `contract_revision: sha256:d3379c140ea241e4a6be05ae79ac8d8aab9d8e0349fc1cdb86f2566d15c6601e`):
+  - **PR #83 (`9d4b8c9`, Paket A, zero contract change):** `sessions_search` resolves `telemetry_source` against unfiltered snapshot watermarks for parity with `sessions_get` while marking all 15 service-filtered / `bare_logs` fields unobserved; historical `claude_code_logs` sessions without Bash `tool_parameters` list `["commands","commits","test_claims"]` in `unobserved_fields`; `sessions_get` and `traces_get` truncated headlines print `N of M tool_calls/spans (truncated)`; `not_found` errors name active `service`/`session_id`/`attributes` filters; empty-coverage `instrumentation_status` headlines advise widening `since` or dropping filters; and the `unobserved_fields` projection caveat checks the full returned page without firing falsely on all-observed non-zero rows.
+  - **PR #84 (`05cd92b`, `Nami.Instrumentation`):** `AppDomain.CurrentDomain.UnhandledException` emits a `LogLevel.Critical` OTLP `exception` log record (`EventId(0, "exception")`, with a type-only fallback if `Exception.Message`/`ToString()` throws) before `try/finally Flush()`, backed by crashing child-process and NativeAOT integration tests.
+  - **PR #85 (`7f86133`) & PR #86 (`b5183e7`, contract + storage):** `SlowTrace` and `Trace` expose optional `root_count` when more than one parentless span shares a `trace_id` (MCP headlines print `root_count=N` and `multiple roots (N parentless spans share this trace_id);`, with `duration_ms`/`duration_ns` documented as the full-span envelope across all stored spans); top-level `session_id` matches JSON-string `gen_ai.conversation.id` across read tools while explicit `attributes: [{key: "session.id", ...}]` stays strictly exact-key.
+  - Rebuilt local `com.ancplua.nami-mac` on `b5183e7` (with rotated `ingest-key` and `OTEL_LOG_TOOL_DETAILS=1` enabled in `~/.claude/settings.json`) and verified all 9 checks live (F1–F8 + PR #86 exact-key `attributes[{key:"session.id"}]`, 9/9 PASS).
 - OTLP client-abort and transport-timeout handling (PR #53 `457a5c3`, test hardened in PR #61 `5015a61`, 2026-12-17):
   `CollectorEndpointExtensions.cs` handles client disconnects and truncated-body `BadHttpRequestException`s cleanly
   instead of logging `400` decode-error stack traces.
@@ -169,9 +174,6 @@ Alexander prefers a plain list of what works, what does not and what nobody has 
   Serilog's `UseSerilog`).
 - Default 60s `OTEL_METRIC_EXPORT_INTERVAL` in `OpenTelemetry` `1.22.0` makes metrics look `silent` in short-lived
   runs (<60s) until shutdown unless configured lower (measured 2026-12-16).
-- `NamiInstrumentation`'s `UnhandledException` handler flushes queued telemetry on crash, but does not emit the unhandled
-  exception itself as an OTLP log record: a crash outside an instrumented library (measured on `PaperlessREST` exit 134,
-  2026-12-18) reaches nami only if a library already recorded the exception on a span or log.
 - Since 2026-12-17 nami drops every `Private.InternalDiagnostics.*` meter from its export (.NET `11.0.1` names its
   private networking diagnostics so; `...System.Net.Quic.MsQuic` sent 32 metrics on Paperless on 2026-12-16).
   `otel.sdk.experimental` (`OpenTelemetry` `1.22.0`, 1 metric) stays on purpose: its processor counters carry
