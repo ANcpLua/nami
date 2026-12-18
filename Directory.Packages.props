@@ -17,7 +17,7 @@
 
   <ItemGroup Label="Storage and wire">
     <PackageVersion Include="DuckDB.NET.Data.Full" Version="2.0.1" />
-    <PackageVersion Include="Google.Protobuf" Version="3.37.0" />
+    <PackageVersion Include="Google.Protobuf" Version="3.37.1" />
     <PackageVersion Include="Grpc.AspNetCore.Server" Version="$(GrpcAspNetCoreVersion)" />
     <PackageVersion Include="Grpc.Net.Client" Version="$(GrpcAspNetCoreVersion)" />
     <PackageVersion Include="Grpc.Tools" Version="2.86.0" />
