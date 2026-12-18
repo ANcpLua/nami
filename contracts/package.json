@@ -23,7 +23,7 @@
     "@typespec/json-schema": "1.19.0",
     "@typespec/openapi": "1.19.0",
     "@typespec/openapi3": "1.19.0",
-    "typescript": "7.1.0-beta",
+    "typescript": "7.1.2",
     "@ancplua/typespec-nami-lint": "workspace:*"
   },
   "workspaces": [
