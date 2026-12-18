@@ -110,7 +110,11 @@ internal static class ClaudeCodeSessionAnalyzer
         return rows;
     }
 
-    internal static (JsonObject Detail, long Examined)? BuildDetail(
+    /// <summary>
+    ///     The whole session, or a null detail when no record of it is retained (<c>Examined</c> 0) or when records
+    ///     are retained but none matches the service or attributes filter.
+    /// </summary>
+    internal static (JsonObject? Detail, long Examined) BuildDetail(
         string sessionId,
         IEnumerable<SessionLogCandidate> sessionLogs,
         IEnumerable<SessionLogCandidate> externalGateLogs,
@@ -162,7 +166,7 @@ internal static class ClaudeCodeSessionAnalyzer
         }
 
         if (count == 0 || !matchedAnyFilter)
-            return null;
+            return (null, count);
 
         var externalRuns = new List<SessionClaimCheck.ObservedGateRun>();
         foreach (var log in externalGateLogs)
@@ -668,9 +672,15 @@ internal static class ClaudeCodeSessionAnalyzer
         string? GitCommitId,
         string? GitBranch);
 
-    // Claude Code logs export every session field. GenAI conversation spans carry models, tokens and tool calls,
-    // but no effort, no cost and no Bash command, commit or gate payloads. Other logs with session.id carry only
-    // the session's existence and its time range.
+    // Claude Code logs export every session field; Bash commands, and the commits and gate runs read from them, only
+    // with OTEL_LOG_TOOL_DETAILS=1, which adds tool_parameters to each tool_result. GenAI conversation spans carry
+    // models, tokens and tool calls, but no effort, no cost and no Bash command, commit or gate payloads. Other logs
+    // with session.id carry only the session's existence and its time range.
+    private static readonly SessionUnobservedField[] ToolDetailUnobserved =
+    [
+        SessionUnobservedField.Commands, SessionUnobservedField.Commits, SessionUnobservedField.TestClaims
+    ];
+
     private static readonly SessionUnobservedField[] GenAiSpanUnobserved =
     [
         SessionUnobservedField.Effort, SessionUnobservedField.Efforts, SessionUnobservedField.CostUsdMicros,
@@ -686,14 +696,6 @@ internal static class ClaudeCodeSessionAnalyzer
         SessionUnobservedField.ToolFailureCount, SessionUnobservedField.ToolCalls, SessionUnobservedField.Commands,
         SessionUnobservedField.Commits, SessionUnobservedField.TestClaims
     ];
-
-    internal static IReadOnlyList<SessionUnobservedField> UnobservedFieldsOf(SessionTelemetrySource source) =>
-        source switch
-        {
-            SessionTelemetrySource.GenAiSpans => GenAiSpanUnobserved,
-            SessionTelemetrySource.BareLogs => BareLogUnobserved,
-            _ => []
-        };
 
     private sealed class SessionAccumulator(string sessionId)
     {
@@ -714,7 +716,10 @@ internal static class ClaudeCodeSessionAnalyzer
         private long _toolFailureCount;
         private bool _hasClaudeCodeEvents;
         private bool _knownClaudeCodeSession;
-        private bool _hasGenAiSpans;
+        private bool _hasObservedGenAiSpans;
+        private bool _knownGenAiSession;
+        private bool _hasBashResults;
+        private bool _hasBashToolDetails;
 
         internal string SessionId { get; } = sessionId;
         internal string? AgentName { get; private set; }
@@ -724,7 +729,7 @@ internal static class ClaudeCodeSessionAnalyzer
         internal void MarkSessionSources(bool claudeCode, bool genAi)
         {
             _knownClaudeCodeSession |= claudeCode;
-            _hasGenAiSpans |= genAi;
+            _knownGenAiSession |= genAi;
         }
 
         /// <summary>
@@ -733,8 +738,23 @@ internal static class ClaudeCodeSessionAnalyzer
         /// </summary>
         internal SessionTelemetrySource Source =>
             _hasClaudeCodeEvents || _knownClaudeCodeSession ? SessionTelemetrySource.ClaudeCodeLogs
-            : _hasGenAiSpans ? SessionTelemetrySource.GenAiSpans
+            : _hasObservedGenAiSpans || _knownGenAiSession ? SessionTelemetrySource.GenAiSpans
             : SessionTelemetrySource.BareLogs;
+
+        /// <summary>
+        ///     The fields the records read here do not observe. When a window, service or attributes filter left only
+        ///     other logs of a Claude Code or GenAI session, the row keeps the session's source, but nothing read
+        ///     observed a model, token, cost or tool field.
+        /// </summary>
+        internal IReadOnlyList<SessionUnobservedField> UnobservedFields =>
+            Source switch
+            {
+                SessionTelemetrySource.BareLogs => BareLogUnobserved,
+                _ when !_hasClaudeCodeEvents && !_hasObservedGenAiSpans => BareLogUnobserved,
+                SessionTelemetrySource.GenAiSpans => GenAiSpanUnobserved,
+                _ when _hasBashResults && !_hasBashToolDetails => ToolDetailUnobserved,
+                _ => []
+            };
 
         internal void Observe(SessionLogCandidate log, bool collectDetails)
         {
@@ -764,7 +784,7 @@ internal static class ClaudeCodeSessionAnalyzer
         {
             if (_hasClaudeCodeEvents) return;
 
-            _hasGenAiSpans = true;
+            _hasObservedGenAiSpans = true;
             var start = span.StartTimeUnixNano;
             var end = Math.Max(start, span.EndTimeUnixNano);
             if (start < _firstSeen) _firstSeen = start;
@@ -918,11 +938,21 @@ internal static class ClaudeCodeSessionAnalyzer
             _toolCallCount = SaturatingAdd(_toolCallCount, 1);
             if (!success) _toolFailureCount = SaturatingAdd(_toolFailureCount, 1);
 
+            // Searched and read alike: a Bash result without full_command/git_commit_id in tool_parameters means
+            // Claude Code ran without OTEL_LOG_TOOL_DETAILS, so its commands, commits and gate runs were not sent.
+            var toolName = NonEmpty(GetString(attrs, "tool_name")) ?? "unknown";
+            var isBash = string.Equals(toolName, "Bash", StringComparison.Ordinal);
+            var rawParameters = GetString(attrs, "tool_parameters");
+            var parameters = isBash ? ParseToolParameters(rawParameters) : default;
+            if (isBash)
+            {
+                _hasBashResults = true;
+                _hasBashToolDetails |= parameters.FullCommand is not null || parameters.GitCommitId is not null;
+            }
+
             if (!collectDetails) return;
 
             var toolUseId = SanitizeToolUseId(GetString(attrs, "tool_use_id"), log.LogId);
-            var toolName = NonEmpty(GetString(attrs, "tool_name")) ?? "unknown";
-            var isBash = string.Equals(toolName, "Bash", StringComparison.Ordinal);
             var errorType = success ? null : NonEmpty(GetString(attrs, "error_type"));
             var durationMs = Math.Max(0d, GetDouble(attrs, "duration_ms") ?? 0d);
             var subagentId = NonEmpty(GetString(attrs, "agent_id"));
@@ -930,7 +960,8 @@ internal static class ClaudeCodeSessionAnalyzer
             var traceId = ValidHex(log.TraceId, 32);
             var spanId = ValidHex(log.SpanId, 16);
 
-            var parameters = ParseToolParameters(GetString(attrs, "tool_parameters"));
+            if (!isBash)
+                parameters = ParseToolParameters(rawParameters);
             var bashCommand = isBash ? parameters.FullCommand : null;
             var runInBackground = isBash && IsBackgroundToolInput(GetString(attrs, "tool_input"));
 
@@ -973,7 +1004,7 @@ internal static class ClaudeCodeSessionAnalyzer
             {
                 SessionId = SanitizeSessionIdForOutput(SessionId),
                 TelemetrySource = Source,
-                UnobservedFields = UnobservedFieldsOf(Source),
+                UnobservedFields = UnobservedFields,
                 AgentName = AgentName,
                 Model = SelectPrimary(_models),
                 Models = SortedKeys(_models),

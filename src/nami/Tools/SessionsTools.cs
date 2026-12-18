@@ -54,13 +54,16 @@ internal static class SessionsGetTool
         IReadOnlyList<SessionSpanCandidate> sessionSpans,
         ToolWindow window)
     {
-        if (ClaudeCodeSessionAnalyzer.BuildDetail(sessionId, sessionLogs, externalGateLogs, sessionSpans, window) is not
-            { } result)
+        var (detail, examined) =
+            ClaudeCodeSessionAnalyzer.BuildDetail(sessionId, sessionLogs, externalGateLogs, sessionSpans, window);
+        if (detail is null)
         {
-            throw new ToolNotFoundException("session_id", sessionId);
+            throw examined == 0
+                ? new ToolNotFoundException("session_id", sessionId)
+                : new ToolNotFoundException("session_id", sessionId, window, sessionIdFilter: false);
         }
 
-        return new ToolRows("session", [result.Detail], result.Examined, SessionsSearchTool.ResolveSignals(window),
+        return new ToolRows("session", [detail], examined, SessionsSearchTool.ResolveSignals(window),
             ContractFields.For<ProjectedSessionDetail>(), Single: true, PagedArrayMember: "tool_calls");
     }
 }

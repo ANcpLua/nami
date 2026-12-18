@@ -421,11 +421,62 @@ internal sealed class ToolInputException(string fieldName, string message, IRead
     internal IReadOnlyList<string>? Allowed => allowed;
 }
 
-internal sealed class ToolNotFoundException(string fieldName, string resourceId)
-    : Exception($"No retained {fieldName} matches {resourceId} in this project.")
+internal sealed class ToolNotFoundException : Exception
 {
-    internal string Field => fieldName;
-    internal string ResourceId => resourceId;
+    /// <summary>No record of the resource is retained in this project.</summary>
+    internal ToolNotFoundException(string fieldName, string resourceId)
+        : base($"No retained {fieldName} matches {resourceId} in this project.")
+    {
+        Field = fieldName;
+        ResourceId = resourceId;
+    }
+
+    /// <summary>
+    ///     Records of the resource are retained, but the window's service or attribute filters excluded every one of
+    ///     them: the message names those filters, so the caller drops them instead of concluding the resource is gone.
+    ///     With <paramref name="sessionIdFilter" /> a <c>session.id</c> filter came from the tool's session_id argument.
+    /// </summary>
+    internal ToolNotFoundException(string fieldName, string resourceId, ToolWindow window, bool sessionIdFilter)
+        : base(ExcludedMessage(fieldName, resourceId, window, sessionIdFilter))
+    {
+        Field = fieldName;
+        ResourceId = resourceId;
+    }
+
+    internal string Field { get; }
+    internal string ResourceId { get; }
+
+    private static string ExcludedMessage(string fieldName, string resourceId, ToolWindow window, bool sessionIdFilter)
+    {
+        var applied = new List<string>(3);
+        var arguments = new List<string>(3);
+        if (window.Service is { } service)
+        {
+            applied.Add($"service={service}");
+            arguments.Add("service");
+        }
+
+        var filters = window.Attributes ?? [];
+        if (sessionIdFilter && filters.FirstOrDefault(static filter =>
+                string.Equals(filter.Key, CollectorSemanticAttributeCatalog.SessionId, StringComparison.Ordinal)) is
+            { } session)
+        {
+            applied.Add($"session_id={session.Value}");
+            arguments.Add("session_id");
+        }
+
+        if (filters.Any(filter => !sessionIdFilter ||
+                                  !string.Equals(filter.Key, CollectorSemanticAttributeCatalog.SessionId,
+                                      StringComparison.Ordinal)))
+        {
+            applied.Add("the attributes filter");
+            arguments.Add("attributes");
+        }
+
+        return applied.Count == 0
+            ? $"No retained {fieldName} matches {resourceId} in this project."
+            : $"No retained {fieldName} matches {resourceId} under {string.Join(" and ", applied)}; retry without {string.Join(" and ", arguments)}.";
+    }
 }
 
 internal sealed class NamiToolService(INamiStore store)

@@ -297,4 +297,38 @@ public sealed class InstrumentationStatusEndToEndTests(TestContext context)
             Assert.Contains("; run dotnet build locally for NAMI001-NAMI005.", text, dotnetService + ": " + text);
         }
     }
+
+    [TestMethod]
+    [Timeout(90000, CooperativeCancellation = true)]
+    public async Task InstrumentationStatus_NothingMatched_HeadlineAdvisesWideningInsteadOfInvestigating()
+    {
+        await using var host = await McpHarness.StartAsync(TestData.HostBinary, false,
+            context.TestTempDirectory ?? throw new InvalidOperationException("Missing test temp directory"),
+            context.CancellationToken);
+        var time = TestData.Nanos(TimeProvider.System.GetUtcNow().AddSeconds(-2));
+        using (var resp = await host.SendJsonAsync("traces", OtlpData.Traces(time, service: "agy"), context.CancellationToken))
+            Assert.AreEqual(HttpStatusCode.OK, resp.StatusCode);
+
+        const string Empty = "Next: widen since or drop filters, or sources_status for the services and signals that arrived.";
+        const string Investigate = "Next: conventions_check for deprecated names, or errors_recent / traces_slowest";
+
+        var active = await host.CallAsync("instrumentation_status", """{"service":"agy"}""", context.CancellationToken);
+        var activeHeadline = Assert.IsExactInstanceOfType<TextContentBlock>(active.Content[0]).Text;
+        Assert.AreNotEqual(true, active.IsError, activeHeadline);
+        Assert.Contains(Investigate, activeHeadline);
+        Assert.DoesNotContain(Empty, activeHeadline);
+
+        foreach (var arguments in new[]
+                 {
+                     """{"service":"agy","attributes":[{"key":"nonexistent.e2e.key","value":"nope"}]}""",
+                     """{"service":"agy","attributes":[{"key":"nonexistent.e2e.key","value":"nope"}],"fields":["signals"]}"""
+                 })
+        {
+            var empty = await host.CallAsync("instrumentation_status", arguments, context.CancellationToken);
+            var headline = Assert.IsExactInstanceOfType<TextContentBlock>(empty.Content[0]).Text;
+            Assert.AreNotEqual(true, empty.IsError, headline);
+            Assert.Contains(Empty, headline, arguments + ": " + headline);
+            Assert.DoesNotContain(Investigate, headline, arguments + ": " + headline);
+        }
+    }
 }

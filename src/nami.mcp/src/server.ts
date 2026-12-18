@@ -119,10 +119,11 @@ export function createServer(engine: Engine, credential: string | null = null): 
     cacheHints: { "server/discover": { ttlMs: 3600000, cacheScope: "public" },
       "tools/list": { ttlMs: 3600000, cacheScope: "public" } }, maxToolInputElements: 32768
   });
-  const answer = (name: string, data: Record<string, unknown>, error: boolean): CallToolResult => ({
-    content: [{ type: "text", text: headline(name, data, error) }, { type: "text", text: JSON.stringify(data) }],
+  const answer = (name: string, data: Record<string, unknown>, error: boolean, requestedFields: ReadonlySet<string> | null = null): CallToolResult => ({
+    content: [{ type: "text", text: headline(name, data, error, requestedFields) }, { type: "text", text: JSON.stringify(data) }],
     structuredContent: data, isError: error, _meta: { contract_revision: CONTRACT_REVISION } });
   const execute = async (name: string, input: unknown, context: ServerContext): Promise<CallToolResult> => {
+    const requestedFields = isRecord(input) && Array.isArray(input.fields) ? new Set(signalNames(input.fields)) : null;
     const metadata = context.mcpReq._meta;
     // A trace context in another form than W3C's is not forwarded; the engine then starts a new trace.
     const traceparent = traceparentOf(metadata?.traceparent);
@@ -150,7 +151,7 @@ export function createServer(engine: Engine, credential: string | null = null): 
         field: "max_bytes", hint: "Increase max_bytes or request fewer fields." };
       error = true;
     }
-    return answer(name, data, error);
+    return answer(name, data, error, requestedFields);
   };
   // The SDK validates first and answers a refusal with text only. The frame below replaces that answer with the
   // host's own typed ToolError, so success and failure keep the same two-part, structured result. Refused
@@ -308,12 +309,81 @@ function instrumentationHeadline(result: Record<string, unknown>): string {
 
   const omittedNote = omitted.length > 0 ? `${omitted.join(", ")} omitted by fields` : "";
   const body = [scopeSummary, signalsSummary, omittedNote, completenessNote].filter(Boolean).join("; ");
+  const noScopes = typeof coverage.scope_count === "number"
+    ? coverage.scope_count === 0
+    : scopesArr !== undefined && scopesArr.length === 0;
+  const signalsArr = Array.isArray(coverage.signals) ? coverage.signals.filter(isRecord) : undefined;
+  const noActiveSignal = signalsArr !== undefined && signalsArr.length > 0
+    && signalsArr.every((entry) => entry.kind !== "active" || noMatchingEvents.has(entry.signal));
+  const emptyCoverage = noScopes || noActiveSignal;
+  const dotnetSuffix = isDotNetCoverage(coverage) ? "; run dotnet build locally for NAMI001-NAMI005" : "";
   const next = result.next_cursor
     ? "Repeat instrumentation_status with next_cursor as cursor."
-    : `Next: conventions_check for deprecated names, or errors_recent / traces_slowest to investigate active signals${isDotNetCoverage(coverage) ? "; run dotnet build locally for NAMI001-NAMI005" : ""}.`;
+    : emptyCoverage
+      ? `Next: widen since or drop filters, or sources_status for the services and signals that arrived${dotnetSuffix}.`
+      : `Next: conventions_check for deprecated names, or errors_recent / traces_slowest to investigate active signals${dotnetSuffix}.`;
   return `${header}: ${body}. ${next}`;
 }
-function headline(name: string, result: Record<string, unknown>, error: boolean): string {
+
+const SESSION_TOOL_DETAIL_FIELDS = ["commands", "commits", "test_claims"] as const;
+const SESSION_GENAI_UNOBSERVED_FIELDS = ["effort", "efforts", "cost_usd_micros", ...SESSION_TOOL_DETAIL_FIELDS] as const;
+const SESSION_OBSERVED_FIELDS = [
+  "model", "models", "effort", "efforts", "input_tokens", "output_tokens",
+  "cache_read_tokens", "cache_creation_tokens", "cost_usd_micros",
+  "tool_call_count", "tool_failure_count", "tool_calls", ...SESSION_TOOL_DETAIL_FIELDS,
+] as const;
+const SESSION_STRUCTURED_SIGNAL_FIELDS = [
+  "model", "models", "effort", "efforts", "input_tokens", "output_tokens",
+  "cache_read_tokens", "cache_creation_tokens", "cost_usd_micros",
+  "tool_call_count", "tool_failure_count", "tool_calls",
+] as const;
+
+function isEmptyOrZero(value: unknown): boolean {
+  return value === 0 || value === "" || (Array.isArray(value) && value.length === 0);
+}
+
+function rowHasUnqualifiedZero(
+  name: string,
+  row: Record<string, unknown>,
+  requestedFields: ReadonlySet<string> | null,
+): boolean {
+  if ("unobserved_fields" in row) return false;
+  const hasStructuredData = SESSION_STRUCTURED_SIGNAL_FIELDS.some(
+    (key) => key in row && !isEmptyOrZero(row[key]),
+  );
+  const candidates: readonly string[] =
+    row.telemetry_source === "claude_code_logs" && (hasStructuredData || name === "sessions_get")
+      ? SESSION_TOOL_DETAIL_FIELDS
+      : row.telemetry_source === "genai_spans" && (hasStructuredData || name === "sessions_get")
+        ? SESSION_GENAI_UNOBSERVED_FIELDS
+        : SESSION_OBSERVED_FIELDS;
+  return candidates.some((key) =>
+    key in row ? isEmptyOrZero(row[key]) : requestedFields?.has(key) === true,
+  );
+}
+
+function pagedSingleSummary(name: string, result: Record<string, unknown>): string | null {
+  if (name === "traces_get" && isRecord(result.trace) && Array.isArray(result.trace.spans)) {
+    const returned = result.trace.spans.length;
+    return typeof result.trace.span_count === "number"
+      ? `${returned} of ${result.trace.span_count} spans (truncated)`
+      : `${returned} spans (truncated)`;
+  }
+  if (name === "sessions_get" && isRecord(result.session) && Array.isArray(result.session.tool_calls)) {
+    const returned = result.session.tool_calls.length;
+    return typeof result.session.tool_call_count === "number"
+      ? `${returned} of ${result.session.tool_call_count} tool_calls (truncated)`
+      : `${returned} tool_calls (truncated)`;
+  }
+  return null;
+}
+
+function headline(
+  name: string,
+  result: Record<string, unknown>,
+  error: boolean,
+  requestedFields: ReadonlySet<string> | null = null,
+): string {
   if (error) return typeof result.message === "string" ? result.message : "Tool failed.";
   if (name === "conventions_check") return conventionsHeadline(result);
   if (name === "instrumentation_status") return instrumentationHeadline(result);
@@ -331,10 +401,9 @@ function headline(name: string, result: Record<string, unknown>, error: boolean)
       // Cut by code points: a cut inside a surrogate pair would leave text that is not valid Unicode.
       .map(([key, value]) => `${key}=${unobserved.has(key) ? "unobserved" : [...JSON.stringify(value)].slice(0, 96).join("")}`).join(", ");
   }).filter(Boolean);
-  // Without unobserved_fields a 0 cost or tool count cannot be told from "unobserved"; say so instead of guessing.
-  const unqualified = isSession && rows.filter(isRecord).some((row) => !("unobserved_fields" in row)
-    && ["cost_usd_micros", "tool_call_count", "model"].some((key) => key in row))
-    ? "unobserved_fields omitted by fields, so a 0 may mean unobserved." : "";
+  // Without unobserved_fields, a zero or empty projected value may mean the source or filter did not observe it.
+  const unqualified = isSession && rows.filter(isRecord).some((row) => rowHasUnqualifiedZero(name, row, requestedFields))
+    ? "unobserved_fields omitted by fields, so a 0 or empty value may mean unobserved." : "";
   const empty = freshness.returned === 0;
   const next = result.next_cursor ? `Repeat ${name} with next_cursor as cursor.`
     : empty ? name === "sources_status" ? "Next: widen since or drop the session_id or attributes filter."
@@ -347,9 +416,10 @@ function headline(name: string, result: Record<string, unknown>, error: boolean)
     ? " root missing (in-flight or incomplete trace);" : "";
   const unit = freshness.returned === 1 ? "result" : "results";
   const countSummary = freshness.truncated === true
-    ? typeof freshness.matched === "number" && typeof freshness.returned === "number" && freshness.matched > freshness.returned
-      ? `${freshness.returned} of ${freshness.matched} results (truncated)`
-      : `${freshness.returned} ${unit} (truncated)`
+    ? pagedSingleSummary(name, result)
+      ?? (typeof freshness.matched === "number" && typeof freshness.returned === "number" && freshness.matched > freshness.returned
+        ? `${freshness.returned} of ${freshness.matched} results (truncated)`
+        : `${freshness.returned} ${unit} (truncated)`)
     : `${freshness.returned} ${unit}`;
   return [`${name}: ${countSummary}; ${windowStatus(freshness)}.${rootMissing}`, details.join("; "), unqualified, next].filter(Boolean).join(" ");
 }
