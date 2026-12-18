@@ -6,15 +6,13 @@ Run your own isolated `nami` instance (NativeAOT OpenTelemetry collector + DuckD
 
 If you deploy with this button, Railway pays us a share of what you pay them. It costs you nothing extra and helps fund nami. Deploying the same container yourself, there or anywhere else, works exactly the same.
 
-As of **2026-12-18**, the public multi-architecture image `ghcr.io/ancplua/nami:latest` (`linux/amd64` and `linux/arm64`, published by [`.github/workflows/container.yml`](../.github/workflows/container.yml)) and the published Railway template ([`railway.com/deploy/nami`](https://railway.com/deploy/nami)) are live and verified end-to-end with Railway CLI `5.91.0` (persistent `/data` volume, `${{secret(32)}}` + `${{NAMI_*_KEY}}` JSON interpolation, IPv6 private-network OTLP ingestion, and role-isolated public HTTPS `/mcp`).
-
 ## Self-hosting and privacy
 
-`nami` is MIT open source with a public multi-architecture container image (`ghcr.io/ancplua/nami:latest`, `linux/amd64` and `linux/arm64`, published by [`.github/workflows/container.yml`](../.github/workflows/container.yml) on `main` pushes and `v*` tags). Deploying into your own Railway project keeps your telemetry inside your project's persistent DuckDB volume—nothing is sent to ANcpLua. Deploying the same image manually on Railway or any other container host behaves identically. For the separate hosted Claude.ai OAuth connector plan, see [distribution.md](distribution.md).
+`nami` is MIT open source and deploys into your own Railway project with a persistent DuckDB volume—nothing is sent to ANcpLua. Deploying the same image manually on Railway or any other container host behaves identically. For the separate hosted Claude.ai OAuth connector plan, see [distribution.md](distribution.md).
 
 ## Requirements and Railway plan behavior
 
-- **Image:** `ghcr.io/ancplua/nami:latest` (multi-arch `linux/amd64` + `linux/arm64`, built natively by [`.github/workflows/container.yml`](../.github/workflows/container.yml) from [`src/nami/Dockerfile`](../src/nami/Dockerfile)).
+- **Image:** `ghcr.io/ancplua/nami:latest` (multi-arch `linux/amd64` + `linux/arm64`, published on `main` pushes and `v*` tags by [`.github/workflows/container.yml`](../.github/workflows/container.yml) from [`src/nami/Dockerfile`](../src/nami/Dockerfile)).
 - **Ports:**
   - `5100` — Streamable HTTP `/mcp` and unauthenticated `/health` (expose publicly over HTTPS).
   - `4318` — OTLP/HTTP protobuf & JSON ingestion (keep on Railway's private network).
@@ -32,7 +30,7 @@ Configure a single `nami` service with:
 
 | Setting | Value | Why |
 | --- | --- | --- |
-| Source image | `ghcr.io/ancplua/nami:latest` | Prebuilt NativeAOT + Bun image (`linux/amd64` and `linux/arm64`); skips source builds |
+| Source image | `ghcr.io/ancplua/nami:latest` | Prebuilt NativeAOT + Bun image; skips source builds |
 | Public networking | HTTP domain on port `5100` | Exposes `/mcp` and `/health` over HTTPS and sets `RAILWAY_PUBLIC_DOMAIN` automatically |
 | Persistent Volume | Mount path `/data` | Persists `/data/nami.duckdb` and its WAL across restarts and redeploys |
 | Healthcheck path | `/health` (timeout `300s`) | Returns HTTP `200` once both the NativeAOT engine and DuckDB are ready |
@@ -78,22 +76,27 @@ OTEL_SERVICE_NAME=my-service
 # Unauthenticated /health -> 200 {"status":"healthy", ...}
 curl -fsS https://<your-nami-domain>/health
 
+MCP_REQ='{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{},"io.modelcontextprotocol/clientInfo":{"name":"check","version":"1"}}}}'
+
 # Missing key on /mcp -> 401
 curl -s -o /dev/null -w '%{http_code}\n' -X POST https://<your-nami-domain>/mcp \
   -H 'content-type: application/json' -H 'accept: application/json, text/event-stream' \
-  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"check","version":"1"}}}'
+  -H 'mcp-protocol-version: 2026-07-28' -H 'mcp-method: tools/list' \
+  -d "$MCP_REQ"
 
 # Ingest key on /mcp -> 403 (role-isolated)
 curl -s -o /dev/null -w '%{http_code}\n' -X POST https://<your-nami-domain>/mcp \
   -H 'content-type: application/json' -H 'accept: application/json, text/event-stream' \
+  -H 'mcp-protocol-version: 2026-07-28' -H 'mcp-method: tools/list' \
   -H "x-otlp-api-key: $NAMI_INGEST_KEY" \
-  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"check","version":"1"}}}'
+  -d "$MCP_REQ"
 
-# Read key on /mcp -> 200
+# Read key on /mcp -> 200 (stateless MCP 2026-07-28 JSON response)
 curl -s -o /dev/null -w '%{http_code}\n' -X POST https://<your-nami-domain>/mcp \
   -H 'content-type: application/json' -H 'accept: application/json, text/event-stream' \
+  -H 'mcp-protocol-version: 2026-07-28' -H 'mcp-method: tools/list' \
   -H "x-otlp-api-key: $NAMI_READ_KEY" \
-  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"check","version":"1"}}}'
+  -d "$MCP_REQ"
 ```
 
 ### Claude Code
@@ -103,15 +106,14 @@ claude mcp add --transport http nami https://<your-nami-domain>/mcp \
   --header "x-otlp-api-key: <NAMI_READ_KEY>"
 ```
 
-### Antigravity (`agy`) or generic Streamable HTTP MCP client
+### Other Streamable HTTP MCP clients (e.g. Antigravity)
 
-Add a Streamable HTTP server entry pointing at `https://<your-nami-domain>/mcp` with header `x-otlp-api-key: <NAMI_READ_KEY>`:
+Add a remote Streamable HTTP server entry pointing at `https://<your-nami-domain>/mcp` with header `x-otlp-api-key: <NAMI_READ_KEY>` (some clients also expect `"type": "http"` alongside `url`):
 
 ```json
 {
   "mcpServers": {
     "nami": {
-      "type": "http",
       "url": "https://<your-nami-domain>/mcp",
       "headers": {
         "x-otlp-api-key": "<NAMI_READ_KEY>"
@@ -125,7 +127,7 @@ Add a Streamable HTTP server entry pointing at `https://<your-nami-domain>/mcp` 
 
 ## CLI / IaC deployment reference
 
-The repository includes an IaC partial at [`.railway/railway.ts`](../.railway/railway.ts) configured to build [`src/nami/Dockerfile`](../src/nami/Dockerfile) from GitHub (`ANcpLua/nami`) with `/data`, `PORT=5100`, `NAMI_BIND_ADDRESS="::"`, `RAILWAY_RUN_UID="0"`, `overlapSeconds: 0`, and `drainingSeconds: 60` (or switch its source to `image("ghcr.io/ancplua/nami:latest")` to pull the public multi-arch GHCR image directly). To deploy the prebuilt image from the Railway CLI (`5.91.0+`):
+The repository includes an IaC partial at [`.railway/railway.ts`](../.railway/railway.ts) configured to build [`src/nami/Dockerfile`](../src/nami/Dockerfile) from GitHub (`ANcpLua/nami`) with `/data`, `PORT=5100`, `NAMI_BIND_ADDRESS="::"`, `RAILWAY_RUN_UID="0"`, `overlapSeconds: 0`, and `drainingSeconds: 60` (note that `.railway/railway.ts` currently pins `region: "europe-west4-drams3a"` and `sizeMB: 10000` (10 GB), so adjust `region` and lower `sizeMB` on Free (`0.5 GB`) or Hobby (`5 GB`) plans, or switch `source` to `image("ghcr.io/ancplua/nami:latest")` to skip building from source). To deploy the prebuilt image from the Railway CLI (`5.91.0+`):
 
 ```bash
 railway init --name nami-obs
