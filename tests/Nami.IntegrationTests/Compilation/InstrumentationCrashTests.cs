@@ -20,15 +20,19 @@ public sealed class InstrumentationCrashTests(TestContext context)
 
     private const string CrashProgram = """
                                         using System.Diagnostics;
+                                        using System.Diagnostics.Metrics;
                                         using System.Reflection.Emit;
 
                                         var source = new ActivitySource("Fixture");
-                                        using (source.StartActivity("work")) { }
+                                        var counter = new Meter("Fixture").CreateCounter<int>("crash.fixture.count");
+                                        using (source.StartActivity("work")) counter.Add(1);
                                         Console.WriteLine("started");
                                         switch (args[0])
                                         {
                                             case "crash":
                                                 throw new InvalidOperationException("boom from unhandled crash");
+                                            case "broken-message":
+                                                throw new BrokenMessageException();
                                             case "not-an-exception":
                                                 // C# throws only exceptions; IL throws any object, which the runtime hands on as it is
                                                 // or wrapped.
@@ -38,6 +42,11 @@ public sealed class InstrumentationCrashTests(TestContext context)
                                                 il.Emit(OpCodes.Throw);
                                                 ((Action)method.CreateDelegate(typeof(Action)))();
                                                 break;
+                                        }
+
+                                        sealed class BrokenMessageException : Exception
+                                        {
+                                            public override string Message => throw new InvalidOperationException("broken Message getter");
                                         }
                                         """;
 
@@ -102,6 +111,12 @@ public sealed class InstrumentationCrashTests(TestContext context)
         var run = await CrashAsync(build.AssemblyPath, "crash", collector.Endpoint, ("OTEL_LOGS_EXPORTER", "none"));
 
         Assert.IsNotEmpty(collector.Bodies("/v1/traces"), run.Output + run.Error);
+        var counterMetric = Assert.ContainsSingle(collector.Metrics()
+            .SelectMany(static resource => resource.ScopeMetrics)
+            .SelectMany(static scope => scope.Metrics)
+            .Where(static metric => metric.Name == "crash.fixture.count")
+            .ToArray());
+        Assert.AreEqual(1L, counterMetric.Sum.DataPoints.Sum(static point => point.AsInt));
         Assert.IsEmpty(collector.LogRecords(), "OTEL_LOGS_EXPORTER=none turns the logs off, the crash record with them.");
         // The runtime still reports the crash, and nami adds nothing to standard error while the application ends.
         Assert.Contains("Unhandled exception. System.InvalidOperationException: boom from unhandled crash", run.Error);
@@ -129,6 +144,26 @@ public sealed class InstrumentationCrashTests(TestContext context)
             [$"event_name={record.EventName} severity={record.SeverityNumber} body={record.Body.StringValue}",
              .. attributes.Select(static a => $"  {a.Key}={a.Value.Split('\n')[0]}")]));
         Assert.Contains("a string nobody caught", record.Body.StringValue + string.Concat(attributes.Values));
+    }
+
+    [TestMethod]
+    [Timeout(420_000, CooperativeCancellation = true)]
+    public async Task UnhandledException_WithThrowingMessage_FallsBackToTypeOnlyExceptionRecord()
+    {
+        await using var project = new FixtureProject("CrashBrokenMessage");
+        var build = await InstrumentationGeneratorTests.WithNamiPackage(project)
+            .AddSource("Program.cs", CrashProgram)
+            .BuildAsync(context.CancellationToken);
+        Assert.AreEqual(0, build.ExitCode, build.Output + build.Error);
+
+        await using var collector = await OtlpCollector.StartAsync(context.CancellationToken);
+        var run = await CrashAsync(build.AssemblyPath, "broken-message", collector.Endpoint);
+
+        Assert.IsNotEmpty(collector.Bodies("/v1/traces"), run.Output + run.Error);
+        var record = Assert.ContainsSingle(collector.LogRecords(), run.Output + run.Error);
+        Assert.AreEqual("exception", record.EventName);
+        Assert.AreEqual(SeverityNumber.Fatal, record.SeverityNumber);
+        Assert.Contains("BrokenMessageException", record.Body.StringValue);
     }
 
     private async Task<(int ExitCode, string Output, string Error)> CrashAsync(string assembly, string mode,

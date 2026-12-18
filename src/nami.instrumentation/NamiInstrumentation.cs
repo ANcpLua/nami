@@ -249,9 +249,10 @@ public static class NamiInstrumentation
     private static void RecordUnhandledException(object? exceptionObject)
     {
         if (s_logs is not { } logs || exceptionObject is null) return;
+        var typeName = exceptionObject.GetType().FullName ?? exceptionObject.GetType().Name;
+        var logger = logs.CreateLogger(typeof(NamiInstrumentation).FullName ?? nameof(NamiInstrumentation));
         try
         {
-            var logger = logs.CreateLogger(typeof(NamiInstrumentation).FullName ?? nameof(NamiInstrumentation));
             switch (exceptionObject)
             {
                 case RuntimeWrappedException wrapped:
@@ -266,7 +267,7 @@ public static class NamiInstrumentation
                     break;
                 default:
                     logger.Log(LogLevel.Critical, s_unhandledExceptionEvent,
-                        exceptionObject.ToString() ?? exceptionObject.GetType().FullName ?? "Unhandled non-exception",
+                        exceptionObject.ToString() ?? typeName,
                         null,
                         static (state, _) => state);
                     break;
@@ -275,6 +276,22 @@ public static class NamiInstrumentation
         catch (ObjectDisposedException)
         {
             // Stop() already disposed the SDK concurrently while the process was ending.
+        }
+        catch (Exception formattingFailure)
+        {
+            // A user-overridden Message or ToString() threw while formatting the crash; record the type name alone
+            // without attaching the failing exception so the crash still reaches nami before Flush().
+            try
+            {
+                logger.Log(LogLevel.Critical, s_unhandledExceptionEvent,
+                    $"{typeName} (unhandled exception formatting failed with {formattingFailure.GetType().Name})",
+                    null,
+                    static (state, _) => state);
+            }
+            catch (ObjectDisposedException)
+            {
+                // Stop() already disposed the SDK concurrently while the process was ending.
+            }
         }
     }
 
