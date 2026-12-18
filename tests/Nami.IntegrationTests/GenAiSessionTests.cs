@@ -1084,7 +1084,14 @@ public sealed class GenAiSessionTests(TestContext context)
                      ("traces_get", $$"""{"trace_id":"{{traceId}}","service":"interoception"}""", "trace_id", "trace",
                          $"No retained trace_id matches {traceId} under service=interoception; retry without service."),
                      ("traces_get", $$"""{"trace_id":"{{traceId}}","session_id":"{{HookSessionId}}"}""", "trace_id", "trace",
-                         $"No retained trace_id matches {traceId} under session_id={HookSessionId}; retry without session_id.")
+                         $"No retained trace_id matches {traceId} under session_id={HookSessionId}; retry without session_id."),
+                     ("traces_get", $$"""{"trace_id":"{{traceId}}","attributes":[{"key":"session.id","value":"{{HookSessionId}}"}]}""",
+                         "trace_id", "trace",
+                         $"No retained trace_id matches {traceId} under the attributes filter; retry without attributes."),
+                     ("traces_get",
+                         $$"""{"trace_id":"{{traceId}}","session_id":"{{HookSessionId}}","attributes":[{"key":"session.id","value":"other"}]}""",
+                         "trace_id", "trace",
+                         $"No retained trace_id matches {traceId} under session_id={HookSessionId} and the attributes filter; retry without session_id and attributes.")
                  })
         {
             var refusal = await ToolOracle.AnswerAsync(store, tool, snapshot, arguments, context.CancellationToken);

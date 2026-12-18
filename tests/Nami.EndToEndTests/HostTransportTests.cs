@@ -1147,10 +1147,28 @@ public sealed class HostTransportTests(TestContext context)
         Assert.Contains("cost_usd_micros=unobserved", heavyHeadline);
         Assert.Contains("tool_call_count=unobserved", heavyHeadline);
 
-        async Task SendLogAsync(string service, string? eventName, ulong time, params (string Key, string Value)[] attributes)
+        // Caveat checks every returned session on the page, not only the first three shown in headline details.
+        for (var i = 1; i <= 3; i++)
+        {
+            await SendLogForSessionAsync($"e2e-cc-top-{i}", "claude-code", "api_request", now + (ulong)(10 + i) * 1_000_000UL,
+                ("model", "\"claude-opus-5-5\""), ("cost_usd_micros", "{\"intValue\":\"1000\"}"));
+        }
+
+        var fourRows = await host.CallAsync("sessions_search",
+            """{"fields":["session_id","telemetry_source","cost_usd_micros"]}""", context.CancellationToken);
+        var fourHeadline = Assert.IsExactInstanceOfType<TextContentBlock>(fourRows.Content[0]).Text;
+        Assert.AreNotEqual(true, fourRows.IsError, fourHeadline);
+        Assert.IsGreaterThanOrEqualTo(4, Content(fourRows).GetProperty("sessions").GetArrayLength(), fourHeadline);
+        Assert.Contains(Caveat, fourHeadline);
+
+        async Task SendLogAsync(string service, string? eventName, ulong time, params (string Key, string Value)[] attributes) =>
+            await SendLogForSessionAsync("e2e-cc-001", service, eventName, time, attributes);
+
+        async Task SendLogForSessionAsync(string sessionId, string service, string? eventName, ulong time,
+            params (string Key, string Value)[] attributes)
         {
             var payload = JsonNode.Parse(OtlpData.Logs(time, body: eventName is null ? "hook checked" : "claude_code." + eventName,
-                service: service, sessionId: "e2e-cc-001"))!;
+                service: service, sessionId: sessionId))!;
             var record = payload["resourceLogs"]![0]!["scopeLogs"]![0]!["logRecords"]![0]!;
             if (eventName is not null)
                 record["eventName"] = eventName;

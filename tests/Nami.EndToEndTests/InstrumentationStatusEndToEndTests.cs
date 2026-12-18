@@ -321,7 +321,9 @@ public sealed class InstrumentationStatusEndToEndTests(TestContext context)
         foreach (var arguments in new[]
                  {
                      """{"service":"agy","attributes":[{"key":"nonexistent.e2e.key","value":"nope"}]}""",
-                     """{"service":"agy","attributes":[{"key":"nonexistent.e2e.key","value":"nope"}],"fields":["signals"]}"""
+                     """{"service":"agy","attributes":[{"key":"nonexistent.e2e.key","value":"nope"}],"fields":["signals"]}""",
+                     """{"service":"agy","attributes":[{"key":"nonexistent.e2e.key","value":"nope"}],"fields":["coverage_limits"]}""",
+                     """{"service":"agy","signal":"traces","attributes":[{"key":"nonexistent.e2e.key","value":"nope"}],"fields":["coverage_limits"]}"""
                  })
         {
             var empty = await host.CallAsync("instrumentation_status", arguments, context.CancellationToken);
