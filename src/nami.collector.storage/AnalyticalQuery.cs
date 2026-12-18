@@ -10,7 +10,8 @@ internal readonly record struct WindowSpec(
     DateTimeOffset? AbsoluteStart,
     TimeSpan? RelativeOffset,
     string? Service,
-    IReadOnlyList<AttributeFilter>? Attributes = null)
+    IReadOnlyList<AttributeFilter>? Attributes = null,
+    string? SessionIdFilter = null)
 {
     internal const string InvalidSinceMessage =
         "Expected a past RFC 3339 timestamp or relative time such as -15m or PT15M.";

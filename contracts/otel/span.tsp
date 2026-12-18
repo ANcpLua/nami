@@ -186,7 +186,7 @@ model Trace extends TraceSummary {
   @encodedName("application/json", "root_missing")
   rootMissing?: boolean;
 
-  @doc("Count of parentless spans (parent_span_id absent) in this trace when more than one exists: multiple roots share one trace_id, so duration_ns spans from the earliest to the latest root and may reflect unrelated operations rather than one slow request. Omitted when 0 or 1.")
+  @doc("Count of parentless spans (parent_span_id absent) in this trace when more than one exists: multiple roots share one trace_id, so duration_ns (computed from the earliest start to the latest end across all stored spans in the trace) may span unrelated operations rather than one slow request. Omitted when 0 or 1.")
   @encodedName("application/json", "root_count")
   rootCount?: Count;
 }

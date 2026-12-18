@@ -147,7 +147,7 @@ public sealed class WindowPushdownTests(TestContext context)
         Assert.AreEqual(TraceId(1),
             Assert.ContainsSingle(answer.GetProperty("traces").EnumerateArray()).GetProperty("trace_id").GetString());
 
-        var filters = AttributeFilterMatcher.SerializeSqlFilters([new() { Key = "tier", Value = "gold" }]);
+        var filters = AttributeFilterMatcher.SerializeSqlFilters([new QueryAttributeFilter("tier", "gold")]);
         await using var connection = new DuckDBConnection(new DuckDBConnectionStringBuilder { DataSource = path }.ConnectionString);
         await connection.OpenAsync(context.CancellationToken);
         await using var check = connection.CreateCommand();

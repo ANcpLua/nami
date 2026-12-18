@@ -18,7 +18,7 @@ internal static class InstrumentationStatusTool
     internal static ToolRows RunFromQuery(InstrumentationStatusQueryResult query, ToolWindow window)
     {
         var queriedSignals = query.Signal is { } single ? [single] : s_allSignals;
-        var hasRecordFilter = window.Attributes is { Count: > 0 };
+        var hasRecordFilter = window.HasRecordFilters;
 
         ulong LastSeenFor(string signal)
         {

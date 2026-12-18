@@ -6,13 +6,13 @@ namespace Nami.Collector.Storage;
 
 internal sealed partial class DuckDbStore
 {
-    private const string FilterSchemaSql = """'[{"p":"VARCHAR","v":"VARCHAR","s":"BOOLEAN","e":"BOOLEAN"}]'""";
+    private const string FilterSchemaSql = """'[{"p":"VARCHAR","v":"VARCHAR","s":"BOOLEAN","c":"BOOLEAN","e":"BOOLEAN"}]'""";
 
     // Compile-time constant SQL predicates for two-valued (never NULL) attribute filter evaluation in DuckDB 2.0.
     // Every filter array is passed as a single bound JSON parameter parsed via from_json; no SQL text is built at runtime.
     private const string RecordDefiniteMatchBody =
-        "((f.s AND ((session_id IS NOT NULL AND session_id = f.v)" +
-        "   OR (attributes_json IS NOT NULL AND coalesce(json_type(json_extract(attributes_json, '$.\"gen_ai.conversation.id\"')) = 'VARCHAR' AND json_extract_string(attributes_json, '$.\"gen_ai.conversation.id\"') = f.v, FALSE))" +
+        "((f.s AND session_id IS NOT NULL AND session_id = f.v)" +
+        " OR (f.c AND ((attributes_json IS NOT NULL AND coalesce(json_type(json_extract(attributes_json, '$.\"gen_ai.conversation.id\"')) = 'VARCHAR' AND json_extract_string(attributes_json, '$.\"gen_ai.conversation.id\"') = f.v, FALSE))" +
         "   OR (resource_json IS NOT NULL AND coalesce(json_type(json_extract(resource_json, '$.\"gen_ai.conversation.id\"')) = 'VARCHAR' AND json_extract_string(resource_json, '$.\"gen_ai.conversation.id\"') = f.v, FALSE))))" +
         " OR (f.e AND attributes_json IS NOT NULL AND coalesce(CASE json_type(json_extract(attributes_json, f.p))" +
         "   WHEN 'VARCHAR' THEN json_extract_string(attributes_json, f.p) = f.v" +
@@ -40,8 +40,8 @@ internal sealed partial class DuckDbStore
         "   ELSE json_type(json_extract(resource_json, f.p)) IS NOT NULL END, FALSE)))";
 
     private const string LogAliasDefiniteMatchBody =
-        "((f.s AND ((l.session_id IS NOT NULL AND l.session_id = f.v)" +
-        "   OR (l.attributes_json IS NOT NULL AND coalesce(json_type(json_extract(l.attributes_json, '$.\"gen_ai.conversation.id\"')) = 'VARCHAR' AND json_extract_string(l.attributes_json, '$.\"gen_ai.conversation.id\"') = f.v, FALSE))" +
+        "((f.s AND l.session_id IS NOT NULL AND l.session_id = f.v)" +
+        " OR (f.c AND ((l.attributes_json IS NOT NULL AND coalesce(json_type(json_extract(l.attributes_json, '$.\"gen_ai.conversation.id\"')) = 'VARCHAR' AND json_extract_string(l.attributes_json, '$.\"gen_ai.conversation.id\"') = f.v, FALSE))" +
         "   OR (l.resource_json IS NOT NULL AND coalesce(json_type(json_extract(l.resource_json, '$.\"gen_ai.conversation.id\"')) = 'VARCHAR' AND json_extract_string(l.resource_json, '$.\"gen_ai.conversation.id\"') = f.v, FALSE))))" +
         " OR (f.e AND l.attributes_json IS NOT NULL AND coalesce(CASE json_type(json_extract(l.attributes_json, f.p))" +
         "   WHEN 'VARCHAR' THEN json_extract_string(l.attributes_json, f.p) = f.v" +
@@ -69,7 +69,7 @@ internal sealed partial class DuckDbStore
         "   ELSE json_type(json_extract(l.resource_json, f.p)) IS NOT NULL END, FALSE)))";
 
     private const string MetricDefiniteMatchBody =
-        "((f.s AND ((attributes_json IS NOT NULL AND coalesce(json_type(json_extract(attributes_json, '$.\"gen_ai.conversation.id\"')) = 'VARCHAR' AND json_extract_string(attributes_json, '$.\"gen_ai.conversation.id\"') = f.v, FALSE))" +
+        "((f.c AND ((attributes_json IS NOT NULL AND coalesce(json_type(json_extract(attributes_json, '$.\"gen_ai.conversation.id\"')) = 'VARCHAR' AND json_extract_string(attributes_json, '$.\"gen_ai.conversation.id\"') = f.v, FALSE))" +
         "   OR (resource_json IS NOT NULL AND coalesce(json_type(json_extract(resource_json, '$.\"gen_ai.conversation.id\"')) = 'VARCHAR' AND json_extract_string(resource_json, '$.\"gen_ai.conversation.id\"') = f.v, FALSE))))" +
         " OR (f.e AND attributes_json IS NOT NULL AND coalesce(CASE json_type(json_extract(attributes_json, f.p))" +
         "   WHEN 'VARCHAR' THEN json_extract_string(attributes_json, f.p) = f.v" +
@@ -97,7 +97,7 @@ internal sealed partial class DuckDbStore
         "   ELSE json_type(json_extract(resource_json, f.p)) IS NOT NULL END, FALSE)))";
 
     private const string ResourceDefiniteMatchBody =
-        "((f.s AND attributes_json IS NOT NULL AND coalesce(json_type(json_extract(attributes_json, '$.\"gen_ai.conversation.id\"')) = 'VARCHAR' AND json_extract_string(attributes_json, '$.\"gen_ai.conversation.id\"') = f.v, FALSE))" +
+        "((f.c AND attributes_json IS NOT NULL AND coalesce(json_type(json_extract(attributes_json, '$.\"gen_ai.conversation.id\"')) = 'VARCHAR' AND json_extract_string(attributes_json, '$.\"gen_ai.conversation.id\"') = f.v, FALSE))" +
         " OR (f.e AND attributes_json IS NOT NULL AND coalesce(CASE json_type(json_extract(attributes_json, f.p))" +
         "   WHEN 'VARCHAR' THEN json_extract_string(attributes_json, f.p) = f.v" +
         "   WHEN 'BOOLEAN' THEN (CASE WHEN TRY_CAST(json_extract(attributes_json, f.p) AS BOOLEAN) THEN 'true' ELSE 'false' END) = f.v" +
@@ -514,31 +514,32 @@ internal sealed partial class DuckDbStore
         var tracesEnd = SignalWindowEnd(endNano, watermarks, "traces");
         var logsEnd = SignalWindowEnd(endNano, watermarks, "logs");
         var handle = new SnapshotHandle(snapshotId, projectId, capturedAt, signals, sequence);
+        var filters = AttributeFilterMatcher.Combine(windowSpec.Attributes, windowSpec.SessionIdFilter);
 
         AnalyticalResult result = query switch
         {
-            SourcesStatusQuery => RunSourcesStatusSql(connection, tx, handle, windowSpec.Service, windowSpec.Attributes,
+            SourcesStatusQuery => RunSourcesStatusSql(connection, tx, handle, windowSpec.Service, filters,
                 ct),
-            ErrorsRecentQuery => RunErrorsRecentSql(connection, tx, handle, windowSpec.Service, windowSpec.Attributes,
+            ErrorsRecentQuery => RunErrorsRecentSql(connection, tx, handle, windowSpec.Service, filters,
                 startNano, tracesEnd, logsEnd, ct),
             TracesSlowestQuery q => RunTracesSlowestSql(connection, tx, handle, windowSpec.Service,
-                windowSpec.Attributes, q.Operation, q.Limit, startNano, tracesEnd, ct),
-            LogsSearchQuery q => RunLogsSearchSql(connection, tx, handle, windowSpec.Service, windowSpec.Attributes,
+                filters, q.Operation, q.Limit, startNano, tracesEnd, ct),
+            LogsSearchQuery q => RunLogsSearchSql(connection, tx, handle, windowSpec.Service, filters,
                 q, startNano, logsEnd, ct),
-            ChangesRecentQuery => RunChangesRecentSql(connection, tx, handle, windowSpec.Service, windowSpec.Attributes,
+            ChangesRecentQuery => RunChangesRecentSql(connection, tx, handle, windowSpec.Service, filters,
                 endNano, ct),
             TracesGetQuery q => RunTracesGetSql(connection, tx, handle, q.TraceId, tracesEnd, ct),
             SessionsSearchQuery => RunSessionsSearchSql(connection, tx, handle, windowSpec.Service,
-                windowSpec.Attributes, startNano, tracesEnd, logsEnd,
+                filters, startNano, tracesEnd, logsEnd,
                 windowSpec.Service is null ? tracesEnd : SignalWindowEnd(endNano, ComputeWatermarks(signals, null), "traces"),
                 windowSpec.Service is null ? logsEnd : SignalWindowEnd(endNano, ComputeWatermarks(signals, null), "logs"),
                 ct),
             SessionsGetQuery q => RunSessionsGetSql(connection, tx, handle, q.SessionId, tracesEnd, logsEnd, ct),
-            NamesSentQuery => RunNamesSentSql(connection, tx, handle, windowSpec.Service, windowSpec.Attributes,
+            NamesSentQuery => RunNamesSentSql(connection, tx, handle, windowSpec.Service, filters,
                 startNano, tracesEnd, logsEnd, endNano, ct),
             InstrumentationStatusQuery q => RunInstrumentationStatusSql(connection, tx, handle,
                 windowSpec.Service ?? throw new InvalidOperationException("instrumentation_status requires service."),
-                q.Signal, q.ScopePrefix, windowSpec.Attributes, startNano, tracesEnd, logsEnd, endNano, ct),
+                q.Signal, q.ScopePrefix, filters, startNano, tracesEnd, logsEnd, endNano, ct),
             null => throw new UnreachableException()
         };
 
@@ -634,7 +635,7 @@ internal sealed partial class DuckDbStore
         DbTransaction tx,
         SnapshotHandle snapshot,
         string? service,
-        IReadOnlyList<AttributeFilter>? attributes,
+        IReadOnlyList<QueryAttributeFilter>? attributes,
         CancellationToken ct)
     {
         if (attributes is null or { Count: 0 })
@@ -718,7 +719,7 @@ internal sealed partial class DuckDbStore
         SnapshotHandle snapshot,
         string? service,
         string filtersJson,
-        IReadOnlyList<AttributeFilter> attributes,
+        IReadOnlyList<QueryAttributeFilter> attributes,
         string definiteSql,
         string ambiguousSql,
         string signalName,
@@ -768,7 +769,7 @@ internal sealed partial class DuckDbStore
         SnapshotHandle snapshot,
         string? service,
         string filtersJson,
-        IReadOnlyList<AttributeFilter> attributes,
+        IReadOnlyList<QueryAttributeFilter> attributes,
         SortedSet<string> matchedServices,
         CancellationToken ct)
     {
@@ -814,7 +815,7 @@ internal sealed partial class DuckDbStore
         DbTransaction tx,
         SnapshotHandle snapshot,
         string? service,
-        IReadOnlyList<AttributeFilter>? attributes,
+        IReadOnlyList<QueryAttributeFilter>? attributes,
         ulong startNano,
         ulong tracesEnd,
         ulong logsEnd,
@@ -902,7 +903,7 @@ internal sealed partial class DuckDbStore
         DbTransaction tx,
         SnapshotHandle snapshot,
         string? service,
-        IReadOnlyList<AttributeFilter>? attributes,
+        IReadOnlyList<QueryAttributeFilter>? attributes,
         string? operation,
         int limit,
         ulong startNano,
@@ -983,7 +984,7 @@ internal sealed partial class DuckDbStore
         SnapshotHandle snapshot,
         string? service,
         string filtersJson,
-        IReadOnlyList<AttributeFilter> attributes,
+        IReadOnlyList<QueryAttributeFilter> attributes,
         string? operation,
         int limit,
         ulong startNano,
@@ -1125,7 +1126,7 @@ internal sealed partial class DuckDbStore
         DbTransaction tx,
         SnapshotHandle snapshot,
         string? service,
-        IReadOnlyList<AttributeFilter>? attributes,
+        IReadOnlyList<QueryAttributeFilter>? attributes,
         LogsSearchQuery search,
         ulong startNano,
         ulong logsEnd,
@@ -1196,7 +1197,7 @@ internal sealed partial class DuckDbStore
         DbTransaction tx,
         SnapshotHandle snapshot,
         string? service,
-        IReadOnlyList<AttributeFilter>? attributes,
+        IReadOnlyList<QueryAttributeFilter>? attributes,
         ulong endNano,
         CancellationToken ct)
     {
