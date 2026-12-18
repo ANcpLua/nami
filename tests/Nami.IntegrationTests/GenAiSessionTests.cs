@@ -910,20 +910,29 @@ public sealed class GenAiSessionTests(TestContext context)
             [EarlierGenAiId] = ("genai_spans", genAiUnobserved),
             [BareId] = ("bare_logs", bareUnobserved)
         };
+        // In the 10-minute window only hook logs of the three earlier sessions remain: they keep the whole session's
+        // source, but nothing read there observes a model, token, cost or tool field.
+        var expectedInWindow = new Dictionary<string, (string Source, string[] Unobserved)>(expected, StringComparer.Ordinal)
+        {
+            [EarlierClaudeId] = ("claude_code_logs", bareUnobserved),
+            [LogsOnlyClaudeId] = ("claude_code_logs", bareUnobserved),
+            [EarlierGenAiId] = ("genai_spans", bareUnobserved)
+        };
 
         var search = await ToolOracle.AnswerAsync(store, "sessions_search", snapshot,
             """{"since":"-10m"}""", context.CancellationToken);
         Assert.IsFalse(search.IsError, search.Content.GetRawText());
         var rows = search.Content.GetProperty("sessions").EnumerateArray()
             .ToDictionary(static row => row.GetProperty("session_id").GetString()!, StringComparer.Ordinal);
-        Assert.HasCount(expected.Count, rows);
-        foreach (var (id, (source, unobserved)) in expected)
+        Assert.HasCount(expectedInWindow.Count, rows);
+        foreach (var (id, (source, unobserved)) in expectedInWindow)
         {
             Assert.AreEqual(source, rows[id].GetProperty("telemetry_source").GetString(), id);
             Assert.AreSequenceEqual(unobserved, Names(rows[id].GetProperty("unobserved_fields")), id);
         }
 
-        // A service filter that leaves only the hook logs does not change a session's source.
+        // A service filter that leaves only the hook logs does not change a session's source, and lists every field
+        // the hook logs do not observe.
         var hooksOnly = await ToolOracle.AnswerAsync(store, "sessions_search", snapshot,
             """{"since":"-10m","service":"interoception"}""", context.CancellationToken);
         Assert.IsFalse(hooksOnly.IsError, hooksOnly.Content.GetRawText());
@@ -933,7 +942,17 @@ public sealed class GenAiSessionTests(TestContext context)
             [BareId, EarlierClaudeId, LogsOnlyClaudeId, EarlierGenAiId],
             hookRows.Keys.Order(StringComparer.Ordinal).ToArray());
         foreach (var (id, row) in hookRows)
+        {
             Assert.AreEqual(expected[id].Source, row.GetProperty("telemetry_source").GetString(), id);
+            Assert.AreSequenceEqual(bareUnobserved, Names(row.GetProperty("unobserved_fields")), id);
+        }
+
+        // A filter that keeps the session's own GenAI spans keeps the set its source does not observe.
+        var spansKept = await ToolOracle.AnswerAsync(store, "sessions_search", snapshot,
+            $$"""{"since":"-10m","service":"agy","session_id":"{{GenAiId}}"}""", context.CancellationToken);
+        Assert.IsFalse(spansKept.IsError, spansKept.Content.GetRawText());
+        Assert.AreSequenceEqual(genAiUnobserved, Names(Assert.ContainsSingle(
+            spansKept.Content.GetProperty("sessions").EnumerateArray().ToArray()).GetProperty("unobserved_fields")));
 
         // The out-of-window Claude Code session keeps its GenAI span out: no double count under a Claude Code label.
         Assert.AreEqual(0L, rows[EarlierClaudeId].GetProperty("input_tokens").GetInt64());
@@ -961,6 +980,149 @@ public sealed class GenAiSessionTests(TestContext context)
 
         static string[] Names(JsonElement array) =>
             array.EnumerateArray().Select(static e => e.GetString()!).ToArray();
+    }
+
+    [TestMethod]
+    public async Task SessionsSearch_AndGet_BashResultsWithoutToolDetails_ListCommandsCommitsAndTestClaimsUnobserved()
+    {
+        var clock = new FakeTimeProvider(s_now);
+        await using var store = new DuckDbStore(":memory:", timeProvider: clock);
+
+        var t0 = TestData.Nanos(s_now.AddMinutes(-5));
+        const ulong Ms = 1_000_000UL;
+        const string WithoutDetailsId = "cc-details-off";
+        const string WithDetailsId = "cc-details-on";
+        const string NoBashId = "cc-details-no-bash";
+
+        // Claude Code sends tool_parameters (full_command, git_commit_id) only with OTEL_LOG_TOOL_DETAILS=1.
+        await store.InsertLogsAsync(
+        [
+            ClaudeApiRequest("det-api-1", WithoutDetailsId, t0),
+            ClaudeToolResult("det-tool-1", WithoutDetailsId, t0 + 10 * Ms, "Bash", null),
+            ClaudeToolResult("det-tool-2", WithoutDetailsId, t0 + 20 * Ms, "Read", null),
+            ClaudeApiRequest("det-api-2", WithDetailsId, t0),
+            ClaudeToolResult("det-tool-3", WithDetailsId, t0 + 10 * Ms, "Bash", """{"full_command":"ls -la"}"""),
+            ClaudeToolResult("det-tool-4", WithDetailsId, t0 + 20 * Ms, "Bash", null),
+            ClaudeApiRequest("det-api-3", NoBashId, t0),
+            ClaudeToolResult("det-tool-5", NoBashId, t0 + 10 * Ms, "Read", null)
+        ], context.CancellationToken);
+
+        clock.Advance(TimeSpan.FromSeconds(1));
+        var snapshot = await store.ReadSnapshotAsync(ProjectScope.DefaultProjectId, ct: context.CancellationToken);
+
+        string[] toolDetails = ["commands", "commits", "test_claims"];
+        var expected = new Dictionary<string, string[]>(StringComparer.Ordinal)
+        {
+            [WithoutDetailsId] = toolDetails,
+            [WithDetailsId] = [],
+            [NoBashId] = []
+        };
+
+        var search = await ToolOracle.AnswerAsync(store, "sessions_search", snapshot,
+            """{"since":"-10m"}""", context.CancellationToken);
+        Assert.IsFalse(search.IsError, search.Content.GetRawText());
+        var rows = search.Content.GetProperty("sessions").EnumerateArray()
+            .ToDictionary(static row => row.GetProperty("session_id").GetString()!, StringComparer.Ordinal);
+        Assert.HasCount(expected.Count, rows);
+        foreach (var (id, unobserved) in expected)
+        {
+            Assert.AreEqual("claude_code_logs", rows[id].GetProperty("telemetry_source").GetString(), id);
+            Assert.AreSequenceEqual(unobserved, Names(rows[id].GetProperty("unobserved_fields")), id);
+
+            var get = await ToolOracle.AnswerAsync(store, "sessions_get", snapshot,
+                $$"""{"session_id":"{{id}}"}""", context.CancellationToken);
+            Assert.IsFalse(get.IsError, get.Content.GetRawText());
+            var detail = get.Content.GetProperty("session");
+            Assert.AreEqual("claude_code_logs", detail.GetProperty("telemetry_source").GetString(), id);
+            Assert.AreSequenceEqual(unobserved, Names(detail.GetProperty("unobserved_fields")), id);
+        }
+
+        var withDetails = await ToolOracle.AnswerAsync(store, "sessions_get", snapshot,
+            $$"""{"session_id":"{{WithDetailsId}}","fields":["commands"]}""", context.CancellationToken);
+        Assert.AreEqual("ls -la", Assert.ContainsSingle(withDetails.Content.GetProperty("session").GetProperty("commands")
+            .EnumerateArray().ToArray()).GetProperty("command").GetString());
+
+        static string[] Names(JsonElement array) =>
+            array.EnumerateArray().Select(static e => e.GetString()!).ToArray();
+    }
+
+    [TestMethod]
+    public async Task SessionsGet_AndTracesGet_FilterExcludesAnExistingId_NotFoundNamesTheFilter()
+    {
+        var clock = new FakeTimeProvider(s_now);
+        await using var store = new DuckDbStore(":memory:", timeProvider: clock);
+
+        var t0 = TestData.Nanos(s_now.AddMinutes(-5));
+        const string HookSessionId = "bare-filtered-001";
+        const string Unknown = "bare-unknown-001";
+        var traceId = 90.ToString("x32", CultureInfo.InvariantCulture);
+        await StorageTestData.SeedLogs(store,
+            OtlpData.Logs(t0, body: "hook checked", service: "interoception", sessionId: HookSessionId),
+            clock, context.CancellationToken);
+        await StorageTestData.SeedTraces(store, BuildTracePayload("agy",
+            [
+                MakeSpan(traceId, 90.ToString("x16", CultureInfo.InvariantCulture), null, "chat gemini-4-neon-b", 3,
+                    t0, t0 + 1_000_000UL, 1, null, [OtlpData.Attribute("gen_ai.operation.name", "chat")])
+            ]), context.CancellationToken);
+
+        clock.Advance(TimeSpan.FromSeconds(1));
+        var snapshot = await store.ReadSnapshotAsync(ProjectScope.DefaultProjectId, ct: context.CancellationToken);
+
+        const string Attribute = """[{"key":"env","value":"prod"}]""";
+        foreach (var (tool, arguments, field, resourceType, message) in new[]
+                 {
+                     ("sessions_get", $$"""{"session_id":"{{HookSessionId}}","service":"agy"}""", "session_id", "session",
+                         $"No retained session_id matches {HookSessionId} under service=agy; retry without service."),
+                     ("sessions_get", $$"""{"session_id":"{{HookSessionId}}","attributes":{{Attribute}}}""", "session_id",
+                         "session",
+                         $"No retained session_id matches {HookSessionId} under the attributes filter; retry without attributes."),
+                     ("sessions_get", $$"""{"session_id":"{{HookSessionId}}","service":"agy","attributes":{{Attribute}}}""",
+                         "session_id", "session",
+                         $"No retained session_id matches {HookSessionId} under service=agy and the attributes filter; retry without service and attributes."),
+                     ("sessions_get", $$"""{"session_id":"{{Unknown}}","service":"agy"}""", "session_id", "session",
+                         $"No retained session_id matches {Unknown} in this project."),
+                     ("traces_get", $$"""{"trace_id":"{{traceId}}","service":"interoception"}""", "trace_id", "trace",
+                         $"No retained trace_id matches {traceId} under service=interoception; retry without service."),
+                     ("traces_get", $$"""{"trace_id":"{{traceId}}","session_id":"{{HookSessionId}}"}""", "trace_id", "trace",
+                         $"No retained trace_id matches {traceId} under session_id={HookSessionId}; retry without session_id.")
+                 })
+        {
+            var refusal = await ToolOracle.AnswerAsync(store, tool, snapshot, arguments, context.CancellationToken);
+            Assert.IsTrue(refusal.IsError, arguments);
+            Assert.AreEqual("not_found", refusal.Content.GetProperty("code").GetString(), arguments);
+            Assert.AreEqual(field, refusal.Content.GetProperty("field").GetString(), arguments);
+            Assert.AreEqual(resourceType, refusal.Content.GetProperty("resource_type").GetString(), arguments);
+            Assert.AreEqual(message, refusal.Content.GetProperty("message").GetString(), arguments);
+            Assert.IsNull(ContractJson.Validate("Common.ToolError", refusal.Content), arguments);
+        }
+    }
+
+    private static LogStorageRow ClaudeToolResult(string logId, string sessionId, ulong time, string toolName,
+        string? toolParameters)
+    {
+        var attributes = new JsonObject
+        {
+            ["tool_use_id"] = "toolu_" + logId,
+            ["tool_name"] = toolName,
+            ["success"] = "true",
+            ["duration_ms"] = "5"
+        };
+        if (toolParameters is not null)
+            attributes["tool_parameters"] = toolParameters;
+        return new LogStorageRow
+        {
+            ProjectId = ProjectScope.DefaultProjectId,
+            LogId = logId,
+            SessionId = sessionId,
+            TimeUnixNano = time,
+            ObservedTimeUnixNano = time,
+            SeverityNumber = 9,
+            EventName = "tool_result",
+            Body = "\"claude_code.tool_result\"",
+            ServiceName = "claude-code",
+            AttributesJson = attributes.ToJsonString(),
+            ResourceJson = """{"service.name":"claude-code"}"""
+        };
     }
 
     private static LogStorageRow ClaudeApiRequest(string logId, string sessionId, ulong time) => new()

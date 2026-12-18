@@ -765,7 +765,7 @@ public sealed class HostTransportTests(TestContext context)
         var narrowed = await host.CallAsync("sessions_get",
             """{"session_id":"e2e-conv-genai","fields":["session_id","cost_usd_micros"]}""", context.CancellationToken);
         Assert.AreNotEqual(true, narrowed.IsError);
-        Assert.Contains("unobserved_fields omitted by fields, so a 0 may mean unobserved.",
+        Assert.Contains("unobserved_fields omitted by fields, so a 0 or empty value may mean unobserved.",
             Assert.IsExactInstanceOfType<TextContentBlock>(narrowed.Content[0]).Text);
 
         // sources_status is empty only under a filter: the advice is to drop it, not that nothing arrived.
@@ -1037,7 +1037,7 @@ public sealed class HostTransportTests(TestContext context)
         Assert.Contains("12 results;", fullHeadline);
         Assert.DoesNotContain("(truncated)", fullHeadline);
 
-        // 3. Truncated single-entity headline (matched==returned==1, truncated==true) shows "1 result (truncated)".
+        // 3. A truncated single entity names how many of its paged spans came back, not "1 result".
         var pagedTrace = await host.CallAsync("traces_get",
             new JsonObject
             {
@@ -1049,7 +1049,9 @@ public sealed class HostTransportTests(TestContext context)
         var traceHeadline = Assert.IsExactInstanceOfType<TextContentBlock>(pagedTrace.Content[0]).Text;
         Assert.AreNotEqual(true, pagedTrace.IsError, traceHeadline);
         Assert.IsTrue(Content(pagedTrace).GetProperty("freshness").GetProperty("truncated").GetBoolean());
-        Assert.Contains("1 result (truncated)", traceHeadline);
+        var pagedSpans = Content(pagedTrace).GetProperty("trace").GetProperty("spans").GetArrayLength();
+        Assert.IsLessThan(20, pagedSpans);
+        Assert.StartsWith($"traces_get: {pagedSpans} of 20 spans (truncated);", traceHeadline);
 
         // 4. Changing max_bytes across pages succeeds over the live MCP host.
         var page1 = await host.CallAsync("traces_slowest", """{"limit":12,"max_bytes":1024,"since":"PT1H"}""",
@@ -1072,5 +1074,98 @@ public sealed class HostTransportTests(TestContext context)
         Assert.AreEqual(12,
             page1Json.GetProperty("traces").GetArrayLength() +
             Content(page2).GetProperty("traces").GetArrayLength());
+    }
+
+    [TestMethod]
+    [Timeout(90000, CooperativeCancellation = true)]
+    public async Task Headline_SessionRows_NameTruncatedToolCallsAndCaveatOnlyZerosThatMayBeUnobserved()
+    {
+        await using var host = await McpHarness.StartAsync(TestData.HostBinary, false,
+            context.TestTempDirectory ?? throw new InvalidOperationException("Missing test temp directory"),
+            context.CancellationToken);
+        var now = TestData.Nanos(TimeProvider.System.GetUtcNow().AddSeconds(-5));
+        const string Caveat = "unobserved_fields omitted by fields, so a 0 or empty value may mean unobserved.";
+
+        // An agy session: one chat span with tokens and 12 execute_tool spans.
+        using (var resp = await host.SendJsonAsync("traces", OtlpData.Traces(now, service: "agy", operation: "chat gemini-4-neon-b",
+                   attributes: new JsonArray(OtlpData.Attribute("gen_ai.conversation.id", "e2e-conv-tools"),
+                       OtlpData.Attribute("gen_ai.operation.name", "chat"),
+                       OtlpData.Attribute("gen_ai.response.model", "gemini-4-neon-b"),
+                       new JsonObject { ["key"] = "gen_ai.usage.input_tokens", ["value"] = new JsonObject { ["intValue"] = "40" } })),
+                   context.CancellationToken))
+            Assert.AreEqual(HttpStatusCode.OK, resp.StatusCode);
+        using (var resp = await host.SendJsonAsync("traces", OtlpData.Traces(now + 1_000_000, 12, offset: 100, service: "agy",
+                   operation: "execute_tool run_command",
+                   attributes: new JsonArray(OtlpData.Attribute("gen_ai.conversation.id", "e2e-conv-tools"),
+                       OtlpData.Attribute("gen_ai.operation.name", "execute_tool"),
+                       OtlpData.Attribute("gen_ai.tool.name", "run_command"))),
+                   context.CancellationToken))
+            Assert.AreEqual(HttpStatusCode.OK, resp.StatusCode);
+
+        // A Claude Code session that ran Bash without OTEL_LOG_TOOL_DETAILS, and a hook log of it from heavy.
+        await SendLogAsync("claude-code", "api_request", now,
+            ("model", "\"claude-opus-5-5\""), ("cost_usd_micros", "{\"intValue\":\"23966185\"}"));
+        await SendLogAsync("claude-code", "tool_result", now + 1_000_000,
+            ("tool_name", "\"Bash\""), ("tool_use_id", "\"toolu_e2e_1\""), ("success", "\"true\""));
+        await SendLogAsync("heavy", null, now + 2_000_000);
+
+        // sessions_get pages tool_calls: the headline says how many of the session's tool calls came back.
+        var paged = await host.CallAsync("sessions_get",
+            """{"session_id":"e2e-conv-tools","fields":["session_id","tool_call_count","tool_calls"],"max_bytes":1024}""",
+            context.CancellationToken);
+        var pagedHeadline = Assert.IsExactInstanceOfType<TextContentBlock>(paged.Content[0]).Text;
+        Assert.AreNotEqual(true, paged.IsError, pagedHeadline);
+        Assert.IsTrue(Content(paged).GetProperty("freshness").GetProperty("truncated").GetBoolean(), pagedHeadline);
+        var pagedCalls = Content(paged).GetProperty("session").GetProperty("tool_calls").GetArrayLength();
+        Assert.IsLessThan(12, pagedCalls);
+        Assert.StartsWith($"sessions_get: {pagedCalls} of 12 tool_calls (truncated);", pagedHeadline);
+
+        // The caveat names a projected 0 or empty value only where it may mean unobserved.
+        foreach (var (tool, arguments, caveat) in new[]
+                 {
+                     // efforts is not observed from GenAI spans, and telemetry_source is not projected.
+                     ("sessions_search", """{"service":"agy","fields":["session_id","input_tokens","efforts","tool_failure_count"]}""", true),
+                     // Measured cost and tool count of a Claude Code session are not in question.
+                     ("sessions_search", """{"service":"claude-code","fields":["session_id","telemetry_source","cost_usd_micros","tool_call_count"]}""", false),
+                     // Bash ran without tool details: an empty commands list may mean unobserved.
+                     ("sessions_get", """{"session_id":"e2e-cc-001","fields":["session_id","telemetry_source","commands"]}""", true),
+                     // Under service=heavy only the hook log is read: its zeros describe the filtered view.
+                     ("sessions_search", """{"service":"heavy","fields":["session_id","telemetry_source","cost_usd_micros","tool_call_count"]}""", true)
+                 })
+        {
+            var call = await host.CallAsync(tool, arguments, context.CancellationToken);
+            var text = Assert.IsExactInstanceOfType<TextContentBlock>(call.Content[0]).Text;
+            Assert.AreNotEqual(true, call.IsError, text);
+            Assert.AreEqual(1, Content(call).GetProperty("freshness").GetProperty("returned").GetInt32(), arguments + ": " + text);
+            Assert.AreEqual(caveat, text.Contains(Caveat, StringComparison.Ordinal), arguments + ": " + text);
+        }
+
+        // Unprojected, the filtered Claude Code row keeps its source and names its zeros unobserved.
+        var heavy = await host.CallAsync("sessions_search", """{"service":"heavy"}""", context.CancellationToken);
+        var heavyHeadline = Assert.IsExactInstanceOfType<TextContentBlock>(heavy.Content[0]).Text;
+        Assert.Contains("telemetry_source=\"claude_code_logs\"", heavyHeadline);
+        Assert.Contains("cost_usd_micros=unobserved", heavyHeadline);
+        Assert.Contains("tool_call_count=unobserved", heavyHeadline);
+
+        async Task SendLogAsync(string service, string? eventName, ulong time, params (string Key, string Value)[] attributes)
+        {
+            var payload = JsonNode.Parse(OtlpData.Logs(time, body: eventName is null ? "hook checked" : "claude_code." + eventName,
+                service: service, sessionId: "e2e-cc-001"))!;
+            var record = payload["resourceLogs"]![0]!["scopeLogs"]![0]!["logRecords"]![0]!;
+            if (eventName is not null)
+                record["eventName"] = eventName;
+            foreach (var (key, value) in attributes)
+            {
+                var parsed = JsonNode.Parse(value)!;
+                record["attributes"]!.AsArray().Add((JsonNode)new JsonObject
+                {
+                    ["key"] = key,
+                    ["value"] = parsed is JsonObject typed ? typed : new JsonObject { ["stringValue"] = parsed.GetValue<string>() }
+                });
+            }
+
+            using var resp = await host.SendJsonAsync("logs", payload.ToJsonString(), context.CancellationToken);
+            Assert.AreEqual(HttpStatusCode.OK, resp.StatusCode);
+        }
     }
 }
