@@ -225,7 +225,7 @@ places, which move together with `mise.toml`; Weaver's version stands in `mise.t
 | Roslyn the DuckDB generator compiles against | 5.12.0 | `RoslynVersion` in `Version.props`, the `Microsoft.CodeAnalysis.CSharp` reference of `internal/nami.collector.storage.generators` |
 | Target framework, product, tests and build | `net11.0` | `Directory.Build.props`; `eng/build/build.csproj` |
 | Target framework, DuckDB generator | `netstandard2.0` | `internal/nami.collector.storage.generators` |
-| TypeScript | 7.1.0-beta | `src/nami.mcp/package.json` and `contracts/package.json`, with their `bun.lock` files |
+| TypeScript | 7.1.2 | `src/nami.mcp/package.json` and `contracts/package.json`, with their `bun.lock` files |
 
 The generator is built against the Roslyn release of the compiler that loads it: the package
 `Microsoft.CodeAnalysis.CSharp` 5.12.0 and the compiler assemblies of SDK 11.0.101 both have assembly
