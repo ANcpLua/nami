@@ -123,7 +123,6 @@ export function createServer(engine: Engine, credential: string | null = null): 
     content: [{ type: "text", text: headline(name, data, error, requestedFields) }, { type: "text", text: JSON.stringify(data) }],
     structuredContent: data, isError: error, _meta: { contract_revision: CONTRACT_REVISION } });
   const execute = async (name: string, input: unknown, context: ServerContext): Promise<CallToolResult> => {
-    const requestedFields = isRecord(input) && Array.isArray(input.fields) ? new Set(signalNames(input.fields)) : null;
     const metadata = context.mcpReq._meta;
     // A trace context in another form than W3C's is not forwarded; the engine then starts a new trace.
     const traceparent = traceparentOf(metadata?.traceparent);
@@ -151,7 +150,7 @@ export function createServer(engine: Engine, credential: string | null = null): 
         field: "max_bytes", hint: "Increase max_bytes or request fewer fields." };
       error = true;
     }
-    return answer(name, data, error, requestedFields);
+    return answer(name, data, error);
   };
   // The SDK validates first and answers a refusal with text only. The frame below replaces that answer with the
   // host's own typed ToolError, so success and failure keep the same two-part, structured result. Refused
@@ -179,7 +178,12 @@ export function createServer(engine: Engine, credential: string | null = null): 
   for (const tool of definitions) server.registerTool(tool.name, {
     description: tool.description, inputSchema: tool.inputSchema, outputSchema: tool.outputSchema,
     annotations: { readOnlyHint: true, idempotentHint: true, destructiveHint: false, openWorldHint: false }
-  }, (input, context) => execute(tool.name, input, context));
+  }, async (input, context) => {
+    const result = await execute(tool.name, input, context);
+    if (result.isError || !isRecord(result.structuredContent) || !isRecord(input) || !Array.isArray(input.fields))
+      return result;
+    return answer(tool.name, result.structuredContent, false, new Set(signalNames(input.fields)));
+  });
   if (!framed) throw new Error("The MCP tool-call frame was not registered.");
   return server;
 }
