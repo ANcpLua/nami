@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
+  <defs>
+    <linearGradient id="nami-wave-1" x1="64" y1="352" x2="448" y2="144" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0EA5E9"/>
+      <stop offset="55%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#818CF8"/>
+    </linearGradient>
+    <linearGradient id="nami-wave-2" x1="80" y1="392" x2="432" y2="216" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0284C7"/>
+      <stop offset="50%" stop-color="#6366F1"/>
+      <stop offset="100%" stop-color="#A855F7"/>
+    </linearGradient>
+    <linearGradient id="nami-wave-3" x1="104" y1="424" x2="416" y2="296" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0369A1"/>
+      <stop offset="100%" stop-color="#6366F1"/>
+    </linearGradient>
+  </defs>
+  <!-- Stylized three-signal OTel wave ("nami") on a transparent 1:1 canvas -->
+  <path
+    d="M64 316 C126 156, 232 96, 326 144 C374 168, 386 226, 338 250 C298 270, 256 238, 272 204 C282 182, 312 182, 322 200"
+    stroke="url(#nami-wave-1)"
+    stroke-width="38"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <path
+    d="M84 374 C162 252, 266 236, 356 286 C394 307, 424 294, 448 264"
+    stroke="url(#nami-wave-2)"
+    stroke-width="34"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <path
+    d="M124 418 C202 350, 294 344, 384 374 C408 382, 428 378, 444 366"
+    stroke="url(#nami-wave-3)"
+    stroke-width="28"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <!-- Telemetry crest node -->
+  <circle cx="404" cy="136" r="24" fill="#38BDF8"/>
+  <circle cx="404" cy="136" r="10" fill="#E0F2FE"/>
+</svg>
