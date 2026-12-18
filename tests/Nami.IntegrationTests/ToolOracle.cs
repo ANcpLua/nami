@@ -396,7 +396,9 @@ internal static class ToolOracle
     {
         var logs = new List<SessionLogCandidate>();
         var claudeCodeSessionIds = new HashSet<string>(StringComparer.Ordinal);
-        var whole = window with { Start = DateTimeOffset.UnixEpoch };
+        // Resolve whole-session source flags against the unfiltered snapshot watermarks, matching RunSessionsSearchSql.
+        var whole = ToolDispatcher.BuildWindow(snapshot.Signals, DateTimeOffset.UnixEpoch, window.End,
+            service: null, attributes: null);
         foreach (var row in snapshot.Logs)
         {
             if (row.SessionId is null) continue;

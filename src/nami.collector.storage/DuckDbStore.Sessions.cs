@@ -145,6 +145,8 @@ internal sealed partial class DuckDbStore
         ulong startNano,
         ulong tracesEnd,
         ulong logsEnd,
+        ulong sourceTracesEnd,
+        ulong sourceLogsEnd,
         CancellationToken ct)
     {
         long evidenceCount;
@@ -183,10 +185,12 @@ internal sealed partial class DuckDbStore
             candidateIds.Add(spans[i].SessionId);
 
         var candidatesJson = candidateIds.Count == 0 ? null : SerializeSessionIdsJson(candidateIds);
+        // Resolve whole-session source flags against the unfiltered snapshot watermarks so a lagging queried
+        // service (for example service="heavy") still keeps telemetry_source parity with sessions_get.
         var claudeCodeSessionIds = ReadSessionIds(connection, tx, SessionsClaudeCodeIdsSql, snapshot, candidatesJson,
-            logsEnd, ct);
+            sourceLogsEnd, ct);
         var genAiSessionIds = ReadSessionIds(connection, tx, SessionsGenAiIdsSql, snapshot, candidatesJson,
-            tracesEnd, ct);
+            sourceTracesEnd, ct);
 
         return new SessionsSearchQueryResult(snapshot, logs, spans, claudeCodeSessionIds, genAiSessionIds,
             evidenceCount);

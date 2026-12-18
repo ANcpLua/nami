@@ -1104,6 +1104,67 @@ public sealed class GenAiSessionTests(TestContext context)
         }
     }
 
+    [TestMethod]
+    public async Task SessionsSearch_LaggingServiceWatermark_KeepsWholeSessionTelemetrySourceParityWithSessionsGet()
+    {
+        var clock = new FakeTimeProvider(s_now.AddMinutes(-5));
+        await using var store = new DuckDbStore(":memory:", timeProvider: clock);
+
+        const string ClaudeLagId = "cc-lag-watermark-001";
+        const string GenAiLagId = "genai-lag-watermark-001";
+        var hookTime = TestData.Nanos(s_now.AddMinutes(-6));
+
+        // heavy writes hook logs at -6m while clock is -5m, so heavy's logs watermark stops at -5m.
+        await StorageTestData.SeedLogs(store,
+            OtlpData.Logs(hookTime, body: "heavy hook cc", service: "heavy", sessionId: ClaudeLagId),
+            clock, context.CancellationToken);
+        await StorageTestData.SeedLogs(store,
+            OtlpData.Logs(hookTime, body: "heavy hook genai", service: "heavy", sessionId: GenAiLagId),
+            clock, context.CancellationToken);
+
+        // Advance clock to now: claude-code and agy emit their structured events at -2m (after heavy's -5m watermark).
+        clock.Advance(TimeSpan.FromMinutes(5));
+        var laterTime = TestData.Nanos(s_now.AddMinutes(-2));
+        await store.InsertLogsAsync([ClaudeApiRequest("lag-api-1", ClaudeLagId, laterTime)],
+            context.CancellationToken);
+        await StorageTestData.SeedLogs(store,
+            OtlpData.Logs(laterTime, body: "cc keepalive", service: "claude-code", sessionId: ClaudeLagId),
+            clock, context.CancellationToken);
+        await StorageTestData.SeedTraces(store, BuildTracePayload("agy",
+        [
+            MakeSpan(95.ToString("x32", CultureInfo.InvariantCulture), 95.ToString("x16", CultureInfo.InvariantCulture),
+                null, "chat gemini-4-neon", 3, laterTime, laterTime + 1_000_000UL, 1, null,
+                [
+                    OtlpData.Attribute("gen_ai.operation.name", "chat"),
+                    OtlpData.Attribute("gen_ai.conversation.id", GenAiLagId),
+                    OtlpData.Attribute("gen_ai.response.model", "gemini-4-neon")
+                ])
+        ]), context.CancellationToken);
+
+        clock.Advance(TimeSpan.FromSeconds(1));
+        var snapshot = await store.ReadSnapshotAsync(ProjectScope.DefaultProjectId, ct: context.CancellationToken);
+
+        var heavySearch = await ToolOracle.AnswerAsync(store, "sessions_search", snapshot,
+            """{"since":"-15m","service":"heavy"}""", context.CancellationToken);
+        Assert.IsFalse(heavySearch.IsError, heavySearch.Content.GetRawText());
+        var rows = heavySearch.Content.GetProperty("sessions").EnumerateArray()
+            .ToDictionary(static row => row.GetProperty("session_id").GetString()!, StringComparer.Ordinal);
+        Assert.HasCount(2, rows);
+        Assert.AreEqual("claude_code_logs", rows[ClaudeLagId].GetProperty("telemetry_source").GetString());
+        Assert.AreEqual("genai_spans", rows[GenAiLagId].GetProperty("telemetry_source").GetString());
+
+        // Both rows keep whole-session source parity with unfiltered sessions_get, while marking all 15 fields unobserved.
+        foreach (var (id, expectedSource) in new[] { (ClaudeLagId, "claude_code_logs"), (GenAiLagId, "genai_spans") })
+        {
+            Assert.HasCount(15, rows[id].GetProperty("unobserved_fields").EnumerateArray().ToArray(), id);
+            var detail = await ToolOracle.AnswerAsync(store, "sessions_get", snapshot,
+                $$"""{"session_id":"{{id}}"}""", context.CancellationToken);
+            Assert.IsFalse(detail.IsError, detail.Content.GetRawText());
+            Assert.AreEqual(expectedSource,
+                detail.Content.GetProperty("session").GetProperty("telemetry_source").GetString(), id);
+        }
+    }
+
     private static LogStorageRow ClaudeToolResult(string logId, string sessionId, ulong time, string toolName,
         string? toolParameters)
     {
