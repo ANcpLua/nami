@@ -207,6 +207,12 @@ Whoever stops nami must wait longer than the budget. Docker waits 10 seconds unl
 otherwise, which fits the default; for a longer budget raise both together, for example
 `-e NAMI_STOP_BUDGET_SECONDS=25` with `docker stop -t 30` (Compose: `stop_grace_period: 30s`).
 
+**Deploy on Railway.** A prebuilt multi-architecture image (`ghcr.io/ancplua/nami:latest`, `linux/amd64` and `linux/arm64`) and a one-click Railway template ([template page](https://railway.com/deploy/nami), [deployment guide](docs/deploy-railway.md)) are available:
+
+[![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/new/template/nami?utm_medium=integration&utm_source=button&utm_campaign=nami)
+
+If you deploy with this button, Railway pays us a share of what you pay them. It costs you nothing extra and helps fund nami. Deploying the same container yourself, there or anywhere else, works exactly the same.
+
 ## Send telemetry
 
 Any OpenTelemetry SDK exports to nami with its standard settings:

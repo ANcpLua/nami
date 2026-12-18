@@ -2,13 +2,17 @@
 
 Run your own isolated `nami` instance (NativeAOT OpenTelemetry collector + DuckDB storage + Bun Streamable HTTP MCP server) in one container on Railway, with a persistent volume, zero-egress private OTLP ingestion from sibling services, and read-key-protected HTTPS `/mcp`.
 
-Container configuration, persistent `/data` volume behavior, `${{NAMI_*_KEY}}` JSON interpolation, IPv6 private-network OTLP ingestion, and public HTTPS `/mcp` were verified live on Railway on **2026-12-18** by building [`src/nami/Dockerfile`](../src/nami/Dockerfile) from `ANcpLua/nami` `main` (`f25a0a5`) with Railway CLI `5.91.0`. Once [`.github/workflows/container.yml`](../.github/workflows/container.yml) publishes the multi-architecture `ghcr.io/ancplua/nami:latest` manifest on `main` (and its GHCR package visibility is set to Public), Railway templates and manual deploys can pull the prebuilt image directly instead of building from source.
+[![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/new/template/nami?utm_medium=integration&utm_source=button&utm_campaign=nami)
+
+If you deploy with this button, Railway pays us a share of what you pay them. It costs you nothing extra and helps fund nami. Deploying the same container yourself, there or anywhere else, works exactly the same.
+
+As of **2026-12-18**, the public multi-architecture image `ghcr.io/ancplua/nami:latest` (`linux/amd64` and `linux/arm64`, published by [`.github/workflows/container.yml`](../.github/workflows/container.yml)) and the published Railway template ([`railway.com/deploy/nami`](https://railway.com/deploy/nami)) are live and verified end-to-end with Railway CLI `5.91.0` (persistent `/data` volume, `${{secret(32)}}` + `${{NAMI_*_KEY}}` JSON interpolation, IPv6 private-network OTLP ingestion, and role-isolated public HTTPS `/mcp`).
 
 ## Hosting model and how it fits with the other ways to run nami
 
 `nami` stays MIT open source with a multi-architecture container image (`ghcr.io/ancplua/nami:latest`, `linux/amd64` and `linux/arm64`, published by `.github/workflows/container.yml` on `main` pushes and `v*` tags). Keep the three distribution paths distinct:
 
-1. **Self-hosted MIT core + Railway template (this guide):** You deploy the public MIT image into your own Railway project with your own persistent DuckDB volume. Your telemetry never leaves your Railway project. If you deploy through the verified Railway template button (once published), Railway pays ANcpLua an Open Source Partner share (15% base usage kickback, plus 10% for answering community questions) at no extra cost to you. Deploying the same `ghcr.io/ancplua/nami` image manually on Railway or any other container host behaves identically.
+1. **Self-hosted MIT core + Railway template (this guide):** You deploy the public MIT image into your own Railway project with your own persistent DuckDB volume. Your telemetry never leaves your Railway project. If you deploy through the [Railway template](https://railway.com/deploy/nami), Railway pays ANcpLua a usage kickback (and an Open Source Partner share once verified: 15% base usage kickback, plus 10% for answering community questions) at no extra cost to you. Deploying the same `ghcr.io/ancplua/nami` image manually on Railway or any other container host behaves identically.
 2. **Claude Directory Remote MCP (separate track):** A hosted OAuth 2.0 remote connector for Claude.ai users who prefer click-to-connect with no infrastructure.
 3. **Optional future Open-Core / team features (not built):** Only distinct multi-user team capabilities (such as team RBAC, cold archival, or alerting) would ever live outside the MIT core; the MIT `nami` image stays public and self-hostable.
 
@@ -125,7 +129,7 @@ Add a Streamable HTTP server entry pointing at `https://<your-nami-domain>/mcp` 
 
 ## CLI / IaC deployment reference
 
-The repository includes an IaC partial at [`.railway/railway.ts`](../.railway/railway.ts) configured to build [`src/nami/Dockerfile`](../src/nami/Dockerfile) from GitHub (`ANcpLua/nami`) with `/data`, `PORT=5100`, `NAMI_BIND_ADDRESS="::"`, `RAILWAY_RUN_UID="0"`, `overlapSeconds: 0`, and `drainingSeconds: 60` (use `image("ghcr.io/ancplua/nami:latest")` instead once the public GHCR package is live). To deploy the prebuilt image from the Railway CLI (`5.91.0+`):
+The repository includes an IaC partial at [`.railway/railway.ts`](../.railway/railway.ts) configured to build [`src/nami/Dockerfile`](../src/nami/Dockerfile) from GitHub (`ANcpLua/nami`) with `/data`, `PORT=5100`, `NAMI_BIND_ADDRESS="::"`, `RAILWAY_RUN_UID="0"`, `overlapSeconds: 0`, and `drainingSeconds: 60` (or switch its source to `image("ghcr.io/ancplua/nami:latest")` to pull the public multi-arch GHCR image directly). To deploy the prebuilt image from the Railway CLI (`5.91.0+`):
 
 ```bash
 railway init --name nami-obs
