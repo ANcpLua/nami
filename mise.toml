@@ -1,6 +1,6 @@
 [tools]
 dotnet = "11.0.101"
-bun = "1.4.5"
+bun = "1.5.0"
 "github:open-telemetry/weaver" = "0.29.0"
 
 [tasks."lint:tsp"]
