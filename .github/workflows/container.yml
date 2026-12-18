@@ -117,8 +117,13 @@ jobs:
           arch_tag="${image_repo}:sha-${short_sha}-${ARCH}"
           printf '%s' "$GITHUB_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
           docker tag nami:ci "$arch_tag"
-          docker push "$arch_tag"
-          digest=$(docker inspect --format='{{index .RepoDigests 0}}' "$arch_tag")
+          for attempt in 1 2 3; do
+            if docker push "$arch_tag"; then break; fi
+            test "$attempt" -lt 3
+            sleep 5
+          done
+          repo_digests=$(docker inspect --format='{{range .RepoDigests}}{{println .}}{{end}}' "$arch_tag")
+          digest=$(awk -v prefix="${image_repo}@sha256:" 'index($0, prefix) == 1 { print; exit }' <<< "$repo_digests")
           test -n "$digest"
           mkdir -p "$RUNNER_TEMP/digest"
           printf '%s\n' "$digest" > "$RUNNER_TEMP/digest/${ARCH}.txt"
