@@ -3,6 +3,12 @@
   "extends": [
     "github>ANcpLua/renovate-config"
   ],
+  "pep723": {
+    "description": "PEP 723 inline script metadata has no default managerFilePatterns in Renovate; opt in the capture scripts under eng/capture/.",
+    "managerFilePatterns": [
+      "/^eng/capture/.*\\.py$/"
+    ]
+  },
   "customManagers": [
     {
       "customType": "regex",
