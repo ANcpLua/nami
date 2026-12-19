@@ -20,9 +20,9 @@ import conventions
 from materialize import materialize
 
 ROOT = Path(__file__).resolve().parent.parent
-CORE_TAG = 'v1.45.0'
-CORE_COMMIT = 'fb30ca17193b551473b1f43c315482918ab6987c'
-GENAI_COMMIT = 'c88deb2806025eff4778cf9e5ab09994072f0c47'
+CORE_TAG = 'v1.46.0'
+CORE_COMMIT = 'e89c49e8010fc5e370b25dbd0b0e038b0bab21e2'
+GENAI_COMMIT = '7b535d4aa23e6d1996b55bf1f40064a6caaace09'
 
 
 def pinned_weaver_version():
@@ -36,27 +36,6 @@ WEAVER_VERSION = pinned_weaver_version()
 CORE_URL = 'https://github.com/open-telemetry/semantic-conventions.git'
 GENAI_URL = 'https://github.com/open-telemetry/semantic-conventions-genai.git'
 REMOVED = ROOT/'registry/removed.json'
-
-# Signal groups of core v1.45.0 that Weaver 0.29 reports without a requirement level, with the
-# authored file of each. Only these groups, in these files, at that commit are accepted.
-CORE_GROUPS_WITHOUT_REQUIREMENT_LEVEL = {
-    'event.azure.resource.log': 'azure/events.yaml',
-    'event.db.client.operation.exception': 'db/events.yaml',
-    'event.exception': 'exceptions/events.yaml',
-    'event.faas.invocation.exception': 'faas/events.yaml',
-    'event.http.client.request.exception': 'http/events.yaml',
-    'event.http.server.request.exception': 'http/events.yaml',
-    'event.messaging.create.exception': 'messaging/events.yaml',
-    'event.messaging.process.exception': 'messaging/events.yaml',
-    'event.messaging.receive.exception': 'messaging/events.yaml',
-    'event.messaging.send.exception': 'messaging/events.yaml',
-    'event.messaging.settle.exception': 'messaging/events.yaml',
-    'event.rpc.client.call.exception': 'rpc/events.yaml',
-    'event.rpc.server.call.exception': 'rpc/events.yaml',
-    'event.session.end': 'session/events.yaml',
-    'event.session.start': 'session/events.yaml',
-    'span.db.client': 'db/spans.yaml',
-}
 
 
 def run(args, **kwargs):
@@ -122,56 +101,37 @@ def leaf_errors(error):
         else: yield key,value
 
 
-def migration_diagnostic(kind, value, workspace):
-    # These are immutable, known v1/v2 migration issues in Weaver 0.29 and the
+def migration_diagnostic(kind, value, workspace, core_schema_url):
+    # These are immutable, known v1/v2 migration issues in Weaver 0.30 and the
     # pinned dependencies. Validation of the normalized result remains strict.
     if kind == 'V1DependencyUsesV1Path':
-        # Core v1.45.0 is still a mixed v1/v2 upstream tree; Weaver 0.29 notes this explicitly.
-        return CORE_COMMIT == 'fb30ca17193b551473b1f43c315482918ab6987c' and value.get('format') == 'Mixed' and value.get('schema_url') == 'https://opentelemetry.io/schemas/' + CORE_TAG.removeprefix('v')
+        # Core v1.46.0 is still a mixed v1/v2 upstream tree; Weaver 0.30 notes this explicitly.
+        return CORE_COMMIT == 'e89c49e8010fc5e370b25dbd0b0e038b0bab21e2' and value.get('format') == 'Mixed' and value.get('schema_url') == core_schema_url
     if kind == 'UnstableFileFormat':
         return value.get('file_format') == 'definition/2' and str(workspace) in value.get('provenance','')
     if kind == 'DeprecatedIncludeUnreferencedWarning':
         return True
     if kind == 'MissingManifestFileFormat':
         return value.get('expected_format') == 'definition_manifest/2.0' and any(value.get('path','').endswith('/'+p+'/model/manifest.yaml') for p in ('core','genai'))
-    if kind == 'MissingRequirementLevelWarning':
-        group=value.get('group_id')
-        if group in CORE_GROUPS_WITHOUT_REQUIREMENT_LEVEL:
-            # Core v1.45.0 moved these signals to the v2 syntax without a signal requirement level.
-            # Accept them only for that exact commit and the exact authored file.
-            authored=Path(workspace)/'core/model'/CORE_GROUPS_WITHOUT_REQUIREMENT_LEVEL[group]
-            return CORE_COMMIT == 'fb30ca17193b551473b1f43c315482918ab6987c' and value.get('path_or_url') in (str(authored),str(authored.resolve()))
-        if group in ('span.a2a.client','span.a2a.server'):
-            # This immutable GenAI revision omits the signal requirement level.
-            # Do not accept this exception for arbitrary revisions or source files.
-            authored=Path(workspace)/'genai/model/a2a/spans.yaml'
-            return GENAI_COMMIT == 'c88deb2806025eff4778cf9e5ab09994072f0c47' and value.get('path_or_url') in (str(authored),str(authored.resolve()))
-        return group in ('span.gen_ai.fetch_response.client','entity.gen_ai.main_agent','metric.gen_ai.invoke_agent.inference_calls','metric.gen_ai.invoke_agent.tool_calls') and '/genai/model/' in value.get('path_or_url','')
+    if kind == 'RemovedSignalRequirementLevelWarning':
+        # Weaver 0.30 removed signal-level requirement_level; core v1.46.0 still authors it on upstream signals.
+        core_model=Path(workspace)/'core/model'
+        path_or_url=value.get('path_or_url','')
+        return CORE_COMMIT == 'e89c49e8010fc5e370b25dbd0b0e038b0bab21e2' and any(path_or_url.startswith(str(base)+'/') for base in (core_model,core_model.resolve()))
     if kind == 'InvalidAttributeWarning':
-        if value.get('attribute_id') in ('faas.invocation_id','faas.time') and value.get('group_id') == 'registry.faas.deprecated' and value.get('error') == 'Missing stability field.':
-            # Core v1.45.0 deprecates these two keys without a stability field.
+        if value.get('attribute_id') in ('faas.coldstart','faas.instance','faas.invocation_id','faas.time') and value.get('group_id') == 'registry.faas.deprecated' and value.get('error') == 'Missing stability field.':
+            # Core v1.46.0 deprecates these four keys without a stability field.
             authored=Path(workspace)/'core/model/faas/deprecated/registry-deprecated.yaml'
-            return CORE_COMMIT == 'fb30ca17193b551473b1f43c315482918ab6987c' and value.get('path_or_url') in (str(authored),str(authored.resolve()))
-        return value.get('attribute_id') == 'gen_ai.main_agent.id' and value.get('group_id') == 'entity.gen_ai.main_agent' and value.get('error') == "Identity attributes are always required. Setting 'requirement_level' on an identity attribute is deprecated and has no effect." and '/genai/model/' in value.get('path_or_url','')
-    if kind == 'DuplicateAttributeId':
-        # The GenAI v2 files retain excluded legacy definitions beside their
-        # replacements. The materializer selects only nonexcluded definitions.
-        groups=set(value.get('group_ids',[]))
-        known_pairs={
-            'registry.gen_ai':'gen-ai/registry.yaml',
-            'registry.mcp':'mcp/registry.yaml',
-            'registry.aws.bedrock':'aws-bedrock/registry.yaml',
-            'registry.openai':'openai/registry.yaml',
-        }
-        for legacy,relative in known_pairs.items():
-            authored=Path(workspace)/'genai/model'/relative
-            # Accept the spelled and OS-canonical path only; never a suffix
-            # that an authored Nami file could accidentally share.
-            for path in (authored,authored.resolve()):
-                generated='registry.'+str(path.with_suffix('')).lstrip('/').replace('/','.')
-                if groups=={legacy,generated}:
-                    return True
+            return CORE_COMMIT == 'e89c49e8010fc5e370b25dbd0b0e038b0bab21e2' and value.get('path_or_url') in (str(authored),str(authored.resolve()))
         return False
+    if kind == 'InvalidSignalAttributeWarning':
+        authored=Path(workspace)/'genai/model/gen-ai/entities.yaml'
+        return (GENAI_COMMIT == '7b535d4aa23e6d1996b55bf1f40064a6caaace09'
+                and value.get('attribute_key') == 'gen_ai.main_agent.id'
+                and value.get('signal_name') == 'gen_ai.main_agent'
+                and value.get('signal_type') == 'entity'
+                and value.get('error') == "Identity attributes are always required. Setting 'requirement_level' on an identity attribute is deprecated and has no effect."
+                and value.get('path_or_url') in (str(authored),str(authored.resolve())))
     return False
 
 
@@ -201,6 +161,8 @@ def main():
         temp=Path(temp)
         core,core_source=pinned_model(CORE_URL,CORE_COMMIT,'semantic-conventions',cache,temp/'core')
         genai,genai_source=pinned_model(GENAI_URL,GENAI_COMMIT,'semantic-conventions-genai',cache,temp/'genai')
+        core_manifest=(temp/'core/model/manifest.yaml').read_text()
+        core_schema_url=re.search(r'^schema_url:\s*(\S+)\s*$',core_manifest,re.M).group(1)
         genai_manifest=(temp/'genai/model/manifest.yaml').read_text()
         if CORE_URL+'@'+CORE_TAG+'[model]' not in genai_manifest:
             raise RuntimeError('The pinned GenAI registry no longer refers to the expected core '+CORE_TAG+'.')
@@ -222,7 +184,7 @@ def main():
             raise RuntimeError('Weaver failed without structured diagnostics:\n'+resolved.stderr)
         for diagnostic in diagnostics:
             for kind,value in leaf_errors(diagnostic['error']):
-                if not migration_diagnostic(kind,value,temp):
+                if not migration_diagnostic(kind,value,temp,core_schema_url):
                     raise RuntimeError('Registry diagnostic is not an approved immutable format migration: '+json.dumps(diagnostic))
         if not raw.exists():raise RuntimeError('Weaver did not resolve the registry:\n'+resolved.stderr)
         source=json.loads(raw.read_text());normalized=materialize(source)
@@ -246,12 +208,12 @@ def main():
         # Every attribute records the schema it came from; the schema constants of the generated
         # catalog are taken from those records, so a move of a pinned registry moves them too.
         sources={v.get('annotations',{}).get('nami.source_schema') for v in normalized['attribute_catalog']}
-        core_schemas=sorted(s for s in sources if s and re.fullmatch(r'https://opentelemetry\.io/schemas/\d+\.\d+\.\d+',s))
-        # GenAI renamed its schema URL from gen-ai-dev/... to semconv-genai-dev/... (GenAI #733, #742),
-        # so the expected URL is the one the pinned GenAI manifest declares, not a prefix.
+        # Core v1.46.0+ declares semconv-dev/<version>-dev in model/manifest.yaml (semantic-conventions 4221)
+        # and GenAI declares semconv-genai-dev/... (GenAI 733, 742), so match each against its manifest.
+        core_schemas=sorted(s for s in sources if s==core_schema_url)
         genai_schema_url=re.search(r'^schema_url:\s*(\S+)\s*$',genai_manifest,re.M).group(1)
         genai_schemas=sorted(s for s in sources if s==genai_schema_url)
-        if core_schemas!=['https://opentelemetry.io/schemas/'+CORE_TAG.removeprefix('v')] or len(genai_schemas)!=1:
+        if len(core_schemas)!=1 or len(genai_schemas)!=1:
             raise RuntimeError('Unexpected source schemas in the resolved catalog: '+json.dumps(sorted(s for s in sources if s)))
         states={
             'core':{'version':CORE_TAG.removeprefix('v'),'commit':core,'as_of':commit_date(core_source,core)},
@@ -337,6 +299,19 @@ def record_registry_diff(weaver,pins,temp):
     baseline=temp/'baseline';baseline.mkdir()
     archive=subprocess.run(['git','-C',str(ROOT),'archive','HEAD','registry'],check=True,capture_output=True).stdout
     with tarfile.open(fileobj=io.BytesIO(archive)) as tar: tar.extractall(baseline,filter='data')
+    # Weaver 0.30 enforces array-only `examples` and forbids signal-level `requirement_level` in resolved schemas;
+    # normalize pre-0.30 baseline copies so `weaver registry diff` can compare across the Weaver upgrade.
+    baseline_resolved=baseline/'registry/resolved.json'
+    baseline_data=json.loads(baseline_resolved.read_text())
+    changed=False
+    for attr in baseline_data.get('attribute_catalog',[]):
+        if 'examples' in attr and attr['examples'] is not None and not isinstance(attr['examples'],list):
+            attr['examples']=[attr['examples']];changed=True
+    for section in ('registry','refinements'):
+        for kind in ('metrics','spans','events','entities'):
+            for sig in baseline_data.get(section,{}).get(kind,[]):
+                if 'requirement_level' in sig: del sig['requirement_level'];changed=True
+    if changed: baseline_resolved.write_text(json.dumps(baseline_data,ensure_ascii=False,sort_keys=True,indent=2)+'\n')
     diff=run([weaver,'--future','registry','diff','--v2','-r',str(ROOT/'registry'),'--baseline-registry',str(baseline/'registry'),'--diff-format','json'])
     summary=diff_summary(json.loads(diff.stdout)['changes'])
     path=ROOT/'registry/CHANGELOG.md';text=path.read_text()

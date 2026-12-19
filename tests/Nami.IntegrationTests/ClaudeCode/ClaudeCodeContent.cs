@@ -121,7 +121,7 @@ internal static class ClaudeCodeContent
 
                                 if (name != "api_request") continue;
                                 var added = s_bodyEvents.ToList();
-                                if (sessionsWithSystemPrompt.Add(Text(record.Attributes, SessionAttributes.Id) ?? ""))
+                                if (sessionsWithSystemPrompt.Add(Text(record.Attributes, CollectorSemanticAttributeCatalog.SessionId) ?? ""))
                                     added.Add("system_prompt");
                                 foreach (var eventName in added)
                                 {

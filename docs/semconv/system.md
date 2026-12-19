@@ -6,24 +6,24 @@ Generated from Nami's pinned Weaver registry. Do not edit.
 
 | Key | Type | Stability | Deprecated | Brief | Examples | Annotations |
 | --- | --- | --- | --- | --- | --- | --- |
-| `system.cpu.logical_number` | `int` | development | Replaced by `cpu.logical_number`. | Deprecated, use `cpu.logical_number` instead. | `1` | `nami.source_schema`: `"https://opentelemetry.io/schemas/1.45.0"` |
-| `system.cpu.state` | `enum` | development | Replaced by `cpu.mode`. | Deprecated, use `cpu.mode` instead. | `"idle"`, `"interrupt"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/1.45.0"` |
-| `system.device` | `string` | development | Replaced by `system.device.name`. | Deprecated, use `system.device.name` instead. | `"(identifier)"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/1.45.0"` |
-| `system.device.name` | `string` | release_candidate |  | The OS level identifier for a device, such as disk, partition or network interface. | `"/dev/sda"`, `"eth0"`, `"\\network-drive"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/1.45.0"` |
-| `system.filesystem.mode` | `string` | release_candidate |  | The filesystem mode | `"rw, ro"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/1.45.0"` |
-| `system.filesystem.mountpoint` | `string` | release_candidate |  | The filesystem mount path | `"/mnt/data"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/1.45.0"` |
-| `system.filesystem.state` | `enum` | release_candidate |  | The filesystem state | `"used"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/1.45.0"` |
-| `system.filesystem.type` | `enum` | release_candidate |  | The filesystem type | `"ext4"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/1.45.0"` |
-| `system.memory.linux.hugepages.state` | `enum` | release_candidate |  | The Linux HugePages memory state | `"free"`, `"used"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/1.45.0"` |
-| `system.memory.linux.slab.state` | `enum` | release_candidate |  | The Linux Slab memory state | `"reclaimable"`, `"unreclaimable"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/1.45.0"` |
-| `system.memory.state` | `enum` | development |  | The memory state | `"used"`, `"available"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/1.45.0"` |
-| `system.network.state` | `enum` | development | Replaced by `network.connection.state`. | Deprecated, use `network.connection.state` instead. | `"close_wait"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/1.45.0"` |
-| `system.paging.direction` | `enum` | release_candidate |  | The paging access direction | `"in"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/1.45.0"` |
-| `system.paging.fault.type` | `enum` | release_candidate |  | The paging fault type | `"minor"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/1.45.0"` |
-| `system.paging.state` | `enum` | release_candidate |  | The memory paging state | `"free"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/1.45.0"` |
-| `system.paging.type` | `enum` | development | Replaced by `system.paging.fault.type`. | Deprecated, use `system.paging.fault.type` instead. | `"minor"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/1.45.0"` |
-| `system.process.status` | `enum` | development | Replaced by `process.state`. | Deprecated, use `process.state` instead. | `"running"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/1.45.0"` |
-| `system.processes.status` | `enum` | development | Replaced by `process.state`. | Deprecated, use `process.state` instead. | `"running"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/1.45.0"` |
+| `system.cpu.logical_number` | `int` | development | Replaced by `cpu.logical_number`. | Deprecated, use `cpu.logical_number` instead. | `1` | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev"` |
+| `system.cpu.state` | `enum` | development | Replaced by `cpu.mode`. | Deprecated, use `cpu.mode` instead. | `"idle"`, `"interrupt"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev"` |
+| `system.device` | `string` | development | Replaced by `system.device.name`. | Deprecated, use `system.device.name` instead. | `"(identifier)"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev"` |
+| `system.device.name` | `string` | release_candidate |  | The OS level identifier for a device, such as disk, partition or network interface. | `"/dev/sda"`, `"eth0"`, `"\\network-drive"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev"` |
+| `system.filesystem.mode` | `string` | release_candidate |  | The filesystem mode | `"rw, ro"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev"` |
+| `system.filesystem.mountpoint` | `string` | release_candidate |  | The filesystem mount path | `"/mnt/data"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev"` |
+| `system.filesystem.state` | `enum` | release_candidate |  | The filesystem state | `"used"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev"` |
+| `system.filesystem.type` | `enum` | release_candidate |  | The filesystem type | `"ext4"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev"` |
+| `system.memory.linux.hugepages.state` | `enum` | release_candidate |  | The Linux HugePages memory state | `"free"`, `"used"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev"` |
+| `system.memory.linux.slab.state` | `enum` | release_candidate |  | The Linux Slab memory state | `"reclaimable"`, `"unreclaimable"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev"` |
+| `system.memory.state` | `enum` | release_candidate |  | The memory state | `"used"`, `"available"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev"` |
+| `system.network.state` | `enum` | development | Replaced by `network.connection.state`. | Deprecated, use `network.connection.state` instead. | `"close_wait"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev"` |
+| `system.paging.direction` | `enum` | release_candidate |  | The paging access direction | `"in"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev"` |
+| `system.paging.fault.type` | `enum` | release_candidate |  | The paging fault type | `"minor"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev"` |
+| `system.paging.state` | `enum` | release_candidate |  | The memory paging state | `"free"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev"` |
+| `system.paging.type` | `enum` | development | Replaced by `system.paging.fault.type`. | Deprecated, use `system.paging.fault.type` instead. | `"minor"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev"` |
+| `system.process.status` | `enum` | development | Replaced by `process.state`. | Deprecated, use `process.state` instead. | `"running"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev"` |
+| `system.processes.status` | `enum` | development | Replaced by `process.state`. | Deprecated, use `process.state` instead. | `"running"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev"` |
 
 ### `system.cpu.state` values
 
@@ -74,10 +74,10 @@ Generated from Nami's pinned Weaver registry. Do not edit.
 
 | Value | Stability | Deprecated | Brief |
 | --- | --- | --- | --- |
-| `available` | development |  | An estimate of how much memory is available for starting new applications, without causing swapping. |
-| `buffers` | development | Removed, report memory usage with the `used` and `available` states instead. | `buffers`. |
-| `cached` | development | Removed, report memory usage with the `used` and `available` states instead. | `cached`. |
-| `free` | development | Removed, report memory usage with the `used` and `available` states instead. | `free`. |
+| `available` | release_candidate |  | An estimate of how much memory is available for starting new applications, without causing swapping. |
+| `buffers` | development | Removed, report memory usage with the `used` and `available` states instead, or the Linux-specific `system.memory.linux.buffers` metric. | `buffers`. |
+| `cached` | development | Removed, report memory usage with the `used` and `available` states instead, or the Linux-specific `system.memory.linux.cached` metric. | `cached`. |
+| `free` | development | Removed, report memory usage with the `used` and `available` states instead, or the Linux-specific `system.memory.linux.free` metric. | `free`. |
 | `shared` | development | Removed, report shared memory usage with `metric.system.memory.linux.shared` metric | `shared`. |
 | `used` | release_candidate |  | Actual used virtual memory in bytes. |
 
@@ -149,6 +149,7 @@ Generated from Nami's pinned Weaver registry. Do not edit.
 | Name | Instrument | Unit | Stability | Deprecated | Brief |
 | --- | --- | --- | --- | --- | --- |
 | `system.cpu.frequency` | gauge | `Hz` | development |  | Operating frequency of the logical CPU in Hertz. |
+| `system.cpu.linux.pressure.some_time` | counter | `s` | development |  | Total time in which at least some runnable tasks were delayed due to a lack of CPU. |
 | `system.cpu.logical.count` | updowncounter | `{cpu}` | development |  | Reports the number of logical (virtual) processor cores created by the operating system to manage multitasking. |
 | `system.cpu.physical.count` | updowncounter | `{cpu}` | development |  | Reports the number of actual physical processor cores on the hardware. |
 | `system.cpu.time` | counter | `s` | development |  | Seconds each logical CPU spent on each mode. |
@@ -163,16 +164,24 @@ Generated from Nami's pinned Weaver registry. Do not edit.
 | `system.filesystem.lock.count` | updowncounter | `{lock}` | development |  | Filesystem lock counts. |
 | `system.filesystem.usage` | updowncounter | `By` | development |  | Reports a filesystem's space usage across different states. |
 | `system.filesystem.utilization` | gauge | `1` | development |  | Fraction of filesystem bytes used. |
+| `system.io.linux.pressure.full_time` | counter | `s` | development |  | Total time in which all non-idle tasks were stalled simultaneously waiting for IO. |
+| `system.io.linux.pressure.some_time` | counter | `s` | development |  | Total time in which at least some non-idle tasks were stalled waiting for IO. |
+| `system.irq.linux.pressure.full_time` | counter | `s` | development |  | Total time in which all non-idle tasks were stalled due to IRQ or softirq handling. |
 | `system.linux.memory.available` | counter | `{packet}` | development | Replaced by `system.memory.linux.available`. | The number of packets transferred. |
 | `system.linux.memory.slab.usage` | counter | `{packet}` | development | Replaced by `system.memory.linux.slab.usage`. | The number of packets transferred. |
 | `system.memory.limit` | updowncounter | `By` | development |  | Total virtual memory available in the system. |
 | `system.memory.linux.available` | updowncounter | `By` | development |  | An estimate of how much memory is available for starting new applications, without causing swapping. |
+| `system.memory.linux.buffers` | updowncounter | `By` | development |  | Memory used by kernel buffers. |
+| `system.memory.linux.cached` | updowncounter | `By` | development |  | Memory used by the page cache. |
+| `system.memory.linux.free` | updowncounter | `By` | development |  | Physical memory left completely unused by the system, excluding memory used by buffers and the page cache. |
 | `system.memory.linux.hugepages.limit` | updowncounter | `{page}` | development |  | Total number of hugepages available. |
 | `system.memory.linux.hugepages.page_size` | updowncounter | `By` | development |  | System hugepage size in bytes. |
 | `system.memory.linux.hugepages.reserved` | updowncounter | `{page}` | development |  | Number of reserved hugepages. |
 | `system.memory.linux.hugepages.surplus` | updowncounter | `{page}` | development |  | Number of surplus hugepages. |
 | `system.memory.linux.hugepages.usage` | updowncounter | `{page}` | development |  | Number of hugepages in use by state. |
 | `system.memory.linux.hugepages.utilization` | gauge | `1` | development |  | Percentage of hugepages in use by state. |
+| `system.memory.linux.pressure.full_time` | counter | `s` | development |  | Total time in which all non-idle tasks were stalled simultaneously due to a lack of memory. |
+| `system.memory.linux.pressure.some_time` | counter | `s` | development |  | Total time in which at least some non-idle tasks were stalled due to a lack of memory. |
 | `system.memory.linux.shared` | updowncounter | `By` | development |  | Shared memory used (mostly by tmpfs). |
 | `system.memory.linux.slab.usage` | updowncounter | `By` | development |  | Reports the memory used by the Linux kernel for managing caches of frequently used objects. |
 | `system.memory.shared` | updowncounter | `By` | development | Replaced by `system.memory.linux.shared`. | Deprecated, use `system.memory.linux.shared` instead. |

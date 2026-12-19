@@ -6,10 +6,10 @@ Generated from Nami's pinned Weaver registry. Do not edit.
 
 | Key | Type | Stability | Deprecated | Brief | Examples | Annotations |
 | --- | --- | --- | --- | --- | --- | --- |
-| `go.cpu.detailed_state` | `string` | development |  | The detailed state of the CPU. | `"gc/pause"`, `"gc/mark/assist"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/1.45.0"` |
-| `go.cpu.state` | `enum` | development |  | The state of the CPU. | `"user"`, `"gc"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/1.45.0"` |
-| `go.memory.detailed_type` | `string` | development |  | The detailed type of memory. | `"heap/objects"`, `"heap/free"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/1.45.0"` |
-| `go.memory.type` | `enum` | development |  | The type of memory. | `"other"`, `"stack"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/1.45.0"` |
+| `go.cpu.detailed_state` | `string` | development |  | The detailed state of the CPU. | `"gc/pause"`, `"gc/mark/assist"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev"` |
+| `go.cpu.state` | `enum` | development |  | The state of the CPU. | `"user"`, `"gc"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev"` |
+| `go.memory.detailed_type` | `string` | development |  | The detailed type of memory. | `"heap/objects"`, `"heap/free"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev"` |
+| `go.memory.type` | `enum` | development |  | The type of memory. | `"other"`, `"stack"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev"` |
 
 ### `go.cpu.state` values
 
@@ -41,5 +41,6 @@ Generated from Nami's pinned Weaver registry. Do not edit.
 | `go.memory.gc.pause.duration` | histogram | `s` | development |  | Distribution of individual GC-related stop-the-world pause latencies. This is the time from deciding to stop the world until the world is started again. |
 | `go.memory.limit` | updowncounter | `By` | development |  | Go runtime memory limit configured by the user, if a limit exists. |
 | `go.memory.used` | updowncounter | `By` | development |  | Memory used by the Go runtime. |
+| `go.mutex.wait.time` | counter | `s` | development |  | Approximate cumulative time goroutines have spent blocked on a `sync.Mutex`, `sync.RWMutex`, or runtime-internal lock. |
 | `go.processor.limit` | updowncounter | `{thread}` | development |  | The number of OS threads that can execute user-level Go code simultaneously. |
 | `go.schedule.duration` | histogram | `s` | development |  | The time goroutines have spent in the scheduler in a runnable state before actually running. |

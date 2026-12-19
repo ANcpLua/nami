@@ -16,5 +16,5 @@ Generated from Nami's pinned Weaver registry. Do not edit.
 
 | Type | Kind | Stability | Deprecated | Brief |
 | --- | --- | --- | --- | --- |
-| `cli.client` | client | development |  | This span describes CLI (Command Line Interfaces) program execution from a caller perspective. |
-| `cli.internal` | internal | development |  | This span describes CLI (Command Line Interfaces) program execution from a callee perspective. |
+| `cli.client.execute` | client | development |  | This span describes CLI (Command Line Interfaces) program execution from a caller perspective. |
+| `cli.execute` | internal | development |  | This span describes CLI (Command Line Interfaces) program execution from a callee perspective. |

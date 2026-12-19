@@ -118,7 +118,8 @@ def build(raw, normalized, schema, removed, changelog, sources, schema_urls):
         described(entry, definition)
         if deprecated:
             entry['replaced_by'] = deprecated.get('renamed_to')
-            entry['note'] = one_line(deprecated.get('note'))
+            entry['note'] = (one_line(deprecated.get('note'))
+                             or (f"Replaced by `{deprecated['renamed_to']}`." if deprecated.get('renamed_to') else 'Deprecated.'))
             rename = latest(kind, name)
             if rename: entry['changed_in'] = rename[0]
         entries[kind, name] = entry
@@ -140,7 +141,8 @@ def build(raw, normalized, schema, removed, changelog, sources, schema_urls):
     for kind, name, definition in pointers(raw):
         if (kind, name) in entries: continue
         deprecated = definition['deprecated']
-        note = one_line(deprecated.get('note'))
+        note = (one_line(deprecated.get('note'))
+                or (f"Replaced by `{deprecated['renamed_to']}`." if deprecated.get('renamed_to') else 'Deprecated.'))
         rename = latest(kind, name)
         quoted = {target for target in re.findall(r'`([^`]+)`', note) if any(is_current(other, target) for other, _, _ in KINDS)}
         entry = described({'name': name, 'kind': kind, 'status': 'deprecated', 'specification': 'core', 'note': note}, definition)
@@ -216,7 +218,7 @@ def vanished(before, after, raw, pins, sources, known, upstream_subjects):
         if kind == 'span' or (kind, name) in defined or (kind, name) in listed: continue
         schema = definition['annotations']['nami.source_schema']
         if schema == before.get('schema_url'): continue
-        source = 'core' if re.fullmatch(r'https://opentelemetry\.io/schemas/\d+\.\d+\.\d+', schema) else 'genai'
+        source = 'core' if re.fullmatch(r'https://opentelemetry\.io/schemas/(?:semconv-dev/\d+\.\d+\.\d+-dev|\d+\.\d+\.\d+)', schema) else 'genai'
         kind_of_value = definition.get('type') if kind == 'attribute' and isinstance(definition.get('type'), str) else None
         deprecated = definition.get('deprecated') or {}
         renamed_to, last_note = deprecated.get('renamed_to'), one_line(deprecated.get('note'))

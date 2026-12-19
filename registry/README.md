@@ -13,7 +13,7 @@ project entity and the collector's counters, and import the pinned GenAI registr
 names what nami itself emits and the conventions its tools read; it does not decide what is stored
 and describes no sender. What Claude Code and the Claude API send is recorded in
 [`docs/telemetry/claude-code-anthropic-reference.md`](../docs/telemetry/claude-code-anthropic-reference.md).
-GenAI imports OpenTelemetry core v1.45.0. Core is deliberately not a second
+GenAI imports OpenTelemetry core v1.46.0. Core is deliberately not a second
 direct dependency: Weaver reported ambiguous GenAI attribute references when both (checked on 0.28.0)
 registries are imported directly.
 
@@ -31,11 +31,11 @@ Edit files under `source/`, a template, or a pin; do not edit the publication by
 
 ## Materialization of the pinned mixed-format sources
 
-The raw authored upstream trees are not accepted by Weaver 0.29.0's `--future` check: Weaver
-promotes its v1/v2 migration notices to errors. Core and GenAI include `definition/2` files,
-omitted manifest format tags, and six signals whose requirement level is implicit. GenAI
-also includes excluded legacy attributes beside their replacements, which Weaver's
-compatibility resolver reports as duplicate IDs.
+The raw authored upstream trees are not accepted by Weaver 0.30.0's `--future` check: Weaver
+promotes its v1/v2 migration notices to errors. Core has a mixed v1/v2 tree; both core and GenAI
+include `definition/2` files and omit manifest `file_format` tags; core signals still author the
+removed signal-level `requirement_level` and four deprecated `faas` attributes lack `stability`;
+and a GenAI identity attribute (`gen_ai.main_agent.id`) still sets `requirement_level`.
 
 The entrypoint therefore performs these explicit steps:
 
@@ -65,7 +65,7 @@ the same for every key (`IngestLimits`). A `nami.*` key needs a brief and a stab
 whole policy.
 
 The embedded `internal/nami.semconv/Generated/registry-inventory.json` records exact pins and
-counts. The effective pinned inventory contains 125 stable nondeprecated attributes, 53 stable
+counts. The effective pinned inventory contains 126 stable nondeprecated attributes, 53 stable
 metric instruments, 14 stable span refinements (five base span types), one stable event,
 and five stable entities. Development definitions and Nami additions retain explicit stability.
 
@@ -99,13 +99,11 @@ OpenTelemetry's schema file. Two files beside it are inputs:
    the CHANGELOG says why.
 3. Read the diff of `conventions.json` and `removed.json`: those lines are what agents will be told.
 
-The current GenAI pin is `c88deb2806025eff4778cf9e5ab09994072f0c47`, the head of upstream
-`main` on 16 Dec 2026; GenAI imports core v1.45.0 since `f4219d1` (#675), and its schema URL is
-`semconv-genai-dev/0.2.0-unreleased` since #733 and #742. Core v1.46.0 waits until GenAI imports
-it; `CHANGELOG.md` says why. The 0.3.0
-publication follows core v1.45.0 and adds GenAI realtime sessions, exception events for the
-client operations, the internal retrieval span and the `gen_ai.execute_tool` span type.
-Inspect the exact upstream comparison when reviewing a pin update, including refinements,
-descriptions, annotations, and external JSON-schema changes. The 0.4.0 publication kept
-these pins and added definitions of Claude Code's telemetry; 0.5.0 removes them again and with
-them every annotation that steered ingest. `CHANGELOG.md` lists both.
+The current GenAI pin is `7b535d4aa23e6d1996b55bf1f40064a6caaace09` (upstream `main` on 2026-12-19);
+GenAI imports core v1.46.0 (`e89c49e8010fc5e370b25dbd0b0e038b0bab21e2`, schema URL
+`semconv-dev/1.46.0-dev`), and its own schema URL is `semconv-genai-dev/0.2.0-unreleased`.
+`CHANGELOG.md` records each pin move and `weaver registry diff` summary. Inspect the exact upstream
+comparison when reviewing a pin update, including refinements, descriptions, annotations, and
+external JSON-schema changes. The 0.4.0 publication added definitions of Claude Code's telemetry;
+0.5.0 removes them again and with them every annotation that steered ingest. `CHANGELOG.md` lists
+both.

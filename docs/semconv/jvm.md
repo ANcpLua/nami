@@ -6,18 +6,18 @@ Generated from Nami's pinned Weaver registry. Do not edit.
 
 | Key | Type | Stability | Deprecated | Brief | Examples | Annotations |
 | --- | --- | --- | --- | --- | --- | --- |
-| `jvm.buffer.pool.name` | `string` | development |  | Name of the buffer pool. | `"mapped"`, `"direct"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/1.45.0"` |
-| `jvm.executor.name` | `string` | development |  | Name of the executor. | `"pool-1-thread-*"`, `"ForkJoinPool.commonPool-worker-*"`, `"orders-vt-*"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/1.45.0"` |
-| `jvm.executor.owner.name` | `string` | development |  | Name of the logical component that owns the executor. | `"tomcat"`, `"jetty"`, `"netty"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/1.45.0"` |
-| `jvm.executor.thread.state` | `enum` | development |  | State of an executor thread. | `"active"`, `"idle"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/1.45.0"` |
-| `jvm.executor.type` | `string` | development |  | The fully qualified class name of the executor implementation. | `"java.util.concurrent.ThreadPoolExecutor"`, `"java.util.concurrent.ForkJoinPool"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/1.45.0"` |
-| `jvm.gc.action` | `string` | stable |  | Name of the garbage collector action. | `"end of minor GC"`, `"end of major GC"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/1.45.0"` |
-| `jvm.gc.cause` | `string` | development |  | Name of the garbage collector cause. | `"System.gc()"`, `"Allocation Failure"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/1.45.0"` |
-| `jvm.gc.name` | `string` | stable |  | Name of the garbage collector. | `"G1 Young Generation"`, `"G1 Old Generation"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/1.45.0"` |
-| `jvm.memory.pool.name` | `string` | stable |  | Name of the memory pool. | `"G1 Old Gen"`, `"G1 Eden space"`, `"G1 Survivor Space"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/1.45.0"` |
-| `jvm.memory.type` | `enum` | stable |  | The type of memory. | `"heap"`, `"non_heap"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/1.45.0"` |
-| `jvm.thread.daemon` | `boolean` | stable |  | Whether the thread is daemon or not. |  | `nami.source_schema`: `"https://opentelemetry.io/schemas/1.45.0"` |
-| `jvm.thread.state` | `enum` | stable |  | State of the thread. | `"runnable"`, `"blocked"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/1.45.0"` |
+| `jvm.buffer.pool.name` | `string` | development |  | Name of the buffer pool. | `"mapped"`, `"direct"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev"` |
+| `jvm.executor.name` | `string` | development |  | Name of the executor. | `"pool-1-thread-*"`, `"ForkJoinPool.commonPool-worker-*"`, `"orders-vt-*"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev"` |
+| `jvm.executor.owner.name` | `string` | development |  | Name of the logical component that owns the executor. | `"tomcat"`, `"jetty"`, `"netty"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev"` |
+| `jvm.executor.thread.state` | `enum` | development |  | State of an executor thread. | `"active"`, `"idle"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev"` |
+| `jvm.executor.type` | `string` | development |  | The fully qualified class name of the executor implementation. | `"java.util.concurrent.ThreadPoolExecutor"`, `"java.util.concurrent.ForkJoinPool"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev"` |
+| `jvm.gc.action` | `string` | stable |  | Name of the garbage collector action. | `"end of minor GC"`, `"end of major GC"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev"` |
+| `jvm.gc.cause` | `string` | development |  | Name of the garbage collector cause. | `"System.gc()"`, `"Allocation Failure"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev"` |
+| `jvm.gc.name` | `string` | stable |  | Name of the garbage collector. | `"G1 Young Generation"`, `"G1 Old Generation"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev"` |
+| `jvm.memory.pool.name` | `string` | stable |  | Name of the memory pool. | `"G1 Old Gen"`, `"G1 Eden space"`, `"G1 Survivor Space"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev"` |
+| `jvm.memory.type` | `enum` | stable |  | The type of memory. | `"heap"`, `"non_heap"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev"` |
+| `jvm.thread.daemon` | `boolean` | stable |  | Whether the thread is daemon or not. |  | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev"` |
+| `jvm.thread.state` | `enum` | stable |  | State of the thread. | `"runnable"`, `"blocked"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev"` |
 
 ### `jvm.executor.thread.state` values
 

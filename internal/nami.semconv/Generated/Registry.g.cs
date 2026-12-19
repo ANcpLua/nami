@@ -16,12 +16,12 @@ public sealed record AttributeDefinition(string Key, string Type, Stability Stab
 
 public static class RegistryInfo
 {
-    public const string CoreSchemaUrl = "https://opentelemetry.io/schemas/1.45.0";
+    public const string CoreSchemaUrl = "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev";
     public const string GenAiSchemaUrl = "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased";
     public const string NamiSchemaUrl = "https://ancplua.github.io/nami/schemas/0.5.0";
-    public const string WeaverVersion = "0.29.0";
-    public const string CoreCommit = "fb30ca17193b551473b1f43c315482918ab6987c";
-    public const string GenAiCommit = "c88deb2806025eff4778cf9e5ab09994072f0c47";
+    public const string WeaverVersion = "0.30.0";
+    public const string CoreCommit = "e89c49e8010fc5e370b25dbd0b0e038b0bab21e2";
+    public const string GenAiCommit = "7b535d4aa23e6d1996b55bf1f40064a6caaace09";
 }
 
 public static class AttributeCatalog
@@ -35,373 +35,349 @@ public static class AttributeCatalog
         new("a2a.task.id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
         new("a2a.task.state", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
         new("a2a.tenant", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
-        new("android.app.state", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("android.os.api_level", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("android.state", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "android.app.state"),
-        new("app.build_id", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("app.crash.id", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("app.installation.id", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("app.jank.frame_count", "int", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("app.jank.period", "double", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("app.jank.threshold", "double", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("app.screen.coordinate.x", "int", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("app.screen.coordinate.y", "int", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("app.screen.id", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("app.screen.name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("app.widget.id", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("app.widget.name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("artifact.attestation.filename", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("artifact.attestation.hash", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("artifact.attestation.id", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("artifact.filename", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("artifact.hash", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("artifact.purl", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("artifact.version", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aspnetcore.authentication.result", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aspnetcore.authentication.scheme", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aspnetcore.authorization.policy", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aspnetcore.authorization.result", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aspnetcore.diagnostics.exception.result", "enum", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aspnetcore.diagnostics.handler.type", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aspnetcore.identity.error_code", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aspnetcore.identity.password_check_result", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aspnetcore.identity.result", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aspnetcore.identity.sign_in.result", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aspnetcore.identity.sign_in.type", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aspnetcore.identity.token_purpose", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aspnetcore.identity.token_verified", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aspnetcore.identity.user.update_type", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aspnetcore.identity.user_type", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aspnetcore.memory_pool.owner", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aspnetcore.rate_limiting.policy", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aspnetcore.rate_limiting.result", "enum", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aspnetcore.request.is_unhandled", "boolean", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aspnetcore.routing.is_fallback", "boolean", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aspnetcore.routing.match_status", "enum", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aspnetcore.sign_in.is_persistent", "boolean", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aspnetcore.user.is_authenticated", "boolean", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
+        new("android.app.state", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("android.os.api_level", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("android.state", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "android.app.state"),
+        new("artifact.attestation.filename", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("artifact.attestation.hash", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("artifact.attestation.id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("artifact.filename", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("artifact.hash", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("artifact.purl", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("artifact.version", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aspnetcore.authentication.is_persistent", "boolean", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aspnetcore.authentication.result", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aspnetcore.authentication.scheme", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aspnetcore.authorization.policy", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aspnetcore.authorization.result", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aspnetcore.diagnostics.exception.result", "enum", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aspnetcore.diagnostics.handler.type", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aspnetcore.identity.error_code", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aspnetcore.identity.password_check_result", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aspnetcore.identity.result", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aspnetcore.identity.sign_in.result", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aspnetcore.identity.sign_in.type", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aspnetcore.identity.token_purpose", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aspnetcore.identity.token_verified", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aspnetcore.identity.user.update_type", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aspnetcore.identity.user_type", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aspnetcore.memory_pool.owner", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aspnetcore.rate_limiting.policy", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aspnetcore.rate_limiting.result", "enum", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aspnetcore.request.is_unhandled", "boolean", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aspnetcore.routing.is_fallback", "boolean", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aspnetcore.routing.match_status", "enum", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aspnetcore.sign_in.is_persistent", "boolean", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "aspnetcore.authentication.is_persistent"),
+        new("aspnetcore.user.is_authenticated", "boolean", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
         new("aws.bedrock.guardrail.id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
         new("aws.bedrock.knowledge_base.id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
-        new("aws.dynamodb.attribute_definitions", "string[]", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aws.dynamodb.attributes_to_get", "string[]", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aws.dynamodb.consistent_read", "boolean", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aws.dynamodb.consumed_capacity", "string[]", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aws.dynamodb.count", "int", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aws.dynamodb.exclusive_start_table", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aws.dynamodb.global_secondary_index_updates", "string[]", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aws.dynamodb.global_secondary_indexes", "string[]", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aws.dynamodb.index_name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aws.dynamodb.item_collection_metrics", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aws.dynamodb.limit", "int", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aws.dynamodb.local_secondary_indexes", "string[]", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aws.dynamodb.projection", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aws.dynamodb.provisioned_read_capacity", "double", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aws.dynamodb.provisioned_write_capacity", "double", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aws.dynamodb.scan_forward", "boolean", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aws.dynamodb.scanned_count", "int", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aws.dynamodb.segment", "int", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aws.dynamodb.select", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aws.dynamodb.table_count", "int", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aws.dynamodb.table_names", "string[]", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aws.dynamodb.total_segments", "int", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aws.ecs.cluster.arn", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aws.ecs.container.arn", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aws.ecs.launchtype", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aws.ecs.task.arn", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aws.ecs.task.family", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aws.ecs.task.id", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aws.ecs.task.revision", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aws.eks.cluster.arn", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aws.extended_request_id", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aws.kinesis.stream_name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aws.lambda.invoked_arn", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aws.lambda.resource_mapping.id", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aws.log.group.arns", "string[]", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aws.log.group.names", "string[]", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aws.log.stream.arns", "string[]", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aws.log.stream.names", "string[]", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aws.request_id", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aws.s3.bucket", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aws.s3.copy_source", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aws.s3.delete", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aws.s3.key", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aws.s3.part_number", "int", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aws.s3.upload_id", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aws.secretsmanager.secret.arn", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aws.sns.topic.arn", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aws.sqs.queue.url", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aws.step_functions.activity.arn", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("aws.step_functions.state_machine.arn", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("az.namespace", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "azure.resource_provider.namespace"),
-        new("az.service_request_id", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "azure.service.request.id"),
-        new("azure.client.id", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("azure.cosmosdb.connection.mode", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("azure.cosmosdb.consistency.level", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("azure.cosmosdb.operation.contacted_regions", "string[]", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("azure.cosmosdb.operation.request_charge", "double", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("azure.cosmosdb.request.body.size", "int", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("azure.cosmosdb.response.sub_status_code", "int", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("azure.eventhubs.message.enqueued_time", "int", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("azure.resource_group.name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("azure.resource_provider.namespace", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("azure.service.request.id", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("azure.servicebus.disposition_status", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("azure.servicebus.message.delivery_count", "int", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("azure.servicebus.message.enqueued_time", "int", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("browser.brands", "string[]", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("browser.document.url.full", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("browser.language", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("browser.mobile", "boolean", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("browser.platform", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("browser.web_vital.delta", "double", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("browser.web_vital.id", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("browser.web_vital.name", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("browser.web_vital.navigation_type", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("browser.web_vital.rating", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("browser.web_vital.value", "double", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("cassandra.consistency.level", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("cassandra.coordinator.dc", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("cassandra.coordinator.id", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("cassandra.page.size", "int", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("cassandra.query.idempotent", "boolean", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("cassandra.speculative_execution.count", "int", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("cicd.pipeline.action.name", "enum", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("cicd.pipeline.name", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("cicd.pipeline.result", "enum", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("cicd.pipeline.run.id", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("cicd.pipeline.run.state", "enum", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("cicd.pipeline.run.url.full", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("cicd.pipeline.task.name", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("cicd.pipeline.task.run.id", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("cicd.pipeline.task.run.result", "enum", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("cicd.pipeline.task.run.url.full", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("cicd.pipeline.task.type", "enum", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("cicd.system.component", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("cicd.worker.id", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("cicd.worker.name", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("cicd.worker.state", "enum", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("cicd.worker.url.full", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("client.address", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("client.as.number", "int", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("client.as.organization", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("client.mac.address", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("client.port", "int", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("client.prefix", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("client.service.name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("client.service.namespace", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("cloud.account.id", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("cloud.availability_zone", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("cloud.platform", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("cloud.provider", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("cloud.region", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("cloud.resource_id", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("cloudevents.event_id", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("cloudevents.event_source", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("cloudevents.event_spec_version", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("cloudevents.event_subject", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("cloudevents.event_type", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("cloudfoundry.app.id", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("cloudfoundry.app.instance.id", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("cloudfoundry.app.name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("cloudfoundry.org.id", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("cloudfoundry.org.name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("cloudfoundry.process.id", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("cloudfoundry.process.type", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("cloudfoundry.space.id", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("cloudfoundry.space.name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("cloudfoundry.system.id", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("cloudfoundry.system.instance.id", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("code.column", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "code.column.number"),
-        new("code.column.number", "int", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("code.file.path", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("code.filepath", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "code.file.path"),
-        new("code.function", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("code.function.name", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("code.line.number", "int", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("code.lineno", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "code.line.number"),
-        new("code.namespace", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("code.stacktrace", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("container.command", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("container.command_args", "string[]", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("container.command_line", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("container.cpu.state", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "cpu.mode"),
-        new("container.csi.plugin.name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("container.csi.volume.id", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("container.id", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("container.image.id", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("container.image.name", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("container.image.repo_digests", "string[]", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("container.image.tags", "string[]", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("container.label", "template[string]", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("container.labels", "template[string]", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "container.label"),
-        new("container.name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("container.runtime", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "container.runtime.name"),
-        new("container.runtime.description", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("container.runtime.name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("container.runtime.version", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("cpu.logical_number", "int", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("cpu.mode", "enum", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("cpython.gc.generation", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("db.cassandra.consistency_level", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "cassandra.consistency.level"),
-        new("db.cassandra.coordinator.dc", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "cassandra.coordinator.dc"),
-        new("db.cassandra.coordinator.id", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "cassandra.coordinator.id"),
-        new("db.cassandra.idempotence", "boolean", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "cassandra.query.idempotent"),
-        new("db.cassandra.page_size", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "cassandra.page.size"),
-        new("db.cassandra.speculative_execution_count", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "cassandra.speculative_execution.count"),
-        new("db.cassandra.table", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "db.collection.name"),
-        new("db.client.connection.pool.name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("db.client.connection.state", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("db.client.connections.pool.name", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "db.client.connection.pool.name"),
-        new("db.client.connections.state", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "db.client.connection.state"),
-        new("db.collection.name", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("db.connection_string", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("db.cosmosdb.client_id", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "azure.client.id"),
-        new("db.cosmosdb.connection_mode", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "azure.cosmosdb.connection.mode"),
-        new("db.cosmosdb.consistency_level", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "azure.cosmosdb.consistency.level"),
-        new("db.cosmosdb.container", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "db.collection.name"),
-        new("db.cosmosdb.operation_type", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("db.cosmosdb.regions_contacted", "string[]", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "azure.cosmosdb.operation.contacted_regions"),
-        new("db.cosmosdb.request_charge", "double", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "azure.cosmosdb.operation.request_charge"),
-        new("db.cosmosdb.request_content_length", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "azure.cosmosdb.request.body.size"),
-        new("db.cosmosdb.status_code", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("db.cosmosdb.sub_status_code", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "azure.cosmosdb.response.sub_status_code"),
-        new("db.elasticsearch.cluster.name", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "db.namespace"),
-        new("db.elasticsearch.node.name", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "elasticsearch.node.name"),
-        new("db.elasticsearch.path_parts", "template[string]", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "db.operation.parameter"),
-        new("db.instance.id", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("db.jdbc.driver_classname", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("db.mongodb.collection", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "db.collection.name"),
-        new("db.mssql.instance_name", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("db.name", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "db.namespace"),
-        new("db.namespace", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("db.operation", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "db.operation.name"),
-        new("db.operation.batch.size", "int", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("db.operation.name", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("db.operation.parameter", "template[string]", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("db.query.parameter", "template[string]", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("db.query.summary", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("db.query.text", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("db.redis.database_index", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("db.response.returned_rows", "int", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("db.response.status_code", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("db.sql.table", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("db.statement", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "db.query.text"),
-        new("db.stored_procedure.name", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("db.system", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "db.system.name"),
-        new("db.system.name", "enum", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("db.user", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("deployment.environment", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "deployment.environment.name"),
-        new("deployment.environment.name", "enum", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("deployment.id", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("deployment.name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("deployment.status", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("destination.address", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("destination.as.number", "int", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("destination.as.organization", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("destination.mac.address", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("destination.port", "int", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("destination.prefix", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("device.id", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("device.manufacturer", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("device.model.identifier", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("device.model.name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("disk.io.direction", "enum", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("dns.answers", "string[]", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("dns.question.name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("dotnet.gc.heap.generation", "enum", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("elasticsearch.node.name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("enduser.role", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("enduser.scope", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("error.message", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("error.type", "enum", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("event.name", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("exception.escaped", "boolean", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("exception.message", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("exception.stacktrace", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("exception.type", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("faas.coldstart", "boolean", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("faas.cron", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("faas.document.collection", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("faas.document.name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("faas.document.operation", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("faas.document.time", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("faas.instance", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("faas.invocation.id", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("faas.invocation.start_time", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("faas.invocation_id", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "faas.invocation.id"),
-        new("faas.invoked_name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("faas.invoked_provider", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("faas.invoked_region", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("faas.max_memory", "int", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("faas.name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("faas.time", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "faas.invocation.start_time"),
-        new("faas.trigger", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("faas.version", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("feature_flag.context.id", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("feature_flag.error.message", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("feature_flag.evaluation.error.message", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "feature_flag.error.message"),
-        new("feature_flag.evaluation.reason", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "feature_flag.result.reason"),
-        new("feature_flag.key", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("feature_flag.provider.name", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("feature_flag.provider_name", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "feature_flag.provider.name"),
-        new("feature_flag.result.reason", "enum", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("feature_flag.result.value", "any", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("feature_flag.result.variant", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("feature_flag.set.id", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("feature_flag.variant", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "feature_flag.result.variant"),
-        new("feature_flag.version", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("file.accessed", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("file.attributes", "string[]", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("file.changed", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("file.created", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("file.directory", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("file.extension", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("file.fork_name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("file.group.id", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("file.group.name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("file.inode", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("file.lock.mechanism", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("file.lock.mode", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("file.lock.type", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("file.mode", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("file.modified", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("file.name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("file.owner.id", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("file.owner.name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("file.path", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("file.size", "int", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("file.symbolic_link.target_path", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("gcp.apphub.application.container", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("gcp.apphub.application.id", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("gcp.apphub.application.location", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("gcp.apphub.service.criticality_type", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("gcp.apphub.service.environment_type", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("gcp.apphub.service.id", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("gcp.apphub.workload.criticality_type", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("gcp.apphub.workload.environment_type", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("gcp.apphub.workload.id", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("gcp.apphub_destination.application.container", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("gcp.apphub_destination.application.id", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("gcp.apphub_destination.application.location", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("gcp.apphub_destination.service.criticality_type", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("gcp.apphub_destination.service.environment_type", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("gcp.apphub_destination.service.id", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("gcp.apphub_destination.workload.criticality_type", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("gcp.apphub_destination.workload.environment_type", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("gcp.apphub_destination.workload.id", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("gcp.client.service", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("gcp.cloud_run.job.execution", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("gcp.cloud_run.job.task_index", "int", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("gcp.gce.instance.hostname", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("gcp.gce.instance.labels", "template[string]", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("gcp.gce.instance.name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("gcp.gce.instance_group_manager.name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("gcp.gce.instance_group_manager.region", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("gcp.gce.instance_group_manager.zone", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("gcp.pubsub.message.ack_deadline", "int", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("gcp.pubsub.message.ack_id", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("gcp.pubsub.message.delivery_attempt", "int", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("gcp.pubsub.message.ordering_key", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
+        new("aws.dynamodb.attribute_definitions", "string[]", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aws.dynamodb.attributes_to_get", "string[]", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aws.dynamodb.consistent_read", "boolean", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aws.dynamodb.consumed_capacity", "string[]", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aws.dynamodb.count", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aws.dynamodb.exclusive_start_table", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aws.dynamodb.global_secondary_index_updates", "string[]", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aws.dynamodb.global_secondary_indexes", "string[]", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aws.dynamodb.index_name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aws.dynamodb.item_collection_metrics", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aws.dynamodb.limit", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aws.dynamodb.local_secondary_indexes", "string[]", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aws.dynamodb.projection", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aws.dynamodb.provisioned_read_capacity", "double", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aws.dynamodb.provisioned_write_capacity", "double", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aws.dynamodb.scan_forward", "boolean", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aws.dynamodb.scanned_count", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aws.dynamodb.segment", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aws.dynamodb.select", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aws.dynamodb.table_count", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aws.dynamodb.table_names", "string[]", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aws.dynamodb.total_segments", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aws.ecs.cluster.arn", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aws.ecs.container.arn", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aws.ecs.launchtype", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aws.ecs.task.arn", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aws.ecs.task.family", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aws.ecs.task.id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aws.ecs.task.revision", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aws.eks.cluster.arn", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aws.extended_request_id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aws.kinesis.stream_name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aws.lambda.invoked_arn", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aws.lambda.resource_mapping.id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aws.log.group.arns", "string[]", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aws.log.group.names", "string[]", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aws.log.stream.arns", "string[]", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aws.log.stream.names", "string[]", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aws.request_id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aws.s3.bucket", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aws.s3.copy_source", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aws.s3.delete", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aws.s3.key", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aws.s3.part_number", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aws.s3.upload_id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aws.secretsmanager.secret.arn", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aws.sns.topic.arn", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aws.sqs.queue.url", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aws.step_functions.activity.arn", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("aws.step_functions.state_machine.arn", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("az.namespace", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "azure.resource_provider.namespace"),
+        new("az.service_request_id", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "azure.service.request.id"),
+        new("azure.client.id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("azure.cosmosdb.connection.mode", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("azure.cosmosdb.consistency.level", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("azure.cosmosdb.operation.contacted_regions", "string[]", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("azure.cosmosdb.operation.request_charge", "double", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("azure.cosmosdb.request.body.size", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("azure.cosmosdb.response.sub_status_code", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("azure.eventhubs.message.enqueued_time", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("azure.resource_group.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("azure.resource_provider.namespace", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("azure.service.request.id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("azure.servicebus.disposition_status", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("azure.servicebus.message.delivery_count", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("azure.servicebus.message.enqueued_time", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("cassandra.consistency.level", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("cassandra.coordinator.dc", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("cassandra.coordinator.id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("cassandra.page.size", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("cassandra.query.idempotent", "boolean", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("cassandra.speculative_execution.count", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("cicd.pipeline.action.name", "enum", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("cicd.pipeline.name", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("cicd.pipeline.result", "enum", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("cicd.pipeline.run.id", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("cicd.pipeline.run.state", "enum", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("cicd.pipeline.run.url.full", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("cicd.pipeline.task.name", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("cicd.pipeline.task.run.id", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("cicd.pipeline.task.run.result", "enum", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("cicd.pipeline.task.run.url.full", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("cicd.pipeline.task.type", "enum", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("cicd.system.component", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("cicd.worker.id", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("cicd.worker.name", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("cicd.worker.state", "enum", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("cicd.worker.url.full", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("client.address", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("client.as.number", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("client.as.organization", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("client.mac.address", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("client.port", "int", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("client.prefix", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("client.service.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("client.service.namespace", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("cloud.account.id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("cloud.availability_zone", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("cloud.platform", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("cloud.provider", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("cloud.region", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("cloud.resource_id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("cloudevents.event_id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("cloudevents.event_source", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("cloudevents.event_spec_version", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("cloudevents.event_subject", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("cloudevents.event_type", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("cloudfoundry.app.id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("cloudfoundry.app.instance.id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("cloudfoundry.app.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("cloudfoundry.org.id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("cloudfoundry.org.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("cloudfoundry.process.id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("cloudfoundry.process.type", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("cloudfoundry.space.id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("cloudfoundry.space.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("cloudfoundry.system.id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("cloudfoundry.system.instance.id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("code.column", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "code.column.number"),
+        new("code.column.number", "int", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("code.file.path", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("code.filepath", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "code.file.path"),
+        new("code.function", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("code.function.name", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("code.line.number", "int", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("code.lineno", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "code.line.number"),
+        new("code.namespace", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("code.stacktrace", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("container.command", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("container.command_args", "string[]", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("container.command_line", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("container.cpu.state", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "cpu.mode"),
+        new("container.csi.plugin.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("container.csi.volume.id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("container.id", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("container.image.id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("container.image.name", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("container.image.repo_digests", "string[]", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("container.image.tags", "string[]", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("container.label", "template[string]", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("container.labels", "template[string]", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "container.label"),
+        new("container.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("container.runtime", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "container.runtime.name"),
+        new("container.runtime.description", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("container.runtime.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("container.runtime.version", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("cpu.logical_number", "int", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("cpu.mode", "enum", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("cpython.gc.generation", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("db.cassandra.consistency_level", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "cassandra.consistency.level"),
+        new("db.cassandra.coordinator.dc", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "cassandra.coordinator.dc"),
+        new("db.cassandra.coordinator.id", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "cassandra.coordinator.id"),
+        new("db.cassandra.idempotence", "boolean", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "cassandra.query.idempotent"),
+        new("db.cassandra.page_size", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "cassandra.page.size"),
+        new("db.cassandra.speculative_execution_count", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "cassandra.speculative_execution.count"),
+        new("db.cassandra.table", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "db.collection.name"),
+        new("db.client.connection.pool.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("db.client.connection.state", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("db.client.connections.pool.name", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "db.client.connection.pool.name"),
+        new("db.client.connections.state", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "db.client.connection.state"),
+        new("db.collection.name", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("db.connection_string", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("db.cosmosdb.client_id", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "azure.client.id"),
+        new("db.cosmosdb.connection_mode", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "azure.cosmosdb.connection.mode"),
+        new("db.cosmosdb.consistency_level", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "azure.cosmosdb.consistency.level"),
+        new("db.cosmosdb.container", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "db.collection.name"),
+        new("db.cosmosdb.operation_type", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("db.cosmosdb.regions_contacted", "string[]", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "azure.cosmosdb.operation.contacted_regions"),
+        new("db.cosmosdb.request_charge", "double", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "azure.cosmosdb.operation.request_charge"),
+        new("db.cosmosdb.request_content_length", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "azure.cosmosdb.request.body.size"),
+        new("db.cosmosdb.status_code", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("db.cosmosdb.sub_status_code", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "azure.cosmosdb.response.sub_status_code"),
+        new("db.elasticsearch.cluster.name", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "db.namespace"),
+        new("db.elasticsearch.node.name", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "elasticsearch.node.name"),
+        new("db.elasticsearch.path_parts", "template[string]", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "db.operation.parameter"),
+        new("db.instance.id", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("db.jdbc.driver_classname", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("db.mongodb.collection", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "db.collection.name"),
+        new("db.mssql.instance_name", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("db.name", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "db.namespace"),
+        new("db.namespace", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("db.operation", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "db.operation.name"),
+        new("db.operation.batch.size", "int", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("db.operation.name", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("db.operation.parameter", "template[string]", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("db.query.parameter", "template[string]", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("db.query.summary", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("db.query.text", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("db.redis.database_index", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("db.response.returned_rows", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("db.response.status_code", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("db.sql.table", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("db.statement", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "db.query.text"),
+        new("db.stored_procedure.name", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("db.system", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "db.system.name"),
+        new("db.system.name", "enum", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("db.user", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("deployment.environment", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "deployment.environment.name"),
+        new("deployment.environment.name", "enum", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("deployment.id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("deployment.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("deployment.status", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("destination.address", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("destination.as.number", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("destination.as.organization", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("destination.mac.address", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("destination.port", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("destination.prefix", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("disk.io.direction", "enum", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("dns.answers", "string[]", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("dns.question.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("dotnet.gc.heap.generation", "enum", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("elasticsearch.node.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("enduser.role", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("enduser.scope", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("error.message", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("error.type", "enum", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("event.name", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("exception.escaped", "boolean", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("exception.message", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("exception.stacktrace", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("exception.type", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("faas.coldstart", "boolean", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "faas.invocation.cold_start"),
+        new("faas.cron", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("faas.document.collection", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("faas.document.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("faas.document.operation", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("faas.document.time", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("faas.instance", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "faas.instance.id"),
+        new("faas.instance.id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("faas.invocation.cold_start", "boolean", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("faas.invocation.id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("faas.invocation.start_time", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("faas.invocation_id", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "faas.invocation.id"),
+        new("faas.invoked_name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("faas.invoked_provider", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("faas.invoked_region", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("faas.max_memory", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("faas.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("faas.time", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "faas.invocation.start_time"),
+        new("faas.trigger", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("faas.version", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("feature_flag.context.id", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("feature_flag.error.message", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("feature_flag.evaluation.error.message", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "feature_flag.error.message"),
+        new("feature_flag.evaluation.reason", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "feature_flag.result.reason"),
+        new("feature_flag.key", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("feature_flag.provider.name", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("feature_flag.provider_name", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "feature_flag.provider.name"),
+        new("feature_flag.result.reason", "enum", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("feature_flag.result.value", "any", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("feature_flag.result.variant", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("feature_flag.set.id", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("feature_flag.variant", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "feature_flag.result.variant"),
+        new("feature_flag.version", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("file.accessed", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("file.attributes", "string[]", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("file.changed", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("file.created", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("file.directory", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("file.extension", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("file.fork_name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("file.group.id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("file.group.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("file.inode", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("file.lock.mechanism", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("file.lock.mode", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("file.lock.type", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("file.mode", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("file.modified", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("file.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("file.owner.id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("file.owner.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("file.path", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("file.size", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("file.symbolic_link.target_path", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("gcp.apphub.application.container", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("gcp.apphub.application.id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("gcp.apphub.application.location", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("gcp.apphub.service.criticality_type", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("gcp.apphub.service.environment_type", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("gcp.apphub.service.id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("gcp.apphub.workload.criticality_type", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("gcp.apphub.workload.environment_type", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("gcp.apphub.workload.id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("gcp.apphub_destination.application.container", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("gcp.apphub_destination.application.id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("gcp.apphub_destination.application.location", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("gcp.apphub_destination.service.criticality_type", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("gcp.apphub_destination.service.environment_type", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("gcp.apphub_destination.service.id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("gcp.apphub_destination.workload.criticality_type", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("gcp.apphub_destination.workload.environment_type", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("gcp.apphub_destination.workload.id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("gcp.client.service", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("gcp.cloud_run.job.execution", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("gcp.cloud_run.job.task_index", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("gcp.gce.instance.hostname", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("gcp.gce.instance.labels", "template[string]", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("gcp.gce.instance.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("gcp.gce.instance_group_manager.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("gcp.gce.instance_group_manager.region", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("gcp.gce.instance_group_manager.zone", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("gcp.pubsub.message.ack_deadline", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("gcp.pubsub.message.ack_id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("gcp.pubsub.message.delivery_attempt", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("gcp.pubsub.message.ordering_key", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
         new("gen_ai.agent.description", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
         new("gen_ai.agent.id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
         new("gen_ai.agent.invocation.root", "boolean", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
@@ -421,9 +397,11 @@ public static class AttributeCatalog
         new("gen_ai.main_agent.id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
         new("gen_ai.main_agent.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
         new("gen_ai.memory.query.text", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.memory.query.text_ref", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
         new("gen_ai.memory.record.count", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
         new("gen_ai.memory.record.id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
         new("gen_ai.memory.records", "any", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.memory.records_ref", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
         new("gen_ai.memory.store.id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
         new("gen_ai.operation.name", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
         new("gen_ai.output.messages", "any", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
@@ -431,6 +409,7 @@ public static class AttributeCatalog
         new("gen_ai.output.type", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
         new("gen_ai.prompt.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
         new("gen_ai.prompt.variables", "any", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.prompt.variables_ref", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
         new("gen_ai.prompt.version", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
         new("gen_ai.provider.name", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
         new("gen_ai.realtime_session.id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
@@ -457,7 +436,9 @@ public static class AttributeCatalog
         new("gen_ai.response.status", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
         new("gen_ai.response.time_to_first_chunk", "double", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
         new("gen_ai.retrieval.documents", "any", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.retrieval.documents_ref", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
         new("gen_ai.retrieval.query.text", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.retrieval.query.text_ref", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
         new("gen_ai.retrieval.top_k", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
         new("gen_ai.skill.description", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
         new("gen_ai.skill.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
@@ -467,8 +448,10 @@ public static class AttributeCatalog
         new("gen_ai.system_instructions_ref", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
         new("gen_ai.token.modality", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
         new("gen_ai.tool.call.arguments", "any", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.tool.call.arguments_ref", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
         new("gen_ai.tool.call.id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
         new("gen_ai.tool.call.result", "any", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
+        new("gen_ai.tool.call.result_ref", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
         new("gen_ai.tool.definitions", "any", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
         new("gen_ai.tool.definitions_ref", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
         new("gen_ai.tool.description", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
@@ -490,583 +473,592 @@ public static class AttributeCatalog
         new("gen_ai.usage.text.cache_read.input_tokens", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
         new("gen_ai.usage.text.input_tokens", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
         new("gen_ai.usage.text.output_tokens", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
-        new("geo.continent.code", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("geo.country.iso_code", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("geo.locality.name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("geo.location.lat", "double", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("geo.location.lon", "double", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("geo.postal_code", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("geo.region.iso_code", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("go.cpu.detailed_state", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("go.cpu.state", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("go.memory.detailed_type", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("go.memory.type", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("graphql.document", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("graphql.operation.name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("graphql.operation.type", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("heroku.app.id", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("heroku.release.commit", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("heroku.release.creation_timestamp", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("host.arch", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("host.cpu.cache.l2.size", "int", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("host.cpu.family", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("host.cpu.model.id", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("host.cpu.model.name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("host.cpu.stepping", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("host.cpu.vendor.id", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("host.id", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("host.image.id", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("host.image.name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("host.image.version", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("host.ip", "string[]", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("host.mac", "string[]", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("host.name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("host.type", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("http.client_ip", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "client.address"),
-        new("http.connection.state", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("http.flavor", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("http.host", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("http.method", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "http.request.method"),
-        new("http.request.body.content", "any", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("http.request.body.size", "int", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("http.request.header", "template[string[]]", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("http.request.method", "enum", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("http.request.method_original", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("http.request.resend_count", "int", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("http.request.size", "int", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("http.request_content_length", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("http.request_content_length_uncompressed", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "http.request.body.size"),
-        new("http.response.body.content", "any", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("http.response.body.size", "int", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("http.response.header", "template[string[]]", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("http.response.size", "int", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("http.response.status_code", "int", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("http.response_content_length", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("http.response_content_length_uncompressed", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "http.response.body.size"),
-        new("http.route", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("http.scheme", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "url.scheme"),
-        new("http.server_name", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "server.address"),
-        new("http.status_code", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "http.response.status_code"),
-        new("http.target", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("http.url", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "url.full"),
-        new("http.user_agent", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "user_agent.original"),
-        new("hw.battery.capacity", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("hw.battery.chemistry", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("hw.battery.state", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("hw.bios_version", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("hw.driver_version", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("hw.enclosure.type", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("hw.firmware_version", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("hw.gpu.task", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("hw.id", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("hw.limit_type", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("hw.logical_disk.raid_level", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("hw.logical_disk.state", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("hw.memory.type", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("hw.model", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("hw.name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("hw.network.logical_addresses", "string[]", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("hw.network.physical_address", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("hw.parent", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("hw.physical_disk.smart_attribute", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("hw.physical_disk.state", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("hw.physical_disk.type", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("hw.sensor_location", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("hw.serial_number", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("hw.state", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("hw.tape_drive.operation_type", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("hw.type", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("hw.vendor", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("ios.app.state", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("ios.state", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "ios.app.state"),
-        new("jsonrpc.protocol.version", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("jsonrpc.request.id", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("jvm.buffer.pool.name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("jvm.executor.name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("jvm.executor.owner.name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("jvm.executor.thread.state", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("jvm.executor.type", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("jvm.gc.action", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("jvm.gc.cause", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("jvm.gc.name", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("jvm.memory.pool.name", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("jvm.memory.type", "enum", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("jvm.thread.daemon", "boolean", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("jvm.thread.state", "enum", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.cluster.name", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.cluster.uid", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.container.ephemeral_storage.fs_type", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.container.name", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.container.restart_count", "int", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.container.status.last_terminated_reason", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.container.status.reason", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.container.status.state", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.cronjob.annotation", "template[string]", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.cronjob.label", "template[string]", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.cronjob.name", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.cronjob.uid", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.daemonset.annotation", "template[string]", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.daemonset.label", "template[string]", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.daemonset.name", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.daemonset.uid", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.deployment.annotation", "template[string]", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.deployment.label", "template[string]", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.deployment.name", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.deployment.uid", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.hpa.metric.type", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.hpa.name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.hpa.scaletargetref.api_version", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.hpa.scaletargetref.kind", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.hpa.scaletargetref.name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.hpa.uid", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.hugepage.size", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.job.annotation", "template[string]", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.job.label", "template[string]", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.job.name", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.job.uid", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.namespace.annotation", "template[string]", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.namespace.label", "template[string]", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.namespace.name", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.namespace.phase", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.node.annotation", "template[string]", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.node.condition.status", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.node.condition.type", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.node.label", "template[string]", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.node.name", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.node.system_container.name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.node.uid", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.persistentvolume.annotation", "template[string]", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.persistentvolume.label", "template[string]", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.persistentvolume.name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.persistentvolume.reclaim_policy", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.persistentvolume.status.phase", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.persistentvolume.uid", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.persistentvolumeclaim.annotation", "template[string]", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.persistentvolumeclaim.label", "template[string]", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.persistentvolumeclaim.name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.persistentvolumeclaim.status.phase", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.persistentvolumeclaim.uid", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.pod.annotation", "template[string]", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.pod.hostname", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.pod.ip", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.pod.label", "template[string]", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.pod.labels", "template[string]", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "k8s.pod.label"),
-        new("k8s.pod.name", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.pod.start_time", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.pod.status.phase", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.pod.status.reason", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.pod.uid", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.replicaset.annotation", "template[string]", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.replicaset.label", "template[string]", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.replicaset.name", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.replicaset.uid", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.replicationcontroller.name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.replicationcontroller.uid", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.resourcequota.name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.resourcequota.resource_name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.resourcequota.uid", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.service.annotation", "template[string]", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.service.endpoint.address_type", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.service.endpoint.condition", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.service.endpoint.zone", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.service.label", "template[string]", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.service.name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.service.publish_not_ready_addresses", "boolean", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.service.selector", "template[string]", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.service.traffic_distribution", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.service.type", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.service.uid", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.statefulset.annotation", "template[string]", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.statefulset.label", "template[string]", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.statefulset.name", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.statefulset.uid", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.storageclass.name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.volume.name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("k8s.volume.type", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("kafka.cluster.id", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("kafka.message.key", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("kafka.message.tombstone", "boolean", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("kafka.offset", "int", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("linux.memory.slab.state", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "system.memory.linux.slab.state"),
-        new("log.file.name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("log.file.name_resolved", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("log.file.path", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("log.file.path_resolved", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("log.iostream", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("log.record.original", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("log.record.uid", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
+        new("geo.continent.code", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("geo.country.iso_code", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("geo.geoname.id", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("geo.locality.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("geo.location.lat", "double", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("geo.location.lon", "double", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("geo.postal_code", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("geo.region.iso_code", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("go.cpu.detailed_state", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("go.cpu.state", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("go.memory.detailed_type", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("go.memory.type", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("graphql.document", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("graphql.operation.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("graphql.operation.type", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("heroku.app.id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("heroku.release.commit", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("heroku.release.creation_timestamp", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("host.arch", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("host.cpu.cache.l2.size", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("host.cpu.family", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("host.cpu.model.id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("host.cpu.model.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("host.cpu.stepping", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("host.cpu.vendor.id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("host.id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("host.image.id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("host.image.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("host.image.version", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("host.ip", "string[]", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("host.mac", "string[]", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("host.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("host.type", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("http.client_ip", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "client.address"),
+        new("http.connection.state", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("http.flavor", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("http.host", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("http.method", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "http.request.method"),
+        new("http.request.body.content", "any", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("http.request.body.size", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("http.request.header", "template[string[]]", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("http.request.method", "enum", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("http.request.method_original", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("http.request.resend_count", "int", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("http.request.size", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("http.request_content_length", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("http.request_content_length_uncompressed", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "http.request.body.size"),
+        new("http.response.body.content", "any", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("http.response.body.size", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("http.response.header", "template[string[]]", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("http.response.size", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("http.response.status_code", "int", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("http.response_content_length", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("http.response_content_length_uncompressed", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "http.response.body.size"),
+        new("http.route", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("http.scheme", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "url.scheme"),
+        new("http.server_name", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "server.address"),
+        new("http.status_code", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "http.response.status_code"),
+        new("http.target", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("http.url", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "url.full"),
+        new("http.user_agent", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "user_agent.original"),
+        new("hw.battery.capacity", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("hw.battery.chemistry", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("hw.battery.state", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("hw.bios_version", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("hw.driver_version", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("hw.enclosure.type", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("hw.firmware_version", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("hw.gpu.task", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("hw.id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("hw.limit_type", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("hw.logical_disk.raid_level", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("hw.logical_disk.state", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("hw.memory.type", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("hw.model", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("hw.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("hw.network.logical_addresses", "string[]", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("hw.network.physical_address", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("hw.parent", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("hw.physical_disk.smart_attribute", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("hw.physical_disk.state", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("hw.physical_disk.type", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("hw.sensor_location", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("hw.serial_number", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("hw.state", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("hw.tape_drive.operation_type", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("hw.type", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("hw.vendor", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("ios.app.state", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("ios.state", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "ios.app.state"),
+        new("jsonrpc.protocol.version", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("jsonrpc.request.id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("jvm.buffer.pool.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("jvm.executor.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("jvm.executor.owner.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("jvm.executor.thread.state", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("jvm.executor.type", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("jvm.gc.action", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("jvm.gc.cause", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("jvm.gc.name", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("jvm.memory.pool.name", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("jvm.memory.type", "enum", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("jvm.thread.daemon", "boolean", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("jvm.thread.state", "enum", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.cluster.name", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.cluster.uid", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.container.ephemeral_storage.fs_type", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.container.name", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.container.restart_count", "int", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.container.status.last_terminated_reason", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.container.status.reason", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.container.status.state", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.cronjob.annotation", "template[string]", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.cronjob.label", "template[string]", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.cronjob.name", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.cronjob.uid", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.daemonset.annotation", "template[string]", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.daemonset.label", "template[string]", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.daemonset.name", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.daemonset.uid", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.deployment.annotation", "template[string]", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.deployment.label", "template[string]", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.deployment.name", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.deployment.uid", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.hpa.annotation", "template[string]", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.hpa.label", "template[string]", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.hpa.metric.type", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.hpa.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.hpa.scale_target_ref.api_version", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.hpa.scale_target_ref.kind", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.hpa.scale_target_ref.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.hpa.scaletargetref.api_version", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "k8s.hpa.scale_target_ref.api_version"),
+        new("k8s.hpa.scaletargetref.kind", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "k8s.hpa.scale_target_ref.kind"),
+        new("k8s.hpa.scaletargetref.name", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "k8s.hpa.scale_target_ref.name"),
+        new("k8s.hpa.uid", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.hugepage.size", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.job.annotation", "template[string]", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.job.label", "template[string]", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.job.name", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.job.uid", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.namespace.annotation", "template[string]", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.namespace.label", "template[string]", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.namespace.name", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.namespace.phase", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.node.annotation", "template[string]", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.node.condition.status", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.node.condition.type", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.node.label", "template[string]", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.node.name", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.node.system_container.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.node.uid", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.persistentvolume.annotation", "template[string]", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.persistentvolume.label", "template[string]", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.persistentvolume.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.persistentvolume.reclaim_policy", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.persistentvolume.status.phase", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.persistentvolume.type", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.persistentvolume.uid", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.persistentvolumeclaim.annotation", "template[string]", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.persistentvolumeclaim.label", "template[string]", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.persistentvolumeclaim.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.persistentvolumeclaim.status.phase", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.persistentvolumeclaim.uid", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.pod.annotation", "template[string]", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.pod.hostname", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.pod.ip", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.pod.label", "template[string]", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.pod.labels", "template[string]", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "k8s.pod.label"),
+        new("k8s.pod.name", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.pod.start_time", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.pod.status.phase", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.pod.status.reason", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.pod.uid", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.pod.volume.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.pod.volume.type", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.replicaset.annotation", "template[string]", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.replicaset.label", "template[string]", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.replicaset.name", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.replicaset.uid", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.replicationcontroller.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.replicationcontroller.uid", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.resourcequota.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.resourcequota.resource_name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.resourcequota.uid", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.service.annotation", "template[string]", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.service.endpoint.address_type", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.service.endpoint.condition", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.service.endpoint.zone", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.service.label", "template[string]", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.service.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.service.publish_not_ready_addresses", "boolean", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.service.selector", "template[string]", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.service.traffic_distribution", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.service.type", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.service.uid", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.statefulset.annotation", "template[string]", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.statefulset.label", "template[string]", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.statefulset.name", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.statefulset.uid", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.storageclass.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("k8s.volume.name", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "k8s.pod.volume.name"),
+        new("k8s.volume.type", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "k8s.pod.volume.type"),
+        new("kafka.cluster.id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("kafka.message.key", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("kafka.message.tombstone", "boolean", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("kafka.offset", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("linux.memory.slab.state", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "system.memory.linux.slab.state"),
+        new("log.file.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("log.file.name_resolved", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("log.file.path", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("log.file.path_resolved", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("log.iostream", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("log.record.original", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("log.record.uid", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
         new("mcp.method.name", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
         new("mcp.protocol.version", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
         new("mcp.resource.uri", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
         new("mcp.session.id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
-        new("message.compressed_size", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("message.id", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("message.type", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("message.uncompressed_size", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("messaging.batch.message_count", "int", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("messaging.client.id", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("messaging.client_id", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "messaging.client.id"),
-        new("messaging.consumer.group.name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("messaging.destination.anonymous", "boolean", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("messaging.destination.name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("messaging.destination.partition.id", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("messaging.destination.subscription.name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("messaging.destination.template", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("messaging.destination.temporary", "boolean", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("messaging.destination_publish.anonymous", "boolean", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("messaging.destination_publish.name", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("messaging.eventhubs.consumer.group", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "messaging.consumer.group.name"),
-        new("messaging.eventhubs.message.enqueued_time", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "azure.eventhubs.message.enqueued_time"),
-        new("messaging.gcp_pubsub.message.ack_deadline", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "gcp.pubsub.message.ack_deadline"),
-        new("messaging.gcp_pubsub.message.ack_id", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "gcp.pubsub.message.ack_id"),
-        new("messaging.gcp_pubsub.message.delivery_attempt", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "gcp.pubsub.message.delivery_attempt"),
-        new("messaging.gcp_pubsub.message.ordering_key", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "gcp.pubsub.message.ordering_key"),
-        new("messaging.kafka.cluster.id", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "kafka.cluster.id"),
-        new("messaging.kafka.consumer.group", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "messaging.consumer.group.name"),
-        new("messaging.kafka.destination.partition", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("messaging.kafka.message.key", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "kafka.message.key"),
-        new("messaging.kafka.message.offset", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "kafka.offset"),
-        new("messaging.kafka.message.tombstone", "boolean", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "kafka.message.tombstone"),
-        new("messaging.kafka.offset", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "kafka.offset"),
-        new("messaging.message.body.size", "int", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("messaging.message.conversation_id", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("messaging.message.envelope.size", "int", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("messaging.message.id", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("messaging.operation", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "messaging.operation.type"),
-        new("messaging.operation.name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("messaging.operation.type", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("messaging.rabbitmq.destination.routing_key", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "rabbitmq.destination.routing_key"),
-        new("messaging.rabbitmq.message.delivery_tag", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "rabbitmq.message.delivery_tag"),
-        new("messaging.rocketmq.client_group", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("messaging.rocketmq.consumption_model", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "rocketmq.consumption_model"),
-        new("messaging.rocketmq.message.delay_time_level", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "rocketmq.message.delay_time_level"),
-        new("messaging.rocketmq.message.delivery_timestamp", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "rocketmq.message.delivery_timestamp"),
-        new("messaging.rocketmq.message.group", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "rocketmq.message.group"),
-        new("messaging.rocketmq.message.keys", "string[]", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "rocketmq.message.keys"),
-        new("messaging.rocketmq.message.tag", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "rocketmq.message.tag"),
-        new("messaging.rocketmq.message.type", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "rocketmq.message.type"),
-        new("messaging.rocketmq.namespace", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "rocketmq.namespace"),
-        new("messaging.servicebus.destination.subscription_name", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "messaging.destination.subscription.name"),
-        new("messaging.servicebus.disposition_status", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "azure.servicebus.disposition_status"),
-        new("messaging.servicebus.message.delivery_count", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "azure.servicebus.message.delivery_count"),
-        new("messaging.servicebus.message.enqueued_time", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "azure.servicebus.message.enqueued_time"),
-        new("messaging.system", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "messaging.system.name"),
-        new("messaging.system.name", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
+        new("message.compressed_size", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("message.id", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("message.type", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("message.uncompressed_size", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("messaging.batch.message_count", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("messaging.client.id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("messaging.client_id", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "messaging.client.id"),
+        new("messaging.consumer.group.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("messaging.destination.anonymous", "boolean", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("messaging.destination.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("messaging.destination.partition.id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("messaging.destination.subscription.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("messaging.destination.template", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("messaging.destination.temporary", "boolean", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("messaging.destination_publish.anonymous", "boolean", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("messaging.destination_publish.name", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("messaging.eventhubs.consumer.group", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "messaging.consumer.group.name"),
+        new("messaging.eventhubs.message.enqueued_time", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "azure.eventhubs.message.enqueued_time"),
+        new("messaging.gcp_pubsub.message.ack_deadline", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "gcp.pubsub.message.ack_deadline"),
+        new("messaging.gcp_pubsub.message.ack_id", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "gcp.pubsub.message.ack_id"),
+        new("messaging.gcp_pubsub.message.delivery_attempt", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "gcp.pubsub.message.delivery_attempt"),
+        new("messaging.gcp_pubsub.message.ordering_key", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "gcp.pubsub.message.ordering_key"),
+        new("messaging.kafka.cluster.id", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "kafka.cluster.id"),
+        new("messaging.kafka.consumer.group", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "messaging.consumer.group.name"),
+        new("messaging.kafka.destination.partition", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("messaging.kafka.message.key", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "kafka.message.key"),
+        new("messaging.kafka.message.offset", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "kafka.offset"),
+        new("messaging.kafka.message.tombstone", "boolean", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "kafka.message.tombstone"),
+        new("messaging.kafka.offset", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "kafka.offset"),
+        new("messaging.message.body.size", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("messaging.message.conversation_id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("messaging.message.envelope.size", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("messaging.message.id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("messaging.operation", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "messaging.operation.type"),
+        new("messaging.operation.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("messaging.operation.type", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("messaging.rabbitmq.destination.routing_key", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "rabbitmq.destination.routing_key"),
+        new("messaging.rabbitmq.message.delivery_tag", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "rabbitmq.message.delivery_tag"),
+        new("messaging.rocketmq.client_group", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("messaging.rocketmq.consumption_model", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "rocketmq.consumption_model"),
+        new("messaging.rocketmq.message.delay_time_level", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "rocketmq.message.delay_time_level"),
+        new("messaging.rocketmq.message.delivery_timestamp", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "rocketmq.message.delivery_timestamp"),
+        new("messaging.rocketmq.message.group", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "rocketmq.message.group"),
+        new("messaging.rocketmq.message.keys", "string[]", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "rocketmq.message.keys"),
+        new("messaging.rocketmq.message.tag", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "rocketmq.message.tag"),
+        new("messaging.rocketmq.message.type", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "rocketmq.message.type"),
+        new("messaging.rocketmq.namespace", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "rocketmq.namespace"),
+        new("messaging.servicebus.destination.subscription_name", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "messaging.destination.subscription.name"),
+        new("messaging.servicebus.disposition_status", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "azure.servicebus.disposition_status"),
+        new("messaging.servicebus.message.delivery_count", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "azure.servicebus.message.delivery_count"),
+        new("messaging.servicebus.message.enqueued_time", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "azure.servicebus.message.enqueued_time"),
+        new("messaging.system", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "messaging.system.name"),
+        new("messaging.system.name", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
         new("nami.attribute.key", "string", Stability.Development, "https://ancplua.github.io/nami/schemas/0.5.0", null),
         new("nami.attribute.namespace", "string", Stability.Development, "https://ancplua.github.io/nami/schemas/0.5.0", null),
         new("nami.gen_ai.tool.call.arguments_hash", "string", Stability.Development, "https://ancplua.github.io/nami/schemas/0.5.0", null),
         new("nami.project.id", "string", Stability.Development, "https://ancplua.github.io/nami/schemas/0.5.0", null),
         new("nami.value.replacement.reason", "string", Stability.Development, "https://ancplua.github.io/nami/schemas/0.5.0", null),
-        new("net.host.ip", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "network.local.address"),
-        new("net.host.name", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "server.address"),
-        new("net.host.port", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "server.port"),
-        new("net.peer.ip", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "network.peer.address"),
-        new("net.peer.name", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("net.peer.port", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("net.protocol.name", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "network.protocol.name"),
-        new("net.protocol.version", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "network.protocol.version"),
-        new("net.sock.family", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("net.sock.host.addr", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "network.local.address"),
-        new("net.sock.host.port", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "network.local.port"),
-        new("net.sock.peer.addr", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "network.peer.address"),
-        new("net.sock.peer.name", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("net.sock.peer.port", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "network.peer.port"),
-        new("net.transport", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "network.transport"),
-        new("network.carrier.icc", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("network.carrier.mcc", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("network.carrier.mnc", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("network.carrier.name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("network.connection.state", "enum", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("network.connection.subtype", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("network.connection.type", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("network.interface.name", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("network.io.direction", "enum", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("network.local.address", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("network.local.as.number", "int", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("network.local.as.organization", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("network.local.mac.address", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("network.local.port", "int", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("network.local.prefix", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("network.peer.address", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("network.peer.as.number", "int", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("network.peer.as.organization", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("network.peer.mac.address", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("network.peer.port", "int", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("network.peer.prefix", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("network.protocol.name", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("network.protocol.version", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("network.transport", "enum", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("network.type", "enum", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("nfs.operation.name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("nfs.server.repcache.status", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("nodejs.eventloop.state", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("oci.manifest.digest", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("onc_rpc.procedure.name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("onc_rpc.procedure.number", "int", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("onc_rpc.program.name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("onc_rpc.version", "int", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
+        new("net.host.ip", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "network.local.address"),
+        new("net.host.name", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "server.address"),
+        new("net.host.port", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "server.port"),
+        new("net.peer.ip", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "network.peer.address"),
+        new("net.peer.name", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("net.peer.port", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("net.protocol.name", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "network.protocol.name"),
+        new("net.protocol.version", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "network.protocol.version"),
+        new("net.sock.family", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("net.sock.host.addr", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "network.local.address"),
+        new("net.sock.host.port", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "network.local.port"),
+        new("net.sock.peer.addr", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "network.peer.address"),
+        new("net.sock.peer.name", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("net.sock.peer.port", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "network.peer.port"),
+        new("net.transport", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "network.transport"),
+        new("network.carrier.icc", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("network.carrier.mcc", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("network.carrier.mnc", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("network.carrier.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("network.connection.state", "enum", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("network.connection.subtype", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("network.connection.type", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("network.interface.name", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("network.io.direction", "enum", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("network.local.address", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("network.local.as.number", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("network.local.as.organization", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("network.local.mac.address", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("network.local.port", "int", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("network.local.prefix", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("network.peer.address", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("network.peer.as.number", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("network.peer.as.organization", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("network.peer.mac.address", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("network.peer.port", "int", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("network.peer.prefix", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("network.protocol.name", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("network.protocol.version", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("network.transport", "enum", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("network.type", "enum", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("nfs.operation.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("nfs.server.repcache.status", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("nodejs.eventloop.state", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("oci.manifest.digest", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("onc_rpc.procedure.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("onc_rpc.procedure.number", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("onc_rpc.program.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("onc_rpc.version", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
         new("openai.api.type", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
         new("openai.response.system_fingerprint", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased", null),
-        new("openshift.clusterquota.name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("openshift.clusterquota.uid", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("opentracing.ref_type", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("oracle.db.domain", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("oracle.db.instance.name", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("oracle.db.name", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("oracle.db.pdb", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("oracle.db.service", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("oracle_cloud.realm", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("os.build_id", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("os.description", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("os.name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("os.type", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("os.version", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("otel.component.name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("otel.component.type", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("otel.event.name", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("otel.library.name", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "otel.scope.name"),
-        new("otel.library.version", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "otel.scope.version"),
-        new("otel.scope.name", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("otel.scope.schema_url", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("otel.scope.version", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("otel.span.parent.origin", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("otel.span.sampling_result", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("otel.status_code", "enum", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("otel.status_description", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("peer.service", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("pool.name", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "db.client.connection.pool.name"),
-        new("pprof.location.is_folded", "boolean", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("pprof.mapping.has_filenames", "boolean", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("pprof.mapping.has_functions", "boolean", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("pprof.mapping.has_inline_frames", "boolean", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("pprof.mapping.has_line_numbers", "boolean", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("pprof.profile.comment", "string[]", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("pprof.profile.doc_url", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("pprof.profile.drop_frames", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("pprof.profile.keep_frames", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("pprof.scope.default_sample_type", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("pprof.scope.sample_type_order", "int[]", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("process.args_count", "int", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("process.command", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("process.command_args", "string[]", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("process.command_line", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("process.context_switch.type", "enum", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("process.context_switch_type", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "process.context_switch.type"),
-        new("process.cpu.state", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "cpu.mode"),
-        new("process.creation.time", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("process.environment_variable", "template[string]", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("process.executable.build_id.gnu", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("process.executable.build_id.go", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("process.executable.build_id.htlhash", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("process.executable.build_id.profiling", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "process.executable.build_id.htlhash"),
-        new("process.executable.name", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("process.executable.path", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("process.exit.code", "int", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("process.exit.time", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("process.group_leader.pid", "int", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("process.interactive", "boolean", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("process.linux.cgroup", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("process.owner", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("process.paging.fault_type", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "system.paging.fault.type"),
-        new("process.parent_pid", "int", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("process.pid", "int", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("process.real_user.id", "int", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("process.real_user.name", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("process.runtime.description", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("process.runtime.name", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("process.runtime.version", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("process.saved_user.id", "int", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("process.saved_user.name", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("process.session_leader.pid", "int", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("process.state", "enum", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("process.title", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("process.user.id", "int", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("process.user.name", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("process.vpid", "int", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("process.working_directory", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("profile.frame.type", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("rabbitmq.destination.routing_key", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("rabbitmq.message.delivery_tag", "int", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("rocketmq.consumption_model", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("rocketmq.message.delay_time_level", "int", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("rocketmq.message.delivery_timestamp", "int", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("rocketmq.message.group", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("rocketmq.message.keys", "string[]", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("rocketmq.message.tag", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("rocketmq.message.type", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("rocketmq.namespace", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("rpc.connect_rpc.error_code", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "rpc.status_code"),
-        new("rpc.connect_rpc.request.metadata", "template[string[]]", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "rpc.request.header"),
-        new("rpc.connect_rpc.response.metadata", "template[string[]]", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("rpc.grpc.request.metadata", "template[string[]]", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "rpc.request.header"),
-        new("rpc.grpc.response.metadata", "template[string[]]", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("rpc.grpc.status_code", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("rpc.jsonrpc.error_code", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("rpc.jsonrpc.error_message", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("rpc.jsonrpc.request_id", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "jsonrpc.request.id"),
-        new("rpc.jsonrpc.version", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "jsonrpc.protocol.version"),
-        new("rpc.message.compressed_size", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("rpc.message.id", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("rpc.message.type", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("rpc.message.uncompressed_size", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("rpc.method", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("rpc.method_original", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("rpc.request.header", "template[string[]]", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("rpc.request.metadata", "template[string[]]", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "rpc.request.header"),
-        new("rpc.response.header", "template[string[]]", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("rpc.response.metadata", "template[string[]]", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("rpc.response.status_code", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "rpc.status_code"),
-        new("rpc.response.trailer", "template[string[]]", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("rpc.service", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("rpc.status_code", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("rpc.system", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "rpc.system.name"),
-        new("rpc.system.name", "enum", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("security_rule.category", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("security_rule.description", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("security_rule.license", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("security_rule.name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("security_rule.reference", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("security_rule.ruleset.name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("security_rule.uuid", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("security_rule.version", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("server.address", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("server.as.number", "int", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("server.as.organization", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("server.mac.address", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("server.port", "int", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("server.prefix", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("server.service.name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("server.service.namespace", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("service.criticality", "enum", Stability.Alpha, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("service.instance.cost_center.id", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("service.instance.cost_center.name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("service.instance.id", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("service.name", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("service.namespace", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("service.peer.name", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("service.peer.namespace", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("service.version", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("session.id", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("session.previous_id", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("signalr.connection.status", "enum", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("signalr.transport", "enum", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("source.address", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("source.as.number", "int", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("source.as.organization", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("source.mac.address", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("source.port", "int", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("source.prefix", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("state", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "db.client.connection.state"),
-        new("system.cpu.logical_number", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "cpu.logical_number"),
-        new("system.cpu.state", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "cpu.mode"),
-        new("system.device", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "system.device.name"),
-        new("system.device.name", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("system.filesystem.mode", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("system.filesystem.mountpoint", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("system.filesystem.state", "enum", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("system.filesystem.type", "enum", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("system.memory.linux.hugepages.state", "enum", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("system.memory.linux.slab.state", "enum", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("system.memory.state", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("system.network.state", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "network.connection.state"),
-        new("system.paging.direction", "enum", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("system.paging.fault.type", "enum", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("system.paging.state", "enum", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("system.paging.type", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "system.paging.fault.type"),
-        new("system.process.status", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "process.state"),
-        new("system.processes.status", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "process.state"),
-        new("telemetry.distro.name", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("telemetry.distro.version", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("telemetry.sdk.language", "enum", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("telemetry.sdk.name", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("telemetry.sdk.version", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("test.case.name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("test.case.result.status", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("test.suite.name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("test.suite.run.status", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("thread.id", "int", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("thread.name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("tls.cipher", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("tls.client.certificate", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("tls.client.certificate_chain", "string[]", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("tls.client.hash.md5", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("tls.client.hash.sha1", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("tls.client.hash.sha256", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("tls.client.issuer", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("tls.client.ja3", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("tls.client.not_after", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("tls.client.not_before", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("tls.client.server_name", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "server.address"),
-        new("tls.client.subject", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("tls.client.supported_ciphers", "string[]", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("tls.curve", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("tls.established", "boolean", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("tls.next_protocol", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("tls.protocol.name", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("tls.protocol.version", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("tls.resumed", "boolean", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("tls.server.certificate", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("tls.server.certificate_chain", "string[]", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("tls.server.hash.md5", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("tls.server.hash.sha1", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("tls.server.hash.sha256", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("tls.server.issuer", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("tls.server.ja3s", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("tls.server.not_after", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("tls.server.not_before", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("tls.server.subject", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("url.domain", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("url.extension", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("url.fragment", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("url.full", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("url.original", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("url.path", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("url.port", "int", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("url.query", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("url.registered_domain", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("url.scheme", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("url.subdomain", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("url.template", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("url.top_level_domain", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("user.email", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("user.full_name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("user.hash", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("user.id", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("user.name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("user.roles", "string[]", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("user_agent.name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("user_agent.original", "string", Stability.Stable, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("user_agent.os.name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("user_agent.os.version", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("user_agent.synthetic.type", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("user_agent.version", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("v8js.gc.type", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("v8js.heap.space.name", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("v8js.resource.type", "enum", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("vcs.change.id", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("vcs.change.state", "enum", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("vcs.change.title", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("vcs.line_change.type", "enum", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("vcs.owner.name", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("vcs.provider.name", "enum", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("vcs.ref.base.name", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("vcs.ref.base.revision", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("vcs.ref.base.type", "enum", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("vcs.ref.head.name", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("vcs.ref.head.revision", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("vcs.ref.head.type", "enum", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("vcs.ref.type", "enum", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("vcs.repository.change.id", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "vcs.change.id"),
-        new("vcs.repository.change.title", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "vcs.change.title"),
-        new("vcs.repository.name", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("vcs.repository.ref.name", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "vcs.ref.head.name"),
-        new("vcs.repository.ref.revision", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "vcs.ref.head.revision"),
-        new("vcs.repository.ref.type", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/1.45.0", "vcs.ref.head.type"),
-        new("vcs.repository.url.full", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("vcs.revision_delta.direction", "enum", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("webengine.description", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("webengine.name", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
-        new("webengine.version", "string", Stability.Development, "https://opentelemetry.io/schemas/1.45.0", null),
+        new("openshift.clusterquota.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("openshift.clusterquota.uid", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("opentracing.ref_type", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("oracle.db.domain", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("oracle.db.instance.name", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("oracle.db.name", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("oracle.db.pdb", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("oracle.db.service", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("oracle_cloud.realm", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("os.build_id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("os.description", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("os.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("os.type", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("os.version", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("otel.component.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("otel.component.type", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("otel.event.name", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("otel.library.name", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "otel.scope.name"),
+        new("otel.library.version", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "otel.scope.version"),
+        new("otel.scope.name", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("otel.scope.schema_url", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("otel.scope.version", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("otel.span.parent.origin", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("otel.span.sampling_result", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("otel.status_code", "enum", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("otel.status_description", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("peer.service", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("pool.name", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "db.client.connection.pool.name"),
+        new("pprof.location.is_folded", "boolean", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("pprof.mapping.has_filenames", "boolean", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("pprof.mapping.has_functions", "boolean", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("pprof.mapping.has_inline_frames", "boolean", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("pprof.mapping.has_line_numbers", "boolean", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("pprof.profile.comment", "string[]", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("pprof.profile.doc_url", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("pprof.profile.drop_frames", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("pprof.profile.keep_frames", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("pprof.scope.default_sample_type", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("pprof.scope.sample_type_order", "int[]", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("process.args_count", "int", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("process.command", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("process.command_args", "string[]", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("process.command_line", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("process.context_switch.type", "enum", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("process.context_switch_type", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "process.context_switch.type"),
+        new("process.cpu.state", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "cpu.mode"),
+        new("process.creation.time", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("process.environment_variable", "template[string]", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("process.executable.build_id.gnu", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("process.executable.build_id.go", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("process.executable.build_id.htlhash", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("process.executable.build_id.profiling", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "process.executable.build_id.htlhash"),
+        new("process.executable.name", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("process.executable.path", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("process.exit.code", "int", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("process.exit.time", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("process.group_leader.pid", "int", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("process.interactive", "boolean", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("process.linux.cgroup", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("process.owner", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("process.paging.fault_type", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "system.paging.fault.type"),
+        new("process.parent_pid", "int", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("process.pid", "int", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("process.real_user.id", "int", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("process.real_user.name", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("process.runtime.description", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("process.runtime.name", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("process.runtime.version", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("process.saved_user.id", "int", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("process.saved_user.name", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("process.session_leader.pid", "int", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("process.state", "enum", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("process.title", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("process.user.id", "int", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("process.user.name", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("process.vpid", "int", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("process.working_directory", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("profile.frame.type", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("rabbitmq.cluster.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("rabbitmq.destination.routing_key", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("rabbitmq.message.delivery_tag", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("rabbitmq.vhost.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("rocketmq.consumption_model", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("rocketmq.message.delay_time_level", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("rocketmq.message.delivery_timestamp", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("rocketmq.message.group", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("rocketmq.message.keys", "string[]", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("rocketmq.message.tag", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("rocketmq.message.type", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("rocketmq.namespace", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("rpc.connect_rpc.error_code", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "rpc.status_code"),
+        new("rpc.connect_rpc.request.metadata", "template[string[]]", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "rpc.request.header"),
+        new("rpc.connect_rpc.response.metadata", "template[string[]]", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("rpc.grpc.request.metadata", "template[string[]]", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "rpc.request.header"),
+        new("rpc.grpc.response.metadata", "template[string[]]", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("rpc.grpc.status_code", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("rpc.jsonrpc.error_code", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("rpc.jsonrpc.error_message", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("rpc.jsonrpc.request_id", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "jsonrpc.request.id"),
+        new("rpc.jsonrpc.version", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "jsonrpc.protocol.version"),
+        new("rpc.message.compressed_size", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("rpc.message.id", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("rpc.message.type", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("rpc.message.uncompressed_size", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("rpc.method", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("rpc.method_original", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("rpc.request.header", "template[string[]]", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("rpc.request.metadata", "template[string[]]", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "rpc.request.header"),
+        new("rpc.response.header", "template[string[]]", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("rpc.response.metadata", "template[string[]]", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("rpc.response.status_code", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "rpc.status_code"),
+        new("rpc.response.trailer", "template[string[]]", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("rpc.service", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("rpc.status_code", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("rpc.system", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "rpc.system.name"),
+        new("rpc.system.name", "enum", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("security_rule.category", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("security_rule.description", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("security_rule.license", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("security_rule.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("security_rule.reference", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("security_rule.ruleset.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("security_rule.uuid", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("security_rule.version", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("server.address", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("server.as.number", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("server.as.organization", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("server.mac.address", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("server.port", "int", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("server.prefix", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("server.service.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("server.service.namespace", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("service.criticality", "enum", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("service.instance.cost_center.id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("service.instance.cost_center.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("service.instance.id", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("service.name", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("service.namespace", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("service.peer.name", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("service.peer.namespace", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("service.version", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("signalr.connection.status", "enum", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("signalr.transport", "enum", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("source.address", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("source.as.number", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("source.as.organization", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("source.mac.address", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("source.port", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("source.prefix", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("state", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "db.client.connection.state"),
+        new("system.cpu.logical_number", "int", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "cpu.logical_number"),
+        new("system.cpu.state", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "cpu.mode"),
+        new("system.device", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "system.device.name"),
+        new("system.device.name", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("system.filesystem.mode", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("system.filesystem.mountpoint", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("system.filesystem.state", "enum", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("system.filesystem.type", "enum", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("system.memory.linux.hugepages.state", "enum", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("system.memory.linux.slab.state", "enum", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("system.memory.state", "enum", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("system.network.state", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "network.connection.state"),
+        new("system.paging.direction", "enum", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("system.paging.fault.type", "enum", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("system.paging.state", "enum", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("system.paging.type", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "system.paging.fault.type"),
+        new("system.process.status", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "process.state"),
+        new("system.processes.status", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "process.state"),
+        new("telemetry.distro.name", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("telemetry.distro.version", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("telemetry.sdk.language", "enum", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("telemetry.sdk.name", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("telemetry.sdk.version", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("test.case.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("test.case.result.status", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("test.suite.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("test.suite.run.status", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("thread.id", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("thread.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("tls.cipher", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("tls.client.certificate", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("tls.client.certificate_chain", "string[]", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("tls.client.hash.md5", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("tls.client.hash.sha1", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("tls.client.hash.sha256", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("tls.client.issuer", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("tls.client.ja3", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("tls.client.not_after", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("tls.client.not_before", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("tls.client.server_name", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "server.address"),
+        new("tls.client.subject", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("tls.client.supported_ciphers", "string[]", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("tls.curve", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("tls.established", "boolean", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("tls.next_protocol", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("tls.protocol.name", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("tls.protocol.version", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("tls.resumed", "boolean", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("tls.server.certificate", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("tls.server.certificate_chain", "string[]", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("tls.server.hash.md5", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("tls.server.hash.sha1", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("tls.server.hash.sha256", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("tls.server.issuer", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("tls.server.ja3s", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("tls.server.not_after", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("tls.server.not_before", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("tls.server.subject", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("url.domain", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("url.extension", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("url.fragment", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("url.full", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("url.original", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("url.path", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("url.port", "int", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("url.query", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("url.registered_domain", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("url.scheme", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("url.subdomain", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("url.template", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("url.top_level_domain", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("user.email", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("user.full_name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("user.hash", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("user.id", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("user.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("user.roles", "string[]", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("user_agent.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("user_agent.original", "string", Stability.Stable, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("user_agent.os.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("user_agent.os.version", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("user_agent.synthetic.type", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("user_agent.version", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("v8js.gc.type", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("v8js.heap.space.name", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("v8js.resource.type", "enum", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("vcs.change.id", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("vcs.change.state", "enum", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("vcs.change.title", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("vcs.line_change.type", "enum", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("vcs.owner.name", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("vcs.provider.name", "enum", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("vcs.ref.base.name", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("vcs.ref.base.revision", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("vcs.ref.base.type", "enum", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("vcs.ref.head.name", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("vcs.ref.head.revision", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("vcs.ref.head.type", "enum", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("vcs.ref.type", "enum", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("vcs.repository.change.id", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "vcs.change.id"),
+        new("vcs.repository.change.title", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "vcs.change.title"),
+        new("vcs.repository.name", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("vcs.repository.ref.name", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "vcs.ref.head.name"),
+        new("vcs.repository.ref.revision", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "vcs.ref.head.revision"),
+        new("vcs.repository.ref.type", "enum", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "vcs.ref.head.type"),
+        new("vcs.repository.url.full", "string", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("vcs.revision_delta.direction", "enum", Stability.ReleaseCandidate, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("webengine.description", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("webengine.name", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
+        new("webengine.version", "string", Stability.Development, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", null),
     ];
     private static readonly FrozenDictionary<string, AttributeDefinition> ByKey =
         Definitions.ToFrozenDictionary(static definition => definition.Key, StringComparer.Ordinal);
@@ -1203,10 +1195,10 @@ public static class AttributeStability
         "aspnetcore.identity.user.update_type" => value switch
         {
             "update" => Stability.Development,
-            "user_name" => Stability.Development,
+            "set_user_name" => Stability.Development,
             "add_password" => Stability.Development,
             "change_password" => Stability.Development,
-            "security_stamp" => Stability.Development,
+            "update_security_stamp" => Stability.Development,
             "reset_password" => Stability.Development,
             "remove_login" => Stability.Development,
             "add_login" => Stability.Development,
@@ -1225,15 +1217,19 @@ public static class AttributeStability
             "set_two_factor_enabled" => Stability.Development,
             "set_lockout_enabled" => Stability.Development,
             "set_lockout_end_date" => Stability.Development,
-            "access_failed" => Stability.Development,
+            "increment_access_failed" => Stability.Development,
             "reset_access_failed_count" => Stability.Development,
             "set_authentication_token" => Stability.Development,
             "remove_authentication_token" => Stability.Development,
             "reset_authenticator_key" => Stability.Development,
             "generate_new_two_factor_recovery_codes" => Stability.Development,
             "redeem_two_factor_recovery_code" => Stability.Development,
-            "set_passkey" => Stability.Development,
+            "add_or_update_passkey" => Stability.Development,
             "remove_passkey" => Stability.Development,
+            "user_name" => Stability.Deprecated,
+            "security_stamp" => Stability.Deprecated,
+            "access_failed" => Stability.Deprecated,
+            "set_passkey" => Stability.Deprecated,
             "_OTHER" => Stability.Development,
             _ => Stability.Unknown
         },
@@ -1278,33 +1274,6 @@ public static class AttributeStability
             "abandon" => Stability.Development,
             "dead_letter" => Stability.Development,
             "defer" => Stability.Development,
-            _ => Stability.Unknown
-        },
-        "browser.web_vital.name" => value switch
-        {
-            "cls" => Stability.Development,
-            "lcp" => Stability.Development,
-            "fcp" => Stability.Development,
-            "inp" => Stability.Development,
-            "ttfb" => Stability.Development,
-            "fid" => Stability.Deprecated,
-            _ => Stability.Unknown
-        },
-        "browser.web_vital.navigation_type" => value switch
-        {
-            "navigate" => Stability.Development,
-            "reload" => Stability.Development,
-            "back-forward" => Stability.Development,
-            "back-forward-cache" => Stability.Development,
-            "prerender" => Stability.Development,
-            "restore" => Stability.Development,
-            _ => Stability.Unknown
-        },
-        "browser.web_vital.rating" => value switch
-        {
-            "good" => Stability.Development,
-            "needs-improvement" => Stability.Development,
-            "poor" => Stability.Development,
             _ => Stability.Unknown
         },
         "cassandra.consistency.level" => value switch
@@ -1926,7 +1895,7 @@ public static class AttributeStability
             "POST" => Stability.Stable,
             "PUT" => Stability.Stable,
             "TRACE" => Stability.Stable,
-            "QUERY" => Stability.Development,
+            "QUERY" => Stability.Stable,
             "_OTHER" => Stability.Stable,
             _ => Stability.Unknown
         },
@@ -2105,6 +2074,16 @@ public static class AttributeStability
             "Released" => Stability.Development,
             _ => Stability.Unknown
         },
+        "k8s.persistentvolume.type" => value switch
+        {
+            "csi" => Stability.Development,
+            "local" => Stability.Development,
+            "hostPath" => Stability.Development,
+            "nfs" => Stability.Development,
+            "iscsi" => Stability.Development,
+            "fc" => Stability.Development,
+            _ => Stability.Unknown
+        },
         "k8s.persistentvolumeclaim.status.phase" => value switch
         {
             "Bound" => Stability.Development,
@@ -2128,6 +2107,16 @@ public static class AttributeStability
             "NodeLost" => Stability.Development,
             "Shutdown" => Stability.Development,
             "UnexpectedAdmissionError" => Stability.Development,
+            _ => Stability.Unknown
+        },
+        "k8s.pod.volume.type" => value switch
+        {
+            "persistentVolumeClaim" => Stability.Development,
+            "configMap" => Stability.Development,
+            "downwardAPI" => Stability.Development,
+            "emptyDir" => Stability.Development,
+            "secret" => Stability.Development,
+            "local" => Stability.Deprecated,
             _ => Stability.Unknown
         },
         "k8s.service.endpoint.address_type" => value switch
@@ -2154,12 +2143,12 @@ public static class AttributeStability
         },
         "k8s.volume.type" => value switch
         {
-            "persistentVolumeClaim" => Stability.Development,
-            "configMap" => Stability.Development,
-            "downwardAPI" => Stability.Development,
-            "emptyDir" => Stability.Development,
-            "secret" => Stability.Development,
-            "local" => Stability.Development,
+            "persistentVolumeClaim" => Stability.Deprecated,
+            "configMap" => Stability.Deprecated,
+            "downwardAPI" => Stability.Deprecated,
+            "emptyDir" => Stability.Deprecated,
+            "secret" => Stability.Deprecated,
+            "local" => Stability.Deprecated,
             _ => Stability.Unknown
         },
         "linux.memory.slab.state" => value switch
@@ -2347,8 +2336,22 @@ public static class AttributeStability
         },
         "network.transport" => value switch
         {
+            "icmp" => Stability.Development,
+            "igmp" => Stability.Development,
+            "ipv4" => Stability.Development,
             "tcp" => Stability.Stable,
             "udp" => Stability.Stable,
+            "dccp" => Stability.Development,
+            "ipv6" => Stability.Development,
+            "gre" => Stability.Development,
+            "esp" => Stability.Development,
+            "ah" => Stability.Development,
+            "ipv6-icmp" => Stability.Development,
+            "eigrp" => Stability.Development,
+            "ospfigp" => Stability.Development,
+            "pim" => Stability.Development,
+            "vrrp" => Stability.Development,
+            "sctp" => Stability.Development,
             "pipe" => Stability.Stable,
             "unix" => Stability.Stable,
             "quic" => Stability.Stable,
@@ -2357,7 +2360,17 @@ public static class AttributeStability
         "network.type" => value switch
         {
             "ipv4" => Stability.Stable,
+            "arp" => Stability.Development,
+            "ethernet" => Stability.Development,
+            "vlan" => Stability.Development,
             "ipv6" => Stability.Stable,
+            "qinq" => Stability.Development,
+            "macsec" => Stability.Development,
+            "pbb" => Stability.Development,
+            "mvrp" => Stability.Development,
+            "fcoe" => Stability.Development,
+            "roce" => Stability.Development,
+            "loopback" => Stability.Development,
             _ => Stability.Unknown
         },
         "nodejs.eventloop.state" => value switch
@@ -2497,6 +2510,8 @@ public static class AttributeStability
             "fifo" => Stability.Development,
             "delay" => Stability.Development,
             "transaction" => Stability.Development,
+            "lite" => Stability.Development,
+            "priority" => Stability.Development,
             _ => Stability.Unknown
         },
         "rpc.connect_rpc.error_code" => value switch
@@ -2567,10 +2582,10 @@ public static class AttributeStability
         },
         "service.criticality" => value switch
         {
-            "critical" => Stability.Alpha,
-            "high" => Stability.Alpha,
-            "medium" => Stability.Alpha,
-            "low" => Stability.Alpha,
+            "critical" => Stability.Stable,
+            "high" => Stability.Stable,
+            "medium" => Stability.Stable,
+            "low" => Stability.Stable,
             _ => Stability.Unknown
         },
         "signalr.connection.status" => value switch
@@ -2636,7 +2651,7 @@ public static class AttributeStability
         "system.memory.state" => value switch
         {
             "used" => Stability.ReleaseCandidate,
-            "available" => Stability.Development,
+            "available" => Stability.ReleaseCandidate,
             "free" => Stability.Deprecated,
             "shared" => Stability.Deprecated,
             "buffers" => Stability.Deprecated,
@@ -2774,7 +2789,8 @@ public static class AttributeStability
         {
             "Immediate" => Stability.Development,
             "TCPServerWrap" => Stability.Development,
-            "TCPWrap" => Stability.Development,
+            "TCPSocketWrap" => Stability.Development,
+            "TCPWrap" => Stability.Deprecated,
             "Timeout" => Stability.Development,
             "TTYWrap" => Stability.Development,
             _ => Stability.Unknown
@@ -2898,22 +2914,6 @@ public static class AndroidAttributes
     }
 }
 
-public static class AppAttributes
-{
-    public const string BuildId = "app.build_id";
-    public const string CrashId = "app.crash.id";
-    public const string InstallationId = "app.installation.id";
-    public const string JankFrameCount = "app.jank.frame_count";
-    public const string JankPeriod = "app.jank.period";
-    public const string JankThreshold = "app.jank.threshold";
-    public const string ScreenCoordinateX = "app.screen.coordinate.x";
-    public const string ScreenCoordinateY = "app.screen.coordinate.y";
-    public const string ScreenId = "app.screen.id";
-    public const string ScreenName = "app.screen.name";
-    public const string WidgetId = "app.widget.id";
-    public const string WidgetName = "app.widget.name";
-}
-
 public static class ArtifactAttributes
 {
     public const string AttestationFilename = "artifact.attestation.filename";
@@ -2927,6 +2927,7 @@ public static class ArtifactAttributes
 
 public static class AspnetcoreAttributes
 {
+    public const string AuthenticationIsPersistent = "aspnetcore.authentication.is_persistent";
     public const string AuthenticationResult = "aspnetcore.authentication.result";
     public static class AuthenticationResultValues
     {
@@ -3006,10 +3007,10 @@ public static class AspnetcoreAttributes
     public static class IdentityUserUpdateTypeValues
     {
         public const string Update = "update";
-        public const string UserName = "user_name";
+        public const string SetUserName = "set_user_name";
         public const string AddPassword = "add_password";
         public const string ChangePassword = "change_password";
-        public const string SecurityStamp = "security_stamp";
+        public const string UpdateSecurityStamp = "update_security_stamp";
         public const string ResetPassword = "reset_password";
         public const string RemoveLogin = "remove_login";
         public const string AddLogin = "add_login";
@@ -3028,14 +3029,14 @@ public static class AspnetcoreAttributes
         public const string SetTwoFactorEnabled = "set_two_factor_enabled";
         public const string SetLockoutEnabled = "set_lockout_enabled";
         public const string SetLockoutEndDate = "set_lockout_end_date";
-        public const string AccessFailed = "access_failed";
+        public const string IncrementAccessFailed = "increment_access_failed";
         public const string ResetAccessFailedCount = "reset_access_failed_count";
         public const string SetAuthenticationToken = "set_authentication_token";
         public const string RemoveAuthenticationToken = "remove_authentication_token";
         public const string ResetAuthenticatorKey = "reset_authenticator_key";
         public const string GenerateNewTwoFactorRecoveryCodes = "generate_new_two_factor_recovery_codes";
         public const string RedeemTwoFactorRecoveryCode = "redeem_two_factor_recovery_code";
-        public const string SetPasskey = "set_passkey";
+        public const string AddOrUpdatePasskey = "add_or_update_passkey";
         public const string RemovePasskey = "remove_passkey";
         public const string Other = "_OTHER";
     }
@@ -3058,6 +3059,7 @@ public static class AspnetcoreAttributes
         public const string Success = "success";
         public const string Failure = "failure";
     }
+    [Obsolete("Replaced by aspnetcore.authentication.is_persistent.")]
     public const string SignInIsPersistent = "aspnetcore.sign_in.is_persistent";
     public const string UserIsAuthenticated = "aspnetcore.user.is_authenticated";
 }
@@ -3167,44 +3169,6 @@ public static class AzureAttributes
     }
     public const string ServicebusMessageDeliveryCount = "azure.servicebus.message.delivery_count";
     public const string ServicebusMessageEnqueuedTime = "azure.servicebus.message.enqueued_time";
-}
-
-public static class BrowserAttributes
-{
-    public const string Brands = "browser.brands";
-    public const string DocumentUrlFull = "browser.document.url.full";
-    public const string Language = "browser.language";
-    public const string Mobile = "browser.mobile";
-    public const string Platform = "browser.platform";
-    public const string WebVitalDelta = "browser.web_vital.delta";
-    public const string WebVitalId = "browser.web_vital.id";
-    public const string WebVitalName = "browser.web_vital.name";
-    public static class WebVitalNameValues
-    {
-        public const string Cls = "cls";
-        public const string Lcp = "lcp";
-        public const string Fcp = "fcp";
-        public const string Inp = "inp";
-        public const string Ttfb = "ttfb";
-    }
-    public const string WebVitalNavigationType = "browser.web_vital.navigation_type";
-    public static class WebVitalNavigationTypeValues
-    {
-        public const string Navigate = "navigate";
-        public const string Reload = "reload";
-        public const string BackForward = "back-forward";
-        public const string BackForwardCache = "back-forward-cache";
-        public const string Prerender = "prerender";
-        public const string Restore = "restore";
-    }
-    public const string WebVitalRating = "browser.web_vital.rating";
-    public static class WebVitalRatingValues
-    {
-        public const string Good = "good";
-        public const string NeedsImprovement = "needs-improvement";
-        public const string Poor = "poor";
-    }
-    public const string WebVitalValue = "browser.web_vital.value";
 }
 
 public static class CassandraAttributes
@@ -3745,14 +3709,6 @@ public static class DestinationAttributes
     public const string Prefix = "destination.prefix";
 }
 
-public static class DeviceAttributes
-{
-    public const string Id = "device.id";
-    public const string Manufacturer = "device.manufacturer";
-    public const string ModelIdentifier = "device.model.identifier";
-    public const string ModelName = "device.model.name";
-}
-
 public static class DiskAttributes
 {
     public const string IoDirection = "disk.io.direction";
@@ -3823,6 +3779,7 @@ public static class ExceptionAttributes
 
 public static class FaasAttributes
 {
+    [Obsolete("Replaced by faas.invocation.cold_start.")]
     public const string Coldstart = "faas.coldstart";
     public const string Cron = "faas.cron";
     public const string DocumentCollection = "faas.document.collection";
@@ -3835,7 +3792,10 @@ public static class FaasAttributes
         public const string Delete = "delete";
     }
     public const string DocumentTime = "faas.document.time";
+    [Obsolete("Replaced by faas.instance.id.")]
     public const string Instance = "faas.instance";
+    public const string InstanceId = "faas.instance.id";
+    public const string InvocationColdStart = "faas.invocation.cold_start";
     public const string InvocationId = "faas.invocation.id";
     public const string InvocationStartTime = "faas.invocation.start_time";
     public const string InvokedName = "faas.invoked_name";
@@ -4051,9 +4011,11 @@ public static class GenAiAttributes
     public const string MainAgentId = "gen_ai.main_agent.id";
     public const string MainAgentName = "gen_ai.main_agent.name";
     public const string MemoryQueryText = "gen_ai.memory.query.text";
+    public const string MemoryQueryTextRef = "gen_ai.memory.query.text_ref";
     public const string MemoryRecordCount = "gen_ai.memory.record.count";
     public const string MemoryRecordId = "gen_ai.memory.record.id";
     public const string MemoryRecords = "gen_ai.memory.records";
+    public const string MemoryRecordsRef = "gen_ai.memory.records_ref";
     public const string MemoryStoreId = "gen_ai.memory.store.id";
     public const string OperationName = "gen_ai.operation.name";
     public static class OperationNameValues
@@ -4092,6 +4054,7 @@ public static class GenAiAttributes
     }
     public const string PromptName = "gen_ai.prompt.name";
     public const string PromptVariables = "gen_ai.prompt.variables";
+    public const string PromptVariablesRef = "gen_ai.prompt.variables_ref";
     public const string PromptVersion = "gen_ai.prompt.version";
     public const string ProviderName = "gen_ai.provider.name";
     public static class ProviderNameValues
@@ -4147,7 +4110,9 @@ public static class GenAiAttributes
     }
     public const string ResponseTimeToFirstChunk = "gen_ai.response.time_to_first_chunk";
     public const string RetrievalDocuments = "gen_ai.retrieval.documents";
+    public const string RetrievalDocumentsRef = "gen_ai.retrieval.documents_ref";
     public const string RetrievalQueryText = "gen_ai.retrieval.query.text";
+    public const string RetrievalQueryTextRef = "gen_ai.retrieval.query.text_ref";
     public const string RetrievalTopK = "gen_ai.retrieval.top_k";
     public const string SkillDescription = "gen_ai.skill.description";
     public const string SkillName = "gen_ai.skill.name";
@@ -4164,8 +4129,10 @@ public static class GenAiAttributes
         public const string Unknown = "unknown";
     }
     public const string ToolCallArguments = "gen_ai.tool.call.arguments";
+    public const string ToolCallArgumentsRef = "gen_ai.tool.call.arguments_ref";
     public const string ToolCallId = "gen_ai.tool.call.id";
     public const string ToolCallResult = "gen_ai.tool.call.result";
+    public const string ToolCallResultRef = "gen_ai.tool.call.result_ref";
     public const string ToolDefinitions = "gen_ai.tool.definitions";
     public const string ToolDefinitionsRef = "gen_ai.tool.definitions_ref";
     public const string ToolDescription = "gen_ai.tool.description";
@@ -4208,6 +4175,7 @@ public static class GeoAttributes
         public const string Sa = "SA";
     }
     public const string CountryIsoCode = "geo.country.iso_code";
+    public const string GeonameId = "geo.geoname.id";
     public const string LocalityName = "geo.locality.name";
     public const string LocationLat = "geo.location.lat";
     public const string LocationLon = "geo.location.lon";
@@ -4564,10 +4532,18 @@ public static class K8sAttributes
     public const string DeploymentLabel = "k8s.deployment.label";
     public const string DeploymentName = "k8s.deployment.name";
     public const string DeploymentUid = "k8s.deployment.uid";
+    public const string HpaAnnotation = "k8s.hpa.annotation";
+    public const string HpaLabel = "k8s.hpa.label";
     public const string HpaMetricType = "k8s.hpa.metric.type";
     public const string HpaName = "k8s.hpa.name";
+    public const string HpaScaleTargetRefApiVersion = "k8s.hpa.scale_target_ref.api_version";
+    public const string HpaScaleTargetRefKind = "k8s.hpa.scale_target_ref.kind";
+    public const string HpaScaleTargetRefName = "k8s.hpa.scale_target_ref.name";
+    [Obsolete("Replaced by k8s.hpa.scale_target_ref.api_version.")]
     public const string HpaScaletargetrefApiVersion = "k8s.hpa.scaletargetref.api_version";
+    [Obsolete("Replaced by k8s.hpa.scale_target_ref.kind.")]
     public const string HpaScaletargetrefKind = "k8s.hpa.scaletargetref.kind";
+    [Obsolete("Replaced by k8s.hpa.scale_target_ref.name.")]
     public const string HpaScaletargetrefName = "k8s.hpa.scaletargetref.name";
     public const string HpaUid = "k8s.hpa.uid";
     public const string HugepageSize = "k8s.hugepage.size";
@@ -4624,6 +4600,16 @@ public static class K8sAttributes
         public const string Pending = "Pending";
         public const string Released = "Released";
     }
+    public const string PersistentvolumeType = "k8s.persistentvolume.type";
+    public static class PersistentvolumeTypeValues
+    {
+        public const string Csi = "csi";
+        public const string Local = "local";
+        public const string HostPath = "hostPath";
+        public const string Nfs = "nfs";
+        public const string Iscsi = "iscsi";
+        public const string Fc = "fc";
+    }
     public const string PersistentvolumeUid = "k8s.persistentvolume.uid";
     public const string PersistentvolumeclaimAnnotation = "k8s.persistentvolumeclaim.annotation";
     public const string PersistentvolumeclaimLabel = "k8s.persistentvolumeclaim.label";
@@ -4663,6 +4649,16 @@ public static class K8sAttributes
         public const string UnexpectedAdmissionError = "UnexpectedAdmissionError";
     }
     public const string PodUid = "k8s.pod.uid";
+    public const string PodVolumeName = "k8s.pod.volume.name";
+    public const string PodVolumeType = "k8s.pod.volume.type";
+    public static class PodVolumeTypeValues
+    {
+        public const string PersistentVolumeClaim = "persistentVolumeClaim";
+        public const string ConfigMap = "configMap";
+        public const string DownwardApi = "downwardAPI";
+        public const string EmptyDir = "emptyDir";
+        public const string Secret = "secret";
+    }
     public const string ReplicasetAnnotation = "k8s.replicaset.annotation";
     public const string ReplicasetLabel = "k8s.replicaset.label";
     public const string ReplicasetName = "k8s.replicaset.name";
@@ -4707,8 +4703,11 @@ public static class K8sAttributes
     public const string StatefulsetName = "k8s.statefulset.name";
     public const string StatefulsetUid = "k8s.statefulset.uid";
     public const string StorageclassName = "k8s.storageclass.name";
+    [Obsolete("Replaced by k8s.pod.volume.name.")]
     public const string VolumeName = "k8s.volume.name";
+    [Obsolete("Replaced by k8s.pod.volume.type.")]
     public const string VolumeType = "k8s.volume.type";
+    [Obsolete("Replaced by k8s.pod.volume.type.")]
     public static class VolumeTypeValues
     {
         public const string PersistentVolumeClaim = "persistentVolumeClaim";
@@ -5093,8 +5092,22 @@ public static class NetworkAttributes
     public const string Transport = "network.transport";
     public static class TransportValues
     {
+        public const string Icmp = "icmp";
+        public const string Igmp = "igmp";
+        public const string Ipv4 = "ipv4";
         public const string Tcp = "tcp";
         public const string Udp = "udp";
+        public const string Dccp = "dccp";
+        public const string Ipv6 = "ipv6";
+        public const string Gre = "gre";
+        public const string Esp = "esp";
+        public const string Ah = "ah";
+        public const string Ipv6Icmp = "ipv6-icmp";
+        public const string Eigrp = "eigrp";
+        public const string Ospfigp = "ospfigp";
+        public const string Pim = "pim";
+        public const string Vrrp = "vrrp";
+        public const string Sctp = "sctp";
         public const string Pipe = "pipe";
         public const string Unix = "unix";
         public const string Quic = "quic";
@@ -5103,7 +5116,17 @@ public static class NetworkAttributes
     public static class TypeValues
     {
         public const string Ipv4 = "ipv4";
+        public const string Arp = "arp";
+        public const string Ethernet = "ethernet";
+        public const string Vlan = "vlan";
         public const string Ipv6 = "ipv6";
+        public const string Qinq = "qinq";
+        public const string Macsec = "macsec";
+        public const string Pbb = "pbb";
+        public const string Mvrp = "mvrp";
+        public const string Fcoe = "fcoe";
+        public const string Roce = "roce";
+        public const string Loopback = "loopback";
     }
 }
 
@@ -5376,8 +5399,10 @@ public static class ProfileAttributes
 
 public static class RabbitmqAttributes
 {
+    public const string ClusterName = "rabbitmq.cluster.name";
     public const string DestinationRoutingKey = "rabbitmq.destination.routing_key";
     public const string MessageDeliveryTag = "rabbitmq.message.delivery_tag";
+    public const string VhostName = "rabbitmq.vhost.name";
 }
 
 public static class RocketmqAttributes
@@ -5400,6 +5425,8 @@ public static class RocketmqAttributes
         public const string Fifo = "fifo";
         public const string Delay = "delay";
         public const string Transaction = "transaction";
+        public const string Lite = "lite";
+        public const string Priority = "priority";
     }
     public const string Namespace = "rocketmq.namespace";
 }
@@ -5562,12 +5589,6 @@ public static class ServiceAttributes
     [Obsolete("Use `server.service.namespace` on the client side or `client.service.namespace` on the server side.")]
     public const string PeerNamespace = "service.peer.namespace";
     public const string Version = "service.version";
-}
-
-public static class SessionAttributes
-{
-    public const string Id = "session.id";
-    public const string PreviousId = "session.previous_id";
 }
 
 public static class SignalrAttributes
@@ -5900,7 +5921,7 @@ public static class V8jsAttributes
     {
         public const string Immediate = "Immediate";
         public const string Tcpserverwrap = "TCPServerWrap";
-        public const string Tcpwrap = "TCPWrap";
+        public const string Tcpsocketwrap = "TCPSocketWrap";
         public const string Timeout = "Timeout";
         public const string Ttywrap = "TTYWrap";
     }
@@ -6132,6 +6153,7 @@ public static class Metrics
         new("go.memory.gc.pause.duration", "s", Instrument.Histogram, Stability.Development),
         new("go.memory.limit", "By", Instrument.UpDownCounter, Stability.Development),
         new("go.memory.used", "By", Instrument.UpDownCounter, Stability.Development),
+        new("go.mutex.wait.time", "s", Instrument.Counter, Stability.Development),
         new("go.processor.limit", "{thread}", Instrument.UpDownCounter, Stability.Development),
         new("go.schedule.duration", "s", Instrument.Histogram, Stability.Development),
         new("http.client.active_requests", "{request}", Instrument.UpDownCounter, Stability.Development),
@@ -6321,6 +6343,7 @@ public static class Metrics
         new("k8s.pod.cpu.usage", "{cpu}", Instrument.Gauge, Stability.ReleaseCandidate),
         new("k8s.pod.filesystem.available", "By", Instrument.UpDownCounter, Stability.ReleaseCandidate),
         new("k8s.pod.filesystem.capacity", "By", Instrument.UpDownCounter, Stability.ReleaseCandidate),
+        new("k8s.pod.filesystem.inode.used", "{inode}", Instrument.UpDownCounter, Stability.Development),
         new("k8s.pod.filesystem.usage", "By", Instrument.UpDownCounter, Stability.ReleaseCandidate),
         new("k8s.pod.memory.available", "By", Instrument.UpDownCounter, Stability.ReleaseCandidate),
         new("k8s.pod.memory.limit.current", "By", Instrument.UpDownCounter, Stability.Development),
@@ -6512,6 +6535,7 @@ public static class Metrics
         new("signalr.server.active_connections", "{connection}", Instrument.UpDownCounter, Stability.Stable),
         new("signalr.server.connection.duration", "s", Instrument.Histogram, Stability.Stable),
         new("system.cpu.frequency", "Hz", Instrument.Gauge, Stability.Development),
+        new("system.cpu.linux.pressure.some_time", "s", Instrument.Counter, Stability.Development),
         new("system.cpu.logical.count", "{cpu}", Instrument.UpDownCounter, Stability.Development),
         new("system.cpu.physical.count", "{cpu}", Instrument.UpDownCounter, Stability.Development),
         new("system.cpu.time", "s", Instrument.Counter, Stability.Development),
@@ -6526,16 +6550,24 @@ public static class Metrics
         new("system.filesystem.lock.count", "{lock}", Instrument.UpDownCounter, Stability.Development),
         new("system.filesystem.usage", "By", Instrument.UpDownCounter, Stability.Development),
         new("system.filesystem.utilization", "1", Instrument.Gauge, Stability.Development),
+        new("system.io.linux.pressure.full_time", "s", Instrument.Counter, Stability.Development),
+        new("system.io.linux.pressure.some_time", "s", Instrument.Counter, Stability.Development),
+        new("system.irq.linux.pressure.full_time", "s", Instrument.Counter, Stability.Development),
         new("system.linux.memory.available", "{packet}", Instrument.Counter, Stability.Deprecated),
         new("system.linux.memory.slab.usage", "{packet}", Instrument.Counter, Stability.Deprecated),
         new("system.memory.limit", "By", Instrument.UpDownCounter, Stability.Development),
         new("system.memory.linux.available", "By", Instrument.UpDownCounter, Stability.Development),
+        new("system.memory.linux.buffers", "By", Instrument.UpDownCounter, Stability.Development),
+        new("system.memory.linux.cached", "By", Instrument.UpDownCounter, Stability.Development),
+        new("system.memory.linux.free", "By", Instrument.UpDownCounter, Stability.Development),
         new("system.memory.linux.hugepages.limit", "{page}", Instrument.UpDownCounter, Stability.Development),
         new("system.memory.linux.hugepages.page_size", "By", Instrument.UpDownCounter, Stability.Development),
         new("system.memory.linux.hugepages.reserved", "{page}", Instrument.UpDownCounter, Stability.Development),
         new("system.memory.linux.hugepages.surplus", "{page}", Instrument.UpDownCounter, Stability.Development),
         new("system.memory.linux.hugepages.usage", "{page}", Instrument.UpDownCounter, Stability.Development),
         new("system.memory.linux.hugepages.utilization", "1", Instrument.Gauge, Stability.Development),
+        new("system.memory.linux.pressure.full_time", "s", Instrument.Counter, Stability.Development),
+        new("system.memory.linux.pressure.some_time", "s", Instrument.Counter, Stability.Development),
         new("system.memory.linux.shared", "By", Instrument.UpDownCounter, Stability.Development),
         new("system.memory.linux.slab.usage", "By", Instrument.UpDownCounter, Stability.Development),
         new("system.memory.shared", "By", Instrument.UpDownCounter, Stability.Deprecated),
@@ -7571,6 +7603,13 @@ public static class Metrics
         public const string Name = "go.memory.used";
         public const string Unit = "By";
         public const Instrument Instrument = global::Nami.SemanticConventions.Instrument.UpDownCounter;
+        public const Stability Stability = global::Nami.SemanticConventions.Stability.Development;
+    }
+    public static class GoMutexWaitTime
+    {
+        public const string Name = "go.mutex.wait.time";
+        public const string Unit = "s";
+        public const Instrument Instrument = global::Nami.SemanticConventions.Instrument.Counter;
         public const Stability Stability = global::Nami.SemanticConventions.Stability.Development;
     }
     public static class GoProcessorLimit
@@ -8921,6 +8960,13 @@ public static class Metrics
         public const string Unit = "By";
         public const Instrument Instrument = global::Nami.SemanticConventions.Instrument.UpDownCounter;
         public const Stability Stability = global::Nami.SemanticConventions.Stability.ReleaseCandidate;
+    }
+    public static class K8sPodFilesystemInodeUsed
+    {
+        public const string Name = "k8s.pod.filesystem.inode.used";
+        public const string Unit = "{inode}";
+        public const Instrument Instrument = global::Nami.SemanticConventions.Instrument.UpDownCounter;
+        public const Stability Stability = global::Nami.SemanticConventions.Stability.Development;
     }
     public static class K8sPodFilesystemUsage
     {
@@ -10293,6 +10339,13 @@ public static class Metrics
         public const Instrument Instrument = global::Nami.SemanticConventions.Instrument.Gauge;
         public const Stability Stability = global::Nami.SemanticConventions.Stability.Development;
     }
+    public static class SystemCpuLinuxPressureSomeTime
+    {
+        public const string Name = "system.cpu.linux.pressure.some_time";
+        public const string Unit = "s";
+        public const Instrument Instrument = global::Nami.SemanticConventions.Instrument.Counter;
+        public const Stability Stability = global::Nami.SemanticConventions.Stability.Development;
+    }
     public static class SystemCpuLogicalCount
     {
         public const string Name = "system.cpu.logical.count";
@@ -10391,6 +10444,27 @@ public static class Metrics
         public const Instrument Instrument = global::Nami.SemanticConventions.Instrument.Gauge;
         public const Stability Stability = global::Nami.SemanticConventions.Stability.Development;
     }
+    public static class SystemIoLinuxPressureFullTime
+    {
+        public const string Name = "system.io.linux.pressure.full_time";
+        public const string Unit = "s";
+        public const Instrument Instrument = global::Nami.SemanticConventions.Instrument.Counter;
+        public const Stability Stability = global::Nami.SemanticConventions.Stability.Development;
+    }
+    public static class SystemIoLinuxPressureSomeTime
+    {
+        public const string Name = "system.io.linux.pressure.some_time";
+        public const string Unit = "s";
+        public const Instrument Instrument = global::Nami.SemanticConventions.Instrument.Counter;
+        public const Stability Stability = global::Nami.SemanticConventions.Stability.Development;
+    }
+    public static class SystemIrqLinuxPressureFullTime
+    {
+        public const string Name = "system.irq.linux.pressure.full_time";
+        public const string Unit = "s";
+        public const Instrument Instrument = global::Nami.SemanticConventions.Instrument.Counter;
+        public const Stability Stability = global::Nami.SemanticConventions.Stability.Development;
+    }
     [Obsolete("Replaced by system.memory.linux.available.")]
     public static class SystemLinuxMemoryAvailable
     {
@@ -10417,6 +10491,27 @@ public static class Metrics
     public static class SystemMemoryLinuxAvailable
     {
         public const string Name = "system.memory.linux.available";
+        public const string Unit = "By";
+        public const Instrument Instrument = global::Nami.SemanticConventions.Instrument.UpDownCounter;
+        public const Stability Stability = global::Nami.SemanticConventions.Stability.Development;
+    }
+    public static class SystemMemoryLinuxBuffers
+    {
+        public const string Name = "system.memory.linux.buffers";
+        public const string Unit = "By";
+        public const Instrument Instrument = global::Nami.SemanticConventions.Instrument.UpDownCounter;
+        public const Stability Stability = global::Nami.SemanticConventions.Stability.Development;
+    }
+    public static class SystemMemoryLinuxCached
+    {
+        public const string Name = "system.memory.linux.cached";
+        public const string Unit = "By";
+        public const Instrument Instrument = global::Nami.SemanticConventions.Instrument.UpDownCounter;
+        public const Stability Stability = global::Nami.SemanticConventions.Stability.Development;
+    }
+    public static class SystemMemoryLinuxFree
+    {
+        public const string Name = "system.memory.linux.free";
         public const string Unit = "By";
         public const Instrument Instrument = global::Nami.SemanticConventions.Instrument.UpDownCounter;
         public const Stability Stability = global::Nami.SemanticConventions.Stability.Development;
@@ -10461,6 +10556,20 @@ public static class Metrics
         public const string Name = "system.memory.linux.hugepages.utilization";
         public const string Unit = "1";
         public const Instrument Instrument = global::Nami.SemanticConventions.Instrument.Gauge;
+        public const Stability Stability = global::Nami.SemanticConventions.Stability.Development;
+    }
+    public static class SystemMemoryLinuxPressureFullTime
+    {
+        public const string Name = "system.memory.linux.pressure.full_time";
+        public const string Unit = "s";
+        public const Instrument Instrument = global::Nami.SemanticConventions.Instrument.Counter;
+        public const Stability Stability = global::Nami.SemanticConventions.Stability.Development;
+    }
+    public static class SystemMemoryLinuxPressureSomeTime
+    {
+        public const string Name = "system.memory.linux.pressure.some_time";
+        public const string Unit = "s";
+        public const Instrument Instrument = global::Nami.SemanticConventions.Instrument.Counter;
         public const Stability Stability = global::Nami.SemanticConventions.Stability.Development;
     }
     public static class SystemMemoryLinuxShared
@@ -10757,55 +10866,75 @@ public static class Spans
     public static IReadOnlyList<SpanDefinition> All { get; } = Array.AsReadOnly(new SpanDefinition[]
     {
         new("a2a.client", "a2a.client", "Client", Stability.Development, Array.AsReadOnly(new string[] { "a2a.method.name" })),
-        new("a2a.grpc.server", "rpc.grpc.call.server", "Server", Stability.Development, Array.AsReadOnly(new string[] { "a2a.method.name", "rpc.status_code", "rpc.system.name" })),
-        new("a2a.http.server", "http.server", "Server", Stability.Development, Array.AsReadOnly(new string[] { "a2a.method.name", "http.request.method", "url.path", "url.scheme" })),
+        new("a2a.grpc.server", "rpc.server.call", "Server", Stability.Development, Array.AsReadOnly(new string[] { "a2a.method.name", "rpc.status_code", "rpc.system.name" })),
+        new("a2a.http.server", "http.server.request", "Server", Stability.Development, Array.AsReadOnly(new string[] { "a2a.method.name", "http.request.method", "url.path", "url.scheme" })),
         new("a2a.server", "a2a.server", "Server", Stability.Development, Array.AsReadOnly(new string[] { "a2a.method.name" })),
         new("anthropic.gen_ai.client.inference", "gen_ai.client.inference", "Client", Stability.Development, Array.AsReadOnly(new string[] { "gen_ai.operation.name", "gen_ai.provider.name" })),
         new("aws.bedrock.gen_ai.client.inference", "gen_ai.client.inference", "Client", Stability.Development, Array.AsReadOnly(new string[] { "aws.bedrock.guardrail.id", "gen_ai.operation.name", "gen_ai.provider.name" })),
-        new("aws.client", "aws.client", "Client", Stability.Development, Array.AsReadOnly(new string[] { "rpc.system" })),
-        new("aws.lambda.server", "faas.server", "Server", Stability.Development, Array.AsReadOnly(new string[] { "faas.trigger" })),
-        new("aws.s3.client", "aws.client", "Client", Stability.Development, Array.AsReadOnly(new string[] { "rpc.system" })),
+        new("aws.client.call", "aws.client.call", "Client", Stability.Development, Array.AsReadOnly(new string[] { "rpc.system" })),
+        new("aws.dynamodb.client.batchgetitem", "aws.client.call", "Client", Stability.Development, Array.AsReadOnly(new string[] { "rpc.system" })),
+        new("aws.dynamodb.client.batchwriteitem", "aws.client.call", "Client", Stability.Development, Array.AsReadOnly(new string[] { "rpc.system" })),
+        new("aws.dynamodb.client.createtable", "aws.client.call", "Client", Stability.Development, Array.AsReadOnly(new string[] { "rpc.system" })),
+        new("aws.dynamodb.client.deleteitem", "aws.client.call", "Client", Stability.Development, Array.AsReadOnly(new string[] { "rpc.system" })),
+        new("aws.dynamodb.client.deletetable", "aws.client.call", "Client", Stability.Development, Array.AsReadOnly(new string[] { "rpc.system" })),
+        new("aws.dynamodb.client.describetable", "aws.client.call", "Client", Stability.Development, Array.AsReadOnly(new string[] { "rpc.system" })),
+        new("aws.dynamodb.client.getitem", "aws.client.call", "Client", Stability.Development, Array.AsReadOnly(new string[] { "rpc.system" })),
+        new("aws.dynamodb.client.listtables", "aws.client.call", "Client", Stability.Development, Array.AsReadOnly(new string[] { "rpc.system" })),
+        new("aws.dynamodb.client.putitem", "aws.client.call", "Client", Stability.Development, Array.AsReadOnly(new string[] { "rpc.system" })),
+        new("aws.dynamodb.client.query", "aws.client.call", "Client", Stability.Development, Array.AsReadOnly(new string[] { "rpc.system" })),
+        new("aws.dynamodb.client.scan", "aws.client.call", "Client", Stability.Development, Array.AsReadOnly(new string[] { "rpc.system" })),
+        new("aws.dynamodb.client.updateitem", "aws.client.call", "Client", Stability.Development, Array.AsReadOnly(new string[] { "rpc.system" })),
+        new("aws.dynamodb.client.updatetable", "aws.client.call", "Client", Stability.Development, Array.AsReadOnly(new string[] { "rpc.system" })),
+        new("aws.lambda.server.invocation", "faas.server.invocation", "Server", Stability.Development, Array.AsReadOnly(new string[] { "faas.trigger" })),
+        new("aws.s3.client.call", "aws.client.call", "Client", Stability.Development, Array.AsReadOnly(new string[] { "rpc.system" })),
+        new("aws.sns.producer.send", "messaging.producer.send", "Producer", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
+        new("aws.sqs.client.receive", "messaging.client.receive", "Client", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
+        new("aws.sqs.consumer.process", "messaging.consumer.process", "Consumer", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
+        new("aws.sqs.producer.send", "messaging.producer.send", "Producer", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
         new("azure.ai.gen_ai.client.inference", "gen_ai.client.inference", "Client", Stability.Development, Array.AsReadOnly(new string[] { "gen_ai.operation.name", "gen_ai.provider.name" })),
-        new("azure.cosmosdb.client", "db.client", "Client", Stability.Development, Array.AsReadOnly(new string[] { "db.operation.name", "db.system.name" })),
-        new("cicd.pipeline.run.server", "cicd.pipeline.run.server", "Server", Stability.ReleaseCandidate, Array.AsReadOnly(new string[] { "cicd.pipeline.result" })),
-        new("cicd.pipeline.task.internal", "cicd.pipeline.task.internal", "Internal", Stability.ReleaseCandidate, Array.AsReadOnly(new string[] { "cicd.pipeline.task.name", "cicd.pipeline.task.run.id", "cicd.pipeline.task.run.result", "cicd.pipeline.task.run.url.full" })),
-        new("cli.client", "cli.client", "Client", Stability.Development, Array.AsReadOnly(new string[] { "process.executable.name", "process.exit.code", "process.pid" })),
-        new("cli.internal", "cli.internal", "Internal", Stability.Development, Array.AsReadOnly(new string[] { "process.executable.name", "process.exit.code", "process.pid" })),
-        new("db.cassandra.client", "db.client", "Client", Stability.Development, Array.AsReadOnly(new string[] { "db.system.name" })),
-        new("db.client", "db.client", "Client", Stability.Stable, Array.AsReadOnly(new string[] { "db.system.name" })),
-        new("db.couchdb.client", "db.client", "Client", Stability.Development, Array.AsReadOnly(new string[] { "db.system.name" })),
-        new("db.elasticsearch.client", "db.client", "Client", Stability.Development, Array.AsReadOnly(new string[] { "db.operation.name", "db.system.name", "http.request.method", "url.full" })),
-        new("db.hbase.client", "db.client", "Client", Stability.Development, Array.AsReadOnly(new string[] { "db.operation.name", "db.system.name" })),
-        new("db.mariadb.client", "db.client", "Client", Stability.Stable, Array.AsReadOnly(new string[] { "db.system.name" })),
-        new("db.mongodb.client", "db.client", "Client", Stability.Development, Array.AsReadOnly(new string[] { "db.collection.name", "db.operation.name", "db.system.name" })),
-        new("db.mysql.client", "db.client", "Client", Stability.Stable, Array.AsReadOnly(new string[] { "db.system.name" })),
-        new("db.oracledb.client", "db.client", "Client", Stability.ReleaseCandidate, Array.AsReadOnly(new string[] { "db.system.name" })),
-        new("db.postgresql.client", "db.client", "Client", Stability.Stable, Array.AsReadOnly(new string[] { "db.system.name" })),
-        new("db.redis.client", "db.client", "Client", Stability.Development, Array.AsReadOnly(new string[] { "db.operation.name", "db.system.name" })),
-        new("db.sql.client", "db.client", "Client", Stability.Stable, Array.AsReadOnly(new string[] { "db.system.name" })),
-        new("db.sql_server.client", "db.client", "Client", Stability.Stable, Array.AsReadOnly(new string[] { "db.system.name" })),
-        new("dotnet.dns.lookup.internal", "dotnet.dns.lookup.internal", "Internal", Stability.Development, Array.AsReadOnly(new string[] {  })),
-        new("dotnet.http.connection_setup.internal", "dotnet.http.connection_setup.internal", "Internal", Stability.Development, Array.AsReadOnly(new string[] {  })),
-        new("dotnet.http.request.wait_for_connection.internal", "dotnet.http.request.wait_for_connection.internal", "Internal", Stability.Development, Array.AsReadOnly(new string[] {  })),
-        new("dotnet.socket.connect.internal", "dotnet.socket.connect.internal", "Internal", Stability.Development, Array.AsReadOnly(new string[] {  })),
-        new("dotnet.tls.handshake.internal", "dotnet.tls.handshake.internal", "Internal", Stability.Development, Array.AsReadOnly(new string[] {  })),
-        new("dynamodb.batchgetitem.client", "aws.client", "Client", Stability.Development, Array.AsReadOnly(new string[] { "rpc.system" })),
-        new("dynamodb.batchwriteitem.client", "aws.client", "Client", Stability.Development, Array.AsReadOnly(new string[] { "rpc.system" })),
-        new("dynamodb.createtable.client", "aws.client", "Client", Stability.Development, Array.AsReadOnly(new string[] { "rpc.system" })),
-        new("dynamodb.deleteitem.client", "aws.client", "Client", Stability.Development, Array.AsReadOnly(new string[] { "rpc.system" })),
-        new("dynamodb.deletetable.client", "aws.client", "Client", Stability.Development, Array.AsReadOnly(new string[] { "rpc.system" })),
-        new("dynamodb.describetable.client", "aws.client", "Client", Stability.Development, Array.AsReadOnly(new string[] { "rpc.system" })),
-        new("dynamodb.getitem.client", "aws.client", "Client", Stability.Development, Array.AsReadOnly(new string[] { "rpc.system" })),
-        new("dynamodb.listtables.client", "aws.client", "Client", Stability.Development, Array.AsReadOnly(new string[] { "rpc.system" })),
-        new("dynamodb.putitem.client", "aws.client", "Client", Stability.Development, Array.AsReadOnly(new string[] { "rpc.system" })),
-        new("dynamodb.query.client", "aws.client", "Client", Stability.Development, Array.AsReadOnly(new string[] { "rpc.system" })),
-        new("dynamodb.scan.client", "aws.client", "Client", Stability.Development, Array.AsReadOnly(new string[] { "rpc.system" })),
-        new("dynamodb.updateitem.client", "aws.client", "Client", Stability.Development, Array.AsReadOnly(new string[] { "rpc.system" })),
-        new("dynamodb.updatetable.client", "aws.client", "Client", Stability.Development, Array.AsReadOnly(new string[] { "rpc.system" })),
-        new("faas.client", "faas.client", "Client", Stability.Development, Array.AsReadOnly(new string[] { "faas.invoked_name", "faas.invoked_provider" })),
-        new("faas.datasource.server", "faas.datasource.server", "Server", Stability.Development, Array.AsReadOnly(new string[] { "faas.document.collection", "faas.document.operation", "faas.trigger" })),
-        new("faas.server", "faas.server", "Server", Stability.Development, Array.AsReadOnly(new string[] { "faas.trigger" })),
-        new("faas.timer.server", "faas.timer.server", "Server", Stability.Development, Array.AsReadOnly(new string[] { "faas.trigger" })),
+        new("azure.cosmosdb.client.operation", "db.client.operation", "Client", Stability.Development, Array.AsReadOnly(new string[] { "db.operation.name", "db.system.name" })),
+        new("azure.eventhubs.client.operation", "azure.eventhubs.client.operation", "Client", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
+        new("azure.eventhubs.client.receive", "messaging.client.receive", "Client", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
+        new("azure.eventhubs.client.send", "messaging.client.send", "Client", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
+        new("azure.eventhubs.client.settle", "messaging.client.settle", "Client", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
+        new("azure.eventhubs.consumer.process", "messaging.consumer.process", "Consumer", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
+        new("azure.eventhubs.producer.create", "messaging.producer.create", "Producer", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
+        new("azure.eventhubs.producer.send", "messaging.producer.send", "Producer", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
+        new("azure.servicebus.client.operation", "azure.servicebus.client.operation", "Client", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
+        new("azure.servicebus.client.receive", "messaging.client.receive", "Client", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
+        new("azure.servicebus.client.send", "messaging.client.send", "Client", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
+        new("azure.servicebus.client.settle", "messaging.client.settle", "Client", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
+        new("azure.servicebus.consumer.process", "messaging.consumer.process", "Consumer", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
+        new("azure.servicebus.producer.create", "messaging.producer.create", "Producer", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
+        new("azure.servicebus.producer.send", "messaging.producer.send", "Producer", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
+        new("cassandra.client.operation", "db.client.operation", "Client", Stability.Development, Array.AsReadOnly(new string[] { "db.system.name" })),
+        new("cicd.pipeline.task", "cicd.pipeline.task", "Internal", Stability.ReleaseCandidate, Array.AsReadOnly(new string[] { "cicd.pipeline.task.name", "cicd.pipeline.task.run.id", "cicd.pipeline.task.run.result", "cicd.pipeline.task.run.url.full" })),
+        new("cicd.server.pipeline.run", "cicd.server.pipeline.run", "Server", Stability.ReleaseCandidate, Array.AsReadOnly(new string[] { "cicd.pipeline.result" })),
+        new("cli.client.execute", "cli.client.execute", "Client", Stability.Development, Array.AsReadOnly(new string[] { "process.executable.name", "process.exit.code", "process.pid" })),
+        new("cli.execute", "cli.execute", "Internal", Stability.Development, Array.AsReadOnly(new string[] { "process.executable.name", "process.exit.code", "process.pid" })),
+        new("connectrpc.client.call", "rpc.client.call", "Client", Stability.Development, Array.AsReadOnly(new string[] { "rpc.system.name", "server.address" })),
+        new("connectrpc.server.call", "rpc.server.call", "Server", Stability.Development, Array.AsReadOnly(new string[] { "rpc.system.name" })),
+        new("couchdb.client.operation", "db.client.operation", "Client", Stability.Development, Array.AsReadOnly(new string[] { "db.system.name" })),
+        new("db.client.operation", "db.client.operation", "Client", Stability.Stable, Array.AsReadOnly(new string[] { "db.system.name" })),
+        new("db.client.sql.operation", "db.client.operation", "Client", Stability.Stable, Array.AsReadOnly(new string[] { "db.system.name" })),
+        new("dotnet.dns.lookup", "dotnet.dns.lookup", "Internal", Stability.Development, Array.AsReadOnly(new string[] {  })),
+        new("dotnet.http.connection_setup", "dotnet.http.connection_setup", "Internal", Stability.Development, Array.AsReadOnly(new string[] {  })),
+        new("dotnet.http.request.wait_for_connection", "dotnet.http.request.wait_for_connection", "Internal", Stability.Development, Array.AsReadOnly(new string[] {  })),
+        new("dotnet.socket.connect", "dotnet.socket.connect", "Internal", Stability.Development, Array.AsReadOnly(new string[] {  })),
+        new("dotnet.tls.handshake", "dotnet.tls.handshake", "Internal", Stability.Development, Array.AsReadOnly(new string[] {  })),
+        new("dubbo.client.call", "rpc.client.call", "Client", Stability.Stable, Array.AsReadOnly(new string[] { "rpc.method", "rpc.status_code", "rpc.system.name" })),
+        new("dubbo.server.call", "rpc.server.call", "Server", Stability.Stable, Array.AsReadOnly(new string[] { "rpc.status_code", "rpc.system.name" })),
+        new("elasticsearch.client.operation", "db.client.operation", "Client", Stability.Development, Array.AsReadOnly(new string[] { "db.operation.name", "db.system.name", "http.request.method", "url.full" })),
+        new("faas.client.invocation", "faas.client.invocation", "Client", Stability.Development, Array.AsReadOnly(new string[] { "faas.invoked_name", "faas.invoked_provider" })),
+        new("faas.server.datasource", "faas.server.datasource", "Server", Stability.Development, Array.AsReadOnly(new string[] { "faas.document.collection", "faas.document.operation", "faas.trigger" })),
+        new("faas.server.invocation", "faas.server.invocation", "Server", Stability.Development, Array.AsReadOnly(new string[] { "faas.trigger" })),
+        new("faas.server.timer", "faas.server.timer", "Server", Stability.Development, Array.AsReadOnly(new string[] { "faas.trigger" })),
+        new("gcp.pubsub.client.receive", "messaging.client.receive", "Client", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
+        new("gcp.pubsub.client.send", "messaging.client.send", "Client", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
+        new("gcp.pubsub.client.settle", "messaging.client.settle", "Client", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
+        new("gcp.pubsub.consumer.process", "messaging.consumer.process", "Consumer", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
+        new("gcp.pubsub.producer.create", "messaging.producer.create", "Producer", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
+        new("gcp.pubsub.producer.send", "messaging.producer.send", "Producer", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
         new("gen_ai.client.embeddings", "gen_ai.client.embeddings", "Client", Stability.Development, Array.AsReadOnly(new string[] { "gen_ai.operation.name", "gen_ai.provider.name" })),
         new("gen_ai.client.inference", "gen_ai.client.inference", "Client", Stability.Development, Array.AsReadOnly(new string[] { "gen_ai.operation.name", "gen_ai.provider.name" })),
         new("gen_ai.client.invoke_agent", "gen_ai.client.invoke_agent", "Client", Stability.Development, Array.AsReadOnly(new string[] { "gen_ai.operation.name" })),
@@ -10823,66 +10952,46 @@ public static class Spans
         new("gen_ai.retrieval", "gen_ai.retrieval", "Internal", Stability.Development, Array.AsReadOnly(new string[] { "gen_ai.operation.name" })),
         new("gen_ai.retrieval.client", "gen_ai.retrieval.client", "Client", Stability.Deprecated, Array.AsReadOnly(new string[] { "gen_ai.operation.name" })),
         new("gen_ai.user_speech.internal", "gen_ai.user_speech.internal", "Internal", Stability.Development, Array.AsReadOnly(new string[] { "gen_ai.operation.name" })),
-        new("graphql.server", "graphql.server", "Server", Stability.Development, Array.AsReadOnly(new string[] {  })),
-        new("http.client", "http.client", "Client", Stability.Stable, Array.AsReadOnly(new string[] { "http.request.method", "server.address", "server.port", "url.full" })),
-        new("http.server", "http.server", "Server", Stability.Stable, Array.AsReadOnly(new string[] { "http.request.method", "url.path", "url.scheme" })),
+        new("graphql.server.operation", "graphql.server.operation", "Server", Stability.Development, Array.AsReadOnly(new string[] {  })),
+        new("grpc.client.call", "rpc.client.call", "Client", Stability.Stable, Array.AsReadOnly(new string[] { "rpc.method", "rpc.status_code", "rpc.system.name", "server.address" })),
+        new("grpc.server.call", "rpc.server.call", "Server", Stability.Stable, Array.AsReadOnly(new string[] { "rpc.status_code", "rpc.system.name" })),
+        new("hbase.client.operation", "db.client.operation", "Client", Stability.Development, Array.AsReadOnly(new string[] { "db.operation.name", "db.system.name" })),
+        new("http.client.request", "http.client.request", "Client", Stability.Stable, Array.AsReadOnly(new string[] { "http.request.method", "server.address", "server.port", "url.full" })),
+        new("http.server.request", "http.server.request", "Server", Stability.Stable, Array.AsReadOnly(new string[] { "http.request.method", "url.path", "url.scheme" })),
+        new("jsonrpc.client.call", "rpc.client.call", "Client", Stability.Development, Array.AsReadOnly(new string[] { "rpc.system.name" })),
+        new("jsonrpc.server.call", "rpc.server.call", "Server", Stability.Development, Array.AsReadOnly(new string[] { "rpc.system.name" })),
+        new("kafka.client.receive", "messaging.client.receive", "Client", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
+        new("kafka.client.send", "messaging.client.send", "Client", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
+        new("kafka.client.settle", "messaging.client.settle", "Client", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
+        new("kafka.consumer.process", "messaging.consumer.process", "Consumer", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
+        new("kafka.producer.create", "messaging.producer.create", "Producer", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
+        new("kafka.producer.send", "messaging.producer.send", "Producer", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
+        new("mariadb.client.operation", "db.client.operation", "Client", Stability.Stable, Array.AsReadOnly(new string[] { "db.system.name" })),
         new("mcp.client", "mcp.client", "Client", Stability.Development, Array.AsReadOnly(new string[] { "mcp.method.name" })),
         new("mcp.server", "mcp.server", "Server", Stability.Development, Array.AsReadOnly(new string[] { "mcp.method.name" })),
-        new("messaging.aws.sns.send.producer", "messaging.send.producer", "Producer", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
-        new("messaging.aws.sqs.process.consumer", "messaging.process.consumer", "Consumer", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
-        new("messaging.aws.sqs.receive.client", "messaging.receive.client", "Client", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
-        new("messaging.aws.sqs.send.producer", "messaging.send.producer", "Producer", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
-        new("messaging.create.producer", "messaging.create.producer", "Producer", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
-        new("messaging.eventhubs.create.producer", "messaging.create.producer", "Producer", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
-        new("messaging.eventhubs.generic.client", "messaging.eventhubs.generic.client", "Client", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
-        new("messaging.eventhubs.process.consumer", "messaging.process.consumer", "Consumer", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
-        new("messaging.eventhubs.receive.client", "messaging.receive.client", "Client", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
-        new("messaging.eventhubs.send.client", "messaging.send.client", "Client", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
-        new("messaging.eventhubs.send.producer", "messaging.send.producer", "Producer", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
-        new("messaging.eventhubs.settle.client", "messaging.settle.client", "Client", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
-        new("messaging.gcp_pubsub.create.producer", "messaging.create.producer", "Producer", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
-        new("messaging.gcp_pubsub.process.consumer", "messaging.process.consumer", "Consumer", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
-        new("messaging.gcp_pubsub.receive.client", "messaging.receive.client", "Client", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
-        new("messaging.gcp_pubsub.send.client", "messaging.send.client", "Client", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
-        new("messaging.gcp_pubsub.send.producer", "messaging.send.producer", "Producer", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
-        new("messaging.gcp_pubsub.settle.client", "messaging.settle.client", "Client", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
-        new("messaging.kafka.create.producer", "messaging.create.producer", "Producer", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
-        new("messaging.kafka.process.consumer", "messaging.process.consumer", "Consumer", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
-        new("messaging.kafka.receive.client", "messaging.receive.client", "Client", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
-        new("messaging.kafka.send.client", "messaging.send.client", "Client", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
-        new("messaging.kafka.send.producer", "messaging.send.producer", "Producer", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
-        new("messaging.kafka.settle.client", "messaging.settle.client", "Client", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
-        new("messaging.process.consumer", "messaging.process.consumer", "Consumer", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
-        new("messaging.rabbitmq.process.consumer", "messaging.process.consumer", "Consumer", Stability.Development, Array.AsReadOnly(new string[] { "messaging.destination.name", "messaging.operation.name", "messaging.system.name" })),
-        new("messaging.rabbitmq.receive.client", "messaging.receive.client", "Client", Stability.Development, Array.AsReadOnly(new string[] { "messaging.destination.name", "messaging.operation.name", "messaging.system.name" })),
-        new("messaging.rabbitmq.send.producer", "messaging.send.producer", "Producer", Stability.Development, Array.AsReadOnly(new string[] { "messaging.destination.name", "messaging.operation.name", "messaging.system.name" })),
-        new("messaging.rabbitmq.settle.client", "messaging.settle.client", "Client", Stability.Development, Array.AsReadOnly(new string[] { "messaging.destination.name", "messaging.operation.name", "messaging.system.name" })),
-        new("messaging.receive.client", "messaging.receive.client", "Client", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
-        new("messaging.rocketmq.process.consumer", "messaging.process.consumer", "Consumer", Stability.Development, Array.AsReadOnly(new string[] { "messaging.consumer.group.name", "messaging.operation.name", "messaging.system.name", "rocketmq.namespace" })),
-        new("messaging.rocketmq.receive.client", "messaging.receive.client", "Client", Stability.Development, Array.AsReadOnly(new string[] { "messaging.consumer.group.name", "messaging.operation.name", "messaging.system.name", "rocketmq.namespace" })),
-        new("messaging.rocketmq.send.producer", "messaging.send.producer", "Producer", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name", "rocketmq.namespace" })),
-        new("messaging.send.client", "messaging.send.client", "Client", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
-        new("messaging.send.producer", "messaging.send.producer", "Producer", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
-        new("messaging.servicebus.create.producer", "messaging.create.producer", "Producer", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
-        new("messaging.servicebus.generic.client", "messaging.servicebus.generic.client", "Client", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
-        new("messaging.servicebus.process.consumer", "messaging.process.consumer", "Consumer", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
-        new("messaging.servicebus.receive.client", "messaging.receive.client", "Client", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
-        new("messaging.servicebus.send.client", "messaging.send.client", "Client", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
-        new("messaging.servicebus.send.producer", "messaging.send.producer", "Producer", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
-        new("messaging.servicebus.settle.client", "messaging.settle.client", "Client", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
-        new("messaging.settle.client", "messaging.settle.client", "Client", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
+        new("messaging.client.receive", "messaging.client.receive", "Client", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
+        new("messaging.client.send", "messaging.client.send", "Client", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
+        new("messaging.client.settle", "messaging.client.settle", "Client", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
+        new("messaging.consumer.process", "messaging.consumer.process", "Consumer", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
+        new("messaging.producer.create", "messaging.producer.create", "Producer", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
+        new("messaging.producer.send", "messaging.producer.send", "Producer", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" })),
+        new("microsoft.sql_server.client.operation", "db.client.operation", "Client", Stability.Stable, Array.AsReadOnly(new string[] { "db.system.name" })),
+        new("mongodb.client.operation", "db.client.operation", "Client", Stability.Development, Array.AsReadOnly(new string[] { "db.collection.name", "db.operation.name", "db.system.name" })),
+        new("mysql.client.operation", "db.client.operation", "Client", Stability.Stable, Array.AsReadOnly(new string[] { "db.system.name" })),
         new("openai.fetch_response.client", "gen_ai.fetch_response.client", "Client", Stability.Development, Array.AsReadOnly(new string[] { "gen_ai.operation.name", "gen_ai.provider.name", "gen_ai.response.id" })),
         new("openai.gen_ai.client.inference", "gen_ai.client.inference", "Client", Stability.Development, Array.AsReadOnly(new string[] { "gen_ai.operation.name", "gen_ai.provider.name", "gen_ai.request.model" })),
-        new("rpc.call.client", "rpc.call.client", "Client", Stability.Stable, Array.AsReadOnly(new string[] { "rpc.system.name" })),
-        new("rpc.call.server", "rpc.call.server", "Server", Stability.Stable, Array.AsReadOnly(new string[] { "rpc.system.name" })),
-        new("rpc.connect_rpc.call.client", "rpc.call.client", "Client", Stability.Development, Array.AsReadOnly(new string[] { "rpc.system.name", "server.address" })),
-        new("rpc.connect_rpc.call.server", "rpc.call.server", "Server", Stability.Development, Array.AsReadOnly(new string[] { "rpc.system.name" })),
-        new("rpc.dubbo.call.client", "rpc.call.client", "Client", Stability.Stable, Array.AsReadOnly(new string[] { "rpc.method", "rpc.status_code", "rpc.system.name" })),
-        new("rpc.dubbo.call.server", "rpc.call.server", "Server", Stability.Stable, Array.AsReadOnly(new string[] { "rpc.status_code", "rpc.system.name" })),
-        new("rpc.grpc.call.client", "rpc.call.client", "Client", Stability.Stable, Array.AsReadOnly(new string[] { "rpc.method", "rpc.status_code", "rpc.system.name", "server.address" })),
-        new("rpc.grpc.call.server", "rpc.call.server", "Server", Stability.Stable, Array.AsReadOnly(new string[] { "rpc.status_code", "rpc.system.name" })),
-        new("rpc.jsonrpc.call.client", "rpc.call.client", "Client", Stability.Development, Array.AsReadOnly(new string[] { "rpc.system.name" })),
-        new("rpc.jsonrpc.call.server", "rpc.call.server", "Server", Stability.Development, Array.AsReadOnly(new string[] { "rpc.system.name" })),
+        new("oracle.db.client.operation", "db.client.operation", "Client", Stability.ReleaseCandidate, Array.AsReadOnly(new string[] { "db.system.name" })),
+        new("postgresql.client.operation", "db.client.operation", "Client", Stability.Stable, Array.AsReadOnly(new string[] { "db.system.name" })),
+        new("rabbitmq.client.receive", "messaging.client.receive", "Client", Stability.Development, Array.AsReadOnly(new string[] { "messaging.destination.name", "messaging.operation.name", "messaging.system.name" })),
+        new("rabbitmq.client.settle", "messaging.client.settle", "Client", Stability.Development, Array.AsReadOnly(new string[] { "messaging.destination.name", "messaging.operation.name", "messaging.system.name" })),
+        new("rabbitmq.consumer.process", "messaging.consumer.process", "Consumer", Stability.Development, Array.AsReadOnly(new string[] { "messaging.destination.name", "messaging.operation.name", "messaging.system.name" })),
+        new("rabbitmq.producer.send", "messaging.producer.send", "Producer", Stability.Development, Array.AsReadOnly(new string[] { "messaging.destination.name", "messaging.operation.name", "messaging.system.name" })),
+        new("redis.client.operation", "db.client.operation", "Client", Stability.Development, Array.AsReadOnly(new string[] { "db.operation.name", "db.system.name" })),
+        new("rocketmq.client.receive", "messaging.client.receive", "Client", Stability.Development, Array.AsReadOnly(new string[] { "messaging.consumer.group.name", "messaging.operation.name", "messaging.system.name", "rocketmq.namespace" })),
+        new("rocketmq.consumer.process", "messaging.consumer.process", "Consumer", Stability.Development, Array.AsReadOnly(new string[] { "messaging.consumer.group.name", "messaging.operation.name", "messaging.system.name", "rocketmq.namespace" })),
+        new("rocketmq.producer.send", "messaging.producer.send", "Producer", Stability.Development, Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name", "rocketmq.namespace" })),
+        new("rpc.client.call", "rpc.client.call", "Client", Stability.Stable, Array.AsReadOnly(new string[] { "rpc.system.name" })),
+        new("rpc.server.call", "rpc.server.call", "Server", Stability.Stable, Array.AsReadOnly(new string[] { "rpc.system.name" })),
     });
     public static class A2aClient
     {
@@ -10894,14 +11003,14 @@ public static class Spans
     public static class A2aGrpcServer
     {
         public const string Id = "a2a.grpc.server";
-        public const string Name = "rpc.grpc.call.server";
+        public const string Name = "rpc.server.call";
         public const string Kind = "Server";
         public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "a2a.method.name", "rpc.status_code", "rpc.system.name" });
     }
     public static class A2aHttpServer
     {
         public const string Id = "a2a.http.server";
-        public const string Name = "http.server";
+        public const string Name = "http.server.request";
         public const string Kind = "Server";
         public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "a2a.method.name", "http.request.method", "url.path", "url.scheme" });
     }
@@ -10926,26 +11035,145 @@ public static class Spans
         public const string Kind = "Client";
         public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "aws.bedrock.guardrail.id", "gen_ai.operation.name", "gen_ai.provider.name" });
     }
-    public static class AwsClient
+    public static class AwsClientCall
     {
-        public const string Id = "aws.client";
-        public const string Name = "aws.client";
+        public const string Id = "aws.client.call";
+        public const string Name = "aws.client.call";
         public const string Kind = "Client";
         public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "rpc.system" });
     }
-    public static class AwsLambdaServer
+    public static class AwsDynamodbClientBatchgetitem
     {
-        public const string Id = "aws.lambda.server";
-        public const string Name = "faas.server";
+        public const string Id = "aws.dynamodb.client.batchgetitem";
+        public const string Name = "aws.client.call";
+        public const string Kind = "Client";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "rpc.system" });
+    }
+    public static class AwsDynamodbClientBatchwriteitem
+    {
+        public const string Id = "aws.dynamodb.client.batchwriteitem";
+        public const string Name = "aws.client.call";
+        public const string Kind = "Client";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "rpc.system" });
+    }
+    public static class AwsDynamodbClientCreatetable
+    {
+        public const string Id = "aws.dynamodb.client.createtable";
+        public const string Name = "aws.client.call";
+        public const string Kind = "Client";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "rpc.system" });
+    }
+    public static class AwsDynamodbClientDeleteitem
+    {
+        public const string Id = "aws.dynamodb.client.deleteitem";
+        public const string Name = "aws.client.call";
+        public const string Kind = "Client";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "rpc.system" });
+    }
+    public static class AwsDynamodbClientDeletetable
+    {
+        public const string Id = "aws.dynamodb.client.deletetable";
+        public const string Name = "aws.client.call";
+        public const string Kind = "Client";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "rpc.system" });
+    }
+    public static class AwsDynamodbClientDescribetable
+    {
+        public const string Id = "aws.dynamodb.client.describetable";
+        public const string Name = "aws.client.call";
+        public const string Kind = "Client";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "rpc.system" });
+    }
+    public static class AwsDynamodbClientGetitem
+    {
+        public const string Id = "aws.dynamodb.client.getitem";
+        public const string Name = "aws.client.call";
+        public const string Kind = "Client";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "rpc.system" });
+    }
+    public static class AwsDynamodbClientListtables
+    {
+        public const string Id = "aws.dynamodb.client.listtables";
+        public const string Name = "aws.client.call";
+        public const string Kind = "Client";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "rpc.system" });
+    }
+    public static class AwsDynamodbClientPutitem
+    {
+        public const string Id = "aws.dynamodb.client.putitem";
+        public const string Name = "aws.client.call";
+        public const string Kind = "Client";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "rpc.system" });
+    }
+    public static class AwsDynamodbClientQuery
+    {
+        public const string Id = "aws.dynamodb.client.query";
+        public const string Name = "aws.client.call";
+        public const string Kind = "Client";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "rpc.system" });
+    }
+    public static class AwsDynamodbClientScan
+    {
+        public const string Id = "aws.dynamodb.client.scan";
+        public const string Name = "aws.client.call";
+        public const string Kind = "Client";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "rpc.system" });
+    }
+    public static class AwsDynamodbClientUpdateitem
+    {
+        public const string Id = "aws.dynamodb.client.updateitem";
+        public const string Name = "aws.client.call";
+        public const string Kind = "Client";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "rpc.system" });
+    }
+    public static class AwsDynamodbClientUpdatetable
+    {
+        public const string Id = "aws.dynamodb.client.updatetable";
+        public const string Name = "aws.client.call";
+        public const string Kind = "Client";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "rpc.system" });
+    }
+    public static class AwsLambdaServerInvocation
+    {
+        public const string Id = "aws.lambda.server.invocation";
+        public const string Name = "faas.server.invocation";
         public const string Kind = "Server";
         public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "faas.trigger" });
     }
-    public static class AwsS3Client
+    public static class AwsS3ClientCall
     {
-        public const string Id = "aws.s3.client";
-        public const string Name = "aws.client";
+        public const string Id = "aws.s3.client.call";
+        public const string Name = "aws.client.call";
         public const string Kind = "Client";
         public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "rpc.system" });
+    }
+    public static class AwsSnsProducerSend
+    {
+        public const string Id = "aws.sns.producer.send";
+        public const string Name = "messaging.producer.send";
+        public const string Kind = "Producer";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" });
+    }
+    public static class AwsSqsClientReceive
+    {
+        public const string Id = "aws.sqs.client.receive";
+        public const string Name = "messaging.client.receive";
+        public const string Kind = "Client";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" });
+    }
+    public static class AwsSqsConsumerProcess
+    {
+        public const string Id = "aws.sqs.consumer.process";
+        public const string Name = "messaging.consumer.process";
+        public const string Kind = "Consumer";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" });
+    }
+    public static class AwsSqsProducerSend
+    {
+        public const string Id = "aws.sqs.producer.send";
+        public const string Name = "messaging.producer.send";
+        public const string Kind = "Producer";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" });
     }
     public static class AzureAiGenAiClientInference
     {
@@ -10954,285 +11182,306 @@ public static class Spans
         public const string Kind = "Client";
         public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "gen_ai.operation.name", "gen_ai.provider.name" });
     }
-    public static class AzureCosmosdbClient
+    public static class AzureCosmosdbClientOperation
     {
-        public const string Id = "azure.cosmosdb.client";
-        public const string Name = "db.client";
+        public const string Id = "azure.cosmosdb.client.operation";
+        public const string Name = "db.client.operation";
         public const string Kind = "Client";
         public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "db.operation.name", "db.system.name" });
     }
-    public static class CicdPipelineRunServer
+    public static class AzureEventhubsClientOperation
     {
-        public const string Id = "cicd.pipeline.run.server";
-        public const string Name = "cicd.pipeline.run.server";
-        public const string Kind = "Server";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "cicd.pipeline.result" });
+        public const string Id = "azure.eventhubs.client.operation";
+        public const string Name = "azure.eventhubs.client.operation";
+        public const string Kind = "Client";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" });
     }
-    public static class CicdPipelineTaskInternal
+    public static class AzureEventhubsClientReceive
     {
-        public const string Id = "cicd.pipeline.task.internal";
-        public const string Name = "cicd.pipeline.task.internal";
+        public const string Id = "azure.eventhubs.client.receive";
+        public const string Name = "messaging.client.receive";
+        public const string Kind = "Client";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" });
+    }
+    public static class AzureEventhubsClientSend
+    {
+        public const string Id = "azure.eventhubs.client.send";
+        public const string Name = "messaging.client.send";
+        public const string Kind = "Client";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" });
+    }
+    public static class AzureEventhubsClientSettle
+    {
+        public const string Id = "azure.eventhubs.client.settle";
+        public const string Name = "messaging.client.settle";
+        public const string Kind = "Client";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" });
+    }
+    public static class AzureEventhubsConsumerProcess
+    {
+        public const string Id = "azure.eventhubs.consumer.process";
+        public const string Name = "messaging.consumer.process";
+        public const string Kind = "Consumer";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" });
+    }
+    public static class AzureEventhubsProducerCreate
+    {
+        public const string Id = "azure.eventhubs.producer.create";
+        public const string Name = "messaging.producer.create";
+        public const string Kind = "Producer";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" });
+    }
+    public static class AzureEventhubsProducerSend
+    {
+        public const string Id = "azure.eventhubs.producer.send";
+        public const string Name = "messaging.producer.send";
+        public const string Kind = "Producer";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" });
+    }
+    public static class AzureServicebusClientOperation
+    {
+        public const string Id = "azure.servicebus.client.operation";
+        public const string Name = "azure.servicebus.client.operation";
+        public const string Kind = "Client";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" });
+    }
+    public static class AzureServicebusClientReceive
+    {
+        public const string Id = "azure.servicebus.client.receive";
+        public const string Name = "messaging.client.receive";
+        public const string Kind = "Client";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" });
+    }
+    public static class AzureServicebusClientSend
+    {
+        public const string Id = "azure.servicebus.client.send";
+        public const string Name = "messaging.client.send";
+        public const string Kind = "Client";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" });
+    }
+    public static class AzureServicebusClientSettle
+    {
+        public const string Id = "azure.servicebus.client.settle";
+        public const string Name = "messaging.client.settle";
+        public const string Kind = "Client";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" });
+    }
+    public static class AzureServicebusConsumerProcess
+    {
+        public const string Id = "azure.servicebus.consumer.process";
+        public const string Name = "messaging.consumer.process";
+        public const string Kind = "Consumer";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" });
+    }
+    public static class AzureServicebusProducerCreate
+    {
+        public const string Id = "azure.servicebus.producer.create";
+        public const string Name = "messaging.producer.create";
+        public const string Kind = "Producer";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" });
+    }
+    public static class AzureServicebusProducerSend
+    {
+        public const string Id = "azure.servicebus.producer.send";
+        public const string Name = "messaging.producer.send";
+        public const string Kind = "Producer";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" });
+    }
+    public static class CassandraClientOperation
+    {
+        public const string Id = "cassandra.client.operation";
+        public const string Name = "db.client.operation";
+        public const string Kind = "Client";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "db.system.name" });
+    }
+    public static class CicdPipelineTask
+    {
+        public const string Id = "cicd.pipeline.task";
+        public const string Name = "cicd.pipeline.task";
         public const string Kind = "Internal";
         public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "cicd.pipeline.task.name", "cicd.pipeline.task.run.id", "cicd.pipeline.task.run.result", "cicd.pipeline.task.run.url.full" });
     }
-    public static class CliClient
+    public static class CicdServerPipelineRun
     {
-        public const string Id = "cli.client";
-        public const string Name = "cli.client";
+        public const string Id = "cicd.server.pipeline.run";
+        public const string Name = "cicd.server.pipeline.run";
+        public const string Kind = "Server";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "cicd.pipeline.result" });
+    }
+    public static class CliClientExecute
+    {
+        public const string Id = "cli.client.execute";
+        public const string Name = "cli.client.execute";
         public const string Kind = "Client";
         public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "process.executable.name", "process.exit.code", "process.pid" });
     }
-    public static class CliInternal
+    public static class CliExecute
     {
-        public const string Id = "cli.internal";
-        public const string Name = "cli.internal";
+        public const string Id = "cli.execute";
+        public const string Name = "cli.execute";
         public const string Kind = "Internal";
         public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "process.executable.name", "process.exit.code", "process.pid" });
     }
-    public static class DbCassandraClient
+    public static class ConnectrpcClientCall
     {
-        public const string Id = "db.cassandra.client";
-        public const string Name = "db.client";
+        public const string Id = "connectrpc.client.call";
+        public const string Name = "rpc.client.call";
+        public const string Kind = "Client";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "rpc.system.name", "server.address" });
+    }
+    public static class ConnectrpcServerCall
+    {
+        public const string Id = "connectrpc.server.call";
+        public const string Name = "rpc.server.call";
+        public const string Kind = "Server";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "rpc.system.name" });
+    }
+    public static class CouchdbClientOperation
+    {
+        public const string Id = "couchdb.client.operation";
+        public const string Name = "db.client.operation";
         public const string Kind = "Client";
         public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "db.system.name" });
     }
-    public static class DbClient
+    public static class DbClientOperation
     {
-        public const string Id = "db.client";
-        public const string Name = "db.client";
+        public const string Id = "db.client.operation";
+        public const string Name = "db.client.operation";
         public const string Kind = "Client";
         public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "db.system.name" });
     }
-    public static class DbCouchdbClient
+    public static class DbClientSqlOperation
     {
-        public const string Id = "db.couchdb.client";
-        public const string Name = "db.client";
+        public const string Id = "db.client.sql.operation";
+        public const string Name = "db.client.operation";
         public const string Kind = "Client";
         public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "db.system.name" });
     }
-    public static class DbElasticsearchClient
+    public static class DotnetDnsLookup
     {
-        public const string Id = "db.elasticsearch.client";
-        public const string Name = "db.client";
+        public const string Id = "dotnet.dns.lookup";
+        public const string Name = "dotnet.dns.lookup";
+        public const string Kind = "Internal";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] {  });
+    }
+    public static class DotnetHttpConnectionSetup
+    {
+        public const string Id = "dotnet.http.connection_setup";
+        public const string Name = "dotnet.http.connection_setup";
+        public const string Kind = "Internal";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] {  });
+    }
+    public static class DotnetHttpRequestWaitForConnection
+    {
+        public const string Id = "dotnet.http.request.wait_for_connection";
+        public const string Name = "dotnet.http.request.wait_for_connection";
+        public const string Kind = "Internal";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] {  });
+    }
+    public static class DotnetSocketConnect
+    {
+        public const string Id = "dotnet.socket.connect";
+        public const string Name = "dotnet.socket.connect";
+        public const string Kind = "Internal";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] {  });
+    }
+    public static class DotnetTlsHandshake
+    {
+        public const string Id = "dotnet.tls.handshake";
+        public const string Name = "dotnet.tls.handshake";
+        public const string Kind = "Internal";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] {  });
+    }
+    public static class DubboClientCall
+    {
+        public const string Id = "dubbo.client.call";
+        public const string Name = "rpc.client.call";
+        public const string Kind = "Client";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "rpc.method", "rpc.status_code", "rpc.system.name" });
+    }
+    public static class DubboServerCall
+    {
+        public const string Id = "dubbo.server.call";
+        public const string Name = "rpc.server.call";
+        public const string Kind = "Server";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "rpc.status_code", "rpc.system.name" });
+    }
+    public static class ElasticsearchClientOperation
+    {
+        public const string Id = "elasticsearch.client.operation";
+        public const string Name = "db.client.operation";
         public const string Kind = "Client";
         public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "db.operation.name", "db.system.name", "http.request.method", "url.full" });
     }
-    public static class DbHbaseClient
+    public static class FaasClientInvocation
     {
-        public const string Id = "db.hbase.client";
-        public const string Name = "db.client";
-        public const string Kind = "Client";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "db.operation.name", "db.system.name" });
-    }
-    public static class DbMariadbClient
-    {
-        public const string Id = "db.mariadb.client";
-        public const string Name = "db.client";
-        public const string Kind = "Client";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "db.system.name" });
-    }
-    public static class DbMongodbClient
-    {
-        public const string Id = "db.mongodb.client";
-        public const string Name = "db.client";
-        public const string Kind = "Client";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "db.collection.name", "db.operation.name", "db.system.name" });
-    }
-    public static class DbMysqlClient
-    {
-        public const string Id = "db.mysql.client";
-        public const string Name = "db.client";
-        public const string Kind = "Client";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "db.system.name" });
-    }
-    public static class DbOracledbClient
-    {
-        public const string Id = "db.oracledb.client";
-        public const string Name = "db.client";
-        public const string Kind = "Client";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "db.system.name" });
-    }
-    public static class DbPostgresqlClient
-    {
-        public const string Id = "db.postgresql.client";
-        public const string Name = "db.client";
-        public const string Kind = "Client";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "db.system.name" });
-    }
-    public static class DbRedisClient
-    {
-        public const string Id = "db.redis.client";
-        public const string Name = "db.client";
-        public const string Kind = "Client";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "db.operation.name", "db.system.name" });
-    }
-    public static class DbSqlClient
-    {
-        public const string Id = "db.sql.client";
-        public const string Name = "db.client";
-        public const string Kind = "Client";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "db.system.name" });
-    }
-    public static class DbSqlServerClient
-    {
-        public const string Id = "db.sql_server.client";
-        public const string Name = "db.client";
-        public const string Kind = "Client";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "db.system.name" });
-    }
-    public static class DotnetDnsLookupInternal
-    {
-        public const string Id = "dotnet.dns.lookup.internal";
-        public const string Name = "dotnet.dns.lookup.internal";
-        public const string Kind = "Internal";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] {  });
-    }
-    public static class DotnetHttpConnectionSetupInternal
-    {
-        public const string Id = "dotnet.http.connection_setup.internal";
-        public const string Name = "dotnet.http.connection_setup.internal";
-        public const string Kind = "Internal";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] {  });
-    }
-    public static class DotnetHttpRequestWaitForConnectionInternal
-    {
-        public const string Id = "dotnet.http.request.wait_for_connection.internal";
-        public const string Name = "dotnet.http.request.wait_for_connection.internal";
-        public const string Kind = "Internal";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] {  });
-    }
-    public static class DotnetSocketConnectInternal
-    {
-        public const string Id = "dotnet.socket.connect.internal";
-        public const string Name = "dotnet.socket.connect.internal";
-        public const string Kind = "Internal";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] {  });
-    }
-    public static class DotnetTlsHandshakeInternal
-    {
-        public const string Id = "dotnet.tls.handshake.internal";
-        public const string Name = "dotnet.tls.handshake.internal";
-        public const string Kind = "Internal";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] {  });
-    }
-    public static class DynamodbBatchgetitemClient
-    {
-        public const string Id = "dynamodb.batchgetitem.client";
-        public const string Name = "aws.client";
-        public const string Kind = "Client";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "rpc.system" });
-    }
-    public static class DynamodbBatchwriteitemClient
-    {
-        public const string Id = "dynamodb.batchwriteitem.client";
-        public const string Name = "aws.client";
-        public const string Kind = "Client";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "rpc.system" });
-    }
-    public static class DynamodbCreatetableClient
-    {
-        public const string Id = "dynamodb.createtable.client";
-        public const string Name = "aws.client";
-        public const string Kind = "Client";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "rpc.system" });
-    }
-    public static class DynamodbDeleteitemClient
-    {
-        public const string Id = "dynamodb.deleteitem.client";
-        public const string Name = "aws.client";
-        public const string Kind = "Client";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "rpc.system" });
-    }
-    public static class DynamodbDeletetableClient
-    {
-        public const string Id = "dynamodb.deletetable.client";
-        public const string Name = "aws.client";
-        public const string Kind = "Client";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "rpc.system" });
-    }
-    public static class DynamodbDescribetableClient
-    {
-        public const string Id = "dynamodb.describetable.client";
-        public const string Name = "aws.client";
-        public const string Kind = "Client";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "rpc.system" });
-    }
-    public static class DynamodbGetitemClient
-    {
-        public const string Id = "dynamodb.getitem.client";
-        public const string Name = "aws.client";
-        public const string Kind = "Client";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "rpc.system" });
-    }
-    public static class DynamodbListtablesClient
-    {
-        public const string Id = "dynamodb.listtables.client";
-        public const string Name = "aws.client";
-        public const string Kind = "Client";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "rpc.system" });
-    }
-    public static class DynamodbPutitemClient
-    {
-        public const string Id = "dynamodb.putitem.client";
-        public const string Name = "aws.client";
-        public const string Kind = "Client";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "rpc.system" });
-    }
-    public static class DynamodbQueryClient
-    {
-        public const string Id = "dynamodb.query.client";
-        public const string Name = "aws.client";
-        public const string Kind = "Client";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "rpc.system" });
-    }
-    public static class DynamodbScanClient
-    {
-        public const string Id = "dynamodb.scan.client";
-        public const string Name = "aws.client";
-        public const string Kind = "Client";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "rpc.system" });
-    }
-    public static class DynamodbUpdateitemClient
-    {
-        public const string Id = "dynamodb.updateitem.client";
-        public const string Name = "aws.client";
-        public const string Kind = "Client";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "rpc.system" });
-    }
-    public static class DynamodbUpdatetableClient
-    {
-        public const string Id = "dynamodb.updatetable.client";
-        public const string Name = "aws.client";
-        public const string Kind = "Client";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "rpc.system" });
-    }
-    public static class FaasClient
-    {
-        public const string Id = "faas.client";
-        public const string Name = "faas.client";
+        public const string Id = "faas.client.invocation";
+        public const string Name = "faas.client.invocation";
         public const string Kind = "Client";
         public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "faas.invoked_name", "faas.invoked_provider" });
     }
-    public static class FaasDatasourceServer
+    public static class FaasServerDatasource
     {
-        public const string Id = "faas.datasource.server";
-        public const string Name = "faas.datasource.server";
+        public const string Id = "faas.server.datasource";
+        public const string Name = "faas.server.datasource";
         public const string Kind = "Server";
         public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "faas.document.collection", "faas.document.operation", "faas.trigger" });
     }
-    public static class FaasServer
+    public static class FaasServerInvocation
     {
-        public const string Id = "faas.server";
-        public const string Name = "faas.server";
+        public const string Id = "faas.server.invocation";
+        public const string Name = "faas.server.invocation";
         public const string Kind = "Server";
         public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "faas.trigger" });
     }
-    public static class FaasTimerServer
+    public static class FaasServerTimer
     {
-        public const string Id = "faas.timer.server";
-        public const string Name = "faas.timer.server";
+        public const string Id = "faas.server.timer";
+        public const string Name = "faas.server.timer";
         public const string Kind = "Server";
         public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "faas.trigger" });
+    }
+    public static class GcpPubsubClientReceive
+    {
+        public const string Id = "gcp.pubsub.client.receive";
+        public const string Name = "messaging.client.receive";
+        public const string Kind = "Client";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" });
+    }
+    public static class GcpPubsubClientSend
+    {
+        public const string Id = "gcp.pubsub.client.send";
+        public const string Name = "messaging.client.send";
+        public const string Kind = "Client";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" });
+    }
+    public static class GcpPubsubClientSettle
+    {
+        public const string Id = "gcp.pubsub.client.settle";
+        public const string Name = "messaging.client.settle";
+        public const string Kind = "Client";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" });
+    }
+    public static class GcpPubsubConsumerProcess
+    {
+        public const string Id = "gcp.pubsub.consumer.process";
+        public const string Name = "messaging.consumer.process";
+        public const string Kind = "Consumer";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" });
+    }
+    public static class GcpPubsubProducerCreate
+    {
+        public const string Id = "gcp.pubsub.producer.create";
+        public const string Name = "messaging.producer.create";
+        public const string Kind = "Producer";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" });
+    }
+    public static class GcpPubsubProducerSend
+    {
+        public const string Id = "gcp.pubsub.producer.send";
+        public const string Name = "messaging.producer.send";
+        public const string Kind = "Producer";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" });
     }
     public static class GenAiClientEmbeddings
     {
@@ -11354,26 +11603,110 @@ public static class Spans
         public const string Kind = "Internal";
         public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "gen_ai.operation.name" });
     }
-    public static class GraphqlServer
+    public static class GraphqlServerOperation
     {
-        public const string Id = "graphql.server";
-        public const string Name = "graphql.server";
+        public const string Id = "graphql.server.operation";
+        public const string Name = "graphql.server.operation";
         public const string Kind = "Server";
         public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] {  });
     }
-    public static class HttpClient
+    public static class GrpcClientCall
     {
-        public const string Id = "http.client";
-        public const string Name = "http.client";
+        public const string Id = "grpc.client.call";
+        public const string Name = "rpc.client.call";
+        public const string Kind = "Client";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "rpc.method", "rpc.status_code", "rpc.system.name", "server.address" });
+    }
+    public static class GrpcServerCall
+    {
+        public const string Id = "grpc.server.call";
+        public const string Name = "rpc.server.call";
+        public const string Kind = "Server";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "rpc.status_code", "rpc.system.name" });
+    }
+    public static class HbaseClientOperation
+    {
+        public const string Id = "hbase.client.operation";
+        public const string Name = "db.client.operation";
+        public const string Kind = "Client";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "db.operation.name", "db.system.name" });
+    }
+    public static class HttpClientRequest
+    {
+        public const string Id = "http.client.request";
+        public const string Name = "http.client.request";
         public const string Kind = "Client";
         public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "http.request.method", "server.address", "server.port", "url.full" });
     }
-    public static class HttpServer
+    public static class HttpServerRequest
     {
-        public const string Id = "http.server";
-        public const string Name = "http.server";
+        public const string Id = "http.server.request";
+        public const string Name = "http.server.request";
         public const string Kind = "Server";
         public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "http.request.method", "url.path", "url.scheme" });
+    }
+    public static class JsonrpcClientCall
+    {
+        public const string Id = "jsonrpc.client.call";
+        public const string Name = "rpc.client.call";
+        public const string Kind = "Client";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "rpc.system.name" });
+    }
+    public static class JsonrpcServerCall
+    {
+        public const string Id = "jsonrpc.server.call";
+        public const string Name = "rpc.server.call";
+        public const string Kind = "Server";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "rpc.system.name" });
+    }
+    public static class KafkaClientReceive
+    {
+        public const string Id = "kafka.client.receive";
+        public const string Name = "messaging.client.receive";
+        public const string Kind = "Client";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" });
+    }
+    public static class KafkaClientSend
+    {
+        public const string Id = "kafka.client.send";
+        public const string Name = "messaging.client.send";
+        public const string Kind = "Client";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" });
+    }
+    public static class KafkaClientSettle
+    {
+        public const string Id = "kafka.client.settle";
+        public const string Name = "messaging.client.settle";
+        public const string Kind = "Client";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" });
+    }
+    public static class KafkaConsumerProcess
+    {
+        public const string Id = "kafka.consumer.process";
+        public const string Name = "messaging.consumer.process";
+        public const string Kind = "Consumer";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" });
+    }
+    public static class KafkaProducerCreate
+    {
+        public const string Id = "kafka.producer.create";
+        public const string Name = "messaging.producer.create";
+        public const string Kind = "Producer";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" });
+    }
+    public static class KafkaProducerSend
+    {
+        public const string Id = "kafka.producer.send";
+        public const string Name = "messaging.producer.send";
+        public const string Kind = "Producer";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" });
+    }
+    public static class MariadbClientOperation
+    {
+        public const string Id = "mariadb.client.operation";
+        public const string Name = "db.client.operation";
+        public const string Kind = "Client";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "db.system.name" });
     }
     public static class McpClient
     {
@@ -11389,306 +11722,68 @@ public static class Spans
         public const string Kind = "Server";
         public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "mcp.method.name" });
     }
-    public static class MessagingAwsSnsSendProducer
+    public static class MessagingClientReceive
     {
-        public const string Id = "messaging.aws.sns.send.producer";
-        public const string Name = "messaging.send.producer";
-        public const string Kind = "Producer";
+        public const string Id = "messaging.client.receive";
+        public const string Name = "messaging.client.receive";
+        public const string Kind = "Client";
         public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" });
     }
-    public static class MessagingAwsSqsProcessConsumer
+    public static class MessagingClientSend
     {
-        public const string Id = "messaging.aws.sqs.process.consumer";
-        public const string Name = "messaging.process.consumer";
+        public const string Id = "messaging.client.send";
+        public const string Name = "messaging.client.send";
+        public const string Kind = "Client";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" });
+    }
+    public static class MessagingClientSettle
+    {
+        public const string Id = "messaging.client.settle";
+        public const string Name = "messaging.client.settle";
+        public const string Kind = "Client";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" });
+    }
+    public static class MessagingConsumerProcess
+    {
+        public const string Id = "messaging.consumer.process";
+        public const string Name = "messaging.consumer.process";
         public const string Kind = "Consumer";
         public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" });
     }
-    public static class MessagingAwsSqsReceiveClient
+    public static class MessagingProducerCreate
     {
-        public const string Id = "messaging.aws.sqs.receive.client";
-        public const string Name = "messaging.receive.client";
-        public const string Kind = "Client";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" });
-    }
-    public static class MessagingAwsSqsSendProducer
-    {
-        public const string Id = "messaging.aws.sqs.send.producer";
-        public const string Name = "messaging.send.producer";
+        public const string Id = "messaging.producer.create";
+        public const string Name = "messaging.producer.create";
         public const string Kind = "Producer";
         public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" });
     }
-    public static class MessagingCreateProducer
+    public static class MessagingProducerSend
     {
-        public const string Id = "messaging.create.producer";
-        public const string Name = "messaging.create.producer";
+        public const string Id = "messaging.producer.send";
+        public const string Name = "messaging.producer.send";
         public const string Kind = "Producer";
         public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" });
     }
-    public static class MessagingEventhubsCreateProducer
+    public static class MicrosoftSqlServerClientOperation
     {
-        public const string Id = "messaging.eventhubs.create.producer";
-        public const string Name = "messaging.create.producer";
-        public const string Kind = "Producer";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" });
-    }
-    public static class MessagingEventhubsGenericClient
-    {
-        public const string Id = "messaging.eventhubs.generic.client";
-        public const string Name = "messaging.eventhubs.generic.client";
+        public const string Id = "microsoft.sql_server.client.operation";
+        public const string Name = "db.client.operation";
         public const string Kind = "Client";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" });
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "db.system.name" });
     }
-    public static class MessagingEventhubsProcessConsumer
+    public static class MongodbClientOperation
     {
-        public const string Id = "messaging.eventhubs.process.consumer";
-        public const string Name = "messaging.process.consumer";
-        public const string Kind = "Consumer";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" });
-    }
-    public static class MessagingEventhubsReceiveClient
-    {
-        public const string Id = "messaging.eventhubs.receive.client";
-        public const string Name = "messaging.receive.client";
+        public const string Id = "mongodb.client.operation";
+        public const string Name = "db.client.operation";
         public const string Kind = "Client";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" });
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "db.collection.name", "db.operation.name", "db.system.name" });
     }
-    public static class MessagingEventhubsSendClient
+    public static class MysqlClientOperation
     {
-        public const string Id = "messaging.eventhubs.send.client";
-        public const string Name = "messaging.send.client";
+        public const string Id = "mysql.client.operation";
+        public const string Name = "db.client.operation";
         public const string Kind = "Client";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" });
-    }
-    public static class MessagingEventhubsSendProducer
-    {
-        public const string Id = "messaging.eventhubs.send.producer";
-        public const string Name = "messaging.send.producer";
-        public const string Kind = "Producer";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" });
-    }
-    public static class MessagingEventhubsSettleClient
-    {
-        public const string Id = "messaging.eventhubs.settle.client";
-        public const string Name = "messaging.settle.client";
-        public const string Kind = "Client";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" });
-    }
-    public static class MessagingGcpPubsubCreateProducer
-    {
-        public const string Id = "messaging.gcp_pubsub.create.producer";
-        public const string Name = "messaging.create.producer";
-        public const string Kind = "Producer";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" });
-    }
-    public static class MessagingGcpPubsubProcessConsumer
-    {
-        public const string Id = "messaging.gcp_pubsub.process.consumer";
-        public const string Name = "messaging.process.consumer";
-        public const string Kind = "Consumer";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" });
-    }
-    public static class MessagingGcpPubsubReceiveClient
-    {
-        public const string Id = "messaging.gcp_pubsub.receive.client";
-        public const string Name = "messaging.receive.client";
-        public const string Kind = "Client";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" });
-    }
-    public static class MessagingGcpPubsubSendClient
-    {
-        public const string Id = "messaging.gcp_pubsub.send.client";
-        public const string Name = "messaging.send.client";
-        public const string Kind = "Client";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" });
-    }
-    public static class MessagingGcpPubsubSendProducer
-    {
-        public const string Id = "messaging.gcp_pubsub.send.producer";
-        public const string Name = "messaging.send.producer";
-        public const string Kind = "Producer";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" });
-    }
-    public static class MessagingGcpPubsubSettleClient
-    {
-        public const string Id = "messaging.gcp_pubsub.settle.client";
-        public const string Name = "messaging.settle.client";
-        public const string Kind = "Client";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" });
-    }
-    public static class MessagingKafkaCreateProducer
-    {
-        public const string Id = "messaging.kafka.create.producer";
-        public const string Name = "messaging.create.producer";
-        public const string Kind = "Producer";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" });
-    }
-    public static class MessagingKafkaProcessConsumer
-    {
-        public const string Id = "messaging.kafka.process.consumer";
-        public const string Name = "messaging.process.consumer";
-        public const string Kind = "Consumer";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" });
-    }
-    public static class MessagingKafkaReceiveClient
-    {
-        public const string Id = "messaging.kafka.receive.client";
-        public const string Name = "messaging.receive.client";
-        public const string Kind = "Client";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" });
-    }
-    public static class MessagingKafkaSendClient
-    {
-        public const string Id = "messaging.kafka.send.client";
-        public const string Name = "messaging.send.client";
-        public const string Kind = "Client";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" });
-    }
-    public static class MessagingKafkaSendProducer
-    {
-        public const string Id = "messaging.kafka.send.producer";
-        public const string Name = "messaging.send.producer";
-        public const string Kind = "Producer";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" });
-    }
-    public static class MessagingKafkaSettleClient
-    {
-        public const string Id = "messaging.kafka.settle.client";
-        public const string Name = "messaging.settle.client";
-        public const string Kind = "Client";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" });
-    }
-    public static class MessagingProcessConsumer
-    {
-        public const string Id = "messaging.process.consumer";
-        public const string Name = "messaging.process.consumer";
-        public const string Kind = "Consumer";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" });
-    }
-    public static class MessagingRabbitmqProcessConsumer
-    {
-        public const string Id = "messaging.rabbitmq.process.consumer";
-        public const string Name = "messaging.process.consumer";
-        public const string Kind = "Consumer";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.destination.name", "messaging.operation.name", "messaging.system.name" });
-    }
-    public static class MessagingRabbitmqReceiveClient
-    {
-        public const string Id = "messaging.rabbitmq.receive.client";
-        public const string Name = "messaging.receive.client";
-        public const string Kind = "Client";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.destination.name", "messaging.operation.name", "messaging.system.name" });
-    }
-    public static class MessagingRabbitmqSendProducer
-    {
-        public const string Id = "messaging.rabbitmq.send.producer";
-        public const string Name = "messaging.send.producer";
-        public const string Kind = "Producer";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.destination.name", "messaging.operation.name", "messaging.system.name" });
-    }
-    public static class MessagingRabbitmqSettleClient
-    {
-        public const string Id = "messaging.rabbitmq.settle.client";
-        public const string Name = "messaging.settle.client";
-        public const string Kind = "Client";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.destination.name", "messaging.operation.name", "messaging.system.name" });
-    }
-    public static class MessagingReceiveClient
-    {
-        public const string Id = "messaging.receive.client";
-        public const string Name = "messaging.receive.client";
-        public const string Kind = "Client";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" });
-    }
-    public static class MessagingRocketmqProcessConsumer
-    {
-        public const string Id = "messaging.rocketmq.process.consumer";
-        public const string Name = "messaging.process.consumer";
-        public const string Kind = "Consumer";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.consumer.group.name", "messaging.operation.name", "messaging.system.name", "rocketmq.namespace" });
-    }
-    public static class MessagingRocketmqReceiveClient
-    {
-        public const string Id = "messaging.rocketmq.receive.client";
-        public const string Name = "messaging.receive.client";
-        public const string Kind = "Client";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.consumer.group.name", "messaging.operation.name", "messaging.system.name", "rocketmq.namespace" });
-    }
-    public static class MessagingRocketmqSendProducer
-    {
-        public const string Id = "messaging.rocketmq.send.producer";
-        public const string Name = "messaging.send.producer";
-        public const string Kind = "Producer";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name", "rocketmq.namespace" });
-    }
-    public static class MessagingSendClient
-    {
-        public const string Id = "messaging.send.client";
-        public const string Name = "messaging.send.client";
-        public const string Kind = "Client";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" });
-    }
-    public static class MessagingSendProducer
-    {
-        public const string Id = "messaging.send.producer";
-        public const string Name = "messaging.send.producer";
-        public const string Kind = "Producer";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" });
-    }
-    public static class MessagingServicebusCreateProducer
-    {
-        public const string Id = "messaging.servicebus.create.producer";
-        public const string Name = "messaging.create.producer";
-        public const string Kind = "Producer";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" });
-    }
-    public static class MessagingServicebusGenericClient
-    {
-        public const string Id = "messaging.servicebus.generic.client";
-        public const string Name = "messaging.servicebus.generic.client";
-        public const string Kind = "Client";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" });
-    }
-    public static class MessagingServicebusProcessConsumer
-    {
-        public const string Id = "messaging.servicebus.process.consumer";
-        public const string Name = "messaging.process.consumer";
-        public const string Kind = "Consumer";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" });
-    }
-    public static class MessagingServicebusReceiveClient
-    {
-        public const string Id = "messaging.servicebus.receive.client";
-        public const string Name = "messaging.receive.client";
-        public const string Kind = "Client";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" });
-    }
-    public static class MessagingServicebusSendClient
-    {
-        public const string Id = "messaging.servicebus.send.client";
-        public const string Name = "messaging.send.client";
-        public const string Kind = "Client";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" });
-    }
-    public static class MessagingServicebusSendProducer
-    {
-        public const string Id = "messaging.servicebus.send.producer";
-        public const string Name = "messaging.send.producer";
-        public const string Kind = "Producer";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" });
-    }
-    public static class MessagingServicebusSettleClient
-    {
-        public const string Id = "messaging.servicebus.settle.client";
-        public const string Name = "messaging.settle.client";
-        public const string Kind = "Client";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" });
-    }
-    public static class MessagingSettleClient
-    {
-        public const string Id = "messaging.settle.client";
-        public const string Name = "messaging.settle.client";
-        public const string Kind = "Client";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name" });
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "db.system.name" });
     }
     public static class OpenaiFetchResponseClient
     {
@@ -11704,73 +11799,87 @@ public static class Spans
         public const string Kind = "Client";
         public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "gen_ai.operation.name", "gen_ai.provider.name", "gen_ai.request.model" });
     }
-    public static class RpcCallClient
+    public static class OracleDbClientOperation
     {
-        public const string Id = "rpc.call.client";
-        public const string Name = "rpc.call.client";
+        public const string Id = "oracle.db.client.operation";
+        public const string Name = "db.client.operation";
+        public const string Kind = "Client";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "db.system.name" });
+    }
+    public static class PostgresqlClientOperation
+    {
+        public const string Id = "postgresql.client.operation";
+        public const string Name = "db.client.operation";
+        public const string Kind = "Client";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "db.system.name" });
+    }
+    public static class RabbitmqClientReceive
+    {
+        public const string Id = "rabbitmq.client.receive";
+        public const string Name = "messaging.client.receive";
+        public const string Kind = "Client";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.destination.name", "messaging.operation.name", "messaging.system.name" });
+    }
+    public static class RabbitmqClientSettle
+    {
+        public const string Id = "rabbitmq.client.settle";
+        public const string Name = "messaging.client.settle";
+        public const string Kind = "Client";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.destination.name", "messaging.operation.name", "messaging.system.name" });
+    }
+    public static class RabbitmqConsumerProcess
+    {
+        public const string Id = "rabbitmq.consumer.process";
+        public const string Name = "messaging.consumer.process";
+        public const string Kind = "Consumer";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.destination.name", "messaging.operation.name", "messaging.system.name" });
+    }
+    public static class RabbitmqProducerSend
+    {
+        public const string Id = "rabbitmq.producer.send";
+        public const string Name = "messaging.producer.send";
+        public const string Kind = "Producer";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.destination.name", "messaging.operation.name", "messaging.system.name" });
+    }
+    public static class RedisClientOperation
+    {
+        public const string Id = "redis.client.operation";
+        public const string Name = "db.client.operation";
+        public const string Kind = "Client";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "db.operation.name", "db.system.name" });
+    }
+    public static class RocketmqClientReceive
+    {
+        public const string Id = "rocketmq.client.receive";
+        public const string Name = "messaging.client.receive";
+        public const string Kind = "Client";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.consumer.group.name", "messaging.operation.name", "messaging.system.name", "rocketmq.namespace" });
+    }
+    public static class RocketmqConsumerProcess
+    {
+        public const string Id = "rocketmq.consumer.process";
+        public const string Name = "messaging.consumer.process";
+        public const string Kind = "Consumer";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.consumer.group.name", "messaging.operation.name", "messaging.system.name", "rocketmq.namespace" });
+    }
+    public static class RocketmqProducerSend
+    {
+        public const string Id = "rocketmq.producer.send";
+        public const string Name = "messaging.producer.send";
+        public const string Kind = "Producer";
+        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "messaging.operation.name", "messaging.system.name", "rocketmq.namespace" });
+    }
+    public static class RpcClientCall
+    {
+        public const string Id = "rpc.client.call";
+        public const string Name = "rpc.client.call";
         public const string Kind = "Client";
         public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "rpc.system.name" });
     }
-    public static class RpcCallServer
+    public static class RpcServerCall
     {
-        public const string Id = "rpc.call.server";
-        public const string Name = "rpc.call.server";
-        public const string Kind = "Server";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "rpc.system.name" });
-    }
-    public static class RpcConnectRpcCallClient
-    {
-        public const string Id = "rpc.connect_rpc.call.client";
-        public const string Name = "rpc.call.client";
-        public const string Kind = "Client";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "rpc.system.name", "server.address" });
-    }
-    public static class RpcConnectRpcCallServer
-    {
-        public const string Id = "rpc.connect_rpc.call.server";
-        public const string Name = "rpc.call.server";
-        public const string Kind = "Server";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "rpc.system.name" });
-    }
-    public static class RpcDubboCallClient
-    {
-        public const string Id = "rpc.dubbo.call.client";
-        public const string Name = "rpc.call.client";
-        public const string Kind = "Client";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "rpc.method", "rpc.status_code", "rpc.system.name" });
-    }
-    public static class RpcDubboCallServer
-    {
-        public const string Id = "rpc.dubbo.call.server";
-        public const string Name = "rpc.call.server";
-        public const string Kind = "Server";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "rpc.status_code", "rpc.system.name" });
-    }
-    public static class RpcGrpcCallClient
-    {
-        public const string Id = "rpc.grpc.call.client";
-        public const string Name = "rpc.call.client";
-        public const string Kind = "Client";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "rpc.method", "rpc.status_code", "rpc.system.name", "server.address" });
-    }
-    public static class RpcGrpcCallServer
-    {
-        public const string Id = "rpc.grpc.call.server";
-        public const string Name = "rpc.call.server";
-        public const string Kind = "Server";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "rpc.status_code", "rpc.system.name" });
-    }
-    public static class RpcJsonrpcCallClient
-    {
-        public const string Id = "rpc.jsonrpc.call.client";
-        public const string Name = "rpc.call.client";
-        public const string Kind = "Client";
-        public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "rpc.system.name" });
-    }
-    public static class RpcJsonrpcCallServer
-    {
-        public const string Id = "rpc.jsonrpc.call.server";
-        public const string Name = "rpc.call.server";
+        public const string Id = "rpc.server.call";
+        public const string Name = "rpc.server.call";
         public const string Kind = "Server";
         public static IReadOnlyList<string> RequiredAttributes { get; } = Array.AsReadOnly(new string[] { "rpc.system.name" });
     }
@@ -11780,15 +11889,9 @@ public static class Events
 {
     public static IReadOnlyList<EventDefinition> All { get; } = Array.AsReadOnly(new EventDefinition[]
     {
-        new("app.crash", Stability.Development),
-        new("app.jank", Stability.Development),
-        new("app.screen.click", Stability.Development),
-        new("app.widget.click", Stability.Development),
         new("az.resource.log", Stability.Deprecated),
         new("azure.resource.log", Stability.Development),
-        new("browser.web_vital", Stability.Development),
         new("db.client.operation.exception", Stability.Development),
-        new("device.app.lifecycle", Stability.Development),
         new("exception", Stability.Stable),
         new("faas.invocation.exception", Stability.Development),
         new("feature_flag.evaluation", Stability.ReleaseCandidate),
@@ -11813,29 +11916,7 @@ public static class Events
         new("rpc.client.call.exception", Stability.Development),
         new("rpc.message", Stability.Deprecated),
         new("rpc.server.call.exception", Stability.Development),
-        new("session.end", Stability.Development),
-        new("session.start", Stability.Development),
     });
-    public static class AppCrash
-    {
-        public const string Name = "app.crash";
-        public const Stability Stability = global::Nami.SemanticConventions.Stability.Development;
-    }
-    public static class AppJank
-    {
-        public const string Name = "app.jank";
-        public const Stability Stability = global::Nami.SemanticConventions.Stability.Development;
-    }
-    public static class AppScreenClick
-    {
-        public const string Name = "app.screen.click";
-        public const Stability Stability = global::Nami.SemanticConventions.Stability.Development;
-    }
-    public static class AppWidgetClick
-    {
-        public const string Name = "app.widget.click";
-        public const Stability Stability = global::Nami.SemanticConventions.Stability.Development;
-    }
     [Obsolete("Replaced by azure.resource.log.")]
     public static class AzResourceLog
     {
@@ -11847,19 +11928,9 @@ public static class Events
         public const string Name = "azure.resource.log";
         public const Stability Stability = global::Nami.SemanticConventions.Stability.Development;
     }
-    public static class BrowserWebVital
-    {
-        public const string Name = "browser.web_vital";
-        public const Stability Stability = global::Nami.SemanticConventions.Stability.Development;
-    }
     public static class DbClientOperationException
     {
         public const string Name = "db.client.operation.exception";
-        public const Stability Stability = global::Nami.SemanticConventions.Stability.Development;
-    }
-    public static class DeviceAppLifecycle
-    {
-        public const string Name = "device.app.lifecycle";
         public const Stability Stability = global::Nami.SemanticConventions.Stability.Development;
     }
     public static class Exception
@@ -11983,16 +12054,6 @@ public static class Events
         public const string Name = "rpc.server.call.exception";
         public const Stability Stability = global::Nami.SemanticConventions.Stability.Development;
     }
-    public static class SessionEnd
-    {
-        public const string Name = "session.end";
-        public const Stability Stability = global::Nami.SemanticConventions.Stability.Development;
-    }
-    public static class SessionStart
-    {
-        public const string Name = "session.start";
-        public const Stability Stability = global::Nami.SemanticConventions.Stability.Development;
-    }
 }
 
 public static class CollectorSemanticAttributeCatalog
@@ -12000,7 +12061,9 @@ public static class CollectorSemanticAttributeCatalog
     public const string InstrumentationScope = "nami.collector";
     public const string ServiceName = ServiceAttributes.Name;
     public const string ServiceVersion = ServiceAttributes.Version;
-    public const string SessionId = SessionAttributes.Id;
+    // session.id moved from core to the Client-Side semantic conventions repository in core v1.46.0;
+    // Claude Code and client OTLP emitters still send this key.
+    public const string SessionId = "session.id";
     public const string NamiProjectId = NamiAttributes.ProjectId;
     public const string NamiAttributeKey = NamiAttributes.AttributeKey;
     public const string NamiAttributeNamespace = NamiAttributes.AttributeNamespace;
