@@ -239,6 +239,6 @@ internal static partial class OtlpTracesLog
 
 internal static partial class OtlpTransportLog
 {
-    [LoggerMessage(Level = LogLevel.Debug, Message = "OTLP {Signal} request body was incomplete or timed out (HTTP {StatusCode}).")]
+    [LoggerMessage(Level = LogLevel.Debug, Message = "OTLP {Signal} request body was incomplete or timed out (HTTP {StatusCode})")]
     public static partial void IncompleteRequestBody(ILogger logger, string signal, int statusCode);
 }
