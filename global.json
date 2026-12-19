@@ -5,7 +5,7 @@
     "allowPrerelease": true
   },
   "msbuild-sdks": {
-    "ANcpLua.NET.Sdk": "6.2.16",
+    "ANcpLua.NET.Sdk": "6.2.17",
     "Microsoft.VisualStudio.JavaScript.Sdk": "1.0.7784132",
     "MSTest.Sdk": "4.5.3"
   },
