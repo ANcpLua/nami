@@ -481,7 +481,7 @@ try {
     // 32 tool calls wait in the engine: the host's own limit (ENGINE_LIMITS.max_pending).
     const host = await startHost("holding");
     const aborts = Array.from({ length: 32 }, () => new AbortController());
-    const calls = aborts.map(controller => toolCall(host.url, controller.signal).then(toolResult, (error: Error) => error.name));
+    const calls = aborts.map(controller => toolCall(host.url, controller.signal).then(toolResult).catch((error: Error) => error.name));
     const allWaiting = await observed(async () => (await lines("calls")).length === 32);
     if (scenario === "busy") {
       const health = await healthOf(host.url);
@@ -534,7 +534,7 @@ try {
       let hammering = true;
       const later: ReturnType<typeof probe>[] = [];
       const hammer = (async () => { while (hammering) { later.push(probe()); await sleep(10); } })();
-      const calls = Array.from({ length: 32 }, () => toolCall(host.url).then(toolResult, (error: Error) => error.name));
+      const calls = Array.from({ length: 32 }, () => toolCall(host.url).then(toolResult).catch((error: Error) => error.name));
       const callsForwarded = await observed(async () => (await lines("calls")).length === 32);
       const callFrames = (await lines("calls")).length;
       await writeFile(join(state, "release"), "release");
