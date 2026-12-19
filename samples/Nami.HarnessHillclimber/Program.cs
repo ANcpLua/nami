@@ -188,7 +188,7 @@ internal static partial class HillclimbLog
         EventId = 1,
         Level = LogLevel.Warning,
         Message =
-            "No <instructions> block found in v0 prompt-cutter output; falling back to default tightened prompt.")]
+            "No <instructions> block found in v0 prompt-cutter output; falling back to default tightened prompt")]
     public static partial void CandidateExtractionFallback(ILogger logger);
 
     [LoggerMessage(
