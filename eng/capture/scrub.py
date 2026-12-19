@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.12"
-# dependencies = ["opentelemetry-proto==1.45.2"]
+# dependencies = ["opentelemetry-proto==1.46.2"]
 # ///
 """Turns a raw capture of eng/capture/capture.sh into the scrubbed fixture.
 
