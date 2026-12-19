@@ -1,5 +1,51 @@
 # Registry changes
 
+## 0.5.0 — 2026-12-19 (Core v1.46.0, GenAI 7b535d4a, Weaver 0.30.0)
+
+- Core: `open-telemetry/semantic-conventions` tag `v1.46.0`, commit
+  `e89c49e8010fc5e370b25dbd0b0e038b0bab21e2` (was `v1.45.0`,
+  `fb30ca17193b551473b1f43c315482918ab6987c`). Core's `model/manifest.yaml` now declares
+  `https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev` (using the `semconv-dev/` prefix
+  introduced in semantic-conventions 4221), so `generate.py` reads the core schema URL from the
+  pinned core manifest just as it does for GenAI.
+- GenAI: `open-telemetry/semantic-conventions-genai` commit
+  `7b535d4aa23e6d1996b55bf1f40064a6caaace09` (was
+  `c88deb2806025eff4778cf9e5ab09994072f0c47`), importing core `v1.46.0` (GenAI 846), updating
+  `a2a.grpc.server` to refine `rpc.server.call` directly instead of `grpc.server.call` (GenAI 867),
+  upgrading upstream GenAI to Weaver `0.30.0` (GenAI 883), and adding the 7 `*_ref` unbounded
+  payload reference attributes (GenAI 704).
+- Weaver: `0.30.0` (upgraded from `0.29.0`).
+- `weaver registry diff` against 0.5.0: attributes 21 added, 130 renamed, 29 removed; metrics 11
+  added, 72 renamed; spans 28 added, 28 removed; events 1 renamed, 8 removed; entities 3 added, 2
+  removed; attribute groups 7 removed.
+- Note on the `renamed` counts above: Weaver `0.30.0` includes pre-existing
+  `deprecated.reason == "renamed"` entries in `registry diff` (baseline `HEAD` already carried 122
+  renamed attributes, 72 renamed metrics, and 1 renamed event `az.resource.log`). The actual
+  pin-move delta is 8 newly deprecated-as-renamed attributes (`aspnetcore.sign_in.is_persistent`,
+  `faas.coldstart`, `faas.instance`, `k8s.hpa.scaletargetref.{api_version,kind,name}`,
+  `k8s.volume.{name,type}`), 0 newly renamed metrics, and 0 newly renamed events.
+- Inventory counts: attributes `1039 -> 1031` (stable `125 -> 126`, `service.criticality`
+  stabilized), metrics `586 -> 597` (stable `53`, unchanged; stable refinements `57`, unchanged),
+  spans `45` (unchanged; 28 base span types renamed in core v1.46.0, semantic-conventions 4289 /
+  issue 4241; stable refinements `14`, unchanged), events `35 -> 27` (stable `1`, unchanged),
+  entities `60 -> 61` (stable `5`, unchanged; added `cloud.resource`, `faas.instance`,
+  `heroku.app`, removed `app`, `browser.document`), attribute groups `17 -> 10` (removed the 6
+  identity-less legacy entity groups and `session-id`).
+- Client-side conventions (`app.*`, `browser.*`, `device.*`, `session.id`, `session.previous_id`,
+  plus 8 client/session events) moved out of core to the OpenTelemetry Client-Side semantic
+  conventions repository (semantic-conventions 4306, 4308, 4337). Core keeps excluded pointers so
+  `conventions_check` reports their move note rather than marking them removed with
+  "the registry declares no successor."; `CollectorSemanticAttributeCatalog.SessionId` now keeps
+  `"session.id"` directly for Claude Code and client OTLP emitters.
+- Weaver 0.30.0 removed signal-level `requirement_level` and requires array-only `examples`:
+  removed `requirement_level` from `registry/source/nami/{entities,metrics}.yaml`, pruned obsolete
+  v1.45.0/0.29.0 exceptions (`CORE_GROUPS_WITHOUT_REQUIREMENT_LEVEL`,
+  `MissingRequirementLevelWarning`, `DuplicateAttributeId`) in `generate.py`, updated pinned
+  v1.46.0/7b535d4a migration diagnostics (added `RemovedSignalRequirementLevelWarning` on core,
+  widened `InvalidAttributeWarning` from 2 to 4 `faas` deprecated keys, and moved
+  `gen_ai.main_agent.id` to `InvalidSignalAttributeWarning`), and normalized pre-0.30 baseline
+  copies in `record_registry_diff`. Schema version remains `0.5.0`.
+
 ## 0.5.0 — 2026-12-16 (GenAI c88deb28)
 
 - Core: `open-telemetry/semantic-conventions` tag `v1.45.0`, commit

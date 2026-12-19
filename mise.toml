@@ -1,7 +1,7 @@
 [tools]
 dotnet = "11.0.101"
 bun = "1.5.0"
-"github:open-telemetry/weaver" = "0.29.0"
+"github:open-telemetry/weaver" = "0.30.0"
 
 [tasks."lint:tsp"]
 run = "bun run --cwd contracts lint"

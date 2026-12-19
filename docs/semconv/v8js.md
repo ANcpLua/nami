@@ -6,9 +6,9 @@ Generated from Nami's pinned Weaver registry. Do not edit.
 
 | Key | Type | Stability | Deprecated | Brief | Examples | Annotations |
 | --- | --- | --- | --- | --- | --- | --- |
-| `v8js.gc.type` | `enum` | development |  | The type of garbage collection. |  | `nami.source_schema`: `"https://opentelemetry.io/schemas/1.45.0"` |
-| `v8js.heap.space.name` | `enum` | development |  | The name of the space type of heap memory. |  | `nami.source_schema`: `"https://opentelemetry.io/schemas/1.45.0"` |
-| `v8js.resource.type` | `enum` | development |  | The type of resource keeping the event loop active. |  | `nami.source_schema`: `"https://opentelemetry.io/schemas/1.45.0"` |
+| `v8js.gc.type` | `enum` | development |  | The type of garbage collection. |  | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev"` |
+| `v8js.heap.space.name` | `enum` | development |  | The name of the space type of heap memory. |  | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev"` |
+| `v8js.resource.type` | `enum` | development |  | The type of resource keeping the event loop active. |  | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev"` |
 
 ### `v8js.gc.type` values
 
@@ -44,7 +44,8 @@ Generated from Nami's pinned Weaver registry. Do not edit.
 | --- | --- | --- | --- |
 | `Immediate` | development |  | Active `setImmediate` callbacks. |
 | `TCPServerWrap` | development |  | Active TCP Servers. |
-| `TCPWrap` | development |  | Active TCP connections. |
+| `TCPSocketWrap` | development |  | Active TCP connections. |
+| `TCPWrap` | development | Replaced by `tcpsocketwrap`. | Deprecated. Use `TCPSocketWrap` instead. |
 | `Timeout` | development |  | Active `setTimeout` or `setInterval` timers. |
 | `TTYWrap` | development |  | Active Terminal I/O (stdin/stdout). |
 

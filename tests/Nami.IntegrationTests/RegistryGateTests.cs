@@ -51,7 +51,7 @@ public sealed partial class RegistryGateTests(TestContext context)
         Assert.IsNotNull(stream);
         using var data = await JsonDocument.ParseAsync(stream, cancellationToken: context.CancellationToken);
         var counts = data.RootElement.GetProperty("counts");
-        Assert.AreEqual(125, counts.GetProperty("attributes").GetProperty("stable").GetInt32());
+        Assert.AreEqual(126, counts.GetProperty("attributes").GetProperty("stable").GetInt32());
         Assert.AreEqual(53, counts.GetProperty("metrics").GetProperty("stable").GetInt32());
         Assert.AreEqual(14, counts.GetProperty("spans").GetProperty("stable_refinements").GetInt32());
         Assert.AreEqual(1, counts.GetProperty("events").GetProperty("stable").GetInt32());
@@ -389,8 +389,9 @@ public sealed partial class RegistryGateTests(TestContext context)
     {
         Assert.AreEqual(Stability.Stable, AttributeStability.ValueOf("db.system.name", "postgresql"));
         Assert.AreEqual(Stability.Development, AttributeStability.ValueOf("db.system.name", "redis"));
-        Assert.AreNotEqual(Stability.Stable, AttributeStability.ValueOf("http.request.method", "QUERY"));
+        Assert.AreEqual(Stability.Stable, AttributeStability.ValueOf("http.request.method", "QUERY"));
         Assert.AreEqual(Stability.Stable, AttributeStability.ValueOf("http.request.method", "GET"));
+        Assert.AreEqual(Stability.Unknown, AttributeStability.ValueOf("http.request.method", "PURGE"));
         using var source = JsonDocument.Parse(File.ReadAllText(Path.Combine(Root, "registry/resolved.json")));
         var catalog = source.RootElement.GetProperty("attribute_catalog");
         var checkedMembers = 0;
@@ -554,7 +555,7 @@ public sealed partial class RegistryGateTests(TestContext context)
 
     [TestMethod]
     [Timeout(60000, CooperativeCancellation = true)]
-    public async Task A2aMigrationExceptions_RequireExactPinnedSource()
+    public async Task GenAiMigrationExceptions_RequireExactPinnedSource()
     {
         const string script = """
             import sys
@@ -562,16 +563,20 @@ public sealed partial class RegistryGateTests(TestContext context)
             sys.dont_write_bytecode = True
             sys.path.insert(0, str(Path(sys.argv[1]) / 'registry'))
             import generate as gate
-            workspace = Path(sys.argv[1]) / 'artifacts/a2a-warning-probe'
-            for group in ('span.a2a.client', 'span.a2a.server'):
-                exact = {'group_id': group, 'path_or_url': str(workspace / 'genai/model/a2a/spans.yaml')}
-                assert gate.migration_diagnostic('MissingRequirementLevelWarning', exact, workspace), group
-                other_file = {**exact, 'path_or_url': str(workspace / 'nami/a2a/spans.yaml')}
-                assert not gate.migration_diagnostic('MissingRequirementLevelWarning', other_file, workspace), group
-                other_group = {**exact, 'group_id': 'span.a2a.unrecognized'}
-                assert not gate.migration_diagnostic('MissingRequirementLevelWarning', other_group, workspace), group
+            workspace = Path(sys.argv[1]) / 'artifacts/genai-warning-probe'
+            core_url = 'https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev'
+            exact = {
+                'attribute_key': 'gen_ai.main_agent.id',
+                'signal_name': 'gen_ai.main_agent',
+                'signal_type': 'entity',
+                'error': "Identity attributes are always required. Setting 'requirement_level' on an identity attribute is deprecated and has no effect.",
+                'path_or_url': str(workspace / 'genai/model/gen-ai/entities.yaml'),
+            }
+            assert gate.migration_diagnostic('InvalidSignalAttributeWarning', exact, workspace, core_url)
+            assert not gate.migration_diagnostic('InvalidSignalAttributeWarning', {**exact, 'path_or_url': str(workspace / 'nami/entities.yaml')}, workspace, core_url)
+            assert not gate.migration_diagnostic('InvalidSignalAttributeWarning', {**exact, 'attribute_key': 'gen_ai.agent.id'}, workspace, core_url)
             gate.GENAI_COMMIT = '0' * 40
-            assert not gate.migration_diagnostic('MissingRequirementLevelWarning', exact, workspace), 'Other pins must fail'
+            assert not gate.migration_diagnostic('InvalidSignalAttributeWarning', exact, workspace, core_url), 'Other pins must fail'
             """;
         var result = await ProcessRunner.RunAsync("python3", ["-c", script, Root], Root,
             context.CancellationToken);
@@ -589,19 +594,23 @@ public sealed partial class RegistryGateTests(TestContext context)
             sys.path.insert(0, str(Path(sys.argv[1]) / 'registry'))
             import generate as gate
             workspace = Path(sys.argv[1]) / 'artifacts/core-warning-probe'
-            assert len(gate.CORE_GROUPS_WITHOUT_REQUIREMENT_LEVEL) == 16
-            for group, relative in gate.CORE_GROUPS_WITHOUT_REQUIREMENT_LEVEL.items():
-                exact = {'group_id': group, 'path_or_url': str(workspace / 'core/model' / relative)}
-                assert gate.migration_diagnostic('MissingRequirementLevelWarning', exact, workspace), group
-                other_file = {**exact, 'path_or_url': str(workspace / 'nami' / relative)}
-                assert not gate.migration_diagnostic('MissingRequirementLevelWarning', other_file, workspace), group
+            core_url = 'https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev'
+            removed_req = {'signal_name': 'hw.temperature', 'signal_type': 'metric',
+                           'path_or_url': str(workspace / 'core/model/hardware/temperature-metrics.yaml')}
+            assert gate.migration_diagnostic('RemovedSignalRequirementLevelWarning', removed_req, workspace, core_url)
+            assert not gate.migration_diagnostic('RemovedSignalRequirementLevelWarning', {**removed_req, 'path_or_url': str(workspace / 'nami/metrics.yaml')}, workspace, core_url)
             stability = {'attribute_id': 'faas.time', 'group_id': 'registry.faas.deprecated', 'error': 'Missing stability field.',
                          'path_or_url': str(workspace / 'core/model/faas/deprecated/registry-deprecated.yaml')}
-            assert gate.migration_diagnostic('InvalidAttributeWarning', stability, workspace)
-            assert not gate.migration_diagnostic('InvalidAttributeWarning', {**stability, 'attribute_id': 'faas.trigger'}, workspace)
+            for attr in ('faas.coldstart', 'faas.instance', 'faas.invocation_id', 'faas.time'):
+                assert gate.migration_diagnostic('InvalidAttributeWarning', {**stability, 'attribute_id': attr}, workspace, core_url), attr
+            assert not gate.migration_diagnostic('InvalidAttributeWarning', {**stability, 'attribute_id': 'faas.trigger'}, workspace, core_url)
+            v1_dep = {'format': 'Mixed', 'schema_url': core_url}
+            assert gate.migration_diagnostic('V1DependencyUsesV1Path', v1_dep, workspace, core_url)
+            assert not gate.migration_diagnostic('V1DependencyUsesV1Path', {**v1_dep, 'schema_url': 'https://example.invalid/other'}, workspace, core_url)
             gate.CORE_COMMIT = '0' * 40
-            assert not gate.migration_diagnostic('MissingRequirementLevelWarning', exact, workspace), 'Other pins must fail'
-            assert not gate.migration_diagnostic('InvalidAttributeWarning', stability, workspace), 'Other pins must fail'
+            assert not gate.migration_diagnostic('RemovedSignalRequirementLevelWarning', removed_req, workspace, core_url), 'Other pins must fail'
+            assert not gate.migration_diagnostic('InvalidAttributeWarning', stability, workspace, core_url), 'Other pins must fail'
+            assert not gate.migration_diagnostic('V1DependencyUsesV1Path', v1_dep, workspace, core_url), 'Other pins must fail'
             """;
         var result = await ProcessRunner.RunAsync("python3", ["-c", script, Root], Root,
             context.CancellationToken);

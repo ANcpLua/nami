@@ -6,7 +6,7 @@ Generated from Nami's pinned Weaver registry. Do not edit.
 
 | Key | Type | Stability | Deprecated | Brief | Examples | Annotations |
 | --- | --- | --- | --- | --- | --- | --- |
-| `profile.frame.type` | `enum` | development |  | Describes the interpreter or compiler of a single frame. | `"cpython"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/1.45.0"` |
+| `profile.frame.type` | `enum` | development |  | Describes the interpreter or compiler of a single frame. | `"cpython"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev"` |
 
 ### `profile.frame.type` values
 

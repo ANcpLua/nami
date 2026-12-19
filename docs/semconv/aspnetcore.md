@@ -6,29 +6,30 @@ Generated from Nami's pinned Weaver registry. Do not edit.
 
 | Key | Type | Stability | Deprecated | Brief | Examples | Annotations |
 | --- | --- | --- | --- | --- | --- | --- |
-| `aspnetcore.authentication.result` | `enum` | development |  | The result of the authentication operation. | `"success"`, `"failure"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/1.45.0"` |
-| `aspnetcore.authentication.scheme` | `string` | development |  | The identifier that names a particular authentication handler. | `"Cookies"`, `"Bearer"`, `"Identity.Application"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/1.45.0"` |
-| `aspnetcore.authorization.policy` | `string` | development |  | The name of the authorization policy. | `"RequireAdminRole"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/1.45.0"` |
-| `aspnetcore.authorization.result` | `enum` | development |  | The result of calling the authorization service. | `"success"`, `"failure"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/1.45.0"` |
-| `aspnetcore.diagnostics.exception.result` | `enum` | stable |  | ASP.NET Core exception middleware handling result. | `"handled"`, `"unhandled"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/1.45.0"` |
-| `aspnetcore.diagnostics.handler.type` | `string` | stable |  | Full type name of the [`IExceptionHandler`](https://learn.microsoft.com/dotnet/api/microsoft.aspnetcore.diagnostics.iexceptionhandler) implementation that handled the exception. | `"Contoso.MyHandler"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/1.45.0"` |
-| `aspnetcore.identity.error_code` | `string` | development |  | The error code for a failed identity operation. | `"DefaultError"`, `"PasswordMismatch"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/1.45.0"` |
-| `aspnetcore.identity.password_check_result` | `enum` | development |  | The result from checking the password. | `"success"`, `"failure"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/1.45.0"` |
-| `aspnetcore.identity.result` | `enum` | development |  | The result of the identity operation. | `"success"`, `"failure"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/1.45.0"` |
-| `aspnetcore.identity.sign_in.result` | `enum` | development |  | Whether the sign in result was success or failure. | `"password"`, `"two_factor"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/1.45.0"` |
-| `aspnetcore.identity.sign_in.type` | `enum` | development |  | The authentication type. | `"password"`, `"two_factor"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/1.45.0"` |
-| `aspnetcore.identity.token_purpose` | `enum` | development |  | What the token will be used for. | `"success"`, `"failure"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/1.45.0"` |
-| `aspnetcore.identity.token_verified` | `enum` | development |  | The result of token verification. | `"success"`, `"failure"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/1.45.0"` |
-| `aspnetcore.identity.user.update_type` | `enum` | development |  | The user update type. | `"update"`, `"user_name"`, `"reset_password"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/1.45.0"` |
-| `aspnetcore.identity.user_type` | `string` | development |  | The full name of the identity user type. | `"Contoso.ContosoUser"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/1.45.0"` |
-| `aspnetcore.memory_pool.owner` | `string` | development |  | The name of the library or subsystem using the memory pool instance. | `"kestrel"`, `"iis"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/1.45.0"` |
-| `aspnetcore.rate_limiting.policy` | `string` | stable |  | Rate limiting policy name. | `"fixed"`, `"sliding"`, `"token"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/1.45.0"` |
-| `aspnetcore.rate_limiting.result` | `enum` | stable |  | Rate-limiting result, shows whether the lease was acquired or contains a rejection reason | `"acquired"`, `"request_canceled"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/1.45.0"` |
-| `aspnetcore.request.is_unhandled` | `boolean` | stable |  | Flag indicating if request was handled by the application pipeline. | `true` | `nami.source_schema`: `"https://opentelemetry.io/schemas/1.45.0"` |
-| `aspnetcore.routing.is_fallback` | `boolean` | stable |  | A value that indicates whether the matched route is a fallback route. | `true` | `nami.source_schema`: `"https://opentelemetry.io/schemas/1.45.0"` |
-| `aspnetcore.routing.match_status` | `enum` | stable |  | Match result - success or failure | `"success"`, `"failure"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/1.45.0"` |
-| `aspnetcore.sign_in.is_persistent` | `boolean` | development |  | A flag indicating whether the sign in is persistent. |  | `nami.source_schema`: `"https://opentelemetry.io/schemas/1.45.0"` |
-| `aspnetcore.user.is_authenticated` | `boolean` | stable |  | A value that indicates whether the user is authenticated. | `true` | `nami.source_schema`: `"https://opentelemetry.io/schemas/1.45.0"` |
+| `aspnetcore.authentication.is_persistent` | `boolean` | development |  | A flag indicating whether the sign in is persistent. |  | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev"` |
+| `aspnetcore.authentication.result` | `enum` | development |  | The result of the authentication operation. | `"success"`, `"failure"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev"` |
+| `aspnetcore.authentication.scheme` | `string` | development |  | The identifier that names a particular authentication handler. | `"Cookies"`, `"Bearer"`, `"Identity.Application"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev"` |
+| `aspnetcore.authorization.policy` | `string` | development |  | The name of the authorization policy. | `"RequireAdminRole"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev"` |
+| `aspnetcore.authorization.result` | `enum` | development |  | The result of calling the authorization service. | `"success"`, `"failure"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev"` |
+| `aspnetcore.diagnostics.exception.result` | `enum` | stable |  | ASP.NET Core exception middleware handling result. | `"handled"`, `"unhandled"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev"` |
+| `aspnetcore.diagnostics.handler.type` | `string` | stable |  | Full type name of the [`IExceptionHandler`](https://learn.microsoft.com/dotnet/api/microsoft.aspnetcore.diagnostics.iexceptionhandler) implementation that handled the exception. | `"Contoso.MyHandler"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev"` |
+| `aspnetcore.identity.error_code` | `string` | development |  | The error code for a failed identity operation. | `"DefaultError"`, `"PasswordMismatch"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev"` |
+| `aspnetcore.identity.password_check_result` | `enum` | development |  | The result from checking the password. | `"success"`, `"failure"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev"` |
+| `aspnetcore.identity.result` | `enum` | development |  | The result of the identity operation. | `"success"`, `"failure"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev"` |
+| `aspnetcore.identity.sign_in.result` | `enum` | development |  | Whether the sign in result was success or failure. | `"success"`, `"failure"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev"` |
+| `aspnetcore.identity.sign_in.type` | `enum` | development |  | The authentication type. | `"password"`, `"two_factor"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev"` |
+| `aspnetcore.identity.token_purpose` | `enum` | development |  | What the token will be used for. | `"reset_password"`, `"email_confirmation"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev"` |
+| `aspnetcore.identity.token_verified` | `enum` | development |  | The result of token verification. | `"success"`, `"failure"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev"` |
+| `aspnetcore.identity.user.update_type` | `enum` | development |  | The user update type. | `"update"`, `"set_user_name"`, `"reset_password"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev"` |
+| `aspnetcore.identity.user_type` | `string` | development |  | The full name of the identity user type. | `"Contoso.ContosoUser"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev"` |
+| `aspnetcore.memory_pool.owner` | `string` | development |  | The name of the library or subsystem using the memory pool instance. | `"kestrel"`, `"iis"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev"` |
+| `aspnetcore.rate_limiting.policy` | `string` | stable |  | Rate limiting policy name. | `"fixed"`, `"sliding"`, `"token"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev"` |
+| `aspnetcore.rate_limiting.result` | `enum` | stable |  | Rate-limiting result, shows whether the lease was acquired or contains a rejection reason | `"acquired"`, `"request_canceled"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev"` |
+| `aspnetcore.request.is_unhandled` | `boolean` | stable |  | Flag indicating if request was handled by the application pipeline. | `true` | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev"` |
+| `aspnetcore.routing.is_fallback` | `boolean` | stable |  | A value that indicates whether the matched route is a fallback route. | `true` | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev"` |
+| `aspnetcore.routing.match_status` | `enum` | stable |  | Match result - success or failure | `"success"`, `"failure"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev"` |
+| `aspnetcore.sign_in.is_persistent` | `boolean` | development | Replaced by `aspnetcore.authentication.is_persistent`. | Deprecated, use `aspnetcore.authentication.is_persistent` instead. |  | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev"` |
+| `aspnetcore.user.is_authenticated` | `boolean` | stable |  | A value that indicates whether the user is authenticated. | `true` | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev"` |
 
 ### `aspnetcore.authentication.result` values
 
@@ -114,9 +115,10 @@ Generated from Nami's pinned Weaver registry. Do not edit.
 
 | Value | Stability | Deprecated | Brief |
 | --- | --- | --- | --- |
-| `access_failed` | development |  | Identity user access failure recorded. |
+| `access_failed` | development | Replaced by `increment_access_failed`. | Deprecated, use `increment_access_failed` instead. |
 | `add_claims` | development |  | Identity user claims added. |
 | `add_login` | development |  | Identity user login added. |
+| `add_or_update_passkey` | development |  | Identity user passkey added or updated. |
 | `add_password` | development |  | Identity user password added. |
 | `add_to_roles` | development |  | Identity user added to roles. |
 | `change_email` | development |  | Identity user email changed. |
@@ -124,6 +126,7 @@ Generated from Nami's pinned Weaver registry. Do not edit.
 | `change_phone_number` | development |  | Identity user phone number changed. |
 | `confirm_email` | development |  | Identity user email confirmed. |
 | `generate_new_two_factor_recovery_codes` | development |  | Identity user new two-factor recovery codes generated. |
+| `increment_access_failed` | development |  | Identity user access failure count incremented. |
 | `_OTHER` | development |  | Any update type that the instrumentation has no prior knowledge of. |
 | `password_rehash` | development |  | Identity user password rehashed. |
 | `redeem_two_factor_recovery_code` | development |  | Identity user two-factor recovery code redeemed. |
@@ -137,16 +140,18 @@ Generated from Nami's pinned Weaver registry. Do not edit.
 | `reset_access_failed_count` | development |  | Identity user access failure count reset. |
 | `reset_authenticator_key` | development |  | Identity user authenticator key reset. |
 | `reset_password` | development |  | Identity user password reset. |
-| `security_stamp` | development |  | Identity user security stamp updated. |
+| `security_stamp` | development | Replaced by `update_security_stamp`. | Deprecated, use `update_security_stamp` instead. |
 | `set_authentication_token` | development |  | Identity user authentication token set. |
 | `set_email` | development |  | Identity user email set. |
 | `set_lockout_enabled` | development |  | Identity user lockout enabled or disabled. |
 | `set_lockout_end_date` | development |  | Identity user lockout end date set. |
-| `set_passkey` | development |  | Identity user passkey set. |
+| `set_passkey` | development | Replaced by `add_or_update_passkey`. | Deprecated, use `add_or_update_passkey` instead. |
 | `set_phone_number` | development |  | Identity user phone number set. |
 | `set_two_factor_enabled` | development |  | Identity user two-factor authentication enabled or disabled. |
+| `set_user_name` | development |  | Identity username set. |
 | `update` | development |  | Identity user updated. |
-| `user_name` | development |  | Identity username updated. |
+| `update_security_stamp` | development |  | Identity user security stamp updated. |
+| `user_name` | development | Replaced by `set_user_name`. | Deprecated, use `set_user_name` instead. |
 
 ### `aspnetcore.rate_limiting.result` values
 

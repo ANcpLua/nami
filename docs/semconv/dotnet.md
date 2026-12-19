@@ -6,7 +6,7 @@ Generated from Nami's pinned Weaver registry. Do not edit.
 
 | Key | Type | Stability | Deprecated | Brief | Examples | Annotations |
 | --- | --- | --- | --- | --- | --- | --- |
-| `dotnet.gc.heap.generation` | `enum` | stable |  | Name of the garbage collector managed heap generation. | `"gen0"`, `"gen1"`, `"gen2"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/1.45.0"` |
+| `dotnet.gc.heap.generation` | `enum` | stable |  | Name of the garbage collector managed heap generation. | `"gen0"`, `"gen1"`, `"gen2"` | `nami.source_schema`: `"https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev"` |
 
 ### `dotnet.gc.heap.generation` values
 
@@ -46,8 +46,8 @@ Generated from Nami's pinned Weaver registry. Do not edit.
 
 | Type | Kind | Stability | Deprecated | Brief |
 | --- | --- | --- | --- | --- |
-| `dotnet.dns.lookup.internal` | internal | development |  | The span describes DNS lookup or reverse lookup performed with one of the methods on [System.Net.Dns](https://learn.microsoft.com/dotnet/api/system.net.dns) class. |
-| `dotnet.http.connection_setup.internal` | internal | development |  | The span describes the establishment of the HTTP connection. It includes the time it takes to resolve the DNS, establish the socket connection, and perform the TLS handshake. |
-| `dotnet.http.request.wait_for_connection.internal` | internal | development |  | The span describes the time it takes for the HTTP request to obtain a connection from the connection pool. |
-| `dotnet.socket.connect.internal` | internal | development |  | The span describes the establishment of the socket connection. |
-| `dotnet.tls.handshake.internal` | internal | development |  | The span describes TLS client or server handshake performed with [System.Net.Security.SslStream](https://learn.microsoft.com/dotnet/api/system.net.security.sslstream). |
+| `dotnet.dns.lookup` | internal | development |  | The span describes DNS lookup or reverse lookup performed with one of the methods on [System.Net.Dns](https://learn.microsoft.com/dotnet/api/system.net.dns) class. |
+| `dotnet.http.connection_setup` | internal | development |  | The span describes the establishment of the HTTP connection. It includes the time it takes to resolve the DNS, establish the socket connection, and perform the TLS handshake. |
+| `dotnet.http.request.wait_for_connection` | internal | development |  | The span describes the time it takes for the HTTP request to obtain a connection from the connection pool. |
+| `dotnet.socket.connect` | internal | development |  | The span describes the establishment of the socket connection. |
+| `dotnet.tls.handshake` | internal | development |  | The span describes TLS client or server handshake performed with [System.Net.Security.SslStream](https://learn.microsoft.com/dotnet/api/system.net.security.sslstream). |

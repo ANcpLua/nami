@@ -162,7 +162,9 @@ public static class CollectorSemanticAttributeCatalog
     public const string InstrumentationScope = "nami.collector";
     public const string ServiceName = ServiceAttributes.Name;
     public const string ServiceVersion = ServiceAttributes.Version;
-    public const string SessionId = SessionAttributes.Id;
+    // session.id moved from core to the Client-Side semantic conventions repository in core v1.46.0;
+    // Claude Code and client OTLP emitters still send this key.
+    public const string SessionId = "session.id";
     public const string NamiProjectId = NamiAttributes.ProjectId;
     public const string NamiAttributeKey = NamiAttributes.AttributeKey;
     public const string NamiAttributeNamespace = NamiAttributes.AttributeNamespace;
