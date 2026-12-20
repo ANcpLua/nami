@@ -13,9 +13,57 @@ permissions:
   contents: read
 concurrency:
   group: container-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
+  # Skip the amd64 + arm64 Docker builds when only docs, tests, proofs, or check.yml changed.
+  # Tags and manual dispatches always build and publish.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      container: ${{ steps.filter.outputs.container }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+      - id: filter
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" || "${{ github.ref_type }}" == "tag" ]]; then
+            echo "container=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [[ "${{ github.event_name }}" == "pull_request" ]]; then
+            base="${{ github.event.pull_request.base.sha }}"
+            head="${{ github.event.pull_request.head.sha }}"
+            mapfile -t files < <(git diff --name-only --no-renames "${base}...${head}")
+          else
+            base="${{ github.event.before }}"
+            head="${{ github.sha }}"
+            if [[ -z "$base" || "$base" == "0000000000000000000000000000000000000000" ]]; then
+              echo "container=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            mapfile -t files < <(git diff --name-only --no-renames "$base" "$head")
+          fi
+          if [[ ${#files[@]} -eq 0 ]]; then
+            echo "container=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          container=false
+          for f in "${files[@]}"; do
+            case "$f" in
+              src/*|internal/*|contracts/*|registry/*|eng/MSBuild/*|Directory.*|global.json|Version.props|mise.toml|compose.yaml|.dockerignore|.globalconfig|.editorconfig|eng/scripts/container_smoke.sh|.github/workflows/container.yml)
+                container=true; break ;;
+            esac
+          done
+          echo "container=$container" >> "$GITHUB_OUTPUT"
+          printf 'changed=%d container=%s\n' "${#files[@]}" "$container"
+
   image:
+    needs: [changes]
+    if: needs.changes.outputs.container == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -139,8 +187,8 @@ jobs:
 
   publish:
     name: publish manifest (ghcr.io/ancplua/nami)
-    needs: [image]
-    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.repository == 'ANcpLua/nami'
+    needs: [changes, image]
+    if: needs.changes.outputs.container == 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.repository == 'ANcpLua/nami'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
