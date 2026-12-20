@@ -231,8 +231,9 @@ All three land in the same rows. What the tools can answer comes from the resour
   resource value is refused. Tool arguments and unverified metadata never select another project.
 - `vcs.ref.head.revision`, `service.version`, `deployment.environment.name` and `cicd.*` on the
   resource are what `changes_recent` reports when they change.
-- An exception counts whether it arrives as a log record with event name `exception` or as a span
-  event named `exception`; `errors_recent` groups both together.
+- Three things count as an error in `errors_recent`: a log record with event name `exception`
+  (`log_event`), a span event named `exception` (`span_event`), and a span with status `error`
+  that recorded no exception event or correlated exception log (`span_status`).
 - Telemetry is stored as it was sent: keys, types, containers, event fields and content. What a
   sender captures is decided at the source, not by nami. Ingest changes a record in two ways only:
   the credential stage, and size bounds.
@@ -310,19 +311,22 @@ keeps their OpenTelemetry names up to date:
 | Tool | Answers | Extra arguments |
 | --- | --- | --- |
 | `sources_status` | Is it sending at all? `last_seen` per signal (traces, metrics, logs); a signal with nothing received is `silent`, with `silent_for`. | |
-| `errors_recent` | Errors grouped by type and operation, with `first_seen`, `last_seen`, `count` and one example `trace_id`; no stack traces. | |
-| `traces_get` | One trace, projected to `fields`. | `trace_id` |
+| `errors_recent` | Errors grouped by type and operation, with `first_seen`, `last_seen`, `count`, `source` (first of `log_event`, `span_event`, `span_status`) and optional `example_trace_id`; no stack traces. | |
+| `traces_get` | One trace, projected to `fields`. | `trace_id` (required) |
 | `traces_slowest` | The slow tail, not the average: the slowest traces, optionally of one operation. | `operation`, `limit` (default 10, at most 100) |
-| `logs_search` | Log records that contain `query` exactly as typed: no regex, no case folding. | `query` |
+| `logs_search` | Log records that contain `query` exactly as typed: no regex, no case folding. | `query` (required) |
 | `changes_recent` | Revisions, versions, environments and pipeline runs that changed in the window. | |
-| `sessions_search` | Claude Code sessions (`session.id`, subagents included) with models, effort, token totals, `cost_usd_micros`, tool call/failure counts and duration. | `agent_name` |
-| `sessions_get` | One Claude Code session with ordered `tool_calls`, Bash `commands`, git `commits` and test-gate `test_claims` (`verified` / `contradicted` / `unverified` with `evidence`). | `session_id` |
+| `sessions_search` | Sessions read from `claude_code_logs` (`session.id`, subagents included), `genai_spans` (`gen_ai.conversation.id` with `chat`/`execute_tool`/`invoke_agent` spans when that session has no Claude Code log events), or `bare_logs` (other log records carrying `session.id`), reporting `telemetry_source`, `unobserved_fields`, duration, and—where observed—models, tokens, tool call/failure counts, plus Claude Code `effort`/`efforts` and `cost_usd_micros`. | `agent_name` |
+| `sessions_get` | One session (`claude_code_logs`, `genai_spans`, or `bare_logs`) with `telemetry_source`, `unobserved_fields`, ordered `tool_calls` (when observed), and—for `claude_code_logs` with `OTEL_LOG_TOOL_DETAILS=1`—Bash `commands`, git `commits`, and test-gate `test_claims` (`verified` / `contradicted` / `unverified` with `evidence`). For `genai_spans`, `effort`/`efforts`, `cost_usd_micros`, `commands`, `commits`, and `test_claims` are unobserved; for `bare_logs`, all 15 model, effort, token, cost, and tool fields are unobserved. | `session_id` (required) |
 | `conventions_check` | Are these OpenTelemetry names still valid, and how old is that answer? Without `names`: which deprecated or removed names the services still send, where and how often. | `names` |
 | `instrumentation_status` | Which scopes and signals a service is emitting as observed over OTLP, plus silent signals and coverage limits (including build-time diagnostics `NAMI001`–`NAMI005` not carried over OTLP). | `service` (required), `signal`, `scope_prefix` |
 
 Every tool also takes `service` (required for `instrumentation_status`, optional filter elsewhere),
-`since` (`-15m` or RFC 3339, default `-60m`), `fields` and `max_bytes` (default 32768, at most
-262144). The window is `[since, now)`. An unknown field is
+`session_id` (required for `sessions_get` to select the session, optional filter elsewhere),
+`attributes` (array of `{key, value}` objects matched as an exact, case-sensitive AND; at most 32
+items), `since` (`-15m` or RFC 3339, default `-60m`; ignored by `traces_get` and `sessions_get`,
+which read the trace or session whole up to the snapshot), `fields`, `max_bytes` (1024 to 262144,
+default 32768), `snapshot_id` and `cursor`. The window is `[since, now)`. An unknown field is
 refused with the list of allowed ones. Every tool is annotated `readOnlyHint: true`,
 `idempotentHint: true`, `destructiveHint: false` and `openWorldHint: false`: the same call on the
 same snapshot gives the same bytes, and `tools/list` is sorted and cacheable (`ttlMs`,
@@ -358,16 +362,19 @@ Every result carries the freshness block:
 
 ```yaml
 freshness:
-  watermark: 2026-10-26T21:43:12Z   # ingest is complete up to here, for the project and the signals read
-  complete: false                  # true when the window ends at or before the watermark
+  watermark: 2026-10-26T21:43:12Z   # ingest is complete up to here for observed signals read, or null if none arrived
+  complete: false                  # true only when every signal read has been observed and the window ends at or before watermark
+  unobserved_signals: [logs]       # optional; signals read that have never sent telemetry in scope (omitted when all observed)
+  lagging_signals: [traces]        # optional; observed signals whose watermark is behind the window end (omitted when none lag)
   examined: 184220                 # records read; null when unknown
   matched: 12                      # records that matched; null when the read was cut short
-  returned: 10                     # items in this result
+  returned: 10                     # items in this result; null when unknown
   truncated: true                  # something was left out; next_cursor continues
 ```
 
-Empty and `complete: true` is a finding. Empty and `complete: false` means ask again after the
-ingest lag; it never means "no errors". A window that ends past the watermark is never complete.
+Empty and `complete: true` is a finding. Empty and `complete: false` never means "no errors":
+`unobserved_signals` means nothing has arrived yet for those signals, while `lagging_signals` (a
+window ending past the watermark) means ask again after the ingest lag.
 
 ## Repository
 
@@ -408,9 +415,9 @@ the solution.
 
 | Command | Does |
 | --- | --- |
-| `./eng/build.sh Check --Configuration Release` | The gate, which GitHub runs on every pull request before it merges itself (docs/testing.md, Landing a change): Registry, contract parity, compilation, the warnings of the build and of Rider, MSTest suites and the published NativeAOT conformance proof. |
+| `./eng/build.sh Check --Configuration Release` | The full local gate: Registry, contract parity, compilation, the warnings of the build and of Rider, MSTest suites and the published NativeAOT conformance proof. GitHub runs the same steps for code changes in parallel jobs under `.github/workflows/check.yml` before a pull request merges itself ([docs/testing.md](docs/testing.md#landing-a-change)). |
 | `./eng/build.sh Warnings --Configuration Release` | Runs `Compile` (which treats Release build warnings as errors except `NU1900`; `src/nami/nami.csproj` also exempts `IL2104`/`IL3053` emitted by ILC during `PublishNative`, see [docs/testing.md](docs/testing.md)), then `dotnet tool restore` and `dotnet tool run ref -- warnings nami.slnx --gate -c Release --rider-only` to fail on every warning or error Rider's inspections report under the shared rule set. |
-| `./eng/build.sh Registry` | Runs `weaver registry check --future -r registry`, regenerates the C# and Markdown outputs, and fails if they differ from the commit. |
+| `./eng/build.sh Registry` | Runs `bash registry/generate.sh --check`, which resolves the authoring tree (`weaver registry resolve --v2`), runs `weaver --future registry check --v2` against both the materialized temporary directory and `registry/`, verifies `registry/{manifest.yaml,resolved.json,source-pins.json}` and regenerated C#/Markdown outputs (including `registry-inventory.json` and `conventions.json`) in a temporary directory, and fails if they differ from the working tree without modifying tracked files. |
 | `./eng/build.sh Contracts` | Regenerates C#/TypeScript contracts, shared metadata and `contracts/json-schema/` from TypeSpec; commit them with the TypeSpec change. |
 | `./eng/build.sh Compile` | Builds `nami.slnx`, including the .NET projects and TypeScript/Bun MCP `.esproj`. |
 | `./eng/test.sh --suite Unit` | Runs the fast MSTest contract suite. `Integration`, `EndToEnd` and `All` select the other scopes. |

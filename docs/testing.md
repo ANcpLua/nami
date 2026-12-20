@@ -10,7 +10,7 @@ root as shown below. The scripts resolve `nami.slnx`, the SDK in `global.json`, 
 | `./eng/test.sh --suite EndToEnd` | Publish the NativeAOT host and exercise its OTLP, HTTP and stdio boundaries; all test results and captured output. |
 | `./eng/test.sh` | Build once, prepare the native host, then run Unit → Integration → EndToEnd. |
 | `./eng/test.sh --status current` | Show which test is still running, using the MTP diagnostic events. |
-| `./eng/build.sh Check --Configuration Release` | The gate: registry, contracts, warnings, all suites and the native host proof. GitHub runs it on every pull request ([Landing a change](#landing-a-change)). |
+| `./eng/build.sh Check --Configuration Release` | The full local gate: registry, contracts, warnings, all suites and the native host proof. GitHub runs the same steps for code changes in parallel jobs under `.github/workflows/check.yml` ([Landing a change](#landing-a-change)). |
 | `./eng/build.sh Warnings --Configuration Release` | The gate's warnings step alone, after `Compile`: the build fails on its own warnings, then every warning or error of Rider's inspections. |
 
 The .NET test applications use MSTest 4.5.3 and native Microsoft.Testing.Platform. `tests/Nami.Tests` is a support
@@ -49,8 +49,24 @@ git push -u origin <branch>
 gh pr create --fill && gh pr merge --auto --rebase
 ```
 
-GitHub runs the gate and the proofs, both required by the ruleset `ci-required-checks`, and puts the commits on
-`main` when they are green. Nobody clicks. On the Mac, compile and run the tests the change can affect; the whole
+On pull requests, pushes to `main`, and `workflow_dispatch`, GitHub runs the gate (`check`,
+aggregating parallel `registry-and-contracts`, `warnings`, `tests-unit-integration` and
+`tests-e2e` jobs) and the Lean `proofs` job, both required by the ruleset `ci-required-checks`,
+and merges a pull request onto `main` automatically when they are green. Path filtering
+runs in `changes`: the four code jobs are skipped only when every changed path matches `docs/*`
+(excluding `docs/semconv/*`, which still runs them), `README.md`, `CLAUDE.md`, `GEMINI.md`,
+`LICENSE`, `.agents/*`, `.claude/*`, `skills/*`, or `.github/workflows/container.yml`, while
+`workflow_dispatch`, empty diffs, and pushes with an empty or zero `before` SHA always run them.
+[Decision 0004](decisions/0004-nami-serves-claude-only.md) (forbidding that record's banned vendor
+prefix at the start of a name in non-binary tracked or non-ignored untracked files, exempting only
+the decision record and `tests/Nami.IntegrationTests/AntVariableNameTests.cs`) is enforced on pull
+requests, pushes to `main`, and manual dispatches alike—by the `changes` job reading
+`AntVariableNameTests.cs` directly when the code jobs are skipped, and by `AntVariableNameTests`
+inside `tests-unit-integration` when they run. When `changes` succeeds, the `proofs` job itself runs
+and skips only its checkout, cache, Lean install, and audit steps unless `workflow_dispatch`, an
+empty diff, a push with an empty or zero `before` SHA, or a change matching `eng/proofs/*`,
+`lean-toolchain`, `.github/workflows/check.yml`, or any source path read dynamically from
+`eng/proofs/anchor/cited.json` triggers them. Nobody clicks. On the Mac, compile and run the tests the change can affect; the whole
 gate there repeats what GitHub does for nothing, on a machine where several agents share ten cores. Run it there
 for what only macOS shows, such as paths, process handling and the published Mac binary.
 
@@ -160,15 +176,22 @@ MSBuild follows the projects' `ProjectReference` dependencies for build
 ordering. Repository commands leave MSBuild, MSTest and jb at their default parallelism;
 how many builds a machine runs at once is the machine's decision (on Alexander's Mac, `heavy`,
 since 2026-12-13; until then a cap of two workers, `NAMI_BUILD_WORKERS`). The test runner runs the
-three suites one after another. The two registry checks that write shared generated outputs are
-explicitly serialized.
+three suites one after another. The two `[DoNotParallelize]` registry tests in
+`RegistryGateTests` are explicitly serialized (`Generate_TwiceSameRegistry_IsByteIdentical`
+invokes `bash registry/generate.sh --check`, which regenerates into a temporary directory without
+modifying tracked files while snapshotting the generated directories, and
+`GeneratedCode_AotAnalyzers_ReportNothing` rebuilds `internal/nami.semconv/Nami.SemanticConventions.csproj`
+in place with `-t:Rebuild`).
 
 Within a suite MSTest runs the test methods side by side, one worker a core. Two things take a test out of
 that, and both cost wall time during which one core works and the others wait:
 
 - `[DoNotParallelize]`: such tests run after all others, one at a time (MSTest 4.5.3, as the reports of
-  2026-12-15 show). A test carries it only when it changes what other tests see: the checkout (the two
-  registry checks that generate or rebuild in place), the environment of the test process,
+  2026-12-15 show). A test carries it only when it changes or snapshots what other tests see: the
+  checkout (`GeneratedCode_AotAnalyzers_ReportNothing` rebuilds `Nami.SemanticConventions.csproj` in
+  place, and `Generate_TwiceSameRegistry_IsByteIdentical` snapshots the generated directories while
+  running `registry/generate.sh --check` into a temporary directory, so it must not overlap checkout
+  writes), the environment of the test process,
   which every child process started meanwhile would inherit, `DOTNET_HOST_PATH`, or a counter or listener that belongs to the whole
   process. A test that builds a `FixtureProject` works in a directory of its own and needs none.
 - `[DependsOn]` on a class: in those reports the 17 classes that depend on another class's test started after
@@ -453,7 +476,7 @@ python3 eng/scripts/ingest_bounds_rss.py --engine artifacts/bin/nami/release/nam
 a tool call cost a published nami as the stored spans grow. It times seven of the eight tools that read
 any sender's telemetry (`sources_status`, `errors_recent`, `traces_slowest`, `changes_recent`,
 `conventions_check` timed twice, `traces_get`, and `logs_search`); `instrumentation_status` is not yet in
-it, and `sessions_search` and `sessions_get` need the telemetry of Claude Code sessions and are not in it.
+it, and `sessions_search` and `sessions_get` need session telemetry (Claude Code or OpenTelemetry GenAI conversation sessions) and are not in it.
 It starts the published host and engine
 with an empty store, sends spans in batches of 2,000 (one in a hundred failed, with an exception event) and
 200 log records with each batch, and at 20,000, 60,000 and 120,000 spans times a one-span export, a

@@ -8,47 +8,290 @@ permissions:
   contents: read
 concurrency:
   group: check-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
+  # Fast path filter: skip heavy .NET/Bun/Lean verification when only docs or container.yml changed, and skip
+  # the Lean proof audit when neither eng/proofs nor any file cited in eng/proofs/anchor/cited.json changed.
+  # Required status-check names ("check" and "proofs" in ruleset ci-required-checks) always report success/failure.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+      proofs: ${{ steps.filter.outputs.proofs }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+      - id: filter
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            echo "proofs=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [[ "${{ github.event_name }}" == "pull_request" ]]; then
+            base="${{ github.event.pull_request.base.sha }}"
+            head="${{ github.event.pull_request.head.sha }}"
+            mapfile -t files < <(git diff --name-only --no-renames "${base}...${head}")
+          else
+            base="${{ github.event.before }}"
+            head="${{ github.sha }}"
+            if [[ -z "$base" || "$base" == "0000000000000000000000000000000000000000" ]]; then
+              echo "code=true" >> "$GITHUB_OUTPUT"
+              echo "proofs=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            mapfile -t files < <(git diff --name-only --no-renames "$base" "$head")
+          fi
+          if [[ ${#files[@]} -eq 0 ]]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            echo "proofs=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          mapfile -t cited_files < <(python3 -c 'import json; d = json.load(open("eng/proofs/anchor/cited.json")); print("\n".join(sorted({k.split("|")[0] for k in d})))')
+          code=false
+          proofs=false
+          for f in "${files[@]}"; do
+            case "$f" in
+              docs/semconv/*) code=true ;;
+              docs/*|README.md|CLAUDE.md|GEMINI.md|LICENSE|.agents/*|.claude/*|skills/*|.github/workflows/container.yml) ;;
+              *) code=true ;;
+            esac
+            case "$f" in
+              eng/proofs/*|lean-toolchain|.github/workflows/check.yml)
+                proofs=true ;;
+            esac
+            for cited in "${cited_files[@]}"; do
+              if [[ "$f" == "$cited" ]]; then
+                proofs=true
+                break
+              fi
+            done
+          done
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "proofs=$proofs" >> "$GITHUB_OUTPUT"
+          printf 'changed=%d code=%s proofs=%s\n' "${#files[@]}" "$code" "$proofs"
+      # Decision 0004 (AntVariableNameTests) applies to docs and prose too, so enforce it even when code=false
+      # by reading the pattern and exemptions directly from tests/Nami.IntegrationTests/AntVariableNameTests.cs.
+      - name: Check Decision 0004
+        if: steps.filter.outputs.code != 'true'
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import pathlib, re, subprocess, sys
+
+          rule_file = pathlib.Path("tests/Nami.IntegrationTests/AntVariableNameTests.cs").read_text(encoding="utf-8")
+          pattern_match = re.search(r'\[GeneratedRegex\(@"([^"]+)"\)\]', rule_file)
+          exempt_block = re.search(r's_stateTheRule\s*=\s*\[(.*?)\];', rule_file, re.S)
+          if not pattern_match or not exempt_block:
+              raise SystemExit("Could not parse Decision 0004 pattern or exemptions from AntVariableNameTests.cs")
+          pattern = re.compile(pattern_match.group(1))
+          exempt = set(re.findall(r'"([^"]+)"', exempt_block.group(1)))
+
+          listed = subprocess.run(
+              ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+              check=True, capture_output=True,
+          ).stdout.decode("utf-8").split("\0")
+          files = [f for f in listed if f]
+          assert len(files) > 100, "git listed almost no files"
+
+          found = []
+          for rel in files:
+              if rel in exempt:
+                  continue
+              path = pathlib.Path(rel)
+              if not path.is_file():
+                  continue
+              raw = path.read_bytes()
+              if b"\0" in raw[:8000]:
+                  continue
+              for match in pattern.finditer(raw.decode("utf-8", errors="replace")):
+                  found.append(f"{rel}: {match.group(0)}")
+          if found:
+              print("\n".join(found), file=sys.stderr)
+              raise SystemExit(1)
+          PY
+
   # The audit of the Lean proofs (anchor.py, lean_audit.sh) reads eng/proofs and the sources the proofs cite, and
-  # nothing the gate builds, so it is a job of its own beside the gate. As a step at the start of check it held
-  # the gate back by 105 s of that job's 13m42s (run 49430734361, 2026-12-15).
+  # nothing the gate builds, so it is a job of its own beside the gate. Required by ruleset ci-required-checks, so
+  # steps (not the job) are guarded on changes.outputs.proofs.
   proofs:
+    needs: [changes]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      - name: Skip Lean proofs when no proof or modeled protocol files changed
+        if: needs.changes.outputs.proofs != 'true'
+        run: echo "No eng/proofs, lean-toolchain, or cited protocol files changed."
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: needs.changes.outputs.proofs == 'true'
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        if: needs.changes.outputs.proofs == 'true'
+        with:
+          path: ~/.elan
+          key: ${{ runner.os }}-elan-4.5.0-${{ hashFiles('lean-toolchain') }}
       - name: Install the pinned Lean toolchain
+        if: needs.changes.outputs.proofs == 'true'
         run: |
-          curl --fail --location https://github.com/leanprover/elan/releases/download/v4.5.0/elan-x86_64-unknown-linux-gnu.tar.gz --output "$RUNNER_TEMP/elan.tar.gz"
-          echo "797beeb1244d07a6887942f85b32b5c03339c5a69adbb24ffa6ca747eb6bd5e4  $RUNNER_TEMP/elan.tar.gz" | sha256sum --check
-          tar -xzf "$RUNNER_TEMP/elan.tar.gz" -C "$RUNNER_TEMP"
           lean_toolchain="$(cat lean-toolchain)"
-          "$RUNNER_TEMP/elan-init" -y --no-modify-path --default-toolchain "$lean_toolchain"
+          if [[ ! -x "$HOME/.elan/bin/elan" ]]; then
+            curl --fail --location https://github.com/leanprover/elan/releases/download/v4.5.0/elan-x86_64-unknown-linux-gnu.tar.gz --output "$RUNNER_TEMP/elan.tar.gz"
+            echo "797beeb1244d07a6887942f85b32b5c03339c5a69adbb24ffa6ca747eb6bd5e4  $RUNNER_TEMP/elan.tar.gz" | sha256sum --check
+            tar -xzf "$RUNNER_TEMP/elan.tar.gz" -C "$RUNNER_TEMP"
+            "$RUNNER_TEMP/elan-init" -y --no-modify-path --default-toolchain "$lean_toolchain"
+          fi
           # elan-init records the default without installing it; validation never downloads tools.
           "$HOME/.elan/bin/elan" toolchain install "$lean_toolchain"
           "$HOME/.elan/bin/elan" run "$lean_toolchain" lean --version
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
       - name: Lean proofs of the host and engine protocol
+        if: needs.changes.outputs.proofs == 'true'
         run: |
           python3 eng/proofs/anchor/anchor.py --expect eng/proofs/anchor/cited.json > /dev/null
           cd eng/proofs && bash audit/lean_audit.sh NamiProofs --spec NamiProofs.HostEngine.Verdict --min-specs 22
-  check:
+
+  registry-and-contracts:
+    needs: [changes]
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 10
     env:
       NAMI_DIAGNOSTICS_HOME: /tmp/nami-diagnostics
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca
-      - name: NativeAOT prerequisites
-        run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev
-      - name: Verify
-        run: ./eng/build.sh Check --Configuration Release
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('global.json', '**/*.csproj', '**/Directory.Packages.props', 'Version.props', '.config/dotnet-tools.json') }}
+          restore-keys: |
+            ${{ runner.os }}-nuget-
+      - name: Verify registry and contracts
+        run: ./eng/build.sh Registry VerifyContracts --Configuration Release
       - name: Keep diagnostic logs
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: logs
+          name: logs-registry-and-contracts
           path: ${{ env.NAMI_DIAGNOSTICS_HOME }}/
           retention-days: 1
+
+  warnings:
+    needs: [changes]
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NAMI_DIAGNOSTICS_HOME: /tmp/nami-diagnostics
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('global.json', '**/*.csproj', '**/Directory.Packages.props', 'Version.props', '.config/dotnet-tools.json') }}
+          restore-keys: |
+            ${{ runner.os }}-nuget-
+      - name: Compile solution and judge Rider warnings
+        run: ./eng/build.sh Warnings --Configuration Release
+      - name: Keep diagnostic logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: logs-warnings
+          path: ${{ env.NAMI_DIAGNOSTICS_HOME }}/
+          retention-days: 1
+
+  tests-unit-integration:
+    needs: [changes]
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      NAMI_DIAGNOSTICS_HOME: /tmp/nami-diagnostics
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('global.json', '**/*.csproj', '**/Directory.Packages.props', 'Version.props', '.config/dotnet-tools.json') }}
+          restore-keys: |
+            ${{ runner.os }}-nuget-
+      - name: NativeAOT prerequisites
+        run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev
+      - name: Unit tests
+        run: ./eng/test.sh --suite Unit --configuration Release
+      - name: Integration tests
+        run: ./eng/test.sh --suite Integration --configuration Release
+      - name: Keep diagnostic logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: logs-unit-integration
+          path: ${{ env.NAMI_DIAGNOSTICS_HOME }}/
+          retention-days: 1
+
+  tests-e2e:
+    needs: [changes]
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      NAMI_DIAGNOSTICS_HOME: /tmp/nami-diagnostics
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('global.json', '**/*.csproj', '**/Directory.Packages.props', 'Version.props', '.config/dotnet-tools.json') }}
+          restore-keys: |
+            ${{ runner.os }}-nuget-
+      - name: NativeAOT prerequisites
+        run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev
+      - name: Publish NativeAOT host and run EndToEnd conformance
+        run: ./eng/build.sh Conformance --Configuration Release
+      - name: Keep diagnostic logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: logs-e2e
+          path: ${{ env.NAMI_DIAGNOSTICS_HOME }}/
+          retention-days: 1
+
+  # Aggregator keeping the exact "check" status-check name required by ruleset ci-required-checks.
+  check:
+    needs: [changes, registry-and-contracts, warnings, tests-unit-integration, tests-e2e]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify parallel gate results
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${{ needs.changes.result }}" != "success" ]]; then
+            echo "changes job failed (${{ needs.changes.result }})"
+            exit 1
+          fi
+          if [[ "${{ needs.changes.outputs.code }}" != "true" ]]; then
+            echo "Docs/container-only change: skipped code verification jobs."
+            exit 0
+          fi
+          for pair in \
+            "registry-and-contracts:${{ needs.registry-and-contracts.result }}" \
+            "warnings:${{ needs.warnings.result }}" \
+            "tests-unit-integration:${{ needs.tests-unit-integration.result }}" \
+            "tests-e2e:${{ needs.tests-e2e.result }}"; do
+            name="${pair%%:*}"
+            result="${pair#*:}"
+            echo "$name: $result"
+            if [[ "$result" != "success" ]]; then
+              echo "Required parallel gate job '$name' ended with '$result'."
+              exit 1
+            fi
+          done

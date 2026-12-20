@@ -12,7 +12,7 @@ only its stated scope is implemented and evidenced; it does not complete a broad
 
 ## Current implementation versus target
 
-The two-process MCP/engine stack, own OTLP Collector, DuckDB persistence and six read-only tools
+The two-process MCP/engine stack, own OTLP Collector, DuckDB persistence and ten read-only tools
 exist. TypeSpec generates application structures, structural mappings, configuration metadata,
 wire schemas and C#/TypeScript consumers. TypeSpec-generated C# rows feed the existing Roslyn
 generator for DuckDB DDL, binders, readers and persistence metadata. Identity algorithms, query
@@ -28,7 +28,7 @@ the two must agree. The baseline's `measured` block records the last gate measur
 
 ## 1. Product and architecture documentation
 
-- [x] Document agent-operated debugging with six read-only tools and no analysis dashboard.
+- [x] Document agent-operated debugging with ten read-only tools and no analysis dashboard.
 - [x] Keep the own Collector, TypeScript MCP, native engine and TypeSpec/Weaver ownership explicit.
 - [x] Retain all I1–I18 and D1–D6, including their limits and separate self/application scopes.
 - [x] Map each requirement to actual implementation, existing evidence and remaining work;
@@ -37,7 +37,7 @@ the two must agree. The baseline's `measured` block records the last gate measur
 
 ## 2. Contract generation — `contracts/`, `internal/nami.contracts/`
 
-- [x] Generate the six tool input/result associations, shared values, errors, field selections,
+- [x] Generate the ten tool input/result associations, shared values, errors, field selections,
       TypeScript code/JSON forms and C# forms from TypeSpec.
 - [x] Generate ingestion values/provenance, stored JSON, DuckDB row structures, structural mappings,
       options/defaults/environment names and their actual consumer outputs.
@@ -58,7 +58,7 @@ them. Its count is no claim of full instrumentation coverage.
 
 ## 3. TypeScript MCP and engine — `src/nami.mcp/`, `src/nami/`
 
-- [x] Use the official v2 SDK, generated schemas, bounded results and six read-only tools;
+- [x] Use the official v2 SDK, generated schemas, bounded results and ten read-only tools;
       C# owns ingestion, storage and analysis.
 - [x] Exercise HTTP/stdio tool discovery, structured result parity, real OTLP/DuckDB and snapshot
       replay/restart against the published native engine and TypeScript adapter.
@@ -68,8 +68,11 @@ them. Its count is no claim of full instrumentation coverage.
       slow-peer, cancellation and mid-call process-exit proofs (D2–D4).
 - [x] Exercise credential roles, cross-project reads and valid/missing/malformed trace parents.
 - [ ] Complete concurrent/reconnect/manipulated-identifier isolation and ambient-context proofs (D5/I6).
-- [x] Build MCP as a `.esproj` member of `nami.slnx`; publish `mcp/main.js` beside the native
-      engine. The Dockerfile declares Bun and native runtime dependencies.
+- [x] Build MCP as a `.esproj` member of `nami.slnx`; compile `nami-mcp` with
+      `bun build src/cli.ts --compile --aot --trim --outfile dist/nami-mcp` and copy it beside the
+      native engine (`artifacts/publish/nami-mcp` and `/app/nami-mcp`). The Dockerfile uses
+      `oven/bun:1.5.0` only in the `mcp` build stage; the runtime stage
+      (`mcr.microsoft.com/dotnet/runtime-deps:11.0.1-resolute-chiseled`) no longer includes Bun.
 - [x] Verify the distributable in a clean environment without installed .NET, including its
       native libraries (D6): the container workflow on linux/amd64 and linux/arm64 (batch m8a).
 - [x] Verify channel separation: diagnostic output corrupts neither MCP stdout nor private
@@ -98,7 +101,7 @@ prove Rider's live indexing state.
       shutdown drain (I14/I15/I17/I18).
 
 Snapshots, retention, capture-fixture lifetimes and request timeouts do not substitute for an
-observation lifetime. The six read-only tools gain no hidden start/stop/write operations.
+observation lifetime. The ten read-only tools gain no hidden start/stop/write operations.
 
 ## 5. Agent distribution — Claude connector
 
@@ -115,7 +118,7 @@ the order of work in [decision 0001](decisions/0001-remote-connector-and-who-pay
 - [ ] A skills-only plugin bundle that points at the same server and is submitted with the
       listing: skills and metadata for agents to build, run, inspect and query the stack within
       their authorized scope.
-- [ ] Prove six-tool schemas, errors, freshness, bounds and annotations from those Claude
+- [ ] Prove ten-tool schemas, errors, freshness, bounds and annotations from those Claude
       clients (D1). Local MCP fixtures are existing evidence, not hosted acceptance.
 - [ ] Record unavailable credentials, deployment and host review as remaining external proof.
 
@@ -153,5 +156,8 @@ the order of work in [decision 0001](decisions/0001-remote-connector-and-who-pay
   storage and tools change only after the capture shows what is sent.
 - Keep permanent decisions in [decisions](decisions/README.md) and current evidence in the
   [requirement matrix](integration/requirement-evidence.md).
-- Work on a branch; `check.yml` runs on every push. `main` moves only by a merge after a green
-  `./eng/build.sh Check --Configuration Release`. Preserve unrelated changes.
+- Work on a branch; `check.yml` runs on pull requests, pushes to `main`, and manual dispatches
+  (parallelizing the gate's steps for code changes and enforcing
+  [Decision 0004](decisions/0004-nami-serves-claude-only.md) even when code jobs are skipped).
+  `main` moves only by a merge after green required checks (`check` and `proofs`). Preserve unrelated
+  changes.
