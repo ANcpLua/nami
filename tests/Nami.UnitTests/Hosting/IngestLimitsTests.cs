@@ -34,6 +34,8 @@ public class IngestLimitsTests
         Assert.AreEqual(1_000_000, limits.MaxRequestElements);
         Assert.AreEqual(1, limits.MaxConcurrentRequests);
         Assert.AreEqual(5, limits.MaxRequestWaitSeconds);
+        Assert.AreEqual(64 * 1024 * 1024, limits.MaxInFlightBytes);
+        Assert.AreEqual(300, limits.MaxFutureClockSkewSeconds);
         AssertSameBounds(limits, IngestLimits.Default);
     }
 
@@ -60,7 +62,9 @@ public class IngestLimitsTests
             ["NAMI_INGEST_MAX_REQUEST_RECORDS"] = "1008",
             ["NAMI_INGEST_MAX_REQUEST_ELEMENTS"] = "1009",
             ["NAMI_INGEST_MAX_CONCURRENT_REQUESTS"] = "9",
-            ["NAMI_INGEST_MAX_WAIT_SECONDS"] = "10"
+            ["NAMI_INGEST_MAX_WAIT_SECONDS"] = "10",
+            ["NAMI_INGEST_MAX_IN_FLIGHT_BYTES"] = "2048",
+            ["NAMI_INGEST_MAX_FUTURE_CLOCK_SKEW_SECONDS"] = "120"
         });
 
         var limits = app.Services.GetRequiredService<IOptions<IngestLimits>>().Value;
@@ -76,6 +80,8 @@ public class IngestLimitsTests
         Assert.AreEqual(1009, limits.MaxRequestElements);
         Assert.AreEqual(9, limits.MaxConcurrentRequests);
         Assert.AreEqual(10, limits.MaxRequestWaitSeconds);
+        Assert.AreEqual(2048, limits.MaxInFlightBytes);
+        Assert.AreEqual(120, limits.MaxFutureClockSkewSeconds);
     }
 
     [TestMethod]
@@ -91,6 +97,8 @@ public class IngestLimitsTests
     [DataRow(IngestLimits.MaxRequestElementsKey, "0")]
     [DataRow(IngestLimits.MaxConcurrentRequestsKey, "0")]
     [DataRow(IngestLimits.MaxRequestWaitSecondsKey, "-1")]
+    [DataRow(IngestLimits.MaxInFlightBytesKey, "0")]
+    [DataRow(IngestLimits.MaxFutureClockSkewSecondsKey, "-1")]
     public async Task Should_RefuseTheBoundAndNameItsKey_When_ItIsOutOfRange(string key, string value)
     {
         await using var app = BuildCollectorHost(new Dictionary<string, string?> { [key] = value });
@@ -147,6 +155,8 @@ public class IngestLimitsTests
         Assert.AreEqual(expected.MaxRequestElements, actual.MaxRequestElements);
         Assert.AreEqual(expected.MaxConcurrentRequests, actual.MaxConcurrentRequests);
         Assert.AreEqual(expected.MaxRequestWaitSeconds, actual.MaxRequestWaitSeconds);
+        Assert.AreEqual(expected.MaxInFlightBytes, actual.MaxInFlightBytes);
+        Assert.AreEqual(expected.MaxFutureClockSkewSeconds, actual.MaxFutureClockSkewSeconds);
     }
 
     private static WebApplication BuildCollectorHost(Dictionary<string, string?> settings, bool kestrel = false)

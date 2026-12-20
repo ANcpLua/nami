@@ -138,6 +138,9 @@ internal sealed class CollectorHost : IAsyncDisposable
     /// <summary>The slots of the ingest gate no request holds at this moment.</summary>
     internal int FreeIngestSlots => _application.Services.GetRequiredService<OtlpIngestGate>().FreeSlots;
 
+    /// <summary>The aggregate in-flight wire-byte headroom currently available in the ingest gate.</summary>
+    internal long AvailableIngestBytes => _application.Services.GetRequiredService<OtlpIngestGate>().AvailableInFlightBytes;
+
     /// <summary>The OTLP/HTTP listener, for a request a test builds itself.</summary>
     internal Uri HttpEndpoint => _otlpHttp;
 

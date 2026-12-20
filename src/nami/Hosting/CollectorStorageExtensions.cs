@@ -39,6 +39,8 @@ internal static class CollectorStorageExtensions
             timeProvider: services.GetRequiredService<TimeProvider>(),
             maxFutureClockSkew: ingestLimits is not null
                 ? TimeSpan.FromSeconds(ingestLimits.MaxFutureClockSkewSeconds)
-                : null);
+                : null,
+            lockDataDirectory: true,
+            applyCgroupMemoryDefault: true);
     }
 }

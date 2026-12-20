@@ -55,6 +55,9 @@ internal sealed class IngestLimits
     internal const string MaxRequestWaitSecondsKey = "NAMI_INGEST_MAX_WAIT_SECONDS";
 
     /// <inheritdoc cref="MaxValueUtf8BytesKey" />
+    internal const string MaxInFlightBytesKey = "NAMI_INGEST_MAX_IN_FLIGHT_BYTES";
+
+    /// <inheritdoc cref="MaxValueUtf8BytesKey" />
     internal const string MaxFutureClockSkewSecondsKey = "NAMI_INGEST_MAX_FUTURE_CLOCK_SKEW_SECONDS";
 
     internal const int DefaultMaxValueUtf8Bytes = 256 * 1024;
@@ -67,6 +70,7 @@ internal sealed class IngestLimits
     internal const int DefaultMaxRequestElements = 1_000_000;
     internal const int DefaultMaxConcurrentRequests = 1;
     internal const int DefaultMaxRequestWaitSeconds = 5;
+    internal const int DefaultMaxInFlightBytes = 64 * 1024 * 1024;
     internal const int DefaultMaxFutureClockSkewSeconds = 300;
 
     /// <summary>The bounds as the observer confirmed them; what a caller without configuration uses.</summary>
@@ -171,6 +175,15 @@ internal sealed class IngestLimits
     [ConfigurationKeyName(MaxRequestWaitSecondsKey)]
     [ConfiguredRange(Key = MaxRequestWaitSecondsKey, Minimum = 0, Maximum = 300)]
     public int MaxRequestWaitSeconds { get; set; } = DefaultMaxRequestWaitSeconds;
+
+    /// <summary>
+    ///     Aggregate wire-byte budget shared across all concurrent in-flight export requests
+    ///     (<see cref="OtlpIngestGate" />). Prevents high <see cref="MaxConcurrentRequests" /> settings from
+    ///     accumulating unbounded simultaneous request buffers in memory.
+    /// </summary>
+    [ConfigurationKeyName(MaxInFlightBytesKey)]
+    [ConfiguredRange(Key = MaxInFlightBytesKey, Minimum = 1, Maximum = MaxConfigurableBytes)]
+    public int MaxInFlightBytes { get; set; } = DefaultMaxInFlightBytes;
 
     /// <summary>
     ///     How far ahead of collector receipt time a client timestamp may sit before the record is rejected via

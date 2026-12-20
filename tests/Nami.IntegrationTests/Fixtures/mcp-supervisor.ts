@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { Engine } from "../../../src/nami.mcp/src/engine.ts";
+import { removeReadyManifest, writeReadyManifest } from "../../../src/nami.mcp/src/ready.ts";
 import { createServer } from "../../../src/nami.mcp/src/server.ts";
 
 const require = createRequire(new URL("../../../src/nami.mcp/package.json", import.meta.url));
@@ -614,6 +615,46 @@ try {
       const exitCode = await processExit;
       console.log(JSON.stringify({ exitCodeOnEof: exitCode, childRunningAfterExit: running(child) }));
     }
+  } else if (scenario === "ready-manifest") {
+    const manifestPath = join(state, "ready.json");
+    const readyModuleUrl = new URL("../../../src/nami.mcp/src/ready.ts", import.meta.url).href;
+    writeReadyManifest(manifestPath, "http://127.0.0.1:4100/mcp", {
+      otlp_http: "http://127.0.0.1:4318",
+      otlp_grpc: "http://127.0.0.1:4317",
+      data_path: join(state, "nami.duckdb"),
+    });
+    const written = JSON.parse(await readFile(manifestPath, "utf8")) as { pid?: number };
+
+    // A second process starting with the same --ready-file calls removeReadyManifest before acquiring locks.
+    const contender = Bun.spawn(
+      [process.execPath, "-e", `const m = await import(${JSON.stringify(readyModuleUrl)}); m.removeReadyManifest(${JSON.stringify(manifestPath)});`],
+      { stdout: "pipe", stderr: "pipe" }
+    );
+    const contenderExit = await contender.exited;
+    const preservedAfterContender = existsSync(manifestPath);
+
+    // Owner cleanup removes its own manifest cleanly.
+    removeReadyManifest(manifestPath);
+    const removedByOwner = !existsSync(manifestPath);
+
+    // A stale manifest owned by a dead PID is cleaned up by a fresh process.
+    const stalePath = join(state, "stale-ready.json");
+    await writeFile(stalePath, JSON.stringify({ mcp: null, otlp_http: "http://127.0.0.1:4318", otlp_grpc: "http://127.0.0.1:4317", data_path: join(state, "nami.duckdb"), pid: 99999999 }) + "\n");
+    const cleaner = Bun.spawn(
+      [process.execPath, "-e", `const m = await import(${JSON.stringify(readyModuleUrl)}); m.removeReadyManifest(${JSON.stringify(stalePath)});`],
+      { stdout: "pipe", stderr: "pipe" }
+    );
+    const cleanerExit = await cleaner.exited;
+    const staleRemoved = !existsSync(stalePath);
+
+    console.log(JSON.stringify({
+      pidRecorded: written.pid === process.pid,
+      contenderExit,
+      preservedAfterContender,
+      removedByOwner,
+      cleanerExit,
+      staleRemoved,
+    }));
   } else throw new Error("Unknown supervisor scenario: " + scenario);
 } finally {
   if (processUnderTest) {
