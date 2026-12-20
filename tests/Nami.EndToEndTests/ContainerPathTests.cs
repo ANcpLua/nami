@@ -47,8 +47,9 @@ public sealed class ContainerPathTests(TestContext context)
             for (var index = 0; index < hosts.Length; index++)
             {
                 var host = hosts[index];
-                Assert.AreSequenceEqual((string[])["data_path", "mcp", "otlp_grpc", "otlp_http"],
+                Assert.AreSequenceEqual((string[])["data_path", "mcp", "otlp_grpc", "otlp_http", "pid"],
                     host.ReadyManifest.EnumerateObject().Select(static property => property.Name).Order().ToArray());
+                Assert.IsGreaterThan(0, host.ReadyManifest.GetProperty("pid").GetInt32());
                 Assert.AreEqual(Path.Combine(Directory, $"host{index}", "nami.duckdb"),
                     host.ReadyManifest.GetProperty("data_path").GetString());
                 Assert.AreEqual($"http://127.0.0.1:{host.HttpPort}/mcp", host.ReadyManifest.GetProperty("mcp").GetString());
