@@ -13,12 +13,16 @@ namespace Nami.Collector.Ingestion;
 
 internal static partial class OtlpConverter
 {
-    /// <inheritdoc cref="ConvertTraceRequest(OpenTelemetry.Proto.Collector.Trace.V1.ExportTraceServiceRequest, IngestLimits?)" />
+    /// <inheritdoc cref="ConvertTraceRequest(OpenTelemetry.Proto.Collector.Trace.V1.ExportTraceServiceRequest, TimeProvider, IngestLimits?)" />
+    public static MetricIngestionBatch ConvertMetrics(ExportMetricsServiceRequest request, TimeProvider timeProvider,
+        IngestLimits? limits) =>
+        new Session(limits ?? IngestLimits.Default).ConvertMetrics(request, timeProvider);
+
     public static MetricIngestionBatch ConvertMetrics(ExportMetricsServiceRequest request, IngestLimits? limits) =>
-        new Session(limits ?? IngestLimits.Default).ConvertMetrics(request);
+        ConvertMetrics(request, TimeProvider.System, limits);
 
     public static MetricIngestionBatch ConvertMetrics(ExportMetricsServiceRequest request) =>
-        ConvertMetrics(request, limits: null);
+        ConvertMetrics(request, TimeProvider.System, limits: null);
 
     private static long CountMetricPoints(ProtoMetric metric) => metric.DataCase switch
     {
@@ -64,10 +68,11 @@ internal static partial class OtlpConverter
 
     private sealed partial class Session
     {
-        internal MetricIngestionBatch ConvertMetrics(ExportMetricsServiceRequest request)
+        internal MetricIngestionBatch ConvertMetrics(ExportMetricsServiceRequest request, TimeProvider timeProvider)
         {
             var points = new List<MetricPointIngestionRecord>();
             var partial = new PartialSuccess();
+            var maxTimestamp = MaxAllowedTimestamp(TimeConversions.ToUnixNanoUnsigned(timeProvider.GetUtcNow()));
 
             foreach (var resourceMetrics in request.ResourceMetrics)
             {
@@ -122,7 +127,7 @@ internal static partial class OtlpConverter
                             continue;
                         }
 
-                        ConvertMetricPoints(metric, stream, points, partial);
+                        ConvertMetricPoints(metric, stream, maxTimestamp, points, partial);
                     }
                 }
             }
@@ -177,7 +182,7 @@ internal static partial class OtlpConverter
         }
 
         private void ConvertMetricPoints(ProtoMetric metric, MetricStreamMetadata stream,
-            List<MetricPointIngestionRecord> points, PartialSuccess partial)
+            ulong maxTimestamp, List<MetricPointIngestionRecord> points, PartialSuccess partial)
         {
             switch (metric.DataCase)
             {
@@ -222,6 +227,21 @@ internal static partial class OtlpConverter
                         {
                             throw new InvalidDataException(
                                 "An OTLP metric data point requires a nonzero time_unix_nano.");
+                        }
+
+                        if (record.StartTimeUnixNano is { } start && start > record.TimeUnixNano)
+                        {
+                            throw new InvalidDataException(
+                                "OTLP metric start_time_unix_nano must not exceed time_unix_nano.");
+                        }
+
+                        if (record.TimeUnixNano > maxTimestamp ||
+                            (record.StartTimeUnixNano is { } s && s > maxTimestamp) ||
+                            record.Exemplars.Any(ex => ex.TimeUnixNano > maxTimestamp))
+                        {
+                            NamiCollectorMetrics.RecordRejected("future_timestamp");
+                            throw new InvalidDataException(
+                                "OTLP metric timestamp exceeds allowed future clock skew.");
                         }
 
                         points.Add(record);

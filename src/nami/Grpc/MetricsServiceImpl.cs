@@ -7,6 +7,7 @@ namespace Nami.Grpc;
 
 internal sealed class MetricsServiceImpl(
     INamiStore store,
+    TimeProvider? timeProvider = null,
     IOptions<OtlpApiKeyOptions>? options = null,
     IOptions<IngestLimits>? limits = null)
     : OtlpExportService
@@ -17,7 +18,7 @@ internal sealed class MetricsServiceImpl(
     {
         return GrpcExport.ExecuteAsync(async () =>
         {
-            var batch = OtlpConverter.ConvertMetrics(request, limits?.Value);
+            var batch = OtlpConverter.ConvertMetrics(request, timeProvider ?? TimeProvider.System, limits?.Value);
             var write = MetricStorageMapper.ToStorageRows(
                 batch, AuthenticatedProject.ForGrpcIngest(context, options?.Value));
 

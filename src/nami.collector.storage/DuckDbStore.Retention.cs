@@ -11,14 +11,16 @@ internal sealed partial class DuckDbStore
     private const string ExpiredLogsSql = """
         SELECT project_id, log_id
         FROM logs
-        WHERE COALESCE(NULLIF(time_unix_nano, 0), NULLIF(observed_time_unix_nano, 0)) < $1
-        ORDER BY COALESCE(NULLIF(time_unix_nano, 0), NULLIF(observed_time_unix_nano, 0)), project_id, log_id
+        WHERE COALESCE(NULLIF(time_unix_nano, 0), NULLIF(observed_time_unix_nano, 0), received_time_unix_nano, 0) < $1
+           OR (received_time_unix_nano > 0 AND received_time_unix_nano < $1)
+        ORDER BY COALESCE(NULLIF(time_unix_nano, 0), NULLIF(observed_time_unix_nano, 0), received_time_unix_nano, 0), project_id, log_id
         LIMIT $2
         """;
 
     /// <summary>
     ///     The keys of the next batch of expired spans that nothing holds (see
-    ///     <see cref="DeleteExpiredSpansBatchInternalAsync" />): <c>$1</c> is the cutoff and <c>$2</c> the batch size.
+    ///     <see cref="DeleteExpiredSpansBatchInternalAsync" />): <c>$1</c> is the cutoff, <c>$2</c> is the batch size,
+    ///     and <c>$3</c> is the upper bound above which future-dated spans are swept and cannot hold ancestors.
     /// </summary>
     private const string ExpiredSpansSql = """
         WITH RECURSIVE held(project_id, trace_id, span_id) AS (
@@ -28,9 +30,9 @@ internal sealed partial class DuckDbStore
               ON child.project_id = parent.project_id
              AND child.trace_id = parent.trace_id
              AND child.parent_span_id = parent.span_id
-            WHERE parent.end_time_unix_nano < $1
+            WHERE (parent.end_time_unix_nano < $1 OR parent.end_time_unix_nano > $3)
               AND (
-                  child.end_time_unix_nano >= $1
+                  (child.end_time_unix_nano >= $1 AND child.end_time_unix_nano <= $3)
                   OR EXISTS (
                       SELECT 1
                       FROM logs AS child_log
@@ -50,11 +52,11 @@ internal sealed partial class DuckDbStore
               ON parent.project_id = child.project_id
              AND parent.trace_id = child.trace_id
              AND parent.span_id = child.parent_span_id
-            WHERE parent.end_time_unix_nano < $1
+            WHERE (parent.end_time_unix_nano < $1 OR parent.end_time_unix_nano > $3)
         )
         SELECT candidate.project_id, candidate.trace_id, candidate.span_id
         FROM spans AS candidate
-        WHERE candidate.end_time_unix_nano < $1
+        WHERE (candidate.end_time_unix_nano < $1 OR candidate.end_time_unix_nano > $3)
           AND NOT EXISTS (
               SELECT 1
               FROM held
@@ -95,7 +97,7 @@ internal sealed partial class DuckDbStore
         VersionedTable.Logs.KeepWhereSql("(project_id, log_id) IN (" + ExpiredLogsSql + ")", 3, 4);
 
     private static readonly string s_keepExpiredSpansSql =
-        VersionedTable.Spans.KeepWhereSql("(project_id, trace_id, span_id) IN (" + ExpiredSpansSql + ")", 3, 4);
+        VersionedTable.Spans.KeepWhereSql("(project_id, trace_id, span_id) IN (" + ExpiredSpansSql + ")", 4, 5);
 
     private static readonly string s_keepExpiredResourcesSql =
         VersionedTable.ResourceObservations.KeepWhereSql(ExpiredResourcesSql, 2, 3);
@@ -212,12 +214,51 @@ internal sealed partial class DuckDbStore
         }, ct);
 
     public Task CheckpointAsync(CancellationToken ct = default) =>
-        ExecuteMaintenanceWriteAsync(static async (con, token) =>
+        ExecuteMaintenanceWriteAsync(async (con, token) =>
         {
-            await using var command = con.CreateCommand();
-            command.CommandText = "CHECKPOINT";
-            await command.ExecuteNonQueryAsync(token).ConfigureAwait(false);
-            return 0;
+            if (_reads is null)
+            {
+                await using var memCmd = con.CreateCommand();
+                memCmd.CommandText = "CHECKPOINT";
+                await memCmd.ExecuteNonQueryAsync(token).ConfigureAwait(false);
+                return 0;
+            }
+
+            // Quiesce active MVCC reader transactions without aborting them so plain CHECKPOINT never collides
+            // with an in-flight read and fails the retention cycle.
+            Task? waitReaders = null;
+            lock (_readerStateLock)
+            {
+                _checkpointWaiting++;
+                _checkpointClear.Reset();
+                if (_activeReaders > 0)
+                {
+                    _readersDrained ??= new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                    waitReaders = _readersDrained.Task;
+                }
+            }
+
+            try
+            {
+                if (waitReaders is not null)
+                    await waitReaders.WaitAsync(token).ConfigureAwait(false);
+
+                await using var command = con.CreateCommand();
+                command.CommandText = "CHECKPOINT";
+                await command.ExecuteNonQueryAsync(token).ConfigureAwait(false);
+                return 0;
+            }
+            finally
+            {
+                lock (_readerStateLock)
+                {
+                    if (--_checkpointWaiting == 0)
+                    {
+                        _readersDrained = null;
+                        _checkpointClear.Set();
+                    }
+                }
+            }
         }, ct);
 
     public StorageFileMetrics GetStorageFileMetrics()
@@ -286,12 +327,13 @@ internal sealed partial class DuckDbStore
         int batchSize,
         CancellationToken ct)
     {
+        var maxFutureUnixNano = MaxFutureUnixNano();
         await using var transaction = await con.BeginTransactionAsync(ct).ConfigureAwait(false);
         using var rollbackUninterrupted = WriterInterrupt.EndBeforeTheTransactionDoes();
         var version = BeginWrite();
         var kept = version.KeepsHistory
-            ? Execute(con, transaction, s_keepExpiredSpansSql, cutoffUnixNano, batchSize, version.Sequence,
-                version.NewestLiveSnapshot)
+            ? Execute(con, transaction, s_keepExpiredSpansSql, cutoffUnixNano, batchSize, maxFutureUnixNano,
+                version.Sequence, version.NewestLiveSnapshot)
             : 0;
         await using var command = con.CreateCommand();
         command.Transaction = transaction;
@@ -299,6 +341,7 @@ internal sealed partial class DuckDbStore
                               ") RETURNING span_id";
         command.Parameters.Add(new DuckDBParameter { Value = cutoffUnixNano });
         command.Parameters.Add(new DuckDBParameter { Value = batchSize });
+        command.Parameters.Add(new DuckDBParameter { Value = maxFutureUnixNano });
 
         var deleted = 0;
         await using (var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false))

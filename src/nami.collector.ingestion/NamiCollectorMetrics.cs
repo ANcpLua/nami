@@ -18,6 +18,9 @@ internal static class NamiCollectorMetrics
     private static readonly Counter<long> s_replaced =
         s_meter.CreateCounter<long>(CollectorSemanticAttributeCatalog.ValuesReplacedMetric, "{value}");
 
+    private static readonly Counter<long> s_rejected =
+        s_meter.CreateCounter<long>(Metrics.NamiCollectorRecordsRejected.Name, "{record}");
+
     private static readonly Counter<long> s_missingService =
         s_meter.CreateCounter<long>(CollectorSemanticAttributeCatalog.MissingServiceNameMetric, "{resource}");
 
@@ -38,6 +41,9 @@ internal static class NamiCollectorMetrics
     // say so itself (ledger N45). No key: it is the sender's text.
     internal static void ValueReplaced(int count, string reason) => s_replaced.Add(count,
         new KeyValuePair<string, object?>(CollectorSemanticAttributeCatalog.NamiValueReplacementReason, reason));
+
+    internal static void RecordRejected(string reason) => s_rejected.Add(1,
+        new KeyValuePair<string, object?>(NamiAttributes.RecordRejectionReason, reason));
 
     internal static void MissingServiceName() => s_missingService.Add(1);
     private static string Namespace(string key) => key.IndexOf('.', StringComparison.Ordinal) is var i && i >= 0 ? key[..i] : key;

@@ -173,6 +173,79 @@ public sealed class StorageLifetimeTests(TestContext context)
     }
 
     [TestMethod]
+    public async Task Checkpoint_WithActiveMvccReader_QuiescesAndCompletesWithoutAbortingRead()
+    {
+        var connections = new Connections();
+        using var gate = new ReadGate(context.CancellationToken);
+        await using var store = DuckDbStore.CreateForTesting(connections.Create,
+            DatabasePath("checkpoint-quiesce.duckdb"), maxConcurrentReads: 1,
+            timeProvider: new FakeTimeProvider(TestData.s_now));
+        await SeedTrace(store, context.CancellationToken);
+
+        // Hold an active MVCC reader transaction open while CheckpointAsync runs on the writer.
+        connections.Items[1].BeforeRead = gate.BlockFirstRead;
+        var readTask = store.QueryAnalyticsAsync("default", null,
+            new SourcesStatusQuery(new WindowSpec(null, TimeSpan.FromHours(1), null)),
+            context.CancellationToken);
+        Task? checkpointTask = null;
+        try
+        {
+            await gate.Entered.WaitAsync(context.CancellationToken);
+            checkpointTask = store.CheckpointAsync(context.CancellationToken);
+
+            // Checkpoint waits for the active reader instead of failing with DuckDBException or aborting it.
+            await Task.Delay(TimeSpan.FromMilliseconds(50), context.CancellationToken);
+            Assert.IsFalse(checkpointTask.IsCompleted, "CHECKPOINT should wait until active MVCC reader finishes.");
+        }
+        finally
+        {
+            gate.Release();
+        }
+
+        var readResult = await readTask;
+        Assert.IsTrue(readResult is SourcesStatusQueryResult, $"Expected SourcesStatusQueryResult, got {readResult}.");
+        Assert.IsNotNull(checkpointTask);
+        await checkpointTask;
+        Assert.IsGreaterThanOrEqualTo(1, connections.Items[0].CheckpointCalls);
+    }
+
+    [TestMethod]
+    public async Task CreateLiveSnapshot_WhenIngestQueueIsFull_BypassesIngestAndMaintenanceQueues()
+    {
+        var gate = new WriteGate();
+        var clock = new FakeTimeProvider(TestData.s_now);
+        await using var store = new DuckDbStore(DatabasePath("priority-snapshot.duckdb"),
+            jobQueueCapacity: 1, maxConcurrentReads: 1, beforeWrite: gate.WaitAsync, timeProvider: clock);
+
+        var firstWrite = SeedTrace(store, context.CancellationToken);
+        try
+        {
+            await gate.Entered.Task.WaitAsync(context.CancellationToken);
+            // Fill the single-slot ingest queue and prove a third ingest write is refused.
+            var secondWrite = SeedTrace(store, context.CancellationToken);
+            await Assert.ThrowsExactlyAsync<NamiStoreUnavailableException>(() =>
+                SeedTrace(store, context.CancellationToken));
+
+            // Queue a maintenance checkpoint behind ingest, then issue a live MCP analytical read (CreateLiveSnapshot).
+            var checkpoint = store.CheckpointAsync(context.CancellationToken);
+            var analytics = store.QueryAnalyticsAsync("default", null,
+                new SourcesStatusQuery(new WindowSpec(null, TimeSpan.FromHours(1), null)),
+                context.CancellationToken);
+
+            gate.Release();
+            var result = await analytics;
+            Assert.IsTrue(result is SourcesStatusQueryResult, $"Expected SourcesStatusQueryResult, got {result}.");
+            await secondWrite;
+            await checkpoint;
+        }
+        finally
+        {
+            gate.Release();
+            await firstWrite.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        }
+    }
+
+    [TestMethod]
     public async Task Dispose_ActiveWorkersOutliveTimeout_RetainsConnectionsUntilBothStop()
     {
         var clock = new FakeTimeProvider(TestData.s_now);

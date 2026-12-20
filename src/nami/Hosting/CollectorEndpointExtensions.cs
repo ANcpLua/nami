@@ -26,6 +26,7 @@ internal static class CollectorEndpointExtensions
     private static Task<IResult> IngestOtlpTracesAsync(
         HttpContext context,
         INamiStore store,
+        TimeProvider timeProvider,
         IOptions<IngestLimits> limits,
         CancellationToken ct)
     {
@@ -35,7 +36,7 @@ internal static class CollectorEndpointExtensions
             OtlpPayloadParser.ParseTraceRequestAsync,
             static request => request.ResourceSpans.Count is 0,
             new ExportTraceServiceResponse(),
-            request => OtlpConverter.ConvertTraceRequest(request, limits.Value),
+            request => OtlpConverter.ConvertTraceRequest(request, timeProvider, limits.Value),
             async (batch, token) =>
             {
                 var spans = IngestionStorageMapper.ToSpanStorageRows(batch,
@@ -74,6 +75,7 @@ internal static class CollectorEndpointExtensions
     private static Task<IResult> IngestOtlpMetricsAsync(
         HttpContext context,
         INamiStore store,
+        TimeProvider timeProvider,
         IOptions<IngestLimits> limits,
         CancellationToken ct)
     {
@@ -83,7 +85,7 @@ internal static class CollectorEndpointExtensions
             OtlpPayloadParser.ParseMetricsRequestAsync,
             static request => request.ResourceMetrics.Count is 0,
             new ExportMetricsServiceResponse(),
-            request => OtlpConverter.ConvertMetrics(request, limits.Value),
+            request => OtlpConverter.ConvertMetrics(request, timeProvider, limits.Value),
             async (batch, token) =>
             {
                 var write = MetricStorageMapper.ToStorageRows(batch, AuthenticatedProject.ForHttpIngest(context));

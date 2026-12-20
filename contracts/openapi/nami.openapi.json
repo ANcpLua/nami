@@ -830,7 +830,7 @@
           "workers": {
             "type": "integer",
             "format": "int32",
-            "default": 2
+            "default": 4
           }
         },
         "unevaluatedProperties": {

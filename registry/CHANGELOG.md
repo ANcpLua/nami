@@ -31,6 +31,10 @@
   entities `60 -> 61` (stable `5`, unchanged; added `cloud.resource`, `faas.instance`,
   `heroku.app`, removed `app`, `browser.document`), attribute groups `17 -> 10` (removed the 6
   identity-less legacy entity groups and `session-id`).
+- 2026-12-20 (`nami.*` addition): added `nami.record.rejection.reason` and
+  `nami.collector.records.rejected` for records rejected at ingest via `partialSuccess` due to
+  timestamps exceeding the future clock-skew bound (`NAMI_INGEST_MAX_FUTURE_CLOCK_SKEW_SECONDS`);
+  inventory counts moved to `1032` attributes (`6` in `nami`) and `598` metrics (`5` in `nami`).
 - Client-side conventions (`app.*`, `browser.*`, `device.*`, `session.id`, `session.previous_id`,
   plus 8 client/session events) moved out of core to the OpenTelemetry Client-Side semantic
   conventions repository (semantic-conventions 4306, 4308, 4337). Core keeps excluded pointers so

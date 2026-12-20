@@ -66,15 +66,17 @@ internal static class SourcesStatusTool
 
     internal static SignalStatus BuildSignalStatus(string signal, ulong lastSeen, ToolWindow window)
     {
-        var active = lastSeen != 0 && lastSeen >= NamiTimeConversions.ToUnixNanoUnsigned(window.Start);
+        var startNano = NamiTimeConversions.ToUnixNanoUnsigned(window.Start);
+        var endNano = NamiTimeConversions.ToUnixNanoUnsigned(window.End);
+        var active = lastSeen != 0 && lastSeen >= startNano && lastSeen <= endNano;
         if (active)
             return new ActiveSignalStatus { Signal = signal, LastSeen = ToolDispatcher.Timestamp(lastSeen) };
 
-        var last = lastSeen == 0 ? window.Start : NamiTimeConversions.NanosToDateTimeOffset(lastSeen);
+        var last = lastSeen == 0 || lastSeen > endNano ? window.Start : NamiTimeConversions.NanosToDateTimeOffset(lastSeen);
         return new SilentSignalStatus
         {
             Signal = signal,
-            LastSeen = lastSeen == 0 ? null : ToolDispatcher.Timestamp(lastSeen),
+            LastSeen = lastSeen == 0 || lastSeen > endNano ? null : ToolDispatcher.Timestamp(lastSeen),
             SilentFor = WholeSeconds(window.End > last ? window.End - last : TimeSpan.Zero)
         };
     }
