@@ -352,10 +352,7 @@ def main():
                 code = execute(command, run / "publish.log", root)
                 if code:
                     return finish(summary, code)
-                mcp_output = root / "artifacts/publish/mcp"
-                mcp_output.mkdir(parents=True, exist_ok=True)
-                for file in ("main.js", "healthcheck.js"):
-                    shutil.copy2(mcp / "dist" / file, mcp_output / file)
+                shutil.copy2(mcp / "dist" / "nami-mcp", root / "artifacts/publish/nami-mcp")
         module_files = []
         if args.test_modules:
             expression = args.test_modules if Path(args.test_modules).is_absolute() else str(root / args.test_modules)
@@ -384,8 +381,8 @@ def main():
                 print(f"MTP PROJECT: {project} IsTestingPlatformApplication={state['IsTestingPlatformApplication']}", flush=True)
                 command = [args.dotnet, "test", "--project", str(project), "-c", args.configuration, "--no-build", "--no-restore"]
                 config = project.parent / "testconfig.json"
-            if name == "EndToEnd" and not (root / "artifacts/publish/mcp/main.js").is_file():
-                raise HarnessError("The bundled TypeScript MCP host is missing. Prepare PublishNative first.")
+            if name == "EndToEnd" and not (root / "artifacts/publish/nami-mcp").is_file():
+                raise HarnessError("The AOT-compiled MCP host is missing. Prepare PublishNative first.")
             if name == "EndToEnd" and not (root / "artifacts/publish/nami").is_file():
                 raise HarnessError("The NativeAOT Nami host is missing. Run without --no-build, or prepare PublishNative first.")
             if not config.is_file():

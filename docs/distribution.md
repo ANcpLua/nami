@@ -2,8 +2,10 @@
 
 Written on 10 November 2026. This file holds the wording for the public page and
 what a directory listing needs, so none of it depends on anyone's memory. Nothing here
-is built yet except running nami locally; each part of the page lists what must be
-true before it is published.
+was built yet as of that 10 November 2026 draft except running nami locally (for the current
+prebuilt GHCR container image and Railway template status, see [README.md](../README.md),
+"Deploy on Railway", and [docs/deploy-railway.md](deploy-railway.md)); each part of the page
+lists what must be true before it is published.
 
 What is decided, and why, is in [decisions/](decisions/README.md). This file only
 holds the page.
@@ -41,7 +43,7 @@ is the only reason the last three ways exist.
 Claude Code starts nami and talks to it directly:
 
 ```bash
-claude mcp add --env NAMI_OTLP_AUTH_MODE=Unsecured --transport stdio nami -- bun "$PWD/artifacts/publish/mcp/main.js" --engine "$PWD/artifacts/publish/nami" --stdio
+claude mcp add --env NAMI_OTLP_AUTH_MODE=Unsecured --transport stdio nami -- "$PWD/artifacts/publish/nami-mcp" --engine "$PWD/artifacts/publish/nami" --stdio
 ```
 
 Your telemetry stays in a file on your disk. Nothing leaves the machine.

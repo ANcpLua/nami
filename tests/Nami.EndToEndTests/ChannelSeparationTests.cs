@@ -45,13 +45,12 @@ public sealed class ChannelSeparationTests(TestContext context)
         File.SetUnixFileMode(tap, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
 
         var otlpPort = LoopbackPort.Next();
-        var start = new ProcessStartInfo("bun")
+        var start = new ProcessStartInfo(Path.Combine(ProcessRunner.RepositoryRoot, "artifacts", "publish", "nami-mcp"))
         {
             UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true,
             RedirectStandardError = true, WorkingDirectory = Directory,
             StandardOutputEncoding = new UTF8Encoding(false), StandardErrorEncoding = new UTF8Encoding(false)
         };
-        start.ArgumentList.Add(Path.Combine(ProcessRunner.RepositoryRoot, "artifacts", "publish", "mcp", "main.js"));
         start.ArgumentList.Add("--engine");
         start.ArgumentList.Add(tap);
         start.ArgumentList.Add("--stdio");

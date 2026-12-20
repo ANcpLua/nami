@@ -28,21 +28,20 @@ COPY --from=build /symbols /
 # Ubuntu 26.04 chiseled: glibc, libgcc and libstdc++ (all that the engine, Bun and libduckdb.so load), no shell, no
 # package manager, user app (1654). Not -extra: the engine runs with InvariantGlobalization and reads no time zone.
 FROM mcr.microsoft.com/dotnet/runtime-deps:11.0.1-resolute-chiseled@sha256:35afbb04b2c3bef1648e794eec329de7124c1bc492fcfd3e600dbd704e5e8f90
-# /app and everything in it belong to root, so the process (user app) can read and run its engine and its bundle but
-# not replace them. COPY makes the directory: WORKDIR would make it for the user this base image runs as, and the
-# owner of a directory renames and removes what is in it.
+# /app and everything in it belong to root, so the process (user app) can read and run its engine and AOT-compiled
+# MCP host (`nami-mcp`, which also serves `--healthcheck`) but not replace them. COPY makes the directory: WORKDIR
+# would make it for the user this base image runs as, and the owner of a directory renames and removes what is in it.
 COPY --from=build --chown=0:0 /app /app
-COPY --from=mcp /usr/local/bin/bun /usr/local/bin/bun
-COPY --from=mcp --chown=0:0 /source/dist/main.js /source/dist/healthcheck.js /app/mcp/
+COPY --from=mcp --chown=0:0 /source/dist/nami-mcp /app/nami-mcp
 WORKDIR /app
 # A fresh named volume mounted here takes this directory's owner, so the store is writable without root.
 COPY --from=build --chown=1654:1654 /data /data
 # ASPNETCORE_HTTP_PORTS: the base image sets 8080 for ASP.NET Core's default listener; the engine binds its own
 # two, and Kestrel warned at every start that it overrides the address.
-ENV NAMI_BIND_ADDRESS=0.0.0.0 NAMI_DATA_PATH=/data/nami.duckdb NODE_ENV=production BUN_RUNTIME_TRANSPILER_CACHE_PATH=0 \
+ENV NAMI_BIND_ADDRESS=0.0.0.0 NAMI_DATA_PATH=/data/nami.duckdb NODE_ENV=production \
     ASPNETCORE_HTTP_PORTS=
 EXPOSE 4318 4317 5100
 USER app
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --start-interval=2s --retries=3 \
-  CMD ["/usr/local/bin/bun", "/app/mcp/healthcheck.js"]
-ENTRYPOINT ["/usr/local/bin/bun", "/app/mcp/main.js", "--engine", "/app/nami"]
+  CMD ["/app/nami-mcp", "--healthcheck"]
+ENTRYPOINT ["/app/nami-mcp", "--engine", "/app/nami"]

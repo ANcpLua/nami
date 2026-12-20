@@ -258,12 +258,12 @@ public sealed class ContainerPathTests(TestContext context)
         Assert.Contains("NAMI_PUBLIC_URL must be an HTTPS origin, or an HTTP origin on localhost, 127.0.0.1 or [::1]", failure.Message);
     }
 
-    /// <summary>The container's health probe as Docker runs it: the bundled file under Bun, in the container's environment.</summary>
+    /// <summary>The container's health probe as Docker runs it: the AOT-compiled nami-mcp binary with --healthcheck.</summary>
     private Task<ProcessResult> RunHealthProbeAsync(IReadOnlyDictionary<string, string?> environment)
     {
-        return ProcessRunner.RunAsync("bun",
-            [Path.Combine(ProcessRunner.RepositoryRoot, "artifacts", "publish", "mcp", "healthcheck.js")], Directory,
-            context.CancellationToken, environment);
+        return ProcessRunner.RunAsync(
+            Path.Combine(ProcessRunner.RepositoryRoot, "artifacts", "publish", "nami-mcp"),
+            ["--healthcheck"], Directory, context.CancellationToken, environment);
     }
 
     [TestMethod]

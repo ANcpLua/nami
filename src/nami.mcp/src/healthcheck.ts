@@ -1,7 +1,6 @@
 #!/usr/bin/env bun
-// The container's health probe. The image has no shell and no curl, so Docker runs this file with the Bun that
-// already serves MCP: exit 0 when GET /health on the MCP listener answers 200, exit 1 otherwise, with the reason
-// on standard error (Docker keeps it in the container's health log).
+// The container's health probe. Exit 0 when GET /health on the MCP listener answers 200, exit 1 otherwise,
+// with the reason on standard error (Docker keeps it in the container's health log).
 import { readFileSync } from "node:fs";
 import { CONFIG, CONFIG_DEFAULTS } from "./contracts/generated/manifest.js";
 import { configuredPort } from "./port.js";
@@ -24,12 +23,18 @@ function healthUrl(): string {
   return new URL("/health", manifest.mcp).href;
 }
 
-try {
-  const url = healthUrl();
-  const response = await fetch(url, { signal: AbortSignal.timeout(4000) });
-  if (!response.ok) throw new Error(`GET ${url} answered ${response.status}.`);
-  process.exit(0);
-} catch (error) {
-  console.error(error instanceof Error ? error.message : "The health probe failed.");
-  process.exit(1);
+export async function runHealthcheck(): Promise<never> {
+  try {
+    const url = healthUrl();
+    const response = await fetch(url, { signal: AbortSignal.timeout(4000) });
+    if (!response.ok) throw new Error(`GET ${url} answered ${response.status}.`);
+    process.exit(0);
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : "The health probe failed.");
+    process.exit(1);
+  }
+}
+
+if (import.meta.main) {
+  await runHealthcheck();
 }
