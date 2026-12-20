@@ -748,6 +748,7 @@ public static class AttributeCatalog
         new("nami.attribute.namespace", "string", Stability.Development, "https://ancplua.github.io/nami/schemas/0.5.0", null),
         new("nami.gen_ai.tool.call.arguments_hash", "string", Stability.Development, "https://ancplua.github.io/nami/schemas/0.5.0", null),
         new("nami.project.id", "string", Stability.Development, "https://ancplua.github.io/nami/schemas/0.5.0", null),
+        new("nami.record.rejection.reason", "string", Stability.Development, "https://ancplua.github.io/nami/schemas/0.5.0", null),
         new("nami.value.replacement.reason", "string", Stability.Development, "https://ancplua.github.io/nami/schemas/0.5.0", null),
         new("net.host.ip", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "network.local.address"),
         new("net.host.name", "string", Stability.Deprecated, "https://opentelemetry.io/schemas/semconv-dev/1.46.0-dev", "server.address"),
@@ -4960,6 +4961,7 @@ public static class NamiAttributes
     public const string AttributeNamespace = "nami.attribute.namespace";
     public const string GenAiToolCallArgumentsHash = "nami.gen_ai.tool.call.arguments_hash";
     public const string ProjectId = "nami.project.id";
+    public const string RecordRejectionReason = "nami.record.rejection.reason";
     public const string ValueReplacementReason = "nami.value.replacement.reason";
 }
 
@@ -6434,6 +6436,7 @@ public static class Metrics
         new("nami.collector.attributes.coalesced", "{attribute}", Instrument.Counter, Stability.Development),
         new("nami.collector.attributes.dropped", "{attribute}", Instrument.Counter, Stability.Development),
         new("nami.collector.attributes.sanitization_failed", "{attribute}", Instrument.Counter, Stability.Development),
+        new("nami.collector.records.rejected", "{record}", Instrument.Counter, Stability.Development),
         new("nami.collector.values.replaced", "{value}", Instrument.Counter, Stability.Development),
         new("nfs.client.net.count", "{record}", Instrument.Counter, Stability.Development),
         new("nfs.client.net.tcp.connection.accepted", "{connection}", Instrument.Counter, Stability.Development),
@@ -9612,6 +9615,13 @@ public static class Metrics
     {
         public const string Name = "nami.collector.attributes.sanitization_failed";
         public const string Unit = "{attribute}";
+        public const Instrument Instrument = global::Nami.SemanticConventions.Instrument.Counter;
+        public const Stability Stability = global::Nami.SemanticConventions.Stability.Development;
+    }
+    public static class NamiCollectorRecordsRejected
+    {
+        public const string Name = "nami.collector.records.rejected";
+        public const string Unit = "{record}";
         public const Instrument Instrument = global::Nami.SemanticConventions.Instrument.Counter;
         public const Stability Stability = global::Nami.SemanticConventions.Stability.Development;
     }

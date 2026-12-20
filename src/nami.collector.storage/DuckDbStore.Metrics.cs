@@ -78,6 +78,7 @@ internal sealed partial class DuckDbStore
             using var rollbackUninterrupted = WriterInterrupt.EndBeforeTheTransactionDoes();
             var version = BeginWrite();
 
+            var maxFutureUnixNano = MaxFutureUnixNano();
             var deletedPoints = 0;
             var affected = new HashSet<MetricObservationKey>();
             await using (var command = con.CreateCommand())
@@ -88,7 +89,7 @@ internal sealed partial class DuckDbStore
                                       WHERE (project_id, series_id, observation_id) IN (
                                           SELECT project_id, series_id, observation_id
                                           FROM metric_observations
-                                          WHERE time_unix_nano < $1
+                                          WHERE time_unix_nano < $1 OR time_unix_nano > $3
                                           ORDER BY time_unix_nano, project_id, series_id, observation_id
                                           LIMIT $2
                                       )
@@ -96,6 +97,7 @@ internal sealed partial class DuckDbStore
                                       """;
                 command.Parameters.Add(new DuckDBParameter { Value = cutoffUnixNano });
                 command.Parameters.Add(new DuckDBParameter { Value = batchSize });
+                command.Parameters.Add(new DuckDBParameter { Value = maxFutureUnixNano });
                 await using var reader = await command.ExecuteReaderAsync(token).ConfigureAwait(false);
                 while (await reader.ReadAsync(token).ConfigureAwait(false))
                 {

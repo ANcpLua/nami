@@ -54,6 +54,9 @@ internal sealed class IngestLimits
     /// <inheritdoc cref="MaxValueUtf8BytesKey" />
     internal const string MaxRequestWaitSecondsKey = "NAMI_INGEST_MAX_WAIT_SECONDS";
 
+    /// <inheritdoc cref="MaxValueUtf8BytesKey" />
+    internal const string MaxFutureClockSkewSecondsKey = "NAMI_INGEST_MAX_FUTURE_CLOCK_SKEW_SECONDS";
+
     internal const int DefaultMaxValueUtf8Bytes = 256 * 1024;
     internal const int DefaultMaxAttributesPerRecord = 128;
     internal const int DefaultMaxRecordAttributeBytes = 1024 * 1024;
@@ -64,6 +67,7 @@ internal sealed class IngestLimits
     internal const int DefaultMaxRequestElements = 1_000_000;
     internal const int DefaultMaxConcurrentRequests = 1;
     internal const int DefaultMaxRequestWaitSeconds = 5;
+    internal const int DefaultMaxFutureClockSkewSeconds = 300;
 
     /// <summary>The bounds as the observer confirmed them; what a caller without configuration uses.</summary>
     internal static IngestLimits Default => new();
@@ -167,6 +171,15 @@ internal sealed class IngestLimits
     [ConfigurationKeyName(MaxRequestWaitSecondsKey)]
     [ConfiguredRange(Key = MaxRequestWaitSecondsKey, Minimum = 0, Maximum = 300)]
     public int MaxRequestWaitSeconds { get; set; } = DefaultMaxRequestWaitSeconds;
+
+    /// <summary>
+    ///     How far ahead of collector receipt time a client timestamp may sit before the record is rejected via
+    ///     OTLP partialSuccess. Bounds future-dated spans, span events, logs, metric points and exemplars so clock
+    ///     skew cannot distort windows or pin data past retention.
+    /// </summary>
+    [ConfigurationKeyName(MaxFutureClockSkewSecondsKey)]
+    [ConfiguredRange(Key = MaxFutureClockSkewSecondsKey, Minimum = 0, Maximum = 86_400)]
+    public int MaxFutureClockSkewSeconds { get; set; } = DefaultMaxFutureClockSkewSeconds;
 
     // One buffer holds a request, so a byte bound stays inside what one array can hold.
     private const long MaxConfigurableBytes = 1024L * 1024 * 1024;

@@ -16,7 +16,7 @@ model EngineLimits {
   maxFrameBytes: int32 = 1048576;
 
   @encodedName("application/json", "max_pending") maxPending: int32 = 32;
-  workers: int32 = 2;
+  workers: int32 = 4;
 }
 
 // A property list spread into each command, not a type of its own: as an alias of a model

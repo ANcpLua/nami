@@ -47,7 +47,7 @@ namespace NamiProofs.HostEngine.Engine
 /-- `EngineLimits.MaxPendingDefault` (engine.tsp). -/
 def maxPending : Nat := 32
 /-- `EngineLimits.WorkersDefault` (engine.tsp). -/
-def workers : Nat := 2
+def workers : Nat := 4
 
 inductive Method where
   | call

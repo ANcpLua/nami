@@ -4679,6 +4679,12 @@
     },
     {
       "deprecated": null,
+      "key": "nami.record.rejection.reason",
+      "source_schema": "https://ancplua.github.io/nami/schemas/0.5.0",
+      "stability": "development"
+    },
+    {
+      "deprecated": null,
       "key": "nami.value.replacement.reason",
       "source_schema": "https://ancplua.github.io/nami/schemas/0.5.0",
       "stability": "development"
@@ -6726,7 +6732,7 @@
     "attributes": {
       "stable": 126,
       "stable_refinements": 0,
-      "total": 1031
+      "total": 1032
     },
     "entities": {
       "stable": 5,
@@ -6741,7 +6747,7 @@
     "metrics": {
       "stable": 53,
       "stable_refinements": 57,
-      "total": 597
+      "total": 598
     },
     "spans": {
       "stable": 5,

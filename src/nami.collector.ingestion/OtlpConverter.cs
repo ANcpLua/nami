@@ -21,11 +21,15 @@ internal static partial class OtlpConverter
         "OTLP log severity_number outside 0-24 is recorded as SEVERITY_NUMBER_UNSPECIFIED (0).";
 
     /// <summary>Converts with the bounds given; without any, with the defaults of <see cref="IngestLimits" />.</summary>
+    public static TraceIngestionBatch ConvertTraceRequest(ExportTraceServiceRequest request, TimeProvider timeProvider,
+        IngestLimits? limits) =>
+        new Session(limits ?? IngestLimits.Default).ConvertTraces(request, timeProvider);
+
     public static TraceIngestionBatch ConvertTraceRequest(ExportTraceServiceRequest request, IngestLimits? limits) =>
-        new Session(limits ?? IngestLimits.Default).ConvertTraces(request);
+        ConvertTraceRequest(request, TimeProvider.System, limits);
 
     public static TraceIngestionBatch ConvertTraceRequest(ExportTraceServiceRequest request) =>
-        ConvertTraceRequest(request, limits: null);
+        ConvertTraceRequest(request, TimeProvider.System, limits: null);
 
     /// <inheritdoc cref="ConvertTraceRequest(ExportTraceServiceRequest, IngestLimits?)" />
     public static LogIngestionBatch ConvertLogs(ExportLogsServiceRequest otlp, TimeProvider timeProvider,
@@ -91,10 +95,17 @@ internal static partial class OtlpConverter
 
     private sealed partial class Session
     {
-        internal TraceIngestionBatch ConvertTraces(ExportTraceServiceRequest request)
+        private ulong MaxAllowedTimestamp(ulong receivedTime)
+        {
+            var skew = (ulong)limits.MaxFutureClockSkewSeconds * 1_000_000_000UL;
+            return ulong.MaxValue - receivedTime <= skew ? ulong.MaxValue : receivedTime + skew;
+        }
+
+        internal TraceIngestionBatch ConvertTraces(ExportTraceServiceRequest request, TimeProvider timeProvider)
         {
             var spans = new List<SpanIngestionRecord>();
             var partial = new PartialSuccess();
+            var maxTimestamp = MaxAllowedTimestamp(TimeConversions.ToUnixNanoUnsigned(timeProvider.GetUtcNow()));
 
             foreach (var resourceSpan in request.ResourceSpans)
             {
@@ -117,7 +128,7 @@ internal static partial class OtlpConverter
                     {
                         try
                         {
-                            spans.Add(CreateSpanRecord(span, resource, scope, partial));
+                            spans.Add(CreateSpanRecord(span, resource, scope, maxTimestamp, partial));
                         }
                         catch (InvalidDataException error)
                         {
@@ -140,6 +151,7 @@ internal static partial class OtlpConverter
             var partial = new PartialSuccess();
             var ordinal = 0;
             var receivedTime = TimeConversions.ToUnixNanoUnsigned(timeProvider.GetUtcNow());
+            var maxTimestamp = MaxAllowedTimestamp(receivedTime);
 
             foreach (var resourceLogs in otlp.ResourceLogs)
             {
@@ -166,7 +178,8 @@ internal static partial class OtlpConverter
                         var requestOrdinal = ordinal++;
                         try
                         {
-                            logs.Add(CreateLogRecord(log, resource, scope, requestOrdinal, receivedTime, partial));
+                            logs.Add(CreateLogRecord(log, resource, scope, requestOrdinal, receivedTime, maxTimestamp,
+                                partial));
                         }
                         catch (InvalidDataException error)
                         {
@@ -371,11 +384,17 @@ internal static partial class OtlpConverter
         }
 
         private SpanIngestionRecord CreateSpanRecord(ProtoSpan span, ConvertedResource resource, ConvertedScope scope,
-            PartialSuccess partial)
+            ulong maxTimestamp, PartialSuccess partial)
         {
             if (span.EndTimeUnixNano < span.StartTimeUnixNano ||
                 span is { StartTimeUnixNano: 0, EndTimeUnixNano: 0 })
                 throw new InvalidDataException("OTLP span requires start and end times with end >= start.");
+
+            if (span.StartTimeUnixNano > maxTimestamp || span.EndTimeUnixNano > maxTimestamp)
+            {
+                NamiCollectorMetrics.RecordRejected("future_timestamp");
+                throw new InvalidDataException("OTLP span timestamp exceeds allowed future clock skew.");
+            }
 
             var budget = NewBudget();
             budget.ChargeStored(
@@ -416,18 +435,24 @@ internal static partial class OtlpConverter
                 ScopeDroppedAttributesCount = scope.DroppedAttributesCount,
                 ResourceSchemaUrl = resource.SchemaUrl,
                 ResourceDroppedAttributesCount = resource.DroppedAttributesCount,
-                Events = BuildSpanEvents(span, budget),
+                Events = BuildSpanEvents(span, budget, maxTimestamp),
                 Links = BuildSpanLinks(span, budget)
             };
         }
 
-        private List<SpanEventIngest> BuildSpanEvents(ProtoSpan span, OtlpRecordBudget budget)
+        private List<SpanEventIngest> BuildSpanEvents(ProtoSpan span, OtlpRecordBudget budget, ulong maxTimestamp)
         {
             if (span.Events.Count is 0) return [];
 
             var events = new List<SpanEventIngest>(span.Events.Count);
             foreach (var e in span.Events)
             {
+                if (e.TimeUnixNano > maxTimestamp)
+                {
+                    NamiCollectorMetrics.RecordRejected("future_timestamp");
+                    throw new InvalidDataException("OTLP span event timestamp exceeds allowed future clock skew.");
+                }
+
                 var attributes = ConvertAttributes(e.Attributes, budget, counted: true, out var dropped);
                 events.Add(new SpanEventIngest(Kept(e.Name ?? ""), e.TimeUnixNano, attributes,
                     e.DroppedAttributesCount + dropped));
@@ -455,8 +480,14 @@ internal static partial class OtlpConverter
         }
 
         private LogIngestionRecord CreateLogRecord(ProtoLogRecord log, ConvertedResource resource, ConvertedScope scope,
-            int requestOrdinal, ulong receivedTime, PartialSuccess partial)
+            int requestOrdinal, ulong receivedTime, ulong maxTimestamp, PartialSuccess partial)
         {
+            if (log.TimeUnixNano > maxTimestamp || log.ObservedTimeUnixNano > maxTimestamp)
+            {
+                NamiCollectorMetrics.RecordRejected("future_timestamp");
+                throw new InvalidDataException("OTLP log timestamp exceeds allowed future clock skew.");
+            }
+
             var budget = NewBudget();
             var beforeBody = budget.Save();
             var body = ConvertValue(log.Body, null, budget, 0);

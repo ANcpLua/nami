@@ -82,11 +82,12 @@ public sealed class IngestStoreTests(TestContext context)
     {
         var clock = new FakeTimeProvider(TestData.s_now);
         await using var store = new DuckDbStore(":memory:", timeProvider: clock);
-        await StorageTestData.SeedLogs(store, OtlpData.Logs(TestData.Nanos(TestData.s_now.AddYears(3))), clock,
+        var skewed = TestData.s_now.AddMinutes(3);
+        await StorageTestData.SeedLogs(store, OtlpData.Logs(TestData.Nanos(skewed)), clock,
             context.CancellationToken);
         var snapshot = await store.ReadSnapshotAsync("default", ct: context.CancellationToken);
         Assert.AreEqual(TestData.Nanos(TestData.s_now), Assert.ContainsSingle(snapshot.Signals).LastSeenUnixNano);
-        Assert.AreEqual(TestData.Nanos(TestData.s_now.AddYears(3)), Assert.ContainsSingle(snapshot.Logs).TimeUnixNano);
+        Assert.AreEqual(TestData.Nanos(skewed), Assert.ContainsSingle(snapshot.Logs).TimeUnixNano);
     }
 
     [DependsOn(nameof(Catalog_EmbeddedConstants_MatchRegistrySnapshot))]

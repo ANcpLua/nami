@@ -7,6 +7,7 @@ namespace Nami.Grpc;
 
 internal sealed class TraceServiceImpl(
     INamiStore store,
+    TimeProvider? timeProvider = null,
     IOptions<OtlpApiKeyOptions>? options = null,
     IOptions<IngestLimits>? limits = null)
     : OtlpExportService
@@ -17,7 +18,8 @@ internal sealed class TraceServiceImpl(
     {
         return GrpcExport.ExecuteAsync(async () =>
         {
-            var traceBatch = OtlpConverter.ConvertTraceRequest(request, limits?.Value);
+            var traceBatch = OtlpConverter.ConvertTraceRequest(request, timeProvider ?? TimeProvider.System,
+                limits?.Value);
             var spans = IngestionStorageMapper.ToSpanStorageRows(
                 traceBatch, AuthenticatedProject.ForGrpcIngest(context, options?.Value));
 

@@ -24,6 +24,7 @@ internal static class CollectorStorageExtensions
     private static INamiStore CreateStore(IServiceProvider services)
     {
         var storage = services.GetRequiredService<IOptions<CollectorStorageOptions>>().Value;
+        var ingestLimits = services.GetService<IOptions<IngestLimits>>()?.Value;
         var dataDir = Path.GetDirectoryName(storage.DataPath);
         if (!string.IsNullOrEmpty(dataDir))
             Directory.CreateDirectory(dataDir);
@@ -35,6 +36,9 @@ internal static class CollectorStorageExtensions
             tempDirectory: storage.TempDirectory,
             loggerFactory: services.GetRequiredService<ILoggerFactory>(),
             // The clock every other collector service takes: receipt times, watermarks and snapshot lifetimes.
-            timeProvider: services.GetRequiredService<TimeProvider>());
+            timeProvider: services.GetRequiredService<TimeProvider>(),
+            maxFutureClockSkew: ingestLimits is not null
+                ? TimeSpan.FromSeconds(ingestLimits.MaxFutureClockSkewSeconds)
+                : null);
     }
 }

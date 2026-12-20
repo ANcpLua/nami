@@ -82,7 +82,7 @@ internal sealed partial class DuckDbStore
     ///     them (<see cref="VersionedTable" />).
     /// </summary>
     private Task<SnapshotHandle> CreateLiveSnapshotAsync(string projectId, CancellationToken ct) =>
-        ExecuteWriteAsync<SnapshotHandle>(async (connection, token) =>
+        ExecutePriorityWriteAsync<SnapshotHandle>(async (connection, token) =>
         {
             var capturedAt = _timeProvider.GetUtcNow();
             var now = NamiTimeConversions.ToUnixNanoUnsigned(capturedAt);

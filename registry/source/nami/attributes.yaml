@@ -37,6 +37,16 @@ attributes:
       `depth`: a structure nested deeper than the bound became an empty value.
       `invalid_utf16`: a lone surrogate became U+FFFD.
     examples: ["depth", "invalid_utf16"]
+  - key: nami.record.rejection.reason
+    type: string
+    stability: development
+    brief: >
+      Why ingest rejected an individual OTLP record via partialSuccess (`future_timestamp` when a timestamp exceeds collector receipt time plus the configured clock-skew bound).
+    note: >
+      `future_timestamp`: a span, span event, log record, metric data point, or
+      metric exemplar timestamp exceeded collector receipt time plus
+      `NAMI_INGEST_MAX_FUTURE_CLOCK_SKEW_SECONDS`.
+    examples: ["future_timestamp"]
   - key: nami.gen_ai.tool.call.arguments_hash
     type: string
     stability: development

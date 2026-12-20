@@ -250,13 +250,13 @@ internal sealed partial class DuckDbStore
 
             if (includeTraces)
                 AggregateSignalQuery(connection, tx, snapshot, service, filtersJson, filters,
-                    SourcesSpansDefiniteSql, SourcesSpansAmbiguousSql, "traces", RecordSignal, ct);
+                    SourcesSpansDefiniteSql, SourcesSpansAmbiguousSql, "traces", tracesEnd, RecordSignal, ct);
             if (includeLogs)
                 AggregateSignalQuery(connection, tx, snapshot, service, filtersJson, filters,
-                    SourcesLogsDefiniteSql, SourcesLogsAmbiguousSql, "logs", RecordSignal, ct);
+                    SourcesLogsDefiniteSql, SourcesLogsAmbiguousSql, "logs", logsEnd, RecordSignal, ct);
             if (includeMetrics)
                 AggregateSignalQuery(connection, tx, snapshot, service, filtersJson, filters,
-                    SourcesMetricsDefiniteSql, SourcesMetricsAmbiguousSql, "metrics", RecordSignal, ct);
+                    SourcesMetricsDefiniteSql, SourcesMetricsAmbiguousSql, "metrics", endNano, RecordSignal, ct);
 
             filteredSignals = new List<SignalActivity>(signalMax.Count);
             foreach (var ((svc, sig), lastSeen) in signalMax)

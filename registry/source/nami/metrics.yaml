@@ -23,6 +23,14 @@ metrics:
     attributes:
       - ref: nami.value.replacement.reason
         requirement_level: required
+  - name: nami.collector.records.rejected
+    brief: Individual OTLP records rejected at ingest via partialSuccess because a timestamp exceeded the configured future clock-skew bound.
+    stability: development
+    instrument: counter
+    unit: "{record}"
+    attributes:
+      - ref: nami.record.rejection.reason
+        requirement_level: required
   - name: resource.missing_service_name
     brief: Received resources without the required service name.
     stability: development

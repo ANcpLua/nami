@@ -70,7 +70,7 @@ public sealed class EngineLimits
 {
     public const int MaxFrameBytesDefault = 1048576;
     public const int MaxPendingDefault = 32;
-    public const int WorkersDefault = 2;
+    public const int WorkersDefault = 4;
     [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<int>))]
     [JsonPropertyName("max_frame_bytes")]
     public required int MaxFrameBytes { get; init; }

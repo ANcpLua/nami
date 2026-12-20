@@ -126,37 +126,42 @@ internal sealed partial class DuckDbStore
     private const string RecordMaybeP5 = "coalesce(list_bool_and(list_transform(from_json($5, " + FilterSchemaSql + "), lambda f: " + RecordMaybeMatchBody + ")), FALSE)";
     private const string RecordDefiniteP6 = "coalesce(list_bool_and(list_transform(from_json($6, " + FilterSchemaSql + "), lambda f: " + RecordDefiniteMatchBody + ")), FALSE)";
     private const string RecordMaybeP6 = "coalesce(list_bool_and(list_transform(from_json($6, " + FilterSchemaSql + "), lambda f: " + RecordMaybeMatchBody + ")), FALSE)";
-    private const string RecordMaybeP4 = "coalesce(list_bool_and(list_transform(from_json($4, " + FilterSchemaSql + "), lambda f: " + RecordMaybeMatchBody + ")), FALSE)";
     private const string RecordDefiniteP7 = "coalesce(list_bool_and(list_transform(from_json($7, " + FilterSchemaSql + "), lambda f: " + RecordDefiniteMatchBody + ")), FALSE)";
 
     private const string SourcesSpansDefiniteSql =
         "SELECT coalesce(service_name, 'unknown'), max(greatest(start_time_unix_nano, end_time_unix_nano)) " +
         "FROM spans_at($1, $4) WHERE ($2 IS NULL OR coalesce(service_name, 'unknown') = $2) " +
+        "AND greatest(start_time_unix_nano, end_time_unix_nano) <= $5 " +
         "AND " + RecordDefiniteP3 + " GROUP BY coalesce(service_name, 'unknown')";
 
     private const string SourcesSpansAmbiguousSql =
         "SELECT coalesce(service_name, 'unknown'), greatest(start_time_unix_nano, end_time_unix_nano), attributes_json, resource_json, session_id " +
         "FROM spans_at($1, $4) WHERE ($2 IS NULL OR coalesce(service_name, 'unknown') = $2) " +
+        "AND greatest(start_time_unix_nano, end_time_unix_nano) <= $5 " +
         "AND " + RecordMaybeP3 + " AND NOT " + RecordDefiniteP3;
 
     private const string SourcesLogsDefiniteSql =
         "SELECT coalesce(service_name, 'unknown'), max(coalesce(nullif(received_time_unix_nano, 0), nullif(time_unix_nano, 0), nullif(observed_time_unix_nano, 0), 0)) " +
         "FROM logs_at($1, $4) WHERE ($2 IS NULL OR coalesce(service_name, 'unknown') = $2) " +
+        "AND coalesce(nullif(received_time_unix_nano, 0), nullif(time_unix_nano, 0), nullif(observed_time_unix_nano, 0), 0) <= $5 " +
         "AND " + RecordDefiniteP3 + " GROUP BY coalesce(service_name, 'unknown')";
 
     private const string SourcesLogsAmbiguousSql =
         "SELECT coalesce(service_name, 'unknown'), coalesce(nullif(received_time_unix_nano, 0), nullif(time_unix_nano, 0), nullif(observed_time_unix_nano, 0), 0), attributes_json, resource_json, session_id " +
         "FROM logs_at($1, $4) WHERE ($2 IS NULL OR coalesce(service_name, 'unknown') = $2) " +
+        "AND coalesce(nullif(received_time_unix_nano, 0), nullif(time_unix_nano, 0), nullif(observed_time_unix_nano, 0), 0) <= $5 " +
         "AND " + RecordMaybeP3 + " AND NOT " + RecordDefiniteP3;
 
     private const string SourcesMetricsDefiniteSql =
         "SELECT coalesce(service_name, 'unknown'), max(last_seen_unix_nano) " +
         "FROM metric_series_at($1, $4) WHERE ($2 IS NULL OR coalesce(service_name, 'unknown') = $2) " +
+        "AND last_seen_unix_nano <= $5 " +
         "AND " + MetricDefiniteP3 + " GROUP BY coalesce(service_name, 'unknown')";
 
     private const string SourcesMetricsAmbiguousSql =
         "SELECT coalesce(service_name, 'unknown'), last_seen_unix_nano, attributes_json, resource_json, CAST(NULL AS VARCHAR) " +
         "FROM metric_series_at($1, $4) WHERE ($2 IS NULL OR coalesce(service_name, 'unknown') = $2) " +
+        "AND last_seen_unix_nano <= $5 " +
         "AND " + MetricMaybeP3 + " AND NOT " + MetricDefiniteP3;
 
     private const string SourcesResourcesDefiniteSql =
@@ -251,16 +256,16 @@ internal sealed partial class DuckDbStore
         "window_spans AS (" +
         "  SELECT trace_id, span_id, parent_span_id, name, start_time_unix_nano, end_time_unix_nano, status_code, " +
         "    service_name, session_id, attributes_json, resource_json " +
-        "  FROM visible_spans WHERE start_time_unix_nano >= $3" +
+        "  FROM visible_spans WHERE start_time_unix_nano >= $3 AND start_time_unix_nano < $4" +
         "), started_before AS (" +
         "  SELECT DISTINCT trace_id FROM visible_spans WHERE start_time_unix_nano < $3 " +
-        "    AND trace_id IN (SELECT trace_id FROM visible_spans WHERE start_time_unix_nano >= $3)" +
+        "    AND trace_id IN (SELECT trace_id FROM visible_spans WHERE start_time_unix_nano >= $3 AND start_time_unix_nano < $4)" +
         "), window_traces AS (" +
         "  SELECT * FROM window_spans w WHERE NOT EXISTS (SELECT 1 FROM started_before b WHERE b.trace_id = w.trace_id)" +
         ")";
 
     internal const string TracesSlowestHasAmbiguousSql =
-        "SELECT EXISTS (SELECT 1 FROM spans_at($1, $5) WHERE start_time_unix_nano >= $4 " +
+        "SELECT EXISTS (SELECT 1 FROM spans_at($1, $6) WHERE start_time_unix_nano >= $4 AND start_time_unix_nano < $5 " +
         "AND ($2 IS NULL OR service_name = $2) AND " + RecordMaybeP3 + " AND NOT " + RecordDefiniteP3 + ")";
 
     private const string TracesSlowestFilteredSql =
@@ -291,9 +296,9 @@ internal sealed partial class DuckDbStore
         "FROM filtered ORDER BY elapsed_ns DESC, trace_id ASC LIMIT $6";
 
     internal const string TracesSlowestCandidatesSql =
-        "WITH visible_spans AS NOT MATERIALIZED (SELECT * FROM spans_at($1, $5)), " + WindowTracesSql +
+        "WITH visible_spans AS NOT MATERIALIZED (SELECT * FROM spans_at($1, $6)), " + WindowTracesSql +
         ", candidate_traces AS (" +
-        "  SELECT DISTINCT trace_id FROM window_traces WHERE ($2 IS NULL OR service_name = $2) AND " + RecordMaybeP4 +
+        "  SELECT DISTINCT trace_id FROM window_traces WHERE ($2 IS NULL OR service_name = $2) AND " + RecordMaybeP5 +
         ") SELECT s.trace_id, s.span_id, s.parent_span_id, s.name, s.start_time_unix_nano, s.end_time_unix_nano, " +
         "s.status_code, s.service_name, s.session_id, s.attributes_json, s.resource_json " +
         "FROM window_traces s INNER JOIN candidate_traces c ON c.trace_id = s.trace_id";
@@ -303,13 +308,13 @@ internal sealed partial class DuckDbStore
         WITH window_spans AS (
             SELECT trace_id, span_id, parent_span_id, name, start_time_unix_nano, end_time_unix_nano, status_code, service_name
             FROM spans_at($1, $7)
-            WHERE start_time_unix_nano >= $3
+            WHERE start_time_unix_nano >= $3 AND start_time_unix_nano < $4
         ),
         started_before AS (
             SELECT DISTINCT trace_id
             FROM spans_at($1, $7)
             WHERE start_time_unix_nano < $3
-              AND trace_id IN (SELECT trace_id FROM spans_at($1, $7) WHERE start_time_unix_nano >= $3)
+              AND trace_id IN (SELECT trace_id FROM spans_at($1, $7) WHERE start_time_unix_nano >= $3 AND start_time_unix_nano < $4)
         ),
         trace_spans AS (
             SELECT * FROM window_spans w
@@ -519,7 +524,7 @@ internal sealed partial class DuckDbStore
         AnalyticalResult result = query switch
         {
             SourcesStatusQuery => RunSourcesStatusSql(connection, tx, handle, windowSpec.Service, filters,
-                ct),
+                tracesEnd, logsEnd, endNano, ct),
             ErrorsRecentQuery => RunErrorsRecentSql(connection, tx, handle, windowSpec.Service, filters,
                 startNano, tracesEnd, logsEnd, ct),
             TracesSlowestQuery q => RunTracesSlowestSql(connection, tx, handle, windowSpec.Service,
@@ -636,6 +641,9 @@ internal sealed partial class DuckDbStore
         SnapshotHandle snapshot,
         string? service,
         IReadOnlyList<QueryAttributeFilter>? attributes,
+        ulong tracesEnd,
+        ulong logsEnd,
+        ulong endNano,
         CancellationToken ct)
     {
         if (attributes is null or { Count: 0 })
@@ -682,11 +690,11 @@ internal sealed partial class DuckDbStore
         }
 
         AggregateSignalQuery(connection, tx, snapshot, service, filtersJson, attributes,
-            SourcesSpansDefiniteSql, SourcesSpansAmbiguousSql, "traces", RecordSignal, ct);
+            SourcesSpansDefiniteSql, SourcesSpansAmbiguousSql, "traces", tracesEnd, RecordSignal, ct);
         AggregateSignalQuery(connection, tx, snapshot, service, filtersJson, attributes,
-            SourcesLogsDefiniteSql, SourcesLogsAmbiguousSql, "logs", RecordSignal, ct);
+            SourcesLogsDefiniteSql, SourcesLogsAmbiguousSql, "logs", logsEnd, RecordSignal, ct);
         AggregateSignalQuery(connection, tx, snapshot, service, filtersJson, attributes,
-            SourcesMetricsDefiniteSql, SourcesMetricsAmbiguousSql, "metrics", RecordSignal, ct);
+            SourcesMetricsDefiniteSql, SourcesMetricsAmbiguousSql, "metrics", endNano, RecordSignal, ct);
         AggregateResourceObservations(connection, tx, snapshot, service, filtersJson, attributes,
             matchedServices, ct);
 
@@ -723,6 +731,7 @@ internal sealed partial class DuckDbStore
         string definiteSql,
         string ambiguousSql,
         string signalName,
+        ulong upperBoundNano,
         Action<string, string, ulong> recordSignal,
         CancellationToken ct)
     {
@@ -734,6 +743,7 @@ internal sealed partial class DuckDbStore
             cmd.Parameters.Add(new DuckDBParameter { Value = (object?)service ?? DBNull.Value });
             cmd.Parameters.Add(new DuckDBParameter { Value = filtersJson });
             cmd.Parameters.Add(new DuckDBParameter { Value = snapshot.VisibleSequence });
+            cmd.Parameters.Add(new DuckDBParameter { Value = upperBoundNano });
             using var reader = cmd.ExecuteReader();
             while (reader.Read())
             {
@@ -750,6 +760,7 @@ internal sealed partial class DuckDbStore
             ambigCmd.Parameters.Add(new DuckDBParameter { Value = (object?)service ?? DBNull.Value });
             ambigCmd.Parameters.Add(new DuckDBParameter { Value = filtersJson });
             ambigCmd.Parameters.Add(new DuckDBParameter { Value = snapshot.VisibleSequence });
+            ambigCmd.Parameters.Add(new DuckDBParameter { Value = upperBoundNano });
             using var reader = ambigCmd.ExecuteReader();
             while (reader.Read())
             {
@@ -922,6 +933,7 @@ internal sealed partial class DuckDbStore
             checkCmd.Parameters.Add(new DuckDBParameter { Value = (object?)service ?? DBNull.Value });
             checkCmd.Parameters.Add(new DuckDBParameter { Value = filtersJson });
             checkCmd.Parameters.Add(new DuckDBParameter { Value = startNano });
+            checkCmd.Parameters.Add(new DuckDBParameter { Value = tracesEnd });
             checkCmd.Parameters.Add(new DuckDBParameter { Value = snapshot.VisibleSequence });
             hasAmbiguous = checkCmd.ExecuteScalar() is true;
         }
@@ -1000,6 +1012,7 @@ internal sealed partial class DuckDbStore
             cmd.Parameters.Add(new DuckDBParameter { Value = snapshot.ProjectId });
             cmd.Parameters.Add(new DuckDBParameter { Value = (object?)service ?? DBNull.Value });
             cmd.Parameters.Add(new DuckDBParameter { Value = startNano });
+            cmd.Parameters.Add(new DuckDBParameter { Value = tracesEnd });
             cmd.Parameters.Add(new DuckDBParameter { Value = filtersJson });
             cmd.Parameters.Add(new DuckDBParameter { Value = snapshot.VisibleSequence });
             using var reader = cmd.ExecuteReader();

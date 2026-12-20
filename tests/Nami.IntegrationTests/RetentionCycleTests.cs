@@ -117,6 +117,146 @@ public sealed class RetentionCycleTests(TestContext context)
         }
     }
 
+    [TestMethod]
+    public async Task Expired_ZeroTimestampLog_ExpiresByReceivedTimeAndUnpinsItsTraceSpans()
+    {
+        var ingestClock = new FakeTimeProvider(TestData.s_now.AddDays(-2));
+        await using var store = new DuckDbStore(":memory:", timeProvider: ingestClock);
+        var expired = TestData.Nanos(TestData.s_now.AddDays(-2));
+        await StorageTestData.SeedTraces(store, TraceTree(expired), context.CancellationToken);
+        await store.InsertLogsAsync([
+            new LogStorageRow
+            {
+                ProjectId = ProjectScope.DefaultProjectId,
+                LogId = "zero-ts-log",
+                TraceId = s_expiredTrace,
+                SpanId = 3.ToString("x16", CultureInfo.InvariantCulture),
+                TimeUnixNano = null,
+                ObservedTimeUnixNano = null,
+                ReceivedTimeUnixNano = expired,
+                SeverityNumber = 9,
+                SeverityText = "INFO",
+                Body = "\"zero timestamp\"",
+                ServiceName = "checkout",
+                ResourceJson = """{"service.name":"checkout"}"""
+            }
+        ], context.CancellationToken);
+
+        ingestClock.Advance(TimeSpan.FromDays(2));
+        var deleted = await store.DeleteExpiredAsync(TestData.Nanos(TestData.s_now.AddDays(-1)),
+            context.CancellationToken);
+
+        Assert.AreEqual(1L, deleted.Logs);
+        Assert.AreEqual(3L, deleted.Spans);
+        var snapshot = await store.ReadSnapshotAsync(ProjectScope.DefaultProjectId, ct: context.CancellationToken);
+        Assert.IsEmpty(snapshot.Logs);
+        Assert.IsEmpty(snapshot.Spans);
+    }
+
+    [TestMethod]
+    public async Task Expired_FutureDatedRows_SweptAndDoNotPinAncestors()
+    {
+        var clock = new FakeTimeProvider(TestData.s_now);
+        await using var store = new DuckDbStore(":memory:", timeProvider: clock);
+        var expired = TestData.Nanos(TestData.s_now.AddDays(-2));
+        var recent = TestData.Nanos(TestData.s_now.AddHours(-1));
+        var farFuture = TestData.Nanos(TestData.s_now.AddDays(30));
+
+        await store.EnqueueAsync(new SpanBatch([
+            new SpanStorageRow
+            {
+                ProjectId = ProjectScope.DefaultProjectId,
+                TraceId = s_expiredTrace,
+                SpanId = 1.ToString("x16", CultureInfo.InvariantCulture),
+                Name = "old-parent",
+                Kind = 2,
+                StartTimeUnixNano = expired,
+                EndTimeUnixNano = expired + 1_000_000,
+                DurationNs = 1_000_000,
+                StatusCode = 1,
+                ServiceName = "expired",
+                ResourceJson = """{"service.name":"expired"}"""
+            },
+            new SpanStorageRow
+            {
+                ProjectId = ProjectScope.DefaultProjectId,
+                TraceId = s_expiredTrace,
+                SpanId = 2.ToString("x16", CultureInfo.InvariantCulture),
+                ParentSpanId = 1.ToString("x16", CultureInfo.InvariantCulture),
+                Name = "future-child",
+                Kind = 2,
+                StartTimeUnixNano = farFuture,
+                EndTimeUnixNano = farFuture + 1_000_000,
+                DurationNs = 1_000_000,
+                StatusCode = 1,
+                ServiceName = "expired",
+                ResourceJson = """{"service.name":"expired"}"""
+            }
+        ]), context.CancellationToken);
+        await store.InsertLogsAsync([
+            new LogStorageRow
+            {
+                ProjectId = ProjectScope.DefaultProjectId,
+                LogId = "future-log",
+                TraceId = s_expiredTrace,
+                SpanId = 2.ToString("x16", CultureInfo.InvariantCulture),
+                TimeUnixNano = farFuture,
+                ObservedTimeUnixNano = farFuture,
+                ReceivedTimeUnixNano = expired,
+                SeverityNumber = 9,
+                SeverityText = "INFO",
+                Body = "\"future log\"",
+                ServiceName = "expired",
+                ResourceJson = """{"service.name":"expired"}"""
+            }
+        ], context.CancellationToken);
+        await store.InsertMetricsAsync([
+            new MetricSeriesRow
+            {
+                ProjectId = ProjectScope.DefaultProjectId,
+                SeriesId = "future-series",
+                MetricName = "future.metric",
+                MetricKind = 1,
+                Temporality = 2,
+                IsMonotonic = 0,
+                ServiceName = "expired",
+                ResourceJson = """{"service.name":"expired"}""",
+                AttributesJson = "{}",
+                FirstSeenUnixNano = farFuture,
+                LastSeenUnixNano = farFuture,
+                InstrumentId = "future-inst"
+            }
+        ], [
+            new MetricObservationRow
+            {
+                ProjectId = ProjectScope.DefaultProjectId,
+                SeriesId = "future-series",
+                ObservationId = "future-obs",
+                MeasurementId = "future-meas",
+                TimeUnixNano = farFuture,
+                DataJson = """{"kind":"gauge","data":{"value":{"kind":"double","value":1}}}""",
+                ExemplarsJson = "[]"
+            }
+        ], context.CancellationToken);
+
+        await StorageTestData.SeedTraces(store, OtlpData.Traces(recent, offset: 10), context.CancellationToken);
+        await StorageTestData.SeedLogs(store, OtlpData.Logs(recent, "recent", trace: s_recentTrace,
+            span: 11.ToString("x16", CultureInfo.InvariantCulture)), clock, context.CancellationToken);
+        await StorageTestData.SeedMetrics(store, OtlpData.Metrics(recent), context.CancellationToken);
+
+        var deleted = await store.DeleteExpiredAsync(TestData.Nanos(TestData.s_now.AddDays(-1)),
+            context.CancellationToken);
+
+        Assert.AreEqual(1L, deleted.Logs);
+        Assert.AreEqual(2L, deleted.Spans);
+        Assert.AreEqual(1L, deleted.MetricPoints);
+        Assert.AreEqual(1L, deleted.MetricSeries);
+        var snapshot = await store.ReadSnapshotAsync(ProjectScope.DefaultProjectId, ct: context.CancellationToken);
+        Assert.AreSequenceEqual([s_recentTrace], snapshot.Spans.Select(static s => s.TraceId).ToArray());
+        Assert.AreSequenceEqual([s_recentTrace], snapshot.Logs.Select(static l => l.TraceId).ToArray());
+        Assert.AreSequenceEqual(["checkout"], snapshot.Metrics.Select(static m => m.ServiceName).ToArray());
+    }
+
     private const int RetentionCompleted = 3001;
 
     /// <summary>A root span, its child and its grandchild in one trace that ended two days ago.</summary>

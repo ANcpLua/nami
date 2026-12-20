@@ -22,7 +22,11 @@ internal sealed partial class DuckDbStore : INamiStore
 
     private const int ArrowBatchThreshold = 64;
 
+    private const int PriorityJobQueueCapacity = 256;
+    private const int MaintenanceJobQueueCapacity = 64;
+
     private static readonly TimeSpan s_shutdownTimeout = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan s_defaultMaxFutureClockSkew = TimeSpan.FromMinutes(5);
     private readonly Func<ValueTask>? _beforeQueue;
     private readonly Func<CancellationToken, ValueTask>? _beforeWrite;
     private readonly Func<CancellationToken, ValueTask>? _beforeWriterLoop;
@@ -31,8 +35,14 @@ internal sealed partial class DuckDbStore : INamiStore
     private readonly CancellationTokenSource _cts;
     private readonly string _databasePath;
     private readonly bool _isInMemory;
+    private readonly Channel<WriteJob> _priorityJobs;
     private readonly Channel<WriteJob> _jobs;
+    private readonly Channel<WriteJob> _maintenanceJobs;
+    private readonly SemaphoreSlim _writerSignal = new(0);
+    private readonly Lock _readerStateLock = new();
+    private readonly ManualResetEventSlim _checkpointClear = new(initialState: true);
     private readonly ILogger<DuckDbStore> _logger;
+    private readonly TimeSpan _maxFutureClockSkew;
     private readonly DuckDBConnection[] _readerConnections;
     private readonly Task[] _readerTasks;
     private readonly Channel<IReadJob>? _reads;
@@ -42,6 +52,9 @@ internal sealed partial class DuckDbStore : INamiStore
     private readonly Task _writerTask;
     private Task<List<Exception>?>? _shutdownTask;
     private Exception? _writerFailure;
+    private int _activeReaders;
+    private int _checkpointWaiting;
+    private TaskCompletionSource? _readersDrained;
     private int _disposed;
     private ulong _earliestSnapshotExpiryUnixNano;
     private readonly HashSet<(string Project, string Key)> _recordedStabilityKeys = [];
@@ -58,10 +71,11 @@ internal sealed partial class DuckDbStore : INamiStore
         Func<CancellationToken, ValueTask>? beforeWrite = null,
         ILoggerFactory? loggerFactory = null,
         TimeProvider? timeProvider = null,
-        TimeSpan? snapshotLifetime = null)
+        TimeSpan? snapshotLifetime = null,
+        TimeSpan? maxFutureClockSkew = null)
         : this(static value => new DuckDBConnection(value), databasePath, jobQueueCapacity, maxConcurrentReads,
             readQueueCapacity, memoryLimit, threads, tempDirectory, beforeWrite, loggerFactory, timeProvider,
-            snapshotLifetime, beforeWriterLoop: null, beforeQueue: null, rollBack: null)
+            snapshotLifetime, maxFutureClockSkew, beforeWriterLoop: null, beforeQueue: null, rollBack: null)
     {
     }
 
@@ -80,10 +94,11 @@ internal sealed partial class DuckDbStore : INamiStore
         TimeSpan? snapshotLifetime = null,
         Func<CancellationToken, ValueTask>? beforeWriterLoop = null,
         Func<ValueTask>? beforeQueue = null,
-        Action<DuckDBConnection>? rollBack = null) =>
+        Action<DuckDBConnection>? rollBack = null,
+        TimeSpan? maxFutureClockSkew = null) =>
         new(connectionFactory, databasePath, jobQueueCapacity, maxConcurrentReads, readQueueCapacity,
             memoryLimit, threads, tempDirectory, beforeWrite, loggerFactory, timeProvider, snapshotLifetime,
-            beforeWriterLoop, beforeQueue, rollBack);
+            maxFutureClockSkew, beforeWriterLoop, beforeQueue, rollBack);
 
     private DuckDbStore(
         Func<string, DuckDBConnection> connectionFactory,
@@ -98,6 +113,7 @@ internal sealed partial class DuckDbStore : INamiStore
         ILoggerFactory? loggerFactory,
         TimeProvider? timeProvider,
         TimeSpan? snapshotLifetime,
+        TimeSpan? maxFutureClockSkew,
         Func<CancellationToken, ValueTask>? beforeWriterLoop,
         Func<ValueTask>? beforeQueue,
         Action<DuckDBConnection>? rollBack)
@@ -106,8 +122,12 @@ internal sealed partial class DuckDbStore : INamiStore
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(jobQueueCapacity);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxConcurrentReads);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(readQueueCapacity);
+        if (maxFutureClockSkew is { Ticks: < 0 })
+            throw new ArgumentOutOfRangeException(nameof(maxFutureClockSkew), maxFutureClockSkew,
+                "Future clock skew bound must be non-negative.");
         _timeProvider = timeProvider ?? TimeProvider.System;
         _snapshotLifetime = snapshotLifetime ?? TimeSpan.FromMinutes(30);
+        _maxFutureClockSkew = maxFutureClockSkew ?? s_defaultMaxFutureClockSkew;
         var resolvedLoggerFactory = loggerFactory ?? NullLoggerFactory.Instance;
         _logger = resolvedLoggerFactory.CreateLogger<DuckDbStore>();
         _isInMemory = databasePath == ":memory:";
@@ -122,7 +142,19 @@ internal sealed partial class DuckDbStore : INamiStore
         _beforeQueue = beforeQueue;
         // Test seam: the ROLLBACK that ends a transaction a cancelled job left (RollBackLeftTransaction).
         _rollBack = rollBack ?? RollBack;
+        _priorityJobs = Channel.CreateBounded<WriteJob>(new BoundedChannelOptions(PriorityJobQueueCapacity)
+        {
+            FullMode = BoundedChannelFullMode.Wait,
+            SingleReader = true,
+            SingleWriter = false
+        });
         _jobs = Channel.CreateBounded<WriteJob>(new BoundedChannelOptions(jobQueueCapacity)
+        {
+            FullMode = BoundedChannelFullMode.Wait,
+            SingleReader = true,
+            SingleWriter = false
+        });
+        _maintenanceJobs = Channel.CreateBounded<WriteJob>(new BoundedChannelOptions(MaintenanceJobQueueCapacity)
         {
             FullMode = BoundedChannelFullMode.Wait,
             SingleReader = true,
@@ -198,7 +230,7 @@ internal sealed partial class DuckDbStore : INamiStore
         {
             // This also covers a worker-start failure after all connections opened.
             var errors = new List<Exception> { error };
-            _jobs.Writer.TryComplete();
+            CompleteWriteChannels();
             _reads?.Writer.TryComplete();
             try { _cts.Cancel(); }
             catch (Exception cancellationError) { errors.Add(cancellationError); }
@@ -216,6 +248,8 @@ internal sealed partial class DuckDbStore : INamiStore
                 try { connection.Dispose(); }
                 catch (Exception disposalError) { errors.Add(disposalError); }
             }
+            _checkpointClear.Dispose();
+            _writerSignal.Dispose();
             _cts.Dispose();
             if (errors.Count > 1)
                 throw new AggregateException("DuckDB store initialization and cleanup failed.", errors);
@@ -270,7 +304,7 @@ internal sealed partial class DuckDbStore : INamiStore
         await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
         List<Exception>? shutdownErrors = null;
 
-        _jobs.Writer.TryComplete();
+        CompleteWriteChannels();
         _reads?.Writer.TryComplete();
         try
         {
@@ -329,6 +363,8 @@ internal sealed partial class DuckDbStore : INamiStore
             try { connection.Dispose(); }
             catch (Exception error) { AddShutdownError(ref shutdownErrors, error); }
         }
+        _checkpointClear.Dispose();
+        _writerSignal.Dispose();
         _cts.Dispose();
         return shutdownErrors;
     }
@@ -445,6 +481,29 @@ internal sealed partial class DuckDbStore : INamiStore
         return await job.Task.WaitAsync(ct).ConfigureAwait(false);
     }
 
+    private async Task<T> ExecutePriorityWriteAsync<T>(
+        Func<DuckDBConnection, CancellationToken, ValueTask<T>> operation,
+        bool cancelAfterClaim = false,
+        CancellationToken ct = default)
+    {
+        ThrowIfDisposed();
+        ct.ThrowIfCancellationRequested();
+        var job = new WriteJob<T>(operation, cancelAfterClaim, ct);
+        if (_beforeQueue is not null) await _beforeQueue().ConfigureAwait(false);
+        try
+        {
+            await _priorityJobs.Writer.WriteAsync(job, ct).ConfigureAwait(false);
+        }
+        catch (ChannelClosedException)
+        {
+            throw QueueClosed();
+        }
+
+        SignalWriter();
+        job.ArmCancellation();
+        return await job.Task.ConfigureAwait(false);
+    }
+
     private async Task<T> ExecuteWriteAsync<T>(Func<DuckDBConnection, CancellationToken, ValueTask<T>> operation,
         bool cancelAfterClaim = false, CancellationToken ct = default)
     {
@@ -454,6 +513,7 @@ internal sealed partial class DuckDbStore : INamiStore
         if (_beforeQueue is not null) await _beforeQueue().ConfigureAwait(false);
         if (!_jobs.Writer.TryWrite(job))
             throw WriteRefused();
+        SignalWriter();
         job.ArmCancellation();
         return await job.Task.ConfigureAwait(false);
     }
@@ -471,6 +531,7 @@ internal sealed partial class DuckDbStore : INamiStore
         if (_beforeQueue is not null) await _beforeQueue().ConfigureAwait(false);
         if (!_jobs.Writer.TryWrite(job))
             throw WriteRefused();
+        SignalWriter();
         job.ArmCancellation();
         await job.Task.ConfigureAwait(false);
     }
@@ -485,7 +546,7 @@ internal sealed partial class DuckDbStore : INamiStore
         if (_beforeQueue is not null) await _beforeQueue().ConfigureAwait(false);
         try
         {
-            await _jobs.Writer.WriteAsync(job, ct).ConfigureAwait(false);
+            await _maintenanceJobs.Writer.WriteAsync(job, ct).ConfigureAwait(false);
         }
         catch (ChannelClosedException)
         {
@@ -493,8 +554,36 @@ internal sealed partial class DuckDbStore : INamiStore
             throw QueueClosed();
         }
 
+        SignalWriter();
         job.ArmCancellation();
         return await job.Task.ConfigureAwait(false);
+    }
+
+    private void CompleteWriteChannels(Exception? error = null)
+    {
+        _priorityJobs.Writer.TryComplete(error);
+        _jobs.Writer.TryComplete(error);
+        _maintenanceJobs.Writer.TryComplete(error);
+        SignalWriter();
+    }
+
+    private void SignalWriter()
+    {
+        try
+        {
+            _writerSignal.Release();
+        }
+        catch (ObjectDisposedException)
+        {
+            // Store shutdown already disposed the signal after completing the channels.
+        }
+    }
+
+    private ulong MaxFutureUnixNano()
+    {
+        var now = NamiTimeConversions.ToUnixNanoUnsigned(_timeProvider.GetUtcNow());
+        var skewNanos = checked((ulong)_maxFutureClockSkew.Ticks) * 100UL;
+        return ulong.MaxValue - now <= skewNanos ? ulong.MaxValue : now + skewNanos;
     }
 
     // TryWrite refuses a full queue and a closed one alike. DisposeAsync marks the store disposed before it closes
@@ -700,8 +789,18 @@ internal sealed partial class DuckDbStore : INamiStore
             // that it starts late. It receives the token that shutdown cancels.
             if (_beforeWriterLoop is not null)
                 await _beforeWriterLoop(_cts.Token).ConfigureAwait(false);
-            await foreach (var job in _jobs.Reader.ReadAllAsync(_cts.Token).ConfigureAwait(false))
+            while (true)
             {
+                if (!TryDequeueWriteJob(out var job))
+                {
+                    if (_priorityJobs.Reader.Completion.IsCompleted &&
+                        _jobs.Reader.Completion.IsCompleted &&
+                        _maintenanceJobs.Reader.Completion.IsCompleted)
+                        break;
+                    await _writerSignal.WaitAsync(_cts.Token).ConfigureAwait(false);
+                    continue;
+                }
+
                 if (!job.TryClaim())
                     continue;
                 try
@@ -714,7 +813,7 @@ internal sealed partial class DuckDbStore : INamiStore
                     // it is stopped, the health check included. Answering first left a moment in which the write was
                     // refused and the store still called itself healthy (ledger N127).
                     Write(ref _writerFailure, unusable);
-                    _jobs.Writer.TryComplete(unusable);
+                    CompleteWriteChannels(unusable);
                     job.OnAborted(WriterStopped(unusable));
                     throw;
                 }
@@ -731,21 +830,33 @@ internal sealed partial class DuckDbStore : INamiStore
         catch (Exception error)
         {
             DuckDbStoreLog.StorageWorkerFailed(_logger, error);
-            // No other code runs a queued job. Close the queue before the drain below, so that no job is accepted
+            // No other code runs a queued job. Close the queues before the drain below, so that no job is accepted
             // after it, and keep the task faulted: ShutdownAsync reports the failure of a worker through DisposeAsync.
             Write(ref _writerFailure, error);
-            _jobs.Writer.TryComplete(error);
+            CompleteWriteChannels(error);
             throw;
         }
         finally
         {
             var failure = Read(ref _writerFailure);
-            while (_jobs.Reader.TryRead(out var leftover))
-            {
-                leftover.OnAborted(failure is null
-                    ? new OperationCanceledException("Store is shutting down.")
-                    : WriterStopped(failure));
-            }
+            DrainWriteChannel(_priorityJobs.Reader, failure);
+            DrainWriteChannel(_jobs.Reader, failure);
+            DrainWriteChannel(_maintenanceJobs.Reader, failure);
+        }
+    }
+
+    private bool TryDequeueWriteJob(out WriteJob job) =>
+        _priorityJobs.Reader.TryRead(out job!) ||
+        _jobs.Reader.TryRead(out job!) ||
+        _maintenanceJobs.Reader.TryRead(out job!);
+
+    private static void DrainWriteChannel(ChannelReader<WriteJob> reader, Exception? failure)
+    {
+        while (reader.TryRead(out var leftover))
+        {
+            leftover.OnAborted(failure is null
+                ? new OperationCanceledException("Store is shutting down.")
+                : WriterStopped(failure));
         }
     }
 
@@ -760,6 +871,7 @@ internal sealed partial class DuckDbStore : INamiStore
             {
                 while (reader.TryRead(out var job))
                 {
+                    EnterReaderGate();
                     try
                     {
                         job.Execute(con, _cts.Token);
@@ -772,6 +884,10 @@ internal sealed partial class DuckDbStore : INamiStore
                     {
                         job.Abort(ex);
                     }
+                    finally
+                    {
+                        ExitReaderGate();
+                    }
                 }
             }
         }
@@ -779,6 +895,36 @@ internal sealed partial class DuckDbStore : INamiStore
         {
             // Store disposal cancels idle readers and active native operations.
         }
+    }
+
+    private void EnterReaderGate()
+    {
+        while (true)
+        {
+            _checkpointClear.Wait(_cts.Token);
+            lock (_readerStateLock)
+            {
+                if (_checkpointWaiting > 0)
+                    continue;
+                _activeReaders++;
+                return;
+            }
+        }
+    }
+
+    private void ExitReaderGate()
+    {
+        TaskCompletionSource? drained = null;
+        lock (_readerStateLock)
+        {
+            if (--_activeReaders == 0 && _readersDrained is not null)
+            {
+                drained = _readersDrained;
+                _readersDrained = null;
+            }
+        }
+
+        drained?.TrySetResult();
     }
 
     private async ValueTask WriteBatchInternalAsync(

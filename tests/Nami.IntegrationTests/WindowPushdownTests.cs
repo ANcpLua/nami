@@ -156,6 +156,7 @@ public sealed class WindowPushdownTests(TestContext context)
         check.Parameters.Add(new DuckDBParameter { Value = DBNull.Value });
         check.Parameters.Add(new DuckDBParameter { Value = filters });
         check.Parameters.Add(new DuckDBParameter { Value = TestData.Nanos(s_now.AddHours(-1)) });
+        check.Parameters.Add(new DuckDBParameter { Value = TestData.Nanos(s_now) });
         check.Parameters.Add(new DuckDBParameter { Value = EveryWrite });
         Assert.IsFalse(Assert.IsInstanceOfType<bool>(await check.ExecuteScalarAsync(context.CancellationToken)),
             "the undecidable spans of two days ago sent the last hour's traces to C#");
@@ -168,6 +169,7 @@ public sealed class WindowPushdownTests(TestContext context)
         candidates.Parameters.Add(new DuckDBParameter { Value = Project });
         candidates.Parameters.Add(new DuckDBParameter { Value = DBNull.Value });
         candidates.Parameters.Add(new DuckDBParameter { Value = TestData.Nanos(s_now.AddHours(-1)) });
+        candidates.Parameters.Add(new DuckDBParameter { Value = TestData.Nanos(s_now) });
         candidates.Parameters.Add(new DuckDBParameter { Value = filters });
         candidates.Parameters.Add(new DuckDBParameter { Value = EveryWrite });
         await using var reader = await candidates.ExecuteReaderAsync(context.CancellationToken);
@@ -222,6 +224,87 @@ public sealed class WindowPushdownTests(TestContext context)
         }
 
         Assert.AreSequenceEqual(expected, seen.ToArray());
+    }
+
+    [TestMethod]
+    public async Task TracesSlowest_FutureDatedChildSpan_ExcludedFromElapsedAndStatus()
+    {
+        await using var store = new DuckDbStore(DatabasePath("slowest-future-child.duckdb"),
+            timeProvider: new FakeTimeProvider(s_now));
+        var tenMinutesAgo = TestData.Nanos(s_now.AddMinutes(-10));
+        var future = TestData.Nanos(s_now.AddHours(1));
+        await store.EnqueueAsync(new SpanBatch([
+            Span(1, 1, null, tenMinutesAgo, 20_000_000) with { AttributesJson = """{"env":"prod"}""" },
+            Span(1, 2, 1, future, 10_000_000_000) with { StatusCode = 2, AttributesJson = """{"env":"prod"}""" }
+        ]), context.CancellationToken);
+
+        var tools = new NamiToolService(store);
+        foreach (var input in new[] { "{}", """{"attributes":[{"key":"env","value":"prod"}]}""" })
+        {
+            var answer = await Invoke(tools, "traces_slowest", input);
+            var trace = Assert.ContainsSingle(answer.GetProperty("traces").EnumerateArray());
+            Assert.AreEqual(TraceId(1), trace.GetProperty("trace_id").GetString());
+            Assert.AreEqual(20.0, trace.GetProperty("duration_ms").GetDouble(), 0.01);
+            Assert.AreEqual("ok", trace.GetProperty("status").GetString());
+        }
+    }
+
+    [TestMethod]
+    public async Task SourcesStatusAndInstrumentationStatus_Filtered_IgnoreFutureDatedRecords()
+    {
+        await using var store = new DuckDbStore(DatabasePath("sources-future-filter.duckdb"),
+            timeProvider: new FakeTimeProvider(s_now));
+        var twoHoursAgo = TestData.Nanos(s_now.AddHours(-2));
+        var future = TestData.Nanos(s_now.AddHours(1));
+        await store.EnqueueAsync(new SpanBatch([
+            Span(1, 1, null, twoHoursAgo, 1_000_000) with { AttributesJson = """{"env":"prod"}""" },
+            Span(2, 1, null, future, 1_000_000) with { AttributesJson = """{"env":"prod"}""" }
+        ]), context.CancellationToken);
+        await store.InsertMetricsAsync([
+            new MetricSeriesRow
+            {
+                ProjectId = Project,
+                SeriesId = "future-series",
+                MetricName = "checkout.latency",
+                MetricKind = 1,
+                Temporality = 2,
+                IsMonotonic = 0,
+                ServiceName = "checkout",
+                ResourceJson = """{"service.name":"checkout"}""",
+                AttributesJson = """{"env":"prod"}""",
+                FirstSeenUnixNano = future,
+                LastSeenUnixNano = future,
+                InstrumentId = "inst-1"
+            }
+        ], [
+            new MetricObservationRow
+            {
+                ProjectId = Project,
+                SeriesId = "future-series",
+                ObservationId = "obs-1",
+                MeasurementId = "meas-1",
+                TimeUnixNano = future,
+                DataJson = """{"kind":"gauge","data":{"value":{"kind":"double","value":42}}}""",
+                ExemplarsJson = "[]"
+            }
+        ], context.CancellationToken);
+
+        var tools = new NamiToolService(store);
+        var sources = await Invoke(tools, "sources_status",
+            """{"service":"checkout","since":"-1h","attributes":[{"key":"env","value":"prod"}]}""");
+        var signals = Assert.ContainsSingle(sources.GetProperty("services").EnumerateArray())
+            .GetProperty("signals").EnumerateArray().ToDictionary(static s => s.GetProperty("signal").GetString()!);
+        Assert.AreEqual("silent", signals["traces"].GetProperty("kind").GetString());
+        Assert.AreEqual("silent", signals["metrics"].GetProperty("kind").GetString());
+
+        var instr = await Invoke(tools, "instrumentation_status",
+            """{"service":"checkout","since":"-1h","attributes":[{"key":"env","value":"prod"}]}""");
+        var instrSignals = instr.GetProperty("coverage").GetProperty("signals")
+            .EnumerateArray().ToDictionary(static s => s.GetProperty("signal").GetString()!);
+        Assert.AreEqual("silent", instrSignals["traces"].GetProperty("kind").GetString(),
+            "future span should not mark traces active");
+        Assert.AreEqual("silent", instrSignals["metrics"].GetProperty("kind").GetString(),
+            "future metric should not mark metrics active");
     }
 
     private string DatabasePath(string name) =>
