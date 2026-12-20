@@ -448,7 +448,7 @@ public sealed class HostTransportTests(TestContext context)
             context.TestTempDirectory ?? throw new InvalidOperationException("Missing test temp directory"),
             context.CancellationToken);
         var before = DateTimeOffset.UtcNow;
-        using var response = await host.SendJsonAsync("traces", OtlpData.Traces(TestData.Nanos(before.AddYears(2))),
+        using var response = await host.SendJsonAsync("traces", OtlpData.Traces(TestData.Nanos(before.AddMinutes(3))),
             context.CancellationToken);
         Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
         var result = Content(await host.CallAsync("sources_status", "{}", context.CancellationToken));
