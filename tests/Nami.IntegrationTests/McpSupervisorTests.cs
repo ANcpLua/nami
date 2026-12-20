@@ -491,6 +491,24 @@ public sealed class McpSupervisorTests(TestContext context)
         }
     }
 
+    [TestMethod]
+    [Timeout(30000, CooperativeCancellation = true)]
+    public async Task ReadyManifest_LiveOwnerNotDeletedBySecondProcess_DeadAndOwnRemoved()
+    {
+        using var result = await RunAsync("ready-manifest");
+        var observed = result.RootElement;
+        Assert.IsTrue(observed.GetProperty("pidRecorded").GetBoolean(),
+            "writeReadyManifest must record the owning process PID.");
+        Assert.AreEqual(0, observed.GetProperty("contenderExit").GetInt32());
+        Assert.IsTrue(observed.GetProperty("preservedAfterContender").GetBoolean(),
+            "A second process must not unlink a ready manifest owned by a live process.");
+        Assert.IsTrue(observed.GetProperty("removedByOwner").GetBoolean(),
+            "The owning process must remove its own ready manifest on shutdown.");
+        Assert.AreEqual(0, observed.GetProperty("cleanerExit").GetInt32());
+        Assert.IsTrue(observed.GetProperty("staleRemoved").GetBoolean(),
+            "A stale ready manifest referencing a dead PID must be cleaned up.");
+    }
+
     private async Task<JsonDocument> RunAsync(string scenario)
     {
         var directory = context.TestTempDirectory ?? throw new InvalidOperationException("Missing test temp directory.");

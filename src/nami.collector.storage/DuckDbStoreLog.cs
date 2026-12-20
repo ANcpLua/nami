@@ -25,4 +25,14 @@ internal static partial class DuckDbStoreLog
     public static partial void RollbackGaveUp(
         ILogger logger,
         Exception error);
+
+    [LoggerMessage(
+        EventId = 4108,
+        Level = LogLevel.Warning,
+        Message = "NAMI_DB_MEMORY_LIMIT '{Configured}' exceeds safe container/host headroom ({AvailableBytes} bytes available); capped DuckDB memory_limit to '{Effective}'")]
+    public static partial void MemoryLimitCapped(
+        ILogger logger,
+        string configured,
+        string effective,
+        long availableBytes);
 }

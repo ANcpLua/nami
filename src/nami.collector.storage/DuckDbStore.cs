@@ -34,6 +34,7 @@ internal sealed partial class DuckDbStore : INamiStore
 
     private readonly CancellationTokenSource _cts;
     private readonly string _databasePath;
+    private readonly DataDirectoryLock? _directoryLock;
     private readonly bool _isInMemory;
     private readonly Channel<WriteJob> _priorityJobs;
     private readonly Channel<WriteJob> _jobs;
@@ -72,10 +73,13 @@ internal sealed partial class DuckDbStore : INamiStore
         ILoggerFactory? loggerFactory = null,
         TimeProvider? timeProvider = null,
         TimeSpan? snapshotLifetime = null,
-        TimeSpan? maxFutureClockSkew = null)
+        TimeSpan? maxFutureClockSkew = null,
+        bool lockDataDirectory = false,
+        bool applyCgroupMemoryDefault = false)
         : this(static value => new DuckDBConnection(value), databasePath, jobQueueCapacity, maxConcurrentReads,
             readQueueCapacity, memoryLimit, threads, tempDirectory, beforeWrite, loggerFactory, timeProvider,
-            snapshotLifetime, maxFutureClockSkew, beforeWriterLoop: null, beforeQueue: null, rollBack: null)
+            snapshotLifetime, maxFutureClockSkew, lockDataDirectory, applyCgroupMemoryDefault,
+            beforeWriterLoop: null, beforeQueue: null, rollBack: null)
     {
     }
 
@@ -95,10 +99,12 @@ internal sealed partial class DuckDbStore : INamiStore
         Func<CancellationToken, ValueTask>? beforeWriterLoop = null,
         Func<ValueTask>? beforeQueue = null,
         Action<DuckDBConnection>? rollBack = null,
-        TimeSpan? maxFutureClockSkew = null) =>
+        TimeSpan? maxFutureClockSkew = null,
+        bool lockDataDirectory = false,
+        bool applyCgroupMemoryDefault = false) =>
         new(connectionFactory, databasePath, jobQueueCapacity, maxConcurrentReads, readQueueCapacity,
             memoryLimit, threads, tempDirectory, beforeWrite, loggerFactory, timeProvider, snapshotLifetime,
-            maxFutureClockSkew, beforeWriterLoop, beforeQueue, rollBack);
+            maxFutureClockSkew, lockDataDirectory, applyCgroupMemoryDefault, beforeWriterLoop, beforeQueue, rollBack);
 
     private DuckDbStore(
         Func<string, DuckDBConnection> connectionFactory,
@@ -114,6 +120,8 @@ internal sealed partial class DuckDbStore : INamiStore
         TimeProvider? timeProvider,
         TimeSpan? snapshotLifetime,
         TimeSpan? maxFutureClockSkew,
+        bool lockDataDirectory,
+        bool applyCgroupMemoryDefault,
         Func<CancellationToken, ValueTask>? beforeWriterLoop,
         Func<ValueTask>? beforeQueue,
         Action<DuckDBConnection>? rollBack)
@@ -125,6 +133,7 @@ internal sealed partial class DuckDbStore : INamiStore
         if (maxFutureClockSkew is { Ticks: < 0 })
             throw new ArgumentOutOfRangeException(nameof(maxFutureClockSkew), maxFutureClockSkew,
                 "Future clock skew bound must be non-negative.");
+        var resolvedMemoryLimit = MemoryBudget.ResolveForCurrentHost(memoryLimit, applyCgroupMemoryDefault);
         _timeProvider = timeProvider ?? TimeProvider.System;
         _snapshotLifetime = snapshotLifetime ?? TimeSpan.FromMinutes(30);
         _maxFutureClockSkew = maxFutureClockSkew ?? s_defaultMaxFutureClockSkew;
@@ -192,8 +201,10 @@ internal sealed partial class DuckDbStore : INamiStore
         var startedWorkers = new List<Task>();
         try
         {
+            if (!_isInMemory)
+                _directoryLock = DataDirectoryLock.Acquire(_databasePath, tempDirectory, lockDataDirectory);
             Connection = OpenConnection();
-            ConfigureDatabase(Connection, memoryLimit, threads, tempDirectory);
+            ConfigureDatabase(Connection, memoryLimit, resolvedMemoryLimit, threads, tempDirectory, _logger);
             var resetDerived = InitializeSchema(Connection);
             if (resetDerived || MetricProjectionsNeedRebuild(Connection))
                 RebuildMetricProjections(Connection);
@@ -248,6 +259,8 @@ internal sealed partial class DuckDbStore : INamiStore
                 try { connection.Dispose(); }
                 catch (Exception disposalError) { errors.Add(disposalError); }
             }
+            try { _directoryLock?.Dispose(); }
+            catch (Exception lockError) { errors.Add(lockError); }
             _checkpointClear.Dispose();
             _writerSignal.Dispose();
             _cts.Dispose();
@@ -363,6 +376,8 @@ internal sealed partial class DuckDbStore : INamiStore
             try { connection.Dispose(); }
             catch (Exception error) { AddShutdownError(ref shutdownErrors, error); }
         }
+        try { _directoryLock?.Dispose(); }
+        catch (Exception lockError) { AddShutdownError(ref shutdownErrors, lockError); }
         _checkpointClear.Dispose();
         _writerSignal.Dispose();
         _cts.Dispose();
@@ -983,21 +998,35 @@ internal sealed partial class DuckDbStore : INamiStore
         return folded ?? rows;
     }
 
-    private static void ConfigureDatabase(DuckDBConnection con, string? memoryLimit, int? threads,
-        string? tempDirectory)
+    private static void ConfigureDatabase(
+        DuckDBConnection con,
+        string? configuredMemoryLimit,
+        MemoryBudget.ResolvedMemoryLimit resolvedMemoryLimit,
+        int? threads,
+        string? tempDirectory,
+        ILogger logger)
     {
         // Tuning for a write-heavy embedded store. preserve_insertion_order=false drops the
         // bookkeeping that keeps physical row order — telemetry never needs it — which cuts ingest
         // memory and lifts bulk-write throughput. memory_limit / threads / temp_directory are
-        // operator-supplied (trusted config); when unset, DuckDB's own defaults apply. nami sets no memory
-        // limit of its own: a default of 512 MiB refused a metrics request of 2,000 data points, which is
-        // inside the ingest bounds (the metric projection runs one statement per observation in one
-        // transaction and needs about 1 GiB for 3,000), and 256MB refused reading 500,000 spans from an
-        // in-memory store (ledger N48).
+        // operator-supplied (trusted config); when unset outside a cgroup-capped container, DuckDB's own
+        // defaults apply. Inside a cgroup-capped container, MemoryBudget reserves 25% headroom for .NET
+        // NativeAOT + nami-mcp, and an operator limit exceeding safe headroom is capped with a warning.
         ExecutePragma(con, "SET preserve_insertion_order = false");
 
-        if (!string.IsNullOrWhiteSpace(memoryLimit))
-            ExecutePragma(con, $"SET memory_limit = '{EscapeSqlLiteral(memoryLimit)}'");
+        if (resolvedMemoryLimit.WasCapped &&
+            !string.IsNullOrWhiteSpace(configuredMemoryLimit) &&
+            !string.IsNullOrWhiteSpace(resolvedMemoryLimit.EffectiveLiteral))
+        {
+            DuckDbStoreLog.MemoryLimitCapped(
+                logger,
+                configuredMemoryLimit.Trim(),
+                resolvedMemoryLimit.EffectiveLiteral,
+                resolvedMemoryLimit.EffectiveAvailableBytes);
+        }
+
+        if (!string.IsNullOrWhiteSpace(resolvedMemoryLimit.EffectiveLiteral))
+            ExecutePragma(con, $"SET memory_limit = '{EscapeSqlLiteral(resolvedMemoryLimit.EffectiveLiteral)}'");
 
         if (threads is > 0)
             ExecutePragma(con, $"SET threads = {threads.Value.ToString(CultureInfo.InvariantCulture)}");

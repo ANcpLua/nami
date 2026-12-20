@@ -80,9 +80,17 @@ lets local producers send and local agents read without a key. It is on only whe
 says so, whatever the environment name, and only on loopback: with `NAMI_BIND_ADDRESS` set to
 anything but `127.0.0.1` or `::1`, nami refuses to start in it and names what to set instead.
 The default is `ApiKey`, which needs project keys (below). The store is the DuckDB file `NAMI_DATA_PATH`, by
-default `nami.duckdb` in the working directory. `NAMI_DB_MEMORY_LIMIT` (for example `2GB`) caps the
-memory DuckDB uses for that store; without it DuckDB's own default applies, 80 % of the memory of the
-machine or container. Each nami process binds the OTLP ports and holds
+default `nami.duckdb` in the working directory, guarded by exclusive OS lockfiles (`<data-path>.lock`,
+`<data-dir>/.nami.lock`, and `<temp-dir>/.nami-temp.lock` when `NAMI_DB_TEMP_DIR` is set) acquired before
+DuckDB opens the database. `NAMI_DB_MEMORY_LIMIT` (for example `2GB`, `512MB`, `1GiB`, or `50%`) caps the
+memory DuckDB uses for that store; invalid syntax fails startup. Safe headroom is defined as a ceiling of
+75 % of effective available memory (`min(cgroup limit, host available memory)` when a Linux cgroup limit
+is read from `/sys/fs/cgroup/memory.max` or `/sys/fs/cgroup/memory/memory.limit_in_bytes`, otherwise host
+available memory), floored at 64 MiB when available memory exceeds 64 MiB and 100 % when at or below
+64 MiB. Any explicit `NAMI_DB_MEMORY_LIMIT` above that ceiling is capped to it (formatted as whole MiB, at
+least `1MiB`) with a warning. When `NAMI_DB_MEMORY_LIMIT` is unset inside a cgroup memory-capped container,
+nami sets DuckDB's `memory_limit` to that same ceiling to leave headroom for the NativeAOT engine and
+`nami-mcp`; outside a cgroup limit, DuckDB's own default applies (80 % of machine memory). Each nami process binds the OTLP ports and holds
 its store open, so for several MCP clients at once, run one supervisor and connect them over
 Streamable HTTP. `/health` on the MCP port reports native-engine readiness. A non-loopback MCP
 listener requires `NAMI_PUBLIC_URL`; on Railway its public domain is used automatically. The
@@ -101,13 +109,15 @@ name a ready manifest with `--ready-file <path>` or `NAMI_READY_FILE`; with `NAM
 not start without one, because nothing else names the MCP port:
 
 ```json
-{"mcp":"http://127.0.0.1:40123/mcp","otlp_http":"http://127.0.0.1:40124","otlp_grpc":"http://127.0.0.1:40125","data_path":"/work/nami.duckdb"}
+{"mcp":"http://127.0.0.1:40123/mcp","otlp_http":"http://127.0.0.1:40124","otlp_grpc":"http://127.0.0.1:40125","data_path":"/work/nami.duckdb","pid":12345}
 ```
 
-The file exists only while that nami is ready. A file left by an earlier run is removed before the
-engine starts; the new one is written under another name and renamed into place once the engine has
-reported the addresses it bound and the MCP listener is bound, so a reader sees no file or the whole
-file; nami removes it when it stops. The URLs are the bound ones; a wildcard address is written as
+The file exists only while that nami is ready. A stale file left by an earlier, exited run is removed
+before the engine starts, while a manifest whose `pid` belongs to another live process is left intact so
+a contending `nami-mcp` does not unlink a running instance's manifest before hitting the store lock; the
+new one is written under another name and renamed into place once the engine has reported the addresses it
+bound and the MCP listener is bound, so a reader sees no file or the whole file; nami removes its own
+manifest when it stops. The URLs are the bound ones; a wildcard address is written as
 loopback, and with `--stdio` `mcp` is `null`. The store stays where `NAMI_DATA_PATH` says;
 `data_path` reports it as an absolute path. With `NAMI_OTLP_PORT=0` nami does not export its own
 telemetry, because that exporter needs the port before the listener is bound. Inside a
@@ -184,9 +194,11 @@ The same command works in PowerShell and in a WSL2 shell. Claude Code connects t
 `--transport stdio` does not apply to it. Applications export to
 `http://127.0.0.1:4318` (OTLP/HTTP) or `127.0.0.1:4317` (OTLP/gRPC) with the ingest key.
 
-**One writer per store.** The store is one DuckDB file, and the engine holds it open with a file
-lock. A second nami on the same file, for example a second container on the same volume, does not
-start: its engine ends with "Could not set lock on file" and the first keeps running. Keep the store
+**One writer per store.** The store is one DuckDB file, and the engine guards its database file, data
+directory, and configured `NAMI_DB_TEMP_DIR` with exclusive OS lockfiles before opening DuckDB. A second
+nami sharing the same database file, data directory, or `NAMI_DB_TEMP_DIR`—for example a second container
+on the same volume—does not start: its engine ends with "Could not set lock on file" and the first keeps
+running. Keep the store
 in a named volume, as above, and do not bind-mount a host folder for it: on Docker Desktop a shared
 Windows or macOS folder passes through a file-sharing layer that does not keep that lock reliably.
 For several agents, connect them all to the one running nami. If an OpenTelemetry Collector sits in
@@ -278,10 +290,25 @@ define are read past and not kept.
 | Records, the messages stored as rows of their own: spans, log records, metric data points, exemplars | 3,000 | `NAMI_INGEST_MAX_REQUEST_RECORDS` |
 | Scalar elements: over protobuf the elements of repeated scalar fields such as histogram bucket counts and every string or bytes field, over JSON every member name, string, number, boolean and null | 1,000,000 | `NAMI_INGEST_MAX_REQUEST_ELEMENTS` |
 
-nami ingests one request at a time (`NAMI_INGEST_MAX_CONCURRENT_REQUESTS`, default 1). A request waits for its
-turn before its body is read, five seconds at most (`NAMI_INGEST_MAX_WAIT_SECONDS`); then it is turned away with
-an answer an exporter retries: `503` with `Retry-After`, or gRPC `UNAVAILABLE`. One request at the record bound
-costs nami about 100 MiB of memory while it is stored, so the slots times that is what ingest may take.
+nami ingests one request at a time (`NAMI_INGEST_MAX_CONCURRENT_REQUESTS`, default 1) under an aggregate
+in-flight wire-byte budget (`NAMI_INGEST_MAX_IN_FLIGHT_BYTES`, default 64 MiB, range 1 byte to 1 GiB). A
+request waits for its slot and byte budget before its body is read, five seconds at most
+(`NAMI_INGEST_MAX_WAIT_SECONDS`); then it is turned away with an answer an exporter retries: `503` with
+`Retry-After: 1`, or gRPC `UNAVAILABLE`. In-range requests with a declared `Content-Length` reserve
+`min(Content-Length, NAMI_INGEST_MAX_IN_FLIGHT_BYTES)` (`Content-Length: 0` reserves 0 bytes); a request
+declaring a `Content-Length` larger than `NAMI_INGEST_MAX_REQUEST_BYTES` reserves 0 bytes (while still
+acquiring a concurrency slot) so it proceeds to permanent HTTP `413` refusal (or gRPC `RESOURCE_EXHAUSTED`
+for oversized gRPC messages); unknown-length requests (chunked HTTP or gRPC) reserve
+`min(NAMI_INGEST_MAX_REQUEST_BYTES, NAMI_INGEST_MAX_IN_FLIGHT_BYTES)` against the byte budget and wait
+accordingly. Records timestamped more than `NAMI_INGEST_MAX_FUTURE_CLOCK_SKEW_SECONDS` (default 300,
+range 0–86,400) ahead of collector receipt time—including spans carrying a future-dated span event and
+metric data points carrying a future-dated exemplar—are rejected via OTLP `partialSuccess` and counted in
+`nami.collector.records.rejected` (`nami.record.rejection.reason=future_timestamp`). The same skew bound
+is wired into DuckDB retention to prune future-dated spans (`end_time_unix_nano`) and metric observations
+(`time_unix_nano`) and to stop future-dated child spans from holding expired ancestors (logs expire once
+`received_time_unix_nano` falls before the retention cutoff, and `resource_observations` checks
+`observed_unix_nano < cutoff`). One request at the record bound costs nami about 100 MiB of memory while
+it is stored, so the slots times that is what ingest may take.
 
 An OpenTelemetry SDK's default batch of 512 records is inside the bounds: Claude Code's exports of 16 Dec 2026
 (2.1.348) hold about 66 messages per span, 55 per log record and 35 per metric data point, so 512 records are

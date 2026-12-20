@@ -49,7 +49,7 @@ internal static class ToolAnswerRedactor
                     {
                         item[name] = text;
                     }
-                    else
+                    else if (!IsBytesValue(value))
                     {
                         RedactCredentials(value);
                     }
@@ -71,7 +71,7 @@ internal static class ToolAnswerRedactor
                     {
                         list[index] = text;
                     }
-                    else
+                    else if (!IsBytesValue(value))
                     {
                         RedactCredentials(value);
                     }
@@ -84,6 +84,8 @@ internal static class ToolAnswerRedactor
     private static string? KindOf(JsonObject item) =>
         item["kind"] is JsonValue kind && kind.GetValueKind() == JsonValueKind.String ? kind.GetValue<string>() : null;
 
+    private static bool IsBytesValue(JsonNode node) => node is JsonObject item && KindOf(item) == "bytes";
+
     private static void RedactMembers(JsonObject map, bool inheritCredential)
     {
         foreach (var (name, value) in map.ToArray())
@@ -94,7 +96,7 @@ internal static class ToolAnswerRedactor
             {
                 if (inheritCredential || CredentialRedaction.NamesACredential(name)) redacted = AsCredential(value);
                 else if (Redacted(value) is { } text) redacted = text;
-                else RedactCredentials(value);
+                else if (!IsBytesValue(value)) RedactCredentials(value);
             }
 
             if (ReferenceEquals(kept, name))
@@ -154,11 +156,19 @@ internal static class ToolAnswerRedactor
             encoded.GetValueKind() == JsonValueKind.String)
         {
             var raw = encoded.GetValue<string>();
-            Span<byte> decoded = new byte[raw.Length];
-            return Convert.TryFromBase64String(raw, decoded, out var length) &&
-                   CredentialRedaction.HoldsACredential(decoded[..length])
-                ? JsonValue.Create(CredentialRedaction.Replacement)
-                : null;
+            var decoded = new byte[raw.Length];
+            if (Convert.TryFromBase64String(raw, decoded, out var length))
+            {
+                if (CredentialRedaction.HoldsACredential(decoded.AsSpan(0, length)))
+                    return JsonValue.Create(CredentialRedaction.Replacement);
+                // Keep AttributeBytesValue atomic and schema-valid: never recurse into "base64" with string
+                // shortening (which produces invalid base64 and breaks Common.AttributeObjectValue).
+                if (raw.Length > MaxAnswerValueUtf8Bytes)
+                    return JsonValue.Create(string.Create(CultureInfo.InvariantCulture,
+                        $"[bytes omitted in this answer: {length} bytes stored]"));
+            }
+
+            return null;
         }
 
         if (node is not JsonValue value || value.GetValueKind() != JsonValueKind.String) return null;
