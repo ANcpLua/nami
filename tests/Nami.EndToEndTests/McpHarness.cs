@@ -145,10 +145,9 @@ internal sealed class McpHarness : IAsyncDisposable
         if (readyManifest) env["NAMI_READY_FILE"] = Path.Combine(directory, "ready.json");
         foreach (var pair in environment ?? new Dictionary<string, string?>())
             env[pair.Key] = pair.Value;
-        const string Command = "bun";
+        var command = Path.Combine(ProcessRunner.RepositoryRoot, "artifacts", "publish", "nami-mcp");
         var args = new List<string>
         {
-            Path.Combine(ProcessRunner.RepositoryRoot, "artifacts", "publish", "mcp", "main.js"),
             "--engine", binary
         };
         if (stdio) args.Add("--stdio");
@@ -158,7 +157,7 @@ internal sealed class McpHarness : IAsyncDisposable
         {
             var transport = new StdioClientTransport(new StdioClientTransportOptions
             {
-                Command = Command, Arguments = args, WorkingDirectory = directory,
+                Command = command, Arguments = args, WorkingDirectory = directory,
                 EnvironmentVariables = env, ShutdownTimeout = TimeSpan.FromSeconds(5)
             });
             var fixture = new McpHarness();
@@ -177,7 +176,7 @@ internal sealed class McpHarness : IAsyncDisposable
             }
         }
 
-        var start = new ProcessStartInfo(Command)
+        var start = new ProcessStartInfo(command)
         {
             UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true,
             RedirectStandardError = true, WorkingDirectory = directory

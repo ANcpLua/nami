@@ -141,7 +141,7 @@ def measure(publish, label, which, sizes, emit):
                        NAMI_GRPC_PORT="0", NAMI_DATA_PATH=data, NAMI_RETENTION_DAYS="0", NAMI_READY_FILE=ready_file)
     for name in ("NAMI_OTLP_PROJECT_KEYS", "NAMI_PUBLIC_URL", "NAMI_BIND_ADDRESS", "PORT"):
         environment.pop(name, None)
-    process = subprocess.Popen(["bun", os.path.join(publish, "mcp/main.js"), "--engine", os.path.join(publish, "nami")],
+    process = subprocess.Popen([os.path.join(publish, "nami-mcp"), "--engine", os.path.join(publish, "nami")],
                                env=environment, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
     try:
         deadline = time.time() + 60
@@ -241,7 +241,7 @@ def compare(path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--publish", help="the folder of a published nami: mcp/main.js and the engine nami")
+    parser.add_argument("--publish", help="the folder of a published nami: nami-mcp and the engine nami")
     parser.add_argument("--label", default="build")
     parser.add_argument("--passes", default="writes,tools")
     parser.add_argument("--sizes", default="20000,60000,120000")
@@ -255,7 +255,7 @@ def main():
     if not args.publish:
         parser.error("--publish or --compare is required")
     publish = os.path.abspath(args.publish)
-    for needed in ("mcp/main.js", "nami"):
+    for needed in ("nami-mcp", "nami"):
         if not os.path.exists(os.path.join(publish, needed)):
             parser.error(f"{publish} holds no {needed}: publish first (./eng/build.sh PublishNative --Configuration Release)")
     passes = [name for name in args.passes.split(",") if name]

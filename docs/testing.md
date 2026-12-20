@@ -18,7 +18,7 @@ library, not a fourth test application. `Nami.UnitTests`, `Nami.IntegrationTests
 `Nami.EndToEndTests` each own their `testconfig.json`: cooperative test deadlines are 30, 120 and
 300 seconds respectively, with existing test-specific overrides retained, including 600 seconds
 for the real 500,000-span proof. Unit enables
-MSTest's generated discovery. EndToEnd starts the bundled TypeScript MCP entry and published native `nami` engine;
+MSTest's generated discovery. EndToEnd starts the AOT-compiled `nami-mcp` binary and published native `nami` engine;
 there is no separate hand-written conformance runner.
 The test package graph prunes the adapter's optional usage-reporting extension and its Application
 Insights dependency. Test discovery, execution and reports remain enabled. Review the prune bound in
@@ -151,7 +151,8 @@ solution entry. The project delegates compilation to the existing Bun `package.j
 script. Its restore target uses `bun install --frozen-lockfile`, invalidated by project/package/
 lockfile/toolchain changes or removal of `node_modules`. npm installation is disabled.
 The solution build builds MCP directly; `dotnet build src/nami.mcp/nami.mcp.esproj` builds the adapter
-alone. `PublishNative` includes `mcp/main.js` and `mcp/healthcheck.js`.
+alone. `PublishNative` copies the AOT-compiled `nami-mcp` binary (which also handles `--healthcheck`)
+beside `nami`.
 The repository entry points resolve the pinned Bun executable. Direct MSBuild/IDE builds need Bun
 on PATH or an explicit `BunExecutable` property. C# version-source generation excludes `.esproj`.
 A `.slnf` is optional for IDE loading; suite selection does not require one.
@@ -207,10 +208,10 @@ enforces, in [`eng/test-suites.json`](../eng/test-suites.json); the two must agr
 ## Toolchain versions
 
 The compilers the product is built with, and where each version is set. `mise.toml` installs
-Bun 1.4.5 and Weaver for the repository commands; no command needs Node.js. Bun is pinned in more
+Bun 1.5.0 and Weaver for the repository commands; no command needs Node.js. Bun is pinned in more
 places, which move together with `mise.toml`; Weaver's version stands in `mise.toml` alone:
 
-- Bun: the image of the container's MCP build stage (`oven/bun:1.4.5`, `src/nami/Dockerfile:3`),
+- Bun: the image of the container's MCP build stage (`oven/bun:1.5.0`, `src/nami/Dockerfile:3`),
   and its type definitions (`@types/bun` in `src/nami.mcp/package.json`).
 - Weaver: `registry/generate.py` reads the version from `mise.toml` and refuses any other
   `weaver --version`. It writes the version into `registry/source-pins.json` and the generated
@@ -220,7 +221,7 @@ places, which move together with `mise.toml`; Weaver's version stands in `mise.t
 | Item | Version | Set in |
 | --- | --- | --- |
 | .NET SDK | 11.0.101 | `global.json` (`rollForward: patch`) and `mise.toml`, which must agree; the container builds with `mcr.microsoft.com/dotnet/sdk:11.0.101` and runs on `runtime-deps:11.0.1-resolute-chiseled`, the chiseled Ubuntu 26.04 image of the runtime of `DotNetRuntimeVersion` in `Version.props` (the build and runtime stages of `src/nami/Dockerfile`); every base image is pinned by the digest of its multi-architecture index, which `test_toolchain_pins_agree` requires |
-| C# language version | 15.0, the SDK's default for `net11.0`; the `netstandard2.0` DuckDB generator sets `latest`, because its target framework would otherwise default to 7.3 | no `LangVersion` in `Directory.Build.props`; `internal/nami.collector.storage.generators/nami.collector.storage.generators.csproj:5` |
+| C# language version | `ANcpLua.NET.Sdk` supplies `latest` when not overridden (including for the `netstandard2.0` DuckDB generator, whose `.csproj` sets no `LangVersion` element of its own) | no `LangVersion` in `Directory.Build.props` or `internal/nami.collector.storage.generators/nami.collector.storage.generators.csproj` |
 | Roslyn inside the SDK | 5.12.0-1.26569.104 | ships with SDK 11.0.101 (`csc -version`); it compiles every project and runs the DuckDB generator |
 | Roslyn the DuckDB generator compiles against | 5.12.0 | `RoslynVersion` in `Version.props`, the `Microsoft.CodeAnalysis.CSharp` reference of `internal/nami.collector.storage.generators` |
 | Target framework, product, tests and build | `net11.0` | `Directory.Build.props`; `eng/build/build.csproj` |
@@ -387,8 +388,8 @@ For a test stage containing built modules but lacking project restore state, use
 ```
 
 Module mode skips project evaluation. Its adjacent `testconfig.json`, runtime dependencies and
-the test's fixture inputs must still be present. EndToEnd also requires `artifacts/publish/nami`,
-`artifacts/publish/mcp/main.js`, and Bun. Keep the expression narrow: support and unselected assemblies are rejected.
+the test's fixture inputs must still be present. EndToEnd also requires `artifacts/publish/nami` and
+`artifacts/publish/nami-mcp`. Keep the expression narrow: support and unselected assemblies are rejected.
 
 ## Test lanes
 
@@ -449,8 +450,10 @@ python3 eng/scripts/ingest_bounds_rss.py --engine artifacts/bin/nami/release/nam
 ```
 
 [`tool_latency.py`](../eng/scripts/tool_latency.py) measures wall time instead of memory: what an export and
-a tool call cost a published nami as the stored spans grow. It times the six tools that read any sender's
-telemetry; `sessions_search` and `sessions_get` need the telemetry of Claude Code sessions and are not in it.
+a tool call cost a published nami as the stored spans grow. It times seven of the eight tools that read
+any sender's telemetry (`sources_status`, `errors_recent`, `traces_slowest`, `changes_recent`,
+`conventions_check` timed twice, `traces_get`, and `logs_search`); `instrumentation_status` is not yet in
+it, and `sessions_search` and `sessions_get` need the telemetry of Claude Code sessions and are not in it.
 It starts the published host and engine
 with an empty store, sends spans in batches of 2,000 (one in a hundred failed, with an exception event) and
 200 log records with each batch, and at 20,000, 60,000 and 120,000 spans times a one-span export, a

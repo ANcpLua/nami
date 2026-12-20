@@ -50,9 +50,10 @@ Streamable HTTP with a project-bound read credential.
 
 ## Connect an agent
 
-Publish the native engine and bundled TypeScript entry point together. Bun is required at runtime;
-the container includes it. The engine loads the DuckDB library beside it and does not require an
-installed .NET runtime. Publishing needs the platform's native toolchain (on Linux, `clang` and `zlib1g-dev`).
+Publish the native engine (`nami`) and the AOT-compiled MCP host (`nami-mcp`, built with Bun
+`--compile --aot --trim`) together. Neither executable requires an installed .NET runtime or Bun
+at runtime; the engine loads the DuckDB library beside it. Publishing needs the .NET SDK, Bun, and
+the platform's native toolchain (on Linux, `clang` and `zlib1g-dev`).
 
 nami runs natively on macOS and Linux. On Windows it runs in WSL2 (the Linux build) or as the Linux
 container under Docker Desktop; there is no native Windows build.
@@ -64,13 +65,13 @@ container under Docker Desktop; there is no native Windows build.
 **stdio.** Claude Code starts nami and speaks MCP over its stdin and stdout:
 
 ```bash
-claude mcp add --env NAMI_OTLP_AUTH_MODE=Unsecured --transport stdio nami -- bun "$PWD/artifacts/publish/mcp/main.js" --engine "$PWD/artifacts/publish/nami" --stdio
+claude mcp add --env NAMI_OTLP_AUTH_MODE=Unsecured --transport stdio nami -- "$PWD/artifacts/publish/nami-mcp" --engine "$PWD/artifacts/publish/nami" --stdio
 ```
 
 **Streamable HTTP.** Run nami yourself; MCP is at `http://127.0.0.1:5100/mcp`:
 
 ```bash
-NAMI_OTLP_AUTH_MODE=Unsecured bun artifacts/publish/mcp/main.js --engine "$PWD/artifacts/publish/nami"
+NAMI_OTLP_AUTH_MODE=Unsecured "$PWD/artifacts/publish/nami-mcp" --engine "$PWD/artifacts/publish/nami"
 claude mcp add --transport http nami http://127.0.0.1:5100/mcp
 ```
 
@@ -119,7 +120,7 @@ option.
 
 The image (`src/nami/Dockerfile`) holds the same two processes. They run as the user `app` (1654);
 the program files in `/app` belong to root, so the process can write to `/data` but cannot change
-its own engine or bundle. The image holds no debug symbols; `docker build -f src/nami/Dockerfile
+its own engine (`nami`) or MCP host (`nami-mcp`). The image holds no debug symbols; `docker build -f src/nami/Dockerfile
 --target symbols --output type=local,dest=symbols .` writes those of the same build into a folder.
 Inside the container nami listens
 on every interface, so two things that a loopback process on your machine does without are required:
@@ -317,9 +318,11 @@ keeps their OpenTelemetry names up to date:
 | `sessions_search` | Claude Code sessions (`session.id`, subagents included) with models, effort, token totals, `cost_usd_micros`, tool call/failure counts and duration. | `agent_name` |
 | `sessions_get` | One Claude Code session with ordered `tool_calls`, Bash `commands`, git `commits` and test-gate `test_claims` (`verified` / `contradicted` / `unverified` with `evidence`). | `session_id` |
 | `conventions_check` | Are these OpenTelemetry names still valid, and how old is that answer? Without `names`: which deprecated or removed names the services still send, where and how often. | `names` |
+| `instrumentation_status` | Which scopes and signals a service is emitting as observed over OTLP, plus silent signals and coverage limits (including build-time diagnostics `NAMI001`–`NAMI005` not carried over OTLP). | `service` (required), `signal`, `scope_prefix` |
 
-Every tool also takes `service`, `since` (`-15m` or RFC 3339, default `-60m`), `fields` and
-`max_bytes` (default 32768, at most 262144). The window is `[since, now)`. An unknown field is
+Every tool also takes `service` (required for `instrumentation_status`, optional filter elsewhere),
+`since` (`-15m` or RFC 3339, default `-60m`), `fields` and `max_bytes` (default 32768, at most
+262144). The window is `[since, now)`. An unknown field is
 refused with the list of allowed ones. Every tool is annotated `readOnlyHint: true`,
 `idempotentHint: true`, `destructiveHint: false` and `openWorldHint: false`: the same call on the
 same snapshot gives the same bytes, and `tools/list` is sorted and cacheable (`ttlMs`,
@@ -397,7 +400,8 @@ implementations.
 pinned in `global.json` too), Weaver and Bun. The build is Fallout, and
 `./eng/build.sh --help` lists every target.
 
-`nami.slnx` builds eleven .NET projects and `src/nami.mcp/nami.mcp.esproj`. The JavaScript SDK
+`nami.slnx` builds eighteen .NET projects (thirteen product/test/build projects plus five sample
+projects) and `src/nami.mcp/nami.mcp.esproj`. The JavaScript SDK
 is pinned in `global.json`; the MCP project restores with `bun install --frozen-lockfile`
 when its inputs change and invokes the existing `bun run build`. `Compile` builds MCP once, through
 the solution.
@@ -405,12 +409,12 @@ the solution.
 | Command | Does |
 | --- | --- |
 | `./eng/build.sh Check --Configuration Release` | The gate, which GitHub runs on every pull request before it merges itself (docs/testing.md, Landing a change): Registry, contract parity, compilation, the warnings of the build and of Rider, MSTest suites and the published NativeAOT conformance proof. |
-| `./eng/build.sh Warnings --Configuration Release` | Builds, then runs `ref warnings --gate`: fails on every warning or error that the build or Rider's inspections report under the shared rule set. |
+| `./eng/build.sh Warnings --Configuration Release` | Runs `Compile` (which treats Release build warnings as errors except `NU1900`; `src/nami/nami.csproj` also exempts `IL2104`/`IL3053` emitted by ILC during `PublishNative`, see [docs/testing.md](docs/testing.md)), then `dotnet tool restore` and `dotnet tool run ref -- warnings nami.slnx --gate -c Release --rider-only` to fail on every warning or error Rider's inspections report under the shared rule set. |
 | `./eng/build.sh Registry` | Runs `weaver registry check --future -r registry`, regenerates the C# and Markdown outputs, and fails if they differ from the commit. |
 | `./eng/build.sh Contracts` | Regenerates C#/TypeScript contracts, shared metadata and `contracts/json-schema/` from TypeSpec; commit them with the TypeSpec change. |
 | `./eng/build.sh Compile` | Builds `nami.slnx`, including the .NET projects and TypeScript/Bun MCP `.esproj`. |
 | `./eng/test.sh --suite Unit` | Runs the fast MSTest contract suite. `Integration`, `EndToEnd` and `All` select the other scopes. |
-| `./eng/build.sh Publish` | Runs the full gate and produces the native engine and bundled MCP entry in `artifacts/publish`. |
+| `./eng/build.sh Publish` | Runs the full gate and produces the native engine (`nami`) and AOT-compiled MCP host (`nami-mcp`) in `artifacts/publish`. |
 
 Start with `mise diagnostics` for the current build, test and contract status. Executables
 resolve from `mise.toml`; validation does not auto-install missing tools.

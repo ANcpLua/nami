@@ -6,7 +6,7 @@
   "description": "Eight agent-facing tools over the private native engine protocol.",
   "scripts": {
     "check": "tsc --noEmit",
-    "build": "bun run check && bun build src/main.ts src/healthcheck.ts --target=bun --outdir=dist",
+    "build": "bun run check && bun build src/cli.ts --compile --aot --trim --outfile dist/nami-mcp",
     "start": "bun src/main.ts"
   },
   "dependencies": {
