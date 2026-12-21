@@ -1,6 +1,6 @@
 # Start here: what nami is for, what works, what comes next
 
-As of 2026-12-18, after `Nami.Instrumentation` packaging and generator/runtime ABI versioning (step 2, now ABI `3`), real-app trials on `ANcpLua/Paperless` (`145b2c8` and `4b5befe`, step 3), and Step 1 Slice 1 through PR #86 (`b5183e7`: `instrumentation_status`, GenAI sessions with `telemetry_source`/`unobserved_fields`, `ILogger` + `UnhandledException` OTLP log export, `Microsoft.Agents.AI` `invoke_agent`, multi-root `root_count`, `session_id` GenAI pivoting, and live dogfooding fixes under Alexander's confirmed forks `1A`–`7A` in [specs/agent-tools.md](specs/agent-tools.md)). Written for the next agent, whichever model it is, so that nobody needs an old chat to go on. When you finish a step, change this file in the same pull request: a list that is wrong is worse than none.
+As of 2026-12-21, after the MCP skill `nami-debug` (2026-12-21, under "What works"), and of 2026-12-18, after `Nami.Instrumentation` packaging and generator/runtime ABI versioning (step 2, now ABI `3`), real-app trials on `ANcpLua/Paperless` (`145b2c8` and `4b5befe`, step 3), and Step 1 Slice 1 through PR #86 (`b5183e7`: `instrumentation_status`, GenAI sessions with `telemetry_source`/`unobserved_fields`, `ILogger` + `UnhandledException` OTLP log export, `Microsoft.Agents.AI` `invoke_agent`, multi-root `root_count`, `session_id` GenAI pivoting, and live dogfooding fixes under Alexander's confirmed forks `1A`–`7A` in [specs/agent-tools.md](specs/agent-tools.md)). Written for the next agent, whichever model it is, so that nobody needs an old chat to go on. When you finish a step, change this file in the same pull request: a list that is wrong is worse than none.
 
 ## The whole goal: five points Alexander set on 2026-12-16
 
@@ -158,12 +158,16 @@ Alexander prefers a plain list of what works, what does not and what nobody has 
 - The investigation playbook ships inside nami (2026-12-21): `nami-mcp` serves
   [skills/nami-debug/SKILL.md](../skills/nami-debug/SKILL.md) as the MCP skill `nami-debug` through the Skills extension
   (`io.modelcontextprotocol/skills`, SEP-2640, `@modelcontextprotocol/server` `2.6.0`), compiled into the binary from that
-  one file by `src/nami.mcp/src/skills.ts`. Every client of the server gets it, a remote connector user who installs no
-  plugin included (goals 1 and 5); MCP `instructions` stays the short summary. `McpSkillTests` checks over stdio and
-  HTTP that `skills/list` names it and that the served file equals the repository's byte for byte. Measured the same day
-  with Claude Code `2.1.353` over stdio against a locally built `nami-mcp`: an interactive session called `skills/list`,
-  listed `/nami:nami-debug` in the `/` menu and read `skill://nami-debug/SKILL.md` when it was invoked; `claude -p`
-  called `resources/list` and `tools/list` but not `skills/list`, and its `init` event listed no nami skill.
+  one file by `src/nami.mcp/src/skills.ts`. A client that implements the extension gets the playbook from the server
+  over stdio or Streamable HTTP without installing a plugin (goal 1), and what it gets is the repository file, not a
+  second copy kept by hand. MCP `instructions` stays the short summary. `McpSkillTests` checks over stdio and Streamable
+  HTTP that the server declares the extension, that `skills/list` names `nami-debug` with the size and SHA-256 digest of
+  the repository file, and that `resources/read` returns that file byte for byte. Measured the same day with Claude Code
+  `2.1.353` over stdio against a locally built `nami-mcp`: an interactive session called `skills/list`, listed
+  `/nami:nami-debug` in the `/` menu and read `skill://nami-debug/SKILL.md` when it was invoked; `claude -p` called
+  `resources/list` and `tools/list` but not `skills/list`, and its `init` event listed no nami skill. Claude.ai through a
+  remote connector, Cowork and Claude Code over Streamable HTTP are not measured yet
+  ([specs/agent-tools.md](specs/agent-tools.md), "Unverified assumptions and open limits", item 5).
 
 ## What does not work, or nobody has tried
 
