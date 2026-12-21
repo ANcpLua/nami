@@ -18,7 +18,10 @@
     two runtime settings, which NamiInstrumentation.Start puts on the resource (nami.build.diagnostic.count,
     nami.build.diagnostics). A runtime setting reaches runtimeconfig.json under the JIT and is compiled into the binary
     under NativeAOT (ILC's runtime knobs); both read it with AppContext.GetData. Only where nami exports from an
-    application: an executable, with NamiExport not false, and a test project only with NamiExport true.
+    application: an executable, with NamiExport not false, and a test project only with NamiExport true. And only where
+    nami's analyzer ran: without it (RunAnalyzers=false, RunAnalyzersDuringBuild=false, Visual Studio's implicitly
+    triggered builds) the log holds no NAMI result, and a count of 0 would claim a clean build that nobody checked.
+    A publish with NoBuild compiles nothing: the report is read before PrepareForPublish from the build's log.
   -->
   <UsingTask TaskName="NamiBuildDiagnostics"
              TaskFactory="RoslynCodeTaskFactory"
@@ -28,25 +31,38 @@
     </Task>
   </UsingTask>
 
-  <Target Name="_NamiPrepareBuildDiagnostics" BeforeTargets="CoreCompile" Condition="'$(DesignTimeBuild)' != 'true'">
+  <Target Name="_NamiPrepareBuildDiagnostics" BeforeTargets="CoreCompile;PrepareForPublish" Condition="'$(DesignTimeBuild)' != 'true'">
     <PropertyGroup>
       <_NamiReportsBuild Condition="('$(OutputType)' == 'Exe' or '$(OutputType)' == 'WinExe') and '$(NamiExport)' != 'false' and
                                     ('$(NamiExport)' == 'true' or ('$(IsTestProject)' != 'true' and '$(IsTestingPlatformApplication)' != 'true'))">true</_NamiReportsBuild>
       <!-- A log the project names is read as it is; otherwise nami asks for one in the intermediate folder. -->
-      <ErrorLog Condition="'$(_NamiReportsBuild)' == 'true' and '$(ErrorLog)' == ''">$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'nami.sarif')),version=2.1</ErrorLog>
+      <_NamiOwnsErrorLog Condition="'$(_NamiReportsBuild)' == 'true' and '$(ErrorLog)' == ''">true</_NamiOwnsErrorLog>
+      <ErrorLog Condition="'$(_NamiOwnsErrorLog)' == 'true'">$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'nami.sarif')),version=2.1</ErrorLog>
+      <!-- The file the compiler writes: ErrorLog without Roslyn's ",version=" suffix, relative to the project. -->
+      <_NamiErrorLogPath Condition="'$(_NamiReportsBuild)' == 'true'">$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', $([System.Text.RegularExpressions.Regex]::Replace('$(ErrorLog)', '(?i),version=.*$', '').Trim())))</_NamiErrorLogPath>
     </PropertyGroup>
     <ItemGroup Condition="'$(_NamiReportsBuild)' == 'true'">
       <!-- A missing log makes the compile run again, so an up-to-date build still has its report. -->
-      <CustomAdditionalCompileOutputs Include="$([System.Text.RegularExpressions.Regex]::Replace('$(ErrorLog)', ',version=.*$', ''))"/>
+      <CustomAdditionalCompileOutputs Include="$(_NamiErrorLogPath)"/>
+      <!-- The log nami asked for is the build's own output, and a clean removes it. -->
+      <FileWrites Include="$(_NamiErrorLogPath)" Condition="'$(_NamiOwnsErrorLog)' == 'true'"/>
     </ItemGroup>
   </Target>
 
-  <Target Name="_NamiReadBuildDiagnostics" AfterTargets="CoreCompile" Condition="'$(_NamiReportsBuild)' == 'true'">
-    <NamiBuildDiagnostics ErrorLog="$(ErrorLog)" ProjectDirectory="$(MSBuildProjectDirectory)">
+  <!-- The conditions sit on the steps: MSBuild judges a target's own condition before its DependsOnTargets run. -->
+  <Target Name="_NamiReadBuildDiagnostics" AfterTargets="CoreCompile" BeforeTargets="PrepareForPublish"
+          DependsOnTargets="_NamiPrepareBuildDiagnostics">
+    <PropertyGroup>
+      <!-- As Roslyn's _ComputeSkipAnalyzers decides, also where CoreCompile did not run (publish no-build). -->
+      <_NamiAnalyzed Condition="'$(_NamiReportsBuild)' == 'true' and '$(_SkipAnalyzers)' != 'true' and '$(RunAnalyzers)' != 'false' and
+                                !('$(RunAnalyzers)' == '' and '$(RunAnalyzersDuringBuild)' == 'false')">true</_NamiAnalyzed>
+    </PropertyGroup>
+    <NamiBuildDiagnostics Condition="'$(_NamiAnalyzed)' == 'true'" ErrorLogPath="$(_NamiErrorLogPath)"
+                          ProjectDirectory="$(MSBuildProjectDirectory)" SourceFiles="@(Compile)">
       <Output TaskParameter="Count" PropertyName="_NamiBuildDiagnosticCount"/>
       <Output TaskParameter="Diagnostics" PropertyName="_NamiBuildDiagnostics"/>
     </NamiBuildDiagnostics>
-    <ItemGroup Condition="'$(_NamiBuildDiagnosticCount)' != ''">
+    <ItemGroup Condition="'$(_NamiAnalyzed)' == 'true' and '$(_NamiBuildDiagnosticCount)' != ''">
       <RuntimeHostConfigurationOption Include="Nami.Instrumentation.BuildDiagnosticCount" Value="$(_NamiBuildDiagnosticCount)"/>
       <RuntimeHostConfigurationOption Include="Nami.Instrumentation.BuildDiagnostics" Value="$(_NamiBuildDiagnostics)"
                                       Condition="'$(_NamiBuildDiagnostics)' != ''"/>

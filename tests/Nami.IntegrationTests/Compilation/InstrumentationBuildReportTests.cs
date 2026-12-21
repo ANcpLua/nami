@@ -15,6 +15,21 @@ public sealed class InstrumentationBuildReportTests(TestContext context)
     private const string Count = "nami.build.diagnostic.count";
     private const string Diagnostics = "nami.build.diagnostics";
 
+    private const string InFolder =
+        "Logging/Factory.cs(6,38): warning NAMI005: Logs not reported by nami: a LoggerFactory made with new keeps the providers it is given. Make it with LoggerFactory.Create, or take it from a host";
+
+    /// <summary>A second NAMI005 behind <c>UNREACHED</c>, in a folder of the project: its entry names the folder.</summary>
+    private const string Factory = """
+                                   #if UNREACHED
+                                   namespace BuildReport.Logging;
+
+                                   internal static class Factory
+                                   {
+                                       internal static object Make() => new Microsoft.Extensions.Logging.LoggerFactory();
+                                   }
+                                   #endif
+                                   """;
+
     private const string Unreached =
         "Program.cs(5,23): warning NAMI005: Logs not reported by nami: a LoggerFactory made with new keeps the providers it is given. Make it with LoggerFactory.Create, or take it from a host";
 
@@ -45,12 +60,12 @@ public sealed class InstrumentationBuildReportTests(TestContext context)
 
         Assert.AreEqual(0, build.ExitCode, build.Output + build.Error);
         Assert.Contains(Unreached, build.Output);
-        AssertReport(await ResourceAsync(collector, new ProcessStartInfo(ChildProcess.DotnetHost, [build.AssemblyPath])), 1, Unreached);
+        AssertReport(await ResourceAsync(collector, new ProcessStartInfo(ChildProcess.DotnetHost, [build.AssemblyPath])), 2, InFolder, Unreached);
 
         var native = await project.PublishAsync(true, context.CancellationToken);
 
         Assert.AreEqual(0, native.ExitCode, native.Output + native.Error);
-        AssertReport(await ResourceAsync(collector, new ProcessStartInfo(native.NativePath)), 1, Unreached);
+        AssertReport(await ResourceAsync(collector, new ProcessStartInfo(native.NativePath)), 2, InFolder, Unreached);
     }
 
     [TestMethod]
@@ -74,7 +89,16 @@ public sealed class InstrumentationBuildReportTests(TestContext context)
 
         Assert.AreEqual(0, named.ExitCode, named.Output + named.Error);
         Assert.Contains("\"version\": \"1.0.0\"", await File.ReadAllTextAsync(ownLog, context.CancellationToken));
-        AssertReport(await ResourceAsync(collector, new ProcessStartInfo(ChildProcess.DotnetHost, [named.AssemblyPath])), 1, Unreached);
+        AssertReport(await ResourceAsync(collector, new ProcessStartInfo(ChildProcess.DotnetHost, [named.AssemblyPath])), 2, InFolder, Unreached);
+
+        // Without nami's analyzer the log holds no NAMI result: no count, rather than a 0 that nobody checked.
+        var unanalyzed = await project.WithProperty("RunAnalyzers", "false").BuildAsync(context.CancellationToken);
+
+        Assert.AreEqual(0, unanalyzed.ExitCode, unanalyzed.Output + unanalyzed.Error);
+        var noAnalyzer = await ResourceAsync(collector, new ProcessStartInfo(ChildProcess.DotnetHost, [unanalyzed.AssemblyPath]));
+        Assert.AreEqual("Nami.Instrumentation", Value(noAnalyzer, "telemetry.distro.name")?.StringValue);
+        Assert.IsNull(Value(noAnalyzer, Count), noAnalyzer.ToString());
+        project.WithProperty("RunAnalyzers", "");
 
         // Where nami starts no export, the build asks for no log and the application carries no report.
         var off = await project.WithProperty("NamiExport", "false").WithProperty("ErrorLog", "").BuildAsync(context.CancellationToken);
@@ -87,6 +111,7 @@ public sealed class InstrumentationBuildReportTests(TestContext context)
     private static FixtureProject Application(FixtureProject project) =>
         InstrumentationGeneratorTests.WithNamiPackage(project)
             .AddSource("Program.cs", Program)
+            .AddSource("Logging/Factory.cs", Factory)
             .WithProperty("TreatWarningsAsErrors", "false");
 
     private static void AssertReport(RepeatedField<KeyValue> resource, long count, params string[] diagnostics)

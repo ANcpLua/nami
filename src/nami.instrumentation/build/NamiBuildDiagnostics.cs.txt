@@ -35,13 +35,20 @@ public sealed class NamiBuildDiagnostics : Task
     /// <summary>Separates the entries in <see cref="Diagnostics" />: a control character no entry keeps.</summary>
     private const char Separator = '\u001e';
 
-    /// <summary>The project's <c>ErrorLog</c> property, with or without its <c>,version=</c> suffix.</summary>
+    /// <summary>The file of the project's <c>ErrorLog</c>, without Roslyn's <c>,version=</c> suffix (the targets strip it).</summary>
     [Required]
-    public string ErrorLog { get; set; } = "";
+    public string ErrorLogPath { get; set; } = "";
 
     /// <summary>Paths in the report are relative to this directory; a file outside it is named without its directory.</summary>
     [Required]
     public string ProjectDirectory { get; set; } = "";
+
+    /// <summary>
+    ///     The project's <c>Compile</c> items, as the project names them. A diagnostic's file is named by the item it ends
+    ///     with: the compiler reports the physical path, which differs from <see cref="ProjectDirectory" /> where a
+    ///     symbolic link lies on the way (macOS /tmp and /var), and the item keeps the folders inside the project.
+    /// </summary>
+    public ITaskItem[] SourceFiles { get; set; } = Array.Empty<ITaskItem>();
 
     /// <summary>How many distinct NAMI diagnostics the compiler reported and did not suppress; empty when the log is unreadable.</summary>
     [Output]
@@ -53,7 +60,7 @@ public sealed class NamiBuildDiagnostics : Task
 
     public override bool Execute()
     {
-        var path = LogPath(ErrorLog);
+        var path = ErrorLogPath;
         if (!File.Exists(path))
         {
             Log.LogMessage(MessageImportance.Low, "nami: no compiler error log at '{0}'; the export carries no build report.", path);
@@ -83,13 +90,6 @@ public sealed class NamiBuildDiagnostics : Task
         return true;
     }
 
-    /// <summary><c>path,version=2.1</c> names the file before the comma (Roslyn's <c>/errorlog</c> syntax).</summary>
-    private static string LogPath(string errorLog)
-    {
-        var comma = errorLog.LastIndexOf(",version=", StringComparison.OrdinalIgnoreCase);
-        return (comma >= 0 ? errorLog.Substring(0, comma) : errorLog).Trim().Trim('"');
-    }
-
     private IEnumerable<Entry> Read(string path)
     {
         XElement root;
@@ -99,11 +99,13 @@ public sealed class NamiBuildDiagnostics : Task
         foreach (var result in Items(run.Element("results")))
         {
             var id = (string?)result.Element("ruleId");
-            if (id == null || !id.StartsWith("NAMI", StringComparison.Ordinal)) continue;
+            if (id == null || !IsNamiId(id)) continue;
             // SARIF 2.1 lists suppressions, 1.0 suppressionStates; either one non-empty means suppressed.
             if (Items(result.Element("suppressions")).Any() || Items(result.Element("suppressionStates")).Any()) continue;
             var message = result.Element("message") is { } text ? (string?)text.Element("text") ?? (text.HasElements ? null : text.Value) : null;
             var level = (string?)result.Element("level") ?? "warning";
+            // SARIF's none is a severity the compiler does not report.
+            if (level == "none") continue;
             var location = Items(result.Element("locations")).FirstOrDefault();
             // SARIF 2.1: physicalLocation.artifactLocation.uri; 1.0: resultFile.uri. Both: region.startLine/startColumn.
             var place = location?.Element("physicalLocation") ?? location?.Element("resultFile");
@@ -114,15 +116,29 @@ public sealed class NamiBuildDiagnostics : Task
         }
     }
 
+    /// <summary>NAMI and digits only, as nami's analyzer names its diagnostics and instrumentation_status reads them.</summary>
+    private static bool IsNamiId(string id) =>
+        id.Length > 4 && id.StartsWith("NAMI", StringComparison.Ordinal) && id.Skip(4).All(static character => character >= '0' && character <= '9');
+
     private static IEnumerable<XElement> Items(XElement? array) =>
         array?.Elements() ?? Enumerable.Empty<XElement>();
 
     private string Relative(string uri)
     {
         var file = Uri.TryCreate(uri, UriKind.Absolute, out var absolute) && absolute.IsFile ? absolute.LocalPath : uri;
+        var comparison = Path.DirectorySeparatorChar == '\\' ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var slashed = file.Replace('\\', '/');
+        string? item = null;
+        foreach (var source in SourceFiles)
+        {
+            var name = source.ItemSpec.Replace('\\', '/');
+            if (name.StartsWith("../", StringComparison.Ordinal) || Path.IsPathRooted(name)) continue;
+            if (slashed.EndsWith("/" + name, comparison) && (item == null || name.Length > item.Length)) item = name;
+        }
+
+        if (item != null) return item;
         var directory = Path.GetFullPath(ProjectDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
         // A path outside the project names the file only: the report travels, and a full path names the machine's user.
-        var comparison = Path.DirectorySeparatorChar == '\\' ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         var relative = file.StartsWith(directory, comparison) ? file.Substring(directory.Length) : Path.GetFileName(file);
         return relative.Replace('\\', '/');
     }
@@ -135,8 +151,13 @@ public sealed class NamiBuildDiagnostics : Task
         return flat.ToString();
     }
 
-    private static string Cut(string entry) =>
-        entry.Length <= MaxEntryLength ? entry : entry.Substring(0, MaxEntryLength - 1) + "\u2026";
+    private static string Cut(string entry)
+    {
+        if (entry.Length <= MaxEntryLength) return entry;
+        // Never half of a surrogate pair.
+        var length = char.IsHighSurrogate(entry[MaxEntryLength - 2]) ? MaxEntryLength - 2 : MaxEntryLength - 1;
+        return entry.Substring(0, length) + "\u2026";
+    }
 
     private sealed class Entry : IEquatable<Entry>
     {
@@ -148,7 +169,10 @@ public sealed class NamiBuildDiagnostics : Task
             File = file;
             Line = line;
             Column = column;
+            _text = (file == null ? "" : file + "(" + line + "," + column + "): ") + level + " " + id + ": " + message;
         }
+
+        private readonly string _text;
 
         public string Id { get; }
         public string Level { get; }
@@ -158,13 +182,12 @@ public sealed class NamiBuildDiagnostics : Task
         public int Column { get; }
 
         /// <summary>As the compiler prints it: <c>Program.cs(12,5): warning NAMI002: message</c>.</summary>
-        public string Text() =>
-            (File == null ? "" : File + "(" + Line + "," + Column + "): ") + Level + " " + Id + ": " + Message;
+        public string Text() => _text;
 
-        public bool Equals(Entry? other) => other != null && Text() == other.Text();
+        public bool Equals(Entry? other) => other != null && _text == other._text;
 
         public override bool Equals(object? obj) => Equals(obj as Entry);
 
-        public override int GetHashCode() => StringComparer.Ordinal.GetHashCode(Text());
+        public override int GetHashCode() => StringComparer.Ordinal.GetHashCode(_text);
     }
 }

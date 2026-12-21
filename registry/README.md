@@ -20,7 +20,7 @@ registries are imported directly.
 Run from the repository root:
 
 ```sh
-registry/generate.sh          # validate source and regenerate the publication, C# and Markdown
+registry/generate.sh          # validate source and regenerate the publication, C#, Markdown and the library's keys
 registry/generate.sh --check  # validate source and compare all outputs without editing them
 ```
 
@@ -28,6 +28,12 @@ The script requires Python 3, git, bun, and the Weaver version `mise.toml` pins.
 sibling checkouts when available; otherwise it fetches the pinned public repositories into
 `artifacts/registry-source-cache`. Uncommitted changes in sibling checkouts are never used.
 Edit files under `source/`, a template, or a pin; do not edit the publication by hand.
+
+The outputs, one Weaver template folder under `templates/registry/` each: `csharp` writes
+`internal/nami.semconv/Generated/` (with `conventions.json` and `registry-inventory.json`), `markdown` writes
+`docs/semconv/`, and `instrumentation` writes `src/nami.instrumentation/Generated/BuildReportAttributes.g.cs`. The last one
+holds only the `nami.build.*` keys, since 2026-12-21, because `Nami.Instrumentation` ships alone and carries no copy of
+the catalog.
 
 ## Materialization of the pinned mixed-format sources
 
@@ -49,7 +55,7 @@ The entrypoint therefore performs these explicit steps:
 3. Strictly validate the materialization with Weaver and Nami's Rego policies, then regenerate
    or compare `registry/manifest.yaml` and `registry/resolved.json`.
 4. Strictly validate the committed canonical registry with the direct command above and
-   generate C# and Markdown from the same checked snapshot.
+   generate C#, Markdown and the build report keys of `Nami.Instrumentation` from the same checked snapshot.
 
 Source registries and their git objects are never edited. The generated publication contains
 all effective definitions and provenance annotations; the source files retain the canonical

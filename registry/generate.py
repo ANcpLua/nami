@@ -222,7 +222,7 @@ def main():
         names=conventions.build(source,normalized,rename_history(core_source,core),json.loads(REMOVED.read_text()),
                                 genai_changelog(genai_source,genai),states,
                                 {core_schemas[0]:'core',genai_schemas[0]:'genai',normalized['schema_url']:'nami'})
-        destinations=[('csharp','internal/nami.semconv/Generated'),('markdown','docs/semconv')]
+        destinations=[('csharp','internal/nami.semconv/Generated'),('markdown','docs/semconv'),('instrumentation','src/nami.instrumentation/Generated')]
         for target,destination in destinations:
             output=temp/target
             run([weaver,'registry','generate','--v2','-r',str(materialized),'-p',str(ROOT/'registry/policies'),'-t',str(ROOT/'templates/registry'),'-D','core_commit='+core,'-D','genai_commit='+genai,'-D','core_schema_url='+core_schemas[0],'-D','genai_schema_url='+genai_schemas[0],'-D','weaver_version='+WEAVER_VERSION,target,str(output)])

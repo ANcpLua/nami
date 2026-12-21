@@ -175,8 +175,9 @@ Alexander prefers a plain list of what works, what does not and what nobody has 
   (`nami.build.diagnostic.count`, `nami.build.diagnostics`, `telemetry.distro.*`). The package's targets read them from
   the compiler's error log after the compile and hand them to the application as runtime settings, which NativeAOT
   compiles into the binary. `instrumentation_status` returns them as `coverage.build_diagnostics` from the service's
-  latest resource, and keeps `build_diagnostics_unavailable` only where no report came, saying whether the package ran.
-  A remote agent reads the build's message and the minimal change it names without `dotnet build` (goal 1). Not
+  latest resource, and keeps `build_diagnostics_unavailable` only where no report came, saying whether the resource names
+  `Nami.Instrumentation`. A remote agent reads the build's message and the minimal change it names without `dotnet
+  build` (goal 1): up to 10 entries of 512 characters, with the build's total count beside them. Not
   carried: `NAMI003` (nami does not export), `NAMI004` (no binary) and other projects of the solution. Proved under the
   JIT and native by `InstrumentationBuildReportTests`; a real application and MSBuild for .NET Framework are not
   measured yet.
