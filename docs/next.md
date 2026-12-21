@@ -165,9 +165,10 @@ Alexander prefers a plain list of what works, what does not and what nobody has 
   the repository file, and that `resources/read` returns that file byte for byte. Measured the same day with Claude Code
   `2.1.353` over stdio against a locally built `nami-mcp`: an interactive session called `skills/list`, listed
   `/nami:nami-debug` in the `/` menu and read `skill://nami-debug/SKILL.md` when it was invoked; `claude -p` called
-  `resources/list` and `tools/list` but not `skills/list`, and its `init` event listed no nami skill. Claude.ai through a
-  remote connector, Cowork and Claude Code over Streamable HTTP are not measured yet
-  ([specs/agent-tools.md](specs/agent-tools.md), "Unverified assumptions and open limits", item 5).
+  `resources/list` and `tools/list` but not `skills/list`, and its `init` event listed no nami skill. Over Streamable
+  HTTP, against `nami-mac` rebuilt on `c78ce52` (2026-12-21), an interactive Claude Code `2.1.353` session negotiated
+  MCP `2026-07-28`, listed `/nami:nami-debug` and loaded it; `claude -p` was not run again over HTTP. Claude.ai through a remote connector, and Cowork, are not
+  measured yet ([specs/agent-tools.md](specs/agent-tools.md), "Unverified assumptions and open limits", item 5).
 
 ## What does not work, or nobody has tried
 
