@@ -32,6 +32,9 @@
   <ItemGroup>
     <None Include="README.md" Pack="true" PackagePath="/"/>
     <None Include="Nami.Instrumentation.targets" Pack="true" PackagePath="buildTransitive/Nami.Instrumentation.targets"/>
+    <!-- The C# of the MSBuild task the targets compile at build time (RoslynCodeTaskFactory), not part of the library.
+         Kept as .cs.txt: a project whose package folder lies inside it would compile a package's .cs file as its own. -->
+    <None Update="build/NamiBuildDiagnostics.cs.txt" Pack="true" PackagePath="buildTransitive/NamiBuildDiagnostics.cs.txt"/>
   </ItemGroup>
 
   <Target Name="_IncludeInstrumentationGeneratorInPackage" BeforeTargets="_GetPackageFiles">

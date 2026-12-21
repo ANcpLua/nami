@@ -241,6 +241,25 @@ oder in einem Projekt vor C# 12. In diesem Repository
 sind Warnungen im Release-Build Fehler, eine solche Stelle hält den Build also an; `#pragma warning disable NAMI002` an
 der Stelle nimmt sie zurück.
 
+**Was der Build meldet, geht mit dem Export.** Ein Agent, der nami nur über einen entfernten Connector liest, sieht
+die Ausgabe des Builds nie. Deshalb trägt namis Export, was der Build der Anwendung über namis Abdeckung gesagt hat
+(Fork 4 B in [agent-tools.md](agent-tools.md), seit 2026-12-21). Der Generator kann das nicht schreiben: Die Meldungen
+stammen vom Analyzer, und ein Generator sieht dessen Ergebnis nicht; sie im Generator ein zweites Mal zu berechnen
+kostete früher 15 s (unten, „Offen"). Stattdessen liest das Paket nach dem Kompilieren, was der Compiler schon
+geschrieben hat: Das Ziel in `buildTransitive/Nami.Instrumentation.targets` bittet den Compiler um ein Fehlerprotokoll
+(`ErrorLog`, SARIF 2.1 in `obj/…/nami.sarif`; nennt das Projekt selbst eines, gilt dessen, auch im Standardformat
+SARIF 1.0), und die Aufgabe `NamiBuildDiagnostics` (C# aus `NamiBuildDiagnostics.cs.txt`, zur Bauzeit von
+`RoslynCodeTaskFactory` übersetzt) nimmt daraus die NAMI-Meldungen ohne die unterdrückten (`#pragma`, `NoWarn`). Sie
+gehen als zwei Laufzeiteinstellungen (`RuntimeHostConfigurationOption`) an die Anwendung: unter dem JIT in die
+`runtimeconfig.json`, unter NativeAOT als Laufzeitknopf in das Programm selbst; beide liest `AppContext.GetData`.
+`NamiInstrumentation.Start` setzt sie auf die Ressource: `nami.build.diagnostic.count` (die Gesamtzahl, `0` heißt
+keine) und `nami.build.diagnostics` (höchstens 10 Einträge zu höchstens 512 Zeichen, wie der Compiler sie druckt, die
+Datei relativ zum Projektordner), dazu `telemetry.distro.name` und `telemetry.distro.version`. Die Ressource liegt an
+jedem gespeicherten Datensatz, daher die Grenzen. Das gilt nur, wo nami exportiert: ein ausführbares Projekt,
+`NamiExport` nicht `false`, ein Testprojekt nur mit `NamiExport=true`. Die Schnittstelle zwischen Generator und
+Bibliothek ändert sich dadurch nicht, die ABI-Version bleibt 3. Gemessen am 2026-12-21 (SDK 11.0.101): Die Aufgabe
+kostet in einem neuen MSBuild-Knoten rund 300 ms, weil sie übersetzt wird, danach 11 ms.
+
 ### Belegt durch Tests (2026-12-16, macOS arm64)
 
 - `./eng/test.sh --suite EndToEnd --filter 'FullyQualifiedName~UninstrumentedApplicationTests'`:
@@ -309,6 +328,12 @@ der Stelle nimmt sie zurück.
   Ausdrucksbaum und am `ChatClientBuilder.Build` im Ausdrucksbaum, die alle kein Interceptor erreicht. Exportiert kommen
   die Token eines Laufs einmal an (`gen_ai.client.token.usage` nur aus `Experimental.Microsoft.Extensions.AI`, Summe der
   Eingabe 20 für zwei Aufrufe zu je 10), ein eigenes `OpenTelemetryAgent` der Anwendung behält seine Metriken.
+
+- `./eng/test.sh --suite Integration --filter 'FullyQualifiedName~InstrumentationBuildReportTests'` (2026-12-21,
+  macOS arm64, SDK 11.0.101, beide grün): Eine Anwendung mit einem `NAMI005` und einem per `#pragma` unterdrückten
+  schickt unter dem JIT und nativ veröffentlicht `nami.build.diagnostic.count = 1` und genau die Zeile des Compilers.
+  Ein sauberer Build schickt `0` und keine Liste, ein eigenes Fehlerprotokoll des Projekts im Format SARIF 1.0 wird
+  gelesen, und mit `NamiExport=false` steht nichts in der `runtimeconfig.json`.
 
 ### Widerlegt
 
@@ -382,8 +407,10 @@ der Stelle nimmt sie zurück.
 - Der Span über einem Router trägt keinen Anbieter und kein angefragtes Modell, wenn der Router sie nicht nennt.
 - Wickelt die Anwendung einen gebauten Client von Hand in `new OpenTelemetryChatClient(…)`, entstehen zwei
   `chat`-Spans.
-- `NAMI001` bis `NAMI003` und `NAMI005` stehen im Build, nicht in der Telemetrie: Ein Agent, der nur namis Werkzeuge liest,
-  sieht sie nicht.
+- Was der Build meldet, reist seit 2026-12-21 mit (oben, „Was der Build meldet"), aber nicht alles: `NAMI003` heißt,
+  dass nami gar nicht exportiert, und `NAMI004` hält den Build an. Meldungen anderer Projekte der Lösung (eine
+  Bibliothek mit eigenem `NAMI002`) bleiben in deren Build-Ausgabe; nur das Projekt der Anwendung wird gelesen. Ein Build
+  ohne lesbares Fehlerprotokoll schickt keine Zahl, und `instrumentation_status` sagt dann, dass kein Bericht kam.
 - Die PRD-Kriterien I1 bis I18 sind am Durchstich nicht einzeln nachgewiesen (Sampling bei nicht gesampeltem
   Parent, Exportverluste, Streaming).
 - Planung, Gedächtnis, Retrieval und Evaluationen: Die gelesenen Pakete melden nichts (oben). Wer hier einen

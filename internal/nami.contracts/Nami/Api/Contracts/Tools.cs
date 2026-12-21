@@ -857,6 +857,9 @@ public sealed class ProjectedServiceCoverage
     [JsonPropertyName("scopes")]
     public IReadOnlyList<Nami.Api.Contracts.Tools.ObservedScope>? Scopes { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("build_diagnostics")]
+    public Nami.Api.Contracts.Tools.BuildDiagnostics? BuildDiagnostics { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("coverage_limits")]
     public IReadOnlyList<Nami.Api.Contracts.Tools.CoverageLimit>? CoverageLimits { get; init; }
 }
@@ -908,6 +911,35 @@ public sealed class ObservedScope
     public IReadOnlyList<string>? SampleNames { get; init; }
 }
 
+public sealed class BuildDiagnostics
+{
+    public const long CountMinimum = 0;
+    public const long CountMaximum = 9007199254740991;
+    [JsonPropertyName("observed_at")]
+    public required string ObservedAt { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("instrumentation_version")]
+    public string? InstrumentationVersion { get; init; }
+    [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<long>))]
+    [JsonPropertyName("count")]
+    public required long Count { get; init; }
+    [JsonPropertyName("diagnostics")]
+    public required IReadOnlyList<Nami.Api.Contracts.Tools.BuildDiagnostic> Diagnostics { get; init; }
+}
+
+public sealed class BuildDiagnostic
+{
+    [JsonPropertyName("id")]
+    public required string Id { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("location")]
+    public string? Location { get; init; }
+    [JsonPropertyName("level")]
+    public required string Level { get; init; }
+    [JsonPropertyName("message")]
+    public required string Message { get; init; }
+}
+
 public sealed class CoverageLimit
 {
     [JsonPropertyName("kind")]
@@ -937,6 +969,9 @@ public sealed class ServiceCoverage
     public bool? ResourceSdksTruncated { get; init; }
     [JsonPropertyName("scopes")]
     public required IReadOnlyList<Nami.Api.Contracts.Tools.ObservedScope> Scopes { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("build_diagnostics")]
+    public Nami.Api.Contracts.Tools.BuildDiagnostics? BuildDiagnostics { get; init; }
     [JsonPropertyName("coverage_limits")]
     public required IReadOnlyList<Nami.Api.Contracts.Tools.CoverageLimit> CoverageLimits { get; init; }
 }

@@ -148,8 +148,70 @@ public sealed class InstrumentationStatusTests(TestContext context)
         Assert.AreEqual("build_diagnostics_unavailable", limit.GetProperty("kind").GetString());
         Assert.IsFalse(limit.TryGetProperty("signal", out _));
         Assert.StartsWith(
-            "For .NET applications using Nami.Instrumentation, compile-time diagnostics NAMI001-NAMI005 exist in MSBuild output and are not carried over OTLP; run dotnet build in the application repository to inspect them.",
+            "For .NET applications using Nami.Instrumentation, the build reports NAMI001-NAMI005 on the resource (nami.build.diagnostic.count, nami.build.diagnostics), and the latest resource of Paperless.Api carries no such report: it is not exported by Nami.Instrumentation",
             limit.GetProperty("message").GetString());
+    }
+
+    /// <summary>
+    ///     The build report comes from the service's latest resource, whatever the window and filters: listed up to the
+    ///     contract's 10, without an entry that does not read as a compiler diagnostic, with the sender's count; a later
+    ///     resource without a report takes it back, and the limit then says whether the package ran.
+    /// </summary>
+    [TestMethod]
+    public async Task BuildDiagnostics_ComeFromTheLatestResource_AndTheLimitSaysWhyNoneCame()
+    {
+        var clock = new FakeTimeProvider(TestData.s_now.AddMinutes(-30));
+        await using var store = new DuckDbStore(":memory:", timeProvider: clock);
+        var entries = Enumerable.Range(1, 12)
+            .Select(static line => $"\"Program.cs({line},9): warning NAMI002: Not reported by nami: model calls made on client {line}\"")
+            .Prepend("\"warning NAMI001: A2A 9.9.9 has not been tried with nami\"")
+            .Append("\"not a diagnostic\"");
+        var reporting = "{\"service.name\":\"app\",\"telemetry.distro.name\":\"Nami.Instrumentation\",\"telemetry.distro.version\":\"0.1.0\"," +
+                        "\"nami.build.diagnostic.count\":{\"type\":\"int\",\"value\":\"14\"},\"nami.build.diagnostics\":[" + string.Join(",", entries) + "]}";
+        await store.EnqueueAsync(new SpanBatch([
+            MakeSpan(1, 1, "op", TestData.Nanos(clock.GetUtcNow()), "app", "Scope", null, null, reporting),
+            MakeSpan(2, 2, "op", TestData.Nanos(clock.GetUtcNow()), "bare", "Scope", null, null, """{"service.name":"bare","telemetry.sdk.language":"dotnet"}""")
+        ]), context.CancellationToken);
+        clock.Advance(TimeSpan.FromMinutes(1));
+        var observed = clock.GetUtcNow();
+
+        // Filtered to a signal and a window without records, the report is still the service's.
+        var snapshot = await store.ReadSnapshotAsync(Project, ct: context.CancellationToken);
+        var result = await RunAsync(store, snapshot, """{"service":"app","signal":"logs","since":"-1m"}""");
+        Assert.IsFalse(result.IsError, result.Content.GetRawText());
+        var coverage = result.Content.GetProperty("coverage");
+        var build = coverage.GetProperty("build_diagnostics");
+        Assert.AreEqual(14, build.GetProperty("count").GetInt32());
+        Assert.AreEqual("0.1.0", build.GetProperty("instrumentation_version").GetString());
+        Assert.IsLessThan(observed, DateTimeOffset.Parse(build.GetProperty("observed_at").GetString()!, CultureInfo.InvariantCulture));
+        var diagnostics = build.GetProperty("diagnostics").EnumerateArray().ToArray();
+        Assert.HasCount(10, diagnostics);
+        Assert.AreEqual("NAMI001", diagnostics[0].GetProperty("id").GetString());
+        Assert.IsFalse(diagnostics[0].TryGetProperty("location", out _));
+        Assert.AreEqual("Program.cs(9,9)", diagnostics[9].GetProperty("location").GetString());
+        Assert.AreEqual("Not reported by nami: model calls made on client 9", diagnostics[9].GetProperty("message").GetString());
+        Assert.DoesNotContain("build_diagnostics_unavailable", coverage.GetProperty("coverage_limits").EnumerateArray()
+            .Select(static limit => limit.GetProperty("kind").GetString()).ToArray());
+
+        // A service without the package: no report, and the limit says it is not exported by Nami.Instrumentation.
+        var bare = await RunAsync(store, snapshot, """{"service":"bare"}""");
+        Assert.IsFalse(bare.Content.GetProperty("coverage").TryGetProperty("build_diagnostics", out _));
+        Assert.Contains("it is not exported by Nami.Instrumentation", UnavailableMessage(bare));
+
+        // The same service restarted from a build that left no report: the latest resource decides.
+        await store.EnqueueAsync(new SpanBatch([
+            MakeSpan(3, 3, "op", TestData.Nanos(clock.GetUtcNow()), "app", "Scope", null, null,
+                """{"service.name":"app","telemetry.distro.name":"Nami.Instrumentation","telemetry.distro.version":"0.1.0"}""")
+        ]), context.CancellationToken);
+        clock.Advance(TimeSpan.FromSeconds(1));
+        var later = await RunAsync(store, await store.ReadSnapshotAsync(Project, ct: context.CancellationToken), """{"service":"app"}""");
+        Assert.IsFalse(later.Content.GetProperty("coverage").TryGetProperty("build_diagnostics", out _));
+        Assert.Contains("it runs Nami.Instrumentation 0.1.0, built by a version from before build reports", UnavailableMessage(later));
+
+        static string UnavailableMessage(ToolRunResult answer) =>
+            answer.Content.GetProperty("coverage").GetProperty("coverage_limits").EnumerateArray()
+                .Single(static limit => limit.GetProperty("kind").GetString() == "build_diagnostics_unavailable")
+                .GetProperty("message").GetString()!;
     }
 
     [TestMethod]
@@ -673,7 +735,7 @@ public sealed class InstrumentationStatusTests(TestContext context)
         Assert.IsTrue(badField.IsError);
         Assert.AreEqual("fields", badField.Content.GetProperty("field").GetString());
         Assert.AreSequenceEqual(
-            ["service", "scope_count", "signals", "resource_sdks", "resource_sdks_truncated", "scopes", "coverage_limits"],
+            ["service", "scope_count", "signals", "resource_sdks", "resource_sdks_truncated", "scopes", "build_diagnostics", "coverage_limits"],
             badField.Content.GetProperty("allowed").EnumerateArray().Select(static s => s.GetString()).ToArray());
     }
 

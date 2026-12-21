@@ -1,5 +1,6 @@
 using DuckDB.NET.Data;
 using Nami.Api.Contracts.Common;
+using Nami.SemanticConventions;
 
 namespace Nami.Collector.Storage;
 
@@ -153,7 +154,7 @@ internal sealed partial class DuckDbStore
         "attributes_json, resource_json, CAST(NULL AS VARCHAR) " + InstrMetricsWindow + "AND " + MetricMaybeP3;
 
     private const string InstrLatestResourceObservationSql =
-        "SELECT attributes_json FROM resource_observations_at($1, $4) " +
+        "SELECT attributes_json, observed_unix_nano FROM resource_observations_at($1, $4) " +
         "WHERE service_name = $2 AND observed_unix_nano < $3 " +
         "ORDER BY observed_unix_nano DESC, sequence_number DESC LIMIT 1";
 
@@ -229,17 +230,24 @@ internal sealed partial class DuckDbStore
                     ct);
         }
 
-        // Unfiltered fallback to the latest resource_observations_at row (< endNano) only when zero records matched in
-        // the window (when unfiltered, every window record matches, so examined == 0).
-        if (signal is null && filters is null && examined == 0)
+        // The latest resource_observations_at row (< endNano): the build report of the service as it runs now, whatever
+        // the window and filters, and the unfiltered SDK fallback only when zero records matched in the window (when
+        // unfiltered, every window record matches, so examined == 0).
+        BuildReportCandidate? buildReport = null;
+        using (var latestCmd = connection.CreateCommand())
         {
-            using var fallbackCmd = connection.CreateCommand();
-            fallbackCmd.Transaction = (DuckDBTransaction)tx;
-            fallbackCmd.CommandText = InstrLatestResourceObservationSql;
-            AddParameters(fallbackCmd, snapshot.ProjectId, service, endNano, snapshot.VisibleSequence);
-            using var reader = fallbackCmd.ExecuteReader();
-            if (reader.Read() && TryExtractSdkFromResourceJson(DuckDbValueReader.ReadString(reader, 0)) is { } sdk)
-                sdks.Observe(sdk, 0);
+            latestCmd.Transaction = (DuckDBTransaction)tx;
+            latestCmd.CommandText = InstrLatestResourceObservationSql;
+            AddParameters(latestCmd, snapshot.ProjectId, service, endNano, snapshot.VisibleSequence);
+            using var reader = latestCmd.ExecuteReader();
+            if (reader.Read())
+            {
+                var latestResource = DuckDbValueReader.ReadString(reader, 0);
+                buildReport = ReadBuildReport(latestResource, DuckDbValueReader.Read<ulong>(reader, 1, 0));
+                if (signal is null && filters is null && examined == 0 &&
+                    TryExtractSdkFromResourceJson(latestResource) is { } sdk)
+                    sdks.Observe(sdk, 0);
+            }
         }
 
         List<SignalActivity>? filteredSignals = null;
@@ -265,7 +273,7 @@ internal sealed partial class DuckDbStore
 
         var (orderedSdks, sdksTruncated) = OrderAndCapSdks(sdks);
         return new InstrumentationStatusQueryResult(snapshot, service, signal, scopePrefix, scopes, orderedSdks,
-            sdksTruncated, examined, filteredSignals);
+            sdksTruncated, examined, filteredSignals, buildReport);
     }
 
     private static void RecordMaxSignal(
@@ -489,6 +497,33 @@ internal sealed partial class DuckDbStore
             ReadResourceField(doc.RootElement, "telemetry.sdk.version"),
             ReadResourceField(doc.RootElement, "telemetry.sdk.language"),
             ReadResourceField(doc.RootElement, "service.version"));
+    }
+
+    /// <summary>
+    ///     <c>telemetry.distro.*</c> and the build report of one stored resource (registry/source/nami). The count may arrive
+    ///     as an integer or as its text; a count that is neither, or negative, is no report. A single string where a list
+    ///     belongs is one entry.
+    /// </summary>
+    internal static BuildReportCandidate? ReadBuildReport(string? resourceJson, ulong observedUnixNano)
+    {
+        if (resourceJson is null or "{}") return null;
+        var distroName = StoredAttributeJson.Text(StoredAttributeJson.Attribute(resourceJson, "telemetry.distro.name"));
+        var distroVersion = StoredAttributeJson.Text(StoredAttributeJson.Attribute(resourceJson, "telemetry.distro.version"));
+        long? count = long.TryParse(StoredAttributeJson.Text(StoredAttributeJson.Attribute(resourceJson, NamiAttributes.BuildDiagnosticCount)),
+            NumberStyles.None, CultureInfo.InvariantCulture, out var parsed)
+            ? parsed
+            : null;
+        IReadOnlyList<string> entries = count is null
+            ? []
+            : StoredAttributeJson.Attribute(resourceJson, NamiAttributes.BuildDiagnostics) switch
+            {
+                AttributeValue.ArrayValue array => [.. array.Value.OfType<AttributeValue.StringValue>().Select(static item => item.Value)],
+                AttributeValue.StringValue single => [single.Value],
+                _ => []
+            };
+        return distroName is null && distroVersion is null && count is null
+            ? null
+            : new BuildReportCandidate(observedUnixNano, distroName, distroVersion, count, entries);
     }
 
     internal static (IReadOnlyList<ObservedSdkCandidate> Sdks, bool Truncated) OrderAndCapSdks(

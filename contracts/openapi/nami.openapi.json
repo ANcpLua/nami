@@ -1671,6 +1671,70 @@
           "not": {}
         }
       },
+      "Tools.BuildDiagnostic": {
+        "type": "object",
+        "required": [
+          "id",
+          "level",
+          "message"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The diagnostic id, such as NAMI002."
+          },
+          "location": {
+            "type": "string",
+            "description": "Where the compiler reported it, as file(line,column) with the file relative to the project directory; omitted for a diagnostic without a location, such as NAMI001."
+          },
+          "level": {
+            "type": "string",
+            "description": "warning, error or info, as the compiler reported it."
+          },
+          "message": {
+            "type": "string",
+            "description": "The compiler's message, at most 512 characters together with its location, level and id."
+          }
+        },
+        "unevaluatedProperties": {
+          "not": {}
+        },
+        "description": "One diagnostic of nami's instrumentation analyzer in the service's build."
+      },
+      "Tools.BuildDiagnostics": {
+        "type": "object",
+        "required": [
+          "observed_at",
+          "count",
+          "diagnostics"
+        ],
+        "properties": {
+          "observed_at": {
+            "$ref": "#/components/schemas/Common.Timestamp",
+            "description": "When nami received the resource that carried the report: the service's latest resource observation before the snapshot."
+          },
+          "instrumentation_version": {
+            "type": "string",
+            "description": "telemetry.distro.version of that resource: the Nami.Instrumentation version the service was built with, when it says so."
+          },
+          "count": {
+            "$ref": "#/components/schemas/Common.Count",
+            "description": "How many diagnostics the build reported, suppressed ones left out; 0 means it reported none. Can exceed the number of entries in diagnostics."
+          },
+          "diagnostics": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Tools.BuildDiagnostic"
+            },
+            "maxItems": 10,
+            "description": "The first diagnostics as the compiler reported them, ordered by location (those without one first); at most 10."
+          }
+        },
+        "unevaluatedProperties": {
+          "not": {}
+        },
+        "description": "The build report a service sent on its resource: the resource attributes nami.build.diagnostic.count and nami.build.diagnostics, which Nami.Instrumentation reads from the compiler's error log of the application project. Diagnostics of other projects of the solution are not in it."
+      },
       "Tools.CalendarDay": {
         "type": "string",
         "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
@@ -2564,6 +2628,10 @@
             },
             "description": "Distinct observed instrumentation scopes ordered by signal (traces, metrics, logs), record_count descending, then scope_name, scope_version, and scope_schema_url ascending (nulls last)."
           },
+          "build_diagnostics": {
+            "$ref": "#/components/schemas/Tools.BuildDiagnostics",
+            "description": "What the service's own build reported about nami's coverage (NAMI001 to NAMI005 of Nami.Instrumentation), as carried by the service's latest resource before the snapshot; omitted when that resource carries no build report, and coverage_limits then holds build_diagnostics_unavailable."
+          },
           "coverage_limits": {
             "type": "array",
             "items": {
@@ -2938,6 +3006,10 @@
               "$ref": "#/components/schemas/Tools.ObservedScope"
             },
             "description": "Distinct observed instrumentation scopes ordered by signal (traces, metrics, logs), record_count descending, then scope_name, scope_version, and scope_schema_url ascending (nulls last)."
+          },
+          "build_diagnostics": {
+            "$ref": "#/components/schemas/Tools.BuildDiagnostics",
+            "description": "What the service's own build reported about nami's coverage (NAMI001 to NAMI005 of Nami.Instrumentation), as carried by the service's latest resource before the snapshot; omitted when that resource carries no build report, and coverage_limits then holds build_diagnostics_unavailable."
           },
           "coverage_limits": {
             "type": "array",

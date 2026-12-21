@@ -49,6 +49,12 @@ git push -u origin <branch>
 gh pr create --fill && gh pr merge --auto --rebase
 ```
 
+Work in a worktree beside the clone (`git worktree add ../nami-wt-<topic> -b <branch> origin/main`), not in one below
+it such as Claude Code's `.claude/worktrees/`. The compiler reads every `.globalconfig` in the folders above a source
+file (`Microsoft.Managed.Core.targets` of SDK 11.0.101), so a nested worktree finds the clone's `.globalconfig` beside its
+own. Both set the same 39 keys at `global_level = 100`, and the compiler unsets each of them with the warning
+`MultipleGlobalAnalyzerKeys` (reproduced 2026-12-21). nami's build includes no `.globalconfig` itself.
+
 On pull requests, pushes to `main`, and `workflow_dispatch`, GitHub runs the gate (`check`,
 aggregating parallel `registry-and-contracts`, `warnings`, `tests-unit-integration` and
 `tests-e2e` jobs) and the Lean `proofs` job, both required by the ruleset `ci-required-checks`,

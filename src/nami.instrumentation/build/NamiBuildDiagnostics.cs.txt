@@ -1,0 +1,170 @@
+// Compiled at build time by RoslynCodeTaskFactory from buildTransitive/Nami.Instrumentation.targets, on MSBuild for
+// .NET and for .NET Framework alike: it may use netstandard 2.0 and MSBuild's own assemblies, nothing else. Named
+// .cs.txt so that no project compiles it as its own code (src/nami.instrumentation/nami.instrumentation.csproj).
+
+#nullable enable
+
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Runtime.Serialization.Json;
+using System.Text;
+using System.Xml;
+using System.Xml.Linq;
+using Microsoft.Build.Framework;
+using Microsoft.Build.Utilities;
+
+/// <summary>
+///     Reads what nami's analyzer told the compiler about an application (NAMI001 to NAMI005) from the compiler's error
+///     log, so that nami's export can carry it as the resource attributes <c>nami.build.diagnostic.count</c> and
+///     <c>nami.build.diagnostics</c> (docs/specs/agent-tools.md, Fork 4 B). It reads the log the compiler wrote and
+///     judges nothing itself: a diagnostic silenced with <c>#pragma</c>, <c>NoWarn</c> or a severity of none is not in it,
+///     or is marked suppressed and left out. Both formats of Roslyn's error log are read: SARIF 2.1 (what nami asks for)
+///     and SARIF 1.0 (the compiler's default when a project sets <c>ErrorLog</c> without a version). A log it cannot read
+///     costs the report, never the build: it says so at low importance and leaves both outputs empty.
+/// </summary>
+public sealed class NamiBuildDiagnostics : Task
+{
+    /// <summary>At most this many diagnostics travel; the count gives the total.</summary>
+    private const int MaxEntries = 10;
+
+    /// <summary>An entry longer than this is cut, so that one resource stays small on every record it is stored with.</summary>
+    private const int MaxEntryLength = 512;
+
+    /// <summary>Separates the entries in <see cref="Diagnostics" />: a control character no entry keeps.</summary>
+    private const char Separator = '\u001e';
+
+    /// <summary>The project's <c>ErrorLog</c> property, with or without its <c>,version=</c> suffix.</summary>
+    [Required]
+    public string ErrorLog { get; set; } = "";
+
+    /// <summary>Paths in the report are relative to this directory; a file outside it is named without its directory.</summary>
+    [Required]
+    public string ProjectDirectory { get; set; } = "";
+
+    /// <summary>How many distinct NAMI diagnostics the compiler reported and did not suppress; empty when the log is unreadable.</summary>
+    [Output]
+    public string Count { get; set; } = "";
+
+    /// <summary>The first entries, ordered, joined by U+001E; empty when there are none.</summary>
+    [Output]
+    public string Diagnostics { get; set; } = "";
+
+    public override bool Execute()
+    {
+        var path = LogPath(ErrorLog);
+        if (!File.Exists(path))
+        {
+            Log.LogMessage(MessageImportance.Low, "nami: no compiler error log at '{0}'; the export carries no build report.", path);
+            return true;
+        }
+
+        try
+        {
+            var entries = Read(path).Distinct().OrderBy(static entry => entry.File != null)
+                .ThenBy(static entry => entry.File, StringComparer.Ordinal)
+                .ThenBy(static entry => entry.Line).ThenBy(static entry => entry.Column)
+                .ThenBy(static entry => entry.Id, StringComparer.Ordinal)
+                .ThenBy(static entry => entry.Message, StringComparer.Ordinal)
+                .Select(static entry => entry.Text())
+                .ToList();
+            Count = entries.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            Diagnostics = string.Join(Separator.ToString(), entries.Take(MaxEntries).Select(Cut));
+        }
+        catch (Exception failure)
+        {
+            Count = "";
+            Diagnostics = "";
+            Log.LogMessage(MessageImportance.Low, "nami: the compiler error log '{0}' could not be read ({1}: {2}); the export carries no build report.",
+                path, failure.GetType().Name, failure.Message);
+        }
+
+        return true;
+    }
+
+    /// <summary><c>path,version=2.1</c> names the file before the comma (Roslyn's <c>/errorlog</c> syntax).</summary>
+    private static string LogPath(string errorLog)
+    {
+        var comma = errorLog.LastIndexOf(",version=", StringComparison.OrdinalIgnoreCase);
+        return (comma >= 0 ? errorLog.Substring(0, comma) : errorLog).Trim().Trim('"');
+    }
+
+    private IEnumerable<Entry> Read(string path)
+    {
+        XElement root;
+        using (var reader = JsonReaderWriterFactory.CreateJsonReader(File.ReadAllBytes(path), XmlDictionaryReaderQuotas.Max))
+            root = XElement.Load(reader);
+        foreach (var run in Items(root.Element("runs")))
+        foreach (var result in Items(run.Element("results")))
+        {
+            var id = (string?)result.Element("ruleId");
+            if (id == null || !id.StartsWith("NAMI", StringComparison.Ordinal)) continue;
+            // SARIF 2.1 lists suppressions, 1.0 suppressionStates; either one non-empty means suppressed.
+            if (Items(result.Element("suppressions")).Any() || Items(result.Element("suppressionStates")).Any()) continue;
+            var message = result.Element("message") is { } text ? (string?)text.Element("text") ?? (text.HasElements ? null : text.Value) : null;
+            var level = (string?)result.Element("level") ?? "warning";
+            var location = Items(result.Element("locations")).FirstOrDefault();
+            // SARIF 2.1: physicalLocation.artifactLocation.uri; 1.0: resultFile.uri. Both: region.startLine/startColumn.
+            var place = location?.Element("physicalLocation") ?? location?.Element("resultFile");
+            var uri = (string?)(place?.Element("artifactLocation") ?? place)?.Element("uri");
+            var region = place?.Element("region");
+            yield return new Entry(id, level == "note" ? "info" : level, Flatten(message ?? ""),
+                uri == null ? null : Relative(uri), (int?)region?.Element("startLine") ?? 0, (int?)region?.Element("startColumn") ?? 0);
+        }
+    }
+
+    private static IEnumerable<XElement> Items(XElement? array) =>
+        array?.Elements() ?? Enumerable.Empty<XElement>();
+
+    private string Relative(string uri)
+    {
+        var file = Uri.TryCreate(uri, UriKind.Absolute, out var absolute) && absolute.IsFile ? absolute.LocalPath : uri;
+        var directory = Path.GetFullPath(ProjectDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        // A path outside the project names the file only: the report travels, and a full path names the machine's user.
+        var comparison = Path.DirectorySeparatorChar == '\\' ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var relative = file.StartsWith(directory, comparison) ? file.Substring(directory.Length) : Path.GetFileName(file);
+        return relative.Replace('\\', '/');
+    }
+
+    /// <summary>One line, without the control characters a response file or the separator would read as structure.</summary>
+    private static string Flatten(string text)
+    {
+        var flat = new StringBuilder(text.Length);
+        foreach (var character in text) flat.Append(char.IsControl(character) ? ' ' : character);
+        return flat.ToString();
+    }
+
+    private static string Cut(string entry) =>
+        entry.Length <= MaxEntryLength ? entry : entry.Substring(0, MaxEntryLength - 1) + "\u2026";
+
+    private sealed class Entry : IEquatable<Entry>
+    {
+        public Entry(string id, string level, string message, string? file, int line, int column)
+        {
+            Id = id;
+            Level = level;
+            Message = message;
+            File = file;
+            Line = line;
+            Column = column;
+        }
+
+        public string Id { get; }
+        public string Level { get; }
+        public string Message { get; }
+        public string? File { get; }
+        public int Line { get; }
+        public int Column { get; }
+
+        /// <summary>As the compiler prints it: <c>Program.cs(12,5): warning NAMI002: message</c>.</summary>
+        public string Text() =>
+            (File == null ? "" : File + "(" + Line + "," + Column + "): ") + Level + " " + Id + ": " + Message;
+
+        public bool Equals(Entry? other) => other != null && Text() == other.Text();
+
+        public override bool Equals(object? obj) => Equals(obj as Entry);
+
+        public override int GetHashCode() => StringComparer.Ordinal.GetHashCode(Text());
+    }
+}
