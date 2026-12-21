@@ -1,9 +1,11 @@
 # Base images are pinned by the digest of their multi-architecture index: the same Dockerfile builds linux/amd64 and
 # linux/arm64 natively (NativeAOT does not cross-compile here). Move a tag and its digest together.
 FROM oven/bun:1.5.0@sha256:01967713f1169462f5d7a800801b3371a1061262bb44b9425a9049cee5d8eed8 AS mcp
-WORKDIR /source
+# The repository's layout: nami-mcp compiles skills/nami-debug/SKILL.md into itself (src/nami.mcp/src/skills.ts).
+WORKDIR /source/src/nami.mcp
 COPY src/nami.mcp/package.json src/nami.mcp/bun.lock ./
 RUN bun install --frozen-lockfile
+COPY skills/ /source/skills/
 COPY src/nami.mcp/ ./
 RUN bun run build
 
@@ -32,7 +34,7 @@ FROM mcr.microsoft.com/dotnet/runtime-deps:11.0.1-resolute-chiseled@sha256:35afb
 # MCP host (`nami-mcp`, which also serves `--healthcheck`) but not replace them. COPY makes the directory: WORKDIR
 # would make it for the user this base image runs as, and the owner of a directory renames and removes what is in it.
 COPY --from=build --chown=0:0 /app /app
-COPY --from=mcp --chown=0:0 /source/dist/nami-mcp /app/nami-mcp
+COPY --from=mcp --chown=0:0 /source/src/nami.mcp/dist/nami-mcp /app/nami-mcp
 WORKDIR /app
 # A fresh named volume mounted here takes this directory's owner, so the store is writable without root.
 COPY --from=build --chown=1654:1654 /data /data

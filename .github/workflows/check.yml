@@ -57,7 +57,7 @@ jobs:
           for f in "${files[@]}"; do
             case "$f" in
               docs/semconv/*) code=true ;;
-              docs/*|README.md|CLAUDE.md|GEMINI.md|LICENSE|.agents/*|.claude/*|skills/*|.github/workflows/container.yml) ;;
+              docs/*|README.md|CLAUDE.md|GEMINI.md|LICENSE|.agents/*|.claude/*|.github/workflows/container.yml) ;;
               *) code=true ;;
             esac
             case "$f" in

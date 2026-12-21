@@ -54,7 +54,7 @@ jobs:
           container=false
           for f in "${files[@]}"; do
             case "$f" in
-              src/*|internal/*|contracts/*|registry/*|eng/MSBuild/*|Directory.*|global.json|Version.props|mise.toml|compose.yaml|.dockerignore|.globalconfig|.editorconfig|eng/scripts/container_smoke.sh|.github/workflows/container.yml)
+              src/*|skills/*|internal/*|contracts/*|registry/*|eng/MSBuild/*|Directory.*|global.json|Version.props|mise.toml|compose.yaml|.dockerignore|.globalconfig|.editorconfig|eng/scripts/container_smoke.sh|.github/workflows/container.yml)
                 container=true; break ;;
             esac
           done
