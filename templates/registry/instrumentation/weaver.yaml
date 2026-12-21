@@ -1,0 +1,11 @@
+jq_modules: [../nami.jq]
+whitespace_control:
+  trim_blocks: true
+  lstrip_blocks: true
+  keep_trailing_newline: true
+templates:
+  - template: build-report.cs.j2
+    # Only the keys Nami.Instrumentation writes: the library ships alone and carries no copy of the catalog.
+    filter: 'nami_cs | {attributes: [.attributes[] | select(.key | startswith("nami.build."))]}'
+    application_mode: single
+    file_name: BuildReportAttributes.g.cs

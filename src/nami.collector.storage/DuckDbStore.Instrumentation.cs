@@ -501,21 +501,26 @@ internal sealed partial class DuckDbStore
 
     /// <summary>
     ///     <c>telemetry.distro.*</c> and the build report of one stored resource (registry/source/nami). The count may arrive
-    ///     as an integer or as its text; a count that is neither, or negative, is no report. A single string where a list
-    ///     belongs is one entry.
+    ///     as an integer or as its text; a count that is neither, negative or above the contract's bound is no report. A
+    ///     single string where a list belongs is one entry.
     /// </summary>
     internal static BuildReportCandidate? ReadBuildReport(string? resourceJson, ulong observedUnixNano)
     {
         if (resourceJson is null or "{}") return null;
-        var distroName = StoredAttributeJson.Text(StoredAttributeJson.Attribute(resourceJson, "telemetry.distro.name"));
-        var distroVersion = StoredAttributeJson.Text(StoredAttributeJson.Attribute(resourceJson, "telemetry.distro.version"));
-        long? count = long.TryParse(StoredAttributeJson.Text(StoredAttributeJson.Attribute(resourceJson, NamiAttributes.BuildDiagnosticCount)),
-            NumberStyles.None, CultureInfo.InvariantCulture, out var parsed)
+        using var document = JsonDocument.Parse(resourceJson);
+        if (document.RootElement.ValueKind != JsonValueKind.Object) return null;
+        var root = document.RootElement;
+        AttributeValue? Attribute(string key) => root.TryGetProperty(key, out var value) ? StoredAttributeJson.Decode(value) : null;
+        var distroName = StoredAttributeJson.Text(Attribute("telemetry.distro.name"));
+        var distroVersion = StoredAttributeJson.Text(Attribute("telemetry.distro.version"));
+        // A count the contract cannot carry (above 2^53 - 1) is no report.
+        long? count = long.TryParse(StoredAttributeJson.Text(Attribute(NamiAttributes.BuildDiagnosticCount)),
+            NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) && parsed <= Nami.Api.Contracts.Tools.BuildDiagnostics.CountMaximum
             ? parsed
             : null;
         IReadOnlyList<string> entries = count is null
             ? []
-            : StoredAttributeJson.Attribute(resourceJson, NamiAttributes.BuildDiagnostics) switch
+            : Attribute(NamiAttributes.BuildDiagnostics) switch
             {
                 AttributeValue.ArrayValue array => [.. array.Value.OfType<AttributeValue.StringValue>().Select(static item => item.Value)],
                 AttributeValue.StringValue single => [single.Value],

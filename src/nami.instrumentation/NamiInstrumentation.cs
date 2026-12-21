@@ -169,7 +169,7 @@ public static class NamiInstrumentation
     /// <summary>
     ///     Who exports, and what the application's build said about nami's coverage: <c>telemetry.distro.*</c> name this
     ///     package, and the two runtime settings that buildTransitive/Nami.Instrumentation.targets writes from the
-    ///     compiler's error log become <c>nami.build.diagnostic.count</c> and <c>nami.build.diagnostics</c> (registry/source/nami).
+    ///     compiler's error log become the attributes of <see cref="BuildReportAttributes" />, generated from registry/source/nami.
     ///     Without the count the build left no report, and no <c>nami.build.*</c> attribute is set: a reader tells "the build
     ///     reported none" (a count of 0) from "nothing was reported" (no count).
     /// </summary>
@@ -179,9 +179,9 @@ public static class NamiInstrumentation
         yield return new KeyValuePair<string, object>("telemetry.distro.version", BuildVersion.ProductVersion);
         if (AppContext.GetData(BuildDiagnosticCountSetting)?.ToString() is not { } text ||
             !long.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var count)) yield break;
-        yield return new KeyValuePair<string, object>("nami.build.diagnostic.count", count);
+        yield return new KeyValuePair<string, object>(BuildReportAttributes.BuildDiagnosticCount, count);
         if (AppContext.GetData(BuildDiagnosticsSetting)?.ToString() is { Length: > 0 } diagnostics)
-            yield return new KeyValuePair<string, object>("nami.build.diagnostics", diagnostics.Split(BuildDiagnosticSeparator));
+            yield return new KeyValuePair<string, object>(BuildReportAttributes.BuildDiagnostics, diagnostics.Split(BuildDiagnosticSeparator));
     }
 
     /// <summary>Flushes what is still queued and stops listening. Runs at process exit; a second call does nothing.</summary>

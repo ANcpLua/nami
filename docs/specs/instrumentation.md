@@ -247,16 +247,23 @@ die Ausgabe des Builds nie. Deshalb trägt namis Export, was der Build der Anwen
 stammen vom Analyzer, und ein Generator sieht dessen Ergebnis nicht; sie im Generator ein zweites Mal zu berechnen
 kostete früher 15 s (unten, „Offen"). Stattdessen liest das Paket nach dem Kompilieren, was der Compiler schon
 geschrieben hat: Das Ziel in `buildTransitive/Nami.Instrumentation.targets` bittet den Compiler um ein Fehlerprotokoll
-(`ErrorLog`, SARIF 2.1 in `obj/…/nami.sarif`; nennt das Projekt selbst eines, gilt dessen, auch im Standardformat
+(`ErrorLog`, SARIF 2.1 in `$(IntermediateOutputPath)nami.sarif`; nennt das Projekt selbst eines, gilt dessen, auch im Standardformat
 SARIF 1.0), und die Aufgabe `NamiBuildDiagnostics` (C# aus `NamiBuildDiagnostics.cs.txt`, zur Bauzeit von
-`RoslynCodeTaskFactory` übersetzt) nimmt daraus die NAMI-Meldungen ohne die unterdrückten (`#pragma`, `NoWarn`). Sie
-gehen als zwei Laufzeiteinstellungen (`RuntimeHostConfigurationOption`) an die Anwendung: unter dem JIT in die
+`RoslynCodeTaskFactory` übersetzt) nimmt daraus die NAMI-Meldungen ohne die unterdrückten (`#pragma`, `NoWarn`, Schweregrad none). Sie
+gehen als Laufzeiteinstellungen (`RuntimeHostConfigurationOption`; die Zahl, und die Einträge, wenn es welche gibt) an die Anwendung: unter dem JIT in die
 `runtimeconfig.json`, unter NativeAOT als Laufzeitknopf in das Programm selbst; beide liest `AppContext.GetData`.
 `NamiInstrumentation.Start` setzt sie auf die Ressource: `nami.build.diagnostic.count` (die Gesamtzahl, `0` heißt
 keine) und `nami.build.diagnostics` (höchstens 10 Einträge zu höchstens 512 Zeichen, wie der Compiler sie druckt, die
-Datei relativ zum Projektordner), dazu `telemetry.distro.name` und `telemetry.distro.version`. Die Ressource liegt an
-jedem gespeicherten Datensatz, daher die Grenzen. Das gilt nur, wo nami exportiert: ein ausführbares Projekt,
-`NamiExport` nicht `false`, ein Testprojekt nur mit `NamiExport=true`. Die Schnittstelle zwischen Generator und
+Datei als das `Compile`-Element des Projekts, auf das der Pfad des Compilers endet, sonst relativ zum Projektordner,
+außerhalb davon nur ihr Name), dazu `telemetry.distro.name` und `telemetry.distro.version`. Die Ressource liegt an
+jedem gespeicherten Datensatz, daher die Grenzen. Die Ziele laufen, wo namis Export starten kann: ein ausführbares
+Projekt, `NamiExport` nicht `false`, ein Testprojekt nur mit `NamiExport=true`; startet der Export dann doch nicht
+(`NAMI003`, ein Werkzeug lädt die Anwendung), schickt niemand die Einstellungen. Gezählt wird nur, wo namis Analyzer
+lief, wie Roslyns `_ComputeSkipAnalyzers` entscheidet: Ohne ihn (`RunAnalyzers=false`, `RunAnalyzersDuringBuild=false`
+bei leerem `RunAnalyzers`, die implizit ausgelösten Builds von Visual Studio, soweit `OptimizeImplicitlyTriggeredBuild`
+und `TreatWarningsAsErrors` sie nicht ausnehmen) steht kein NAMI im Protokoll, und eine 0 behauptete einen sauberen Build, den niemand geprüft hat; dann geht
+keine Zahl mit. `dotnet publish --no-build` kompiliert nicht; der Schritt läuft deshalb auch vor `PrepareForPublish`
+und liest das Protokoll des Builds. Die Schnittstelle zwischen Generator und
 Bibliothek ändert sich dadurch nicht, die ABI-Version bleibt 3. Gemessen am 2026-12-21 (SDK 11.0.101): Die Aufgabe
 kostet in einem neuen MSBuild-Knoten rund 300 ms, weil sie übersetzt wird, danach 11 ms.
 
@@ -330,10 +337,12 @@ kostet in einem neuen MSBuild-Knoten rund 300 ms, weil sie übersetzt wird, dana
   Eingabe 20 für zwei Aufrufe zu je 10), ein eigenes `OpenTelemetryAgent` der Anwendung behält seine Metriken.
 
 - `./eng/test.sh --suite Integration --filter 'FullyQualifiedName~InstrumentationBuildReportTests'` (2026-12-21,
-  macOS arm64, SDK 11.0.101, beide grün): Eine Anwendung mit einem `NAMI005` und einem per `#pragma` unterdrückten
-  schickt unter dem JIT und nativ veröffentlicht `nami.build.diagnostic.count = 1` und genau die Zeile des Compilers.
-  Ein sauberer Build schickt `0` und keine Liste, ein eigenes Fehlerprotokoll des Projekts im Format SARIF 1.0 wird
-  gelesen, und mit `NamiExport=false` steht nichts in der `runtimeconfig.json`.
+  macOS arm64, SDK 11.0.101, beide grün): Eine Anwendung mit zwei gemeldeten `NAMI005` (in `Program.cs` und in
+  `Logging/Factory.cs`) und einem per `#pragma` unterdrückten schickt unter dem JIT und nativ veröffentlicht
+  `nami.build.diagnostic.count = 2` und genau die beiden Zeilen des Compilers, die im Ordner mit ihrem Ordner. Ein
+  sauberer Build schickt `0` und keine Liste, ein eigenes Fehlerprotokoll des Projekts im Format SARIF 1.0 wird
+  gelesen, mit `RunAnalyzers=false` geht keine Zahl mit, und mit `NamiExport=false` steht nichts in der
+  `runtimeconfig.json`.
 
 ### Widerlegt
 

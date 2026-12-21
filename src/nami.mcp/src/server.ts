@@ -344,7 +344,7 @@ function instrumentationHeadline(result: Record<string, unknown>, requestedSigna
     const asOf = typeof build.observed_at === "string" ? ` as of ${build.observed_at}` : "";
     buildSummary = buildCount === 0
       ? `build reported no NAMI diagnostics${asOf}`
-      : `build reported ${buildCount} NAMI ${buildCount === 1 ? "diagnostic" : "diagnostics"}${byId ? ` (${byId}${buildListed.length < buildCount ? `; ${buildListed.length} listed` : ""})` : ""}${asOf}`;
+      : `build reported ${buildCount} NAMI ${buildCount === 1 ? "diagnostic" : "diagnostics"}${byId ? ` (${buildListed.length < buildCount ? `${buildListed.length} listed: ` : ""}${byId})` : ""}${asOf}`;
   }
 
   const omittedNote = omitted.length > 0 ? `${omitted.join(", ")} omitted by fields` : "";
@@ -364,10 +364,12 @@ function instrumentationHeadline(result: Record<string, unknown>, requestedSigna
       ? emptyLimitSignals.has(requestedSignal)
       : ["traces", "metrics", "logs"].every((signal) => emptyLimitSignals.has(signal)));
   const emptyCoverage = noScopes || noActiveSignal || allLimitsEmpty;
-  // The build's own report makes dotnet build unnecessary, unless it lists fewer than it counted.
+  // The build's own report makes dotnet build unnecessary, unless it lists fewer than it counted. Without the report,
+  // coverage_limits says whether it is missing (build_diagnostics_unavailable) or only left out by fields.
+  const reportMissing = limitsArr === undefined || limitsArr.some((entry) => entry.kind === "build_diagnostics_unavailable");
   const dotnetSuffix = build
     ? buildListed.length < buildCount ? "; run dotnet build locally for the NAMI diagnostics not listed" : ""
-    : isDotNetCoverage(coverage) ? "; run dotnet build locally for NAMI001-NAMI005" : "";
+    : reportMissing && isDotNetCoverage(coverage) ? "; run dotnet build locally for NAMI001-NAMI005" : "";
   const next = result.next_cursor
     ? "Repeat instrumentation_status with next_cursor as cursor."
     : emptyCoverage

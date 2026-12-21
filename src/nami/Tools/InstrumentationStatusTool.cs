@@ -14,6 +14,9 @@ internal static partial class InstrumentationStatusTool
     /// <summary>The most build diagnostics one answer lists (the contract's maxItems); the count gives the total.</summary>
     private const int MaxBuildDiagnostics = 10;
 
+    /// <summary>The longest entry the package writes; a longer one from another sender is cut to it.</summary>
+    private const int MaxBuildDiagnosticLength = 512;
+
     private static readonly string[] s_allSignals = ["traces", "metrics", "logs"];
 
     internal static ToolRows RunFromQuery(InstrumentationStatusQueryResult query, ToolWindow window)
@@ -189,7 +192,10 @@ internal static partial class InstrumentationStatusTool
         foreach (var entry in report.Entries)
         {
             if (diagnostics.Count == MaxBuildDiagnostics) break;
-            if (BuildDiagnosticEntry().Match(entry) is not { Success: true } match) continue;
+            var line = entry.Length <= MaxBuildDiagnosticLength
+                ? entry
+                : entry[..(char.IsHighSurrogate(entry[MaxBuildDiagnosticLength - 2]) ? MaxBuildDiagnosticLength - 2 : MaxBuildDiagnosticLength - 1)] + "\u2026";
+            if (BuildDiagnosticEntry().Match(line) is not { Success: true } match) continue;
             diagnostics.Add(new BuildDiagnostic
             {
                 Id = match.Groups["id"].Value,
@@ -208,17 +214,19 @@ internal static partial class InstrumentationStatusTool
         };
     }
 
-    // Goal 2: say which of the two it is, a package that did not report or no package at all.
+    // Goal 2: say which it is. A resource that names Nami.Instrumentation (telemetry.distro.name, set by every version
+    // that reports builds) came from a build that left no report; one that does not is another exporter, an older
+    // version of the package, or an application with its own OpenTelemetry setup (NAMI003).
     private static string BuildDiagnosticsUnavailableMessage(string service, BuildReportCandidate? report) =>
         "For .NET applications using Nami.Instrumentation, the build reports NAMI001-NAMI005 on the resource " +
         "(nami.build.diagnostic.count, nami.build.diagnostics), and the latest resource of " + service + " carries no such report: " +
         (report?.DistroName == "Nami.Instrumentation"
-            ? $"it runs Nami.Instrumentation {report.DistroVersion}, built by a version from before build reports or without a readable compiler error log."
-            : "it is not exported by Nami.Instrumentation, or by a version from before build reports, or the application exports through its own OpenTelemetry setup (NAMI003).") +
+            ? $"it runs Nami.Instrumentation{(report.DistroVersion is { } version ? " " + version : "")}, but its build left no report (it ran without analyzers, its compiler error log could not be read, or it did not run the package's MSBuild targets)."
+            : "it is not exported by Nami.Instrumentation, or by a version from before build reports (which names no telemetry.distro), or the application exports through its own OpenTelemetry setup (NAMI003).") +
         " Run dotnet build in the application repository to inspect them.";
 
     /// <summary>One entry of <c>nami.build.diagnostics</c>, as the compiler prints a diagnostic.</summary>
-    [GeneratedRegex(@"^(?:(?<location>.+?\(\d+,\d+\)): )?(?<level>warning|error|info) (?<id>NAMI\d{3}): (?<message>.*)$", RegexOptions.Singleline | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(?:(?<location>.+?\(\d+,\d+\)): )?(?<level>warning|error|info) (?<id>NAMI\d+): (?<message>.*)$", RegexOptions.Singleline | RegexOptions.CultureInvariant)]
     private static partial Regex BuildDiagnosticEntry();
 
     // Under a filter the last-seen time of spans and metric series is an event time; only the unfiltered signal has

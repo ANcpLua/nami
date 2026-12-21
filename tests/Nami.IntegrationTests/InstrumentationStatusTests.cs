@@ -164,8 +164,8 @@ public sealed class InstrumentationStatusTests(TestContext context)
         await using var store = new DuckDbStore(":memory:", timeProvider: clock);
         var entries = Enumerable.Range(1, 12)
             .Select(static line => $"\"Program.cs({line},9): warning NAMI002: Not reported by nami: model calls made on client {line}\"")
-            .Prepend("\"warning NAMI001: A2A 9.9.9 has not been tried with nami\"")
-            .Append("\"not a diagnostic\"");
+            .Prepend("\"not a diagnostic\"")
+            .Prepend("\"warning NAMI001: A2A 9.9.9 has not been tried with nami\"");
         var reporting = "{\"service.name\":\"app\",\"telemetry.distro.name\":\"Nami.Instrumentation\",\"telemetry.distro.version\":\"0.1.0\"," +
                         "\"nami.build.diagnostic.count\":{\"type\":\"int\",\"value\":\"14\"},\"nami.build.diagnostics\":[" + string.Join(",", entries) + "]}";
         await store.EnqueueAsync(new SpanBatch([
@@ -206,7 +206,7 @@ public sealed class InstrumentationStatusTests(TestContext context)
         clock.Advance(TimeSpan.FromSeconds(1));
         var later = await RunAsync(store, await store.ReadSnapshotAsync(Project, ct: context.CancellationToken), """{"service":"app"}""");
         Assert.IsFalse(later.Content.GetProperty("coverage").TryGetProperty("build_diagnostics", out _));
-        Assert.Contains("it runs Nami.Instrumentation 0.1.0, built by a version from before build reports", UnavailableMessage(later));
+        Assert.Contains("it runs Nami.Instrumentation 0.1.0, but its build left no report", UnavailableMessage(later));
 
         static string UnavailableMessage(ToolRunResult answer) =>
             answer.Content.GetProperty("coverage").GetProperty("coverage_limits").EnumerateArray()
