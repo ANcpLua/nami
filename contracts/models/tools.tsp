@@ -304,9 +304,46 @@ model ServiceCoverage {
   @doc("Distinct observed instrumentation scopes ordered by signal (traces, metrics, logs), record_count descending, then scope_name, scope_version, and scope_schema_url ascending (nulls last).")
   scopes: ObservedScope[];
 
+  @doc("What the service's own build reported about nami's coverage (NAMI001 to NAMI005 of Nami.Instrumentation), as carried by the service's latest resource before the snapshot; omitted when that resource carries no build report, and coverage_limits then holds build_diagnostics_unavailable.")
+  @encodedName("application/json", "build_diagnostics")
+  buildDiagnostics?: BuildDiagnostics;
+
   @doc("Machine-readable disclosures of silent signals, ingestion lag, clock-skewed window mismatches, and build-time diagnostics unavailable over OTLP.")
   @encodedName("application/json", "coverage_limits")
   coverageLimits: CoverageLimit[];
+}
+
+@doc("The build report a service sent on its resource: the resource attributes nami.build.diagnostic.count and nami.build.diagnostics, which Nami.Instrumentation reads from the compiler's error log of the application project. Diagnostics of other projects of the solution are not in it.")
+model BuildDiagnostics {
+  @doc("When nami received the resource that carried the report: the service's latest resource observation before the snapshot.")
+  @encodedName("application/json", "observed_at")
+  observedAt: Timestamp;
+
+  @doc("telemetry.distro.version of that resource: the Nami.Instrumentation version the service was built with, when it says so.")
+  @encodedName("application/json", "instrumentation_version")
+  instrumentationVersion?: string;
+
+  @doc("How many diagnostics the build reported, suppressed ones left out; 0 means it reported none. Can exceed the number of entries in diagnostics.")
+  count: Count;
+
+  @doc("The first diagnostics as the compiler reported them, ordered by location (those without one first); at most 10.")
+  @maxItems(10)
+  diagnostics: BuildDiagnostic[];
+}
+
+@doc("One diagnostic of nami's instrumentation analyzer in the service's build.")
+model BuildDiagnostic {
+  @doc("The diagnostic id, such as NAMI002.")
+  id: string;
+
+  @doc("Where the compiler reported it, as file(line,column) with the file relative to the project directory; omitted for a diagnostic without a location, such as NAMI001.")
+  location?: string;
+
+  @doc("warning, error or info, as the compiler reported it.")
+  level: string;
+
+  @doc("The compiler's message, at most 512 characters together with its location, level and id.")
+  message: string;
 }
 
 @doc("One distinct telemetry SDK and service.version tuple observed in resource attributes.")

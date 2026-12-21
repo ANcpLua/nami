@@ -93,7 +93,7 @@ public sealed class InstrumentationStatusEndToEndTests(TestContext context)
             coverage.GetProperty("coverage_limits").EnumerateArray()
                 .Select(static l => l.GetProperty("kind").GetString()).ToArray());
         var buildLimitMessage = coverage.GetProperty("coverage_limits")[1].GetProperty("message").GetString();
-        Assert.StartsWith("For .NET applications using Nami.Instrumentation, compile-time diagnostics NAMI001-NAMI005",
+        Assert.StartsWith("For .NET applications using Nami.Instrumentation, the build reports NAMI001-NAMI005 on the resource",
             buildLimitMessage);
 
         var fullHeadline = Assert.IsExactInstanceOfType<TextContentBlock>(full.Content[0]).Text;
@@ -332,5 +332,61 @@ public sealed class InstrumentationStatusEndToEndTests(TestContext context)
             Assert.Contains(Empty, headline, arguments + ": " + headline);
             Assert.DoesNotContain(Investigate, headline, arguments + ": " + headline);
         }
+    }
+
+    /// <summary>
+    ///     A service built with Nami.Instrumentation sends what its build said (docs/specs/agent-tools.md, Fork 4 B):
+    ///     the answer lists it in build_diagnostics instead of build_diagnostics_unavailable, and the headline names it
+    ///     instead of sending the agent to dotnet build.
+    /// </summary>
+    [TestMethod]
+    [Timeout(90000, CooperativeCancellation = true)]
+    public async Task InstrumentationStatus_ListsTheBuildReport_TheResourceCarries()
+    {
+        await using var host = await McpHarness.StartAsync(TestData.HostBinary, false,
+            context.TestTempDirectory ?? throw new InvalidOperationException("Missing test temp directory"),
+            context.CancellationToken);
+        const string Unreached = "Program.cs(5,23): warning NAMI005: Logs not reported by nami: a LoggerFactory made with new keeps the providers it is given. Make it with LoggerFactory.Create, or take it from a host";
+        const string Untried = "warning NAMI001: A2A 9.9.9 has not been tried with nami (tried: 1.0.0-preview4 on 2026-12-16); its telemetry is passed on as the library reports it, unverified";
+        var payload = JsonNode.Parse(OtlpData.Traces(TestData.Nanos(TimeProvider.System.GetUtcNow().AddSeconds(-2)), service: "Report.App"))!;
+        var resource = payload["resourceSpans"]![0]!["resource"]!["attributes"]!.AsArray();
+        resource.Add((JsonNode)OtlpData.Attribute("telemetry.sdk.language", "dotnet"));
+        resource.Add((JsonNode)OtlpData.Attribute("telemetry.distro.name", "Nami.Instrumentation"));
+        resource.Add((JsonNode)OtlpData.Attribute("telemetry.distro.version", "0.1.0"));
+        resource.Add(new JsonObject { ["key"] = "nami.build.diagnostic.count", ["value"] = new JsonObject { ["intValue"] = "2" } });
+        resource.Add(new JsonObject
+        {
+            ["key"] = "nami.build.diagnostics",
+            ["value"] = new JsonObject
+            {
+                ["arrayValue"] = new JsonObject
+                {
+                    ["values"] = new JsonArray(new JsonObject { ["stringValue"] = Untried }, new JsonObject { ["stringValue"] = Unreached })
+                }
+            }
+        });
+        using (var resp = await host.SendJsonAsync("traces", payload.ToJsonString(), context.CancellationToken))
+            Assert.AreEqual(HttpStatusCode.OK, resp.StatusCode);
+
+        var answer = await host.CallAsync("instrumentation_status", """{"service":"Report.App"}""", context.CancellationToken);
+        var headline = Assert.IsExactInstanceOfType<TextContentBlock>(answer.Content[0]).Text;
+        Assert.AreNotEqual(true, answer.IsError, headline);
+        var json = Content(answer);
+        Assert.IsNull(ContractJson.Validate("Tools.InstrumentationStatusResult", json));
+        var coverage = json.GetProperty("coverage");
+        Assert.DoesNotContain("build_diagnostics_unavailable", coverage.GetProperty("coverage_limits").EnumerateArray()
+            .Select(static limit => limit.GetProperty("kind").GetString()).ToArray());
+        var build = coverage.GetProperty("build_diagnostics");
+        Assert.AreEqual(2, build.GetProperty("count").GetInt32());
+        Assert.AreEqual("0.1.0", build.GetProperty("instrumentation_version").GetString());
+        var diagnostics = build.GetProperty("diagnostics").EnumerateArray().ToArray();
+        Assert.AreSequenceEqual(["NAMI001", "NAMI005"], diagnostics.Select(static d => d.GetProperty("id").GetString()).ToArray());
+        Assert.IsFalse(diagnostics[0].TryGetProperty("location", out _));
+        Assert.AreEqual("Program.cs(5,23)", diagnostics[1].GetProperty("location").GetString());
+        Assert.AreEqual("warning", diagnostics[1].GetProperty("level").GetString());
+        Assert.StartsWith("Logs not reported by nami: a LoggerFactory made with new", diagnostics[1].GetProperty("message").GetString());
+
+        Assert.Contains("build reported 2 NAMI diagnostics (NAMI001 x1, NAMI005 x1) as of ", headline);
+        Assert.DoesNotContain("dotnet build", headline);
     }
 }

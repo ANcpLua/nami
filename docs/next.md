@@ -1,6 +1,6 @@
 # Start here: what nami is for, what works, what comes next
 
-As of 2026-12-21, after the MCP skill `nami-debug` (2026-12-21, under "What works"), and of 2026-12-18, after `Nami.Instrumentation` packaging and generator/runtime ABI versioning (step 2, now ABI `3`), real-app trials on `ANcpLua/Paperless` (`145b2c8` and `4b5befe`, step 3), and Step 1 Slice 1 through PR #86 (`b5183e7`: `instrumentation_status`, GenAI sessions with `telemetry_source`/`unobserved_fields`, `ILogger` + `UnhandledException` OTLP log export, `Microsoft.Agents.AI` `invoke_agent`, multi-root `root_count`, `session_id` GenAI pivoting, and live dogfooding fixes under Alexander's confirmed forks `1A`–`7A` in [specs/agent-tools.md](specs/agent-tools.md)). Written for the next agent, whichever model it is, so that nobody needs an old chat to go on. When you finish a step, change this file in the same pull request: a list that is wrong is worse than none.
+As of 2026-12-21, after the build's NAMI diagnostics over OTLP (Fork 4 B, 2026-12-21, under "What works") and the MCP skill `nami-debug` (2026-12-21, under "What works"), and of 2026-12-18, after `Nami.Instrumentation` packaging and generator/runtime ABI versioning (step 2, now ABI `3`), real-app trials on `ANcpLua/Paperless` (`145b2c8` and `4b5befe`, step 3), and Step 1 Slice 1 through PR #86 (`b5183e7`: `instrumentation_status`, GenAI sessions with `telemetry_source`/`unobserved_fields`, `ILogger` + `UnhandledException` OTLP log export, `Microsoft.Agents.AI` `invoke_agent`, multi-root `root_count`, `session_id` GenAI pivoting, and live dogfooding fixes under Alexander's confirmed forks `1A`–`7A` in [specs/agent-tools.md](specs/agent-tools.md)). Written for the next agent, whichever model it is, so that nobody needs an old chat to go on. When you finish a step, change this file in the same pull request: a list that is wrong is worse than none.
 
 ## The whole goal: five points Alexander set on 2026-12-16
 
@@ -169,6 +169,17 @@ Alexander prefers a plain list of what works, what does not and what nobody has 
   HTTP, against `nami-mac` rebuilt on `c78ce52` (2026-12-21), an interactive Claude Code `2.1.353` session negotiated
   MCP `2026-07-28`, listed `/nami:nami-debug` and loaded it; `claude -p` was not run again over HTTP. Claude.ai through a remote connector, and Cowork, are not
   measured yet ([specs/agent-tools.md](specs/agent-tools.md), "Unverified assumptions and open limits", item 5).
+- What the build reports travels with the export (2026-12-21, Fork 4 B in
+  [specs/agent-tools.md](specs/agent-tools.md#build-time-diagnostics-over-otlp-fork-4-b)): a .NET application built with
+  `Nami.Instrumentation` puts the `NAMI001`, `NAMI002` and `NAMI005` of its project on the resource
+  (`nami.build.diagnostic.count`, `nami.build.diagnostics`, `telemetry.distro.*`). The package's targets read them from
+  the compiler's error log after the compile and hand them to the application as runtime settings, which NativeAOT
+  compiles into the binary. `instrumentation_status` returns them as `coverage.build_diagnostics` from the service's
+  latest resource, and keeps `build_diagnostics_unavailable` only where no report came, saying whether the package ran.
+  A remote agent reads the build's message and the minimal change it names without `dotnet build` (goal 1). Not
+  carried: `NAMI003` (nami does not export), `NAMI004` (no binary) and other projects of the solution. Proved under the
+  JIT and native by `InstrumentationBuildReportTests`; a real application and MSBuild for .NET Framework are not
+  measured yet.
 
 ## What does not work, or nobody has tried
 
@@ -225,9 +236,9 @@ Keep the three distribution paths separate so documentation, templates, and prod
    Three facts bound the design: code that is already published native gets no new interceptor without a new build;
    the PRD keeps the analysis tools read-only; and nami may run on another machine than the code, so it diagnoses
    coverage gaps and names the minimal change while the agent or developer edits locally. Slice 1 shipped in PR #56
-   (see "What works" above and [specs/agent-tools.md](specs/agent-tools.md)). Build-time `NAMI001`–`NAMI003` and `NAMI005` over OTLP
-   (Fork 4, Option B in [specs/agent-tools.md](specs/agent-tools.md)) is the first candidate after Sunday, because the
-   directory connector is remote-only and its users never see build diagnostics; decide it then, not now.
+   (see "What works" above and [specs/agent-tools.md](specs/agent-tools.md)). Fork 4, Option B, the build's diagnostics
+   over OTLP, shipped on 2026-12-21 (under "What works"). Open next: the diagnostics of a solution's other projects,
+   and a trial on `ANcpLua/Paperless` that reads `coverage.build_diagnostics` from a real build.
 2. ~~**A package, with a version between generator and library.**~~ Done on 2026-12-16 (local pack, not published to
    nuget.org yet): `Nami.Instrumentation` packs library, generator, `buildTransitive/Nami.Instrumentation.targets` and
    `README.md`; `samples/Nami.Uninstrumented` and the instrumentation tests consume the `.nupkg`; mismatched generator

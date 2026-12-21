@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Diagnostics.Metrics;
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Microsoft.Extensions.Configuration;
@@ -23,6 +24,11 @@ public static class NamiInstrumentation
 {
     private const string ProtocolVariable = "OTEL_EXPORTER_OTLP_PROTOCOL";
     private const string LogsExporterVariable = "OTEL_LOGS_EXPORTER";
+
+    // The runtime settings the package's targets write after the compile (NamiBuildDiagnostics), and their separator.
+    private const string BuildDiagnosticCountSetting = "Nami.Instrumentation.BuildDiagnosticCount";
+    private const string BuildDiagnosticsSetting = "Nami.Instrumentation.BuildDiagnostics";
+    private const char BuildDiagnosticSeparator = '\u001e';
     private static readonly EventId s_unhandledExceptionEvent = new(0, "exception");
 
     /// <summary>How long a process that is ending waits for a collector that does not answer.</summary>
@@ -160,6 +166,24 @@ public static class NamiInstrumentation
     private static bool IsInternalMeter(string name) =>
         name.StartsWith("Private.InternalDiagnostics.", StringComparison.Ordinal);
 
+    /// <summary>
+    ///     Who exports, and what the application's build said about nami's coverage: <c>telemetry.distro.*</c> name this
+    ///     package, and the two runtime settings that buildTransitive/Nami.Instrumentation.targets writes from the
+    ///     compiler's error log become <c>nami.build.diagnostic.count</c> and <c>nami.build.diagnostics</c> (registry/source/nami).
+    ///     Without the count the build left no report, and no <c>nami.build.*</c> attribute is set: a reader tells "the build
+    ///     reported none" (a count of 0) from "nothing was reported" (no count).
+    /// </summary>
+    private static IEnumerable<KeyValuePair<string, object>> BuildReport()
+    {
+        yield return new KeyValuePair<string, object>("telemetry.distro.name", "Nami.Instrumentation");
+        yield return new KeyValuePair<string, object>("telemetry.distro.version", BuildVersion.ProductVersion);
+        if (AppContext.GetData(BuildDiagnosticCountSetting)?.ToString() is not { } text ||
+            !long.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var count)) yield break;
+        yield return new KeyValuePair<string, object>("nami.build.diagnostic.count", count);
+        if (AppContext.GetData(BuildDiagnosticsSetting)?.ToString() is { Length: > 0 } diagnostics)
+            yield return new KeyValuePair<string, object>("nami.build.diagnostics", diagnostics.Split(BuildDiagnosticSeparator));
+    }
+
     /// <summary>Flushes what is still queued and stops listening. Runs at process exit; a second call does nothing.</summary>
     public static void Stop()
     {
@@ -190,6 +214,7 @@ public static class NamiInstrumentation
         builder.ConfigureResource(resource => resource.Clear()
                 .AddTelemetrySdk()
                 .AddService(serviceName, serviceVersion: serviceVersion)
+                .AddAttributes(BuildReport())
                 .AddEnvironmentVariableDetector())
             .WithTracing(static tracing => tracing.AddSource("*"))
             .WithMetrics(static metrics => metrics.AddMeter("*")

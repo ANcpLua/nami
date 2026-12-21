@@ -397,7 +397,7 @@ export const InstrumentationStatusResultJson = {
   toJson: (value: Model.InstrumentationStatusResult): Json.InstrumentationStatusResult => convert(value, InstrumentationStatusResultShape, true) as Json.InstrumentationStatusResult,
   fromJson: (value: Json.InstrumentationStatusResult): Model.InstrumentationStatusResult => convert(value, InstrumentationStatusResultShape, false) as Model.InstrumentationStatusResult,
 };
-const ProjectedServiceCoverageShape: Shape = { fields: [["service", "service", "string"], ["scopeCount", "scope_count", "number"], ["signals", "signals", { array: () => SignalStatusShape }], ["resourceSdks", "resource_sdks", { array: () => ObservedSdkShape }], ["resourceSdksTruncated", "resource_sdks_truncated", "boolean"], ["scopes", "scopes", { array: () => ObservedScopeShape }], ["coverageLimits", "coverage_limits", { array: () => CoverageLimitShape }]] };
+const ProjectedServiceCoverageShape: Shape = { fields: [["service", "service", "string"], ["scopeCount", "scope_count", "number"], ["signals", "signals", { array: () => SignalStatusShape }], ["resourceSdks", "resource_sdks", { array: () => ObservedSdkShape }], ["resourceSdksTruncated", "resource_sdks_truncated", "boolean"], ["scopes", "scopes", { array: () => ObservedScopeShape }], ["buildDiagnostics", "build_diagnostics", () => BuildDiagnosticsShape], ["coverageLimits", "coverage_limits", { array: () => CoverageLimitShape }]] };
 export const ProjectedServiceCoverageJson = {
   toJson: (value: Model.ProjectedServiceCoverage): Json.ProjectedServiceCoverage => convert(value, ProjectedServiceCoverageShape, true) as Json.ProjectedServiceCoverage,
   fromJson: (value: Json.ProjectedServiceCoverage): Model.ProjectedServiceCoverage => convert(value, ProjectedServiceCoverageShape, false) as Model.ProjectedServiceCoverage,
@@ -412,12 +412,22 @@ export const ObservedScopeJson = {
   toJson: (value: Model.ObservedScope): Json.ObservedScope => convert(value, ObservedScopeShape, true) as Json.ObservedScope,
   fromJson: (value: Json.ObservedScope): Model.ObservedScope => convert(value, ObservedScopeShape, false) as Model.ObservedScope,
 };
+const BuildDiagnosticsShape: Shape = { fields: [["observedAt", "observed_at", "string"], ["instrumentationVersion", "instrumentation_version", "string"], ["count", "count", "number"], ["diagnostics", "diagnostics", { array: () => BuildDiagnosticShape }]] };
+export const BuildDiagnosticsJson = {
+  toJson: (value: Model.BuildDiagnostics): Json.BuildDiagnostics => convert(value, BuildDiagnosticsShape, true) as Json.BuildDiagnostics,
+  fromJson: (value: Json.BuildDiagnostics): Model.BuildDiagnostics => convert(value, BuildDiagnosticsShape, false) as Model.BuildDiagnostics,
+};
+const BuildDiagnosticShape: Shape = { fields: [["id", "id", "string"], ["location", "location", "string"], ["level", "level", "string"], ["message", "message", "string"]] };
+export const BuildDiagnosticJson = {
+  toJson: (value: Model.BuildDiagnostic): Json.BuildDiagnostic => convert(value, BuildDiagnosticShape, true) as Json.BuildDiagnostic,
+  fromJson: (value: Json.BuildDiagnostic): Model.BuildDiagnostic => convert(value, BuildDiagnosticShape, false) as Model.BuildDiagnostic,
+};
 const CoverageLimitShape: Shape = { fields: [["kind", "kind", "unknown"], ["signal", "signal", { union: [{ literal: "traces" }, { literal: "metrics" }, { literal: "logs" }] }], ["message", "message", "string"]] };
 export const CoverageLimitJson = {
   toJson: (value: Model.CoverageLimit): Json.CoverageLimit => convert(value, CoverageLimitShape, true) as Json.CoverageLimit,
   fromJson: (value: Json.CoverageLimit): Model.CoverageLimit => convert(value, CoverageLimitShape, false) as Model.CoverageLimit,
 };
-const ServiceCoverageShape: Shape = { fields: [["service", "service", "string"], ["scopeCount", "scope_count", "number"], ["signals", "signals", { array: () => SignalStatusShape }], ["resourceSdks", "resource_sdks", { array: () => ObservedSdkShape }], ["resourceSdksTruncated", "resource_sdks_truncated", "boolean"], ["scopes", "scopes", { array: () => ObservedScopeShape }], ["coverageLimits", "coverage_limits", { array: () => CoverageLimitShape }]] };
+const ServiceCoverageShape: Shape = { fields: [["service", "service", "string"], ["scopeCount", "scope_count", "number"], ["signals", "signals", { array: () => SignalStatusShape }], ["resourceSdks", "resource_sdks", { array: () => ObservedSdkShape }], ["resourceSdksTruncated", "resource_sdks_truncated", "boolean"], ["scopes", "scopes", { array: () => ObservedScopeShape }], ["buildDiagnostics", "build_diagnostics", () => BuildDiagnosticsShape], ["coverageLimits", "coverage_limits", { array: () => CoverageLimitShape }]] };
 export const ServiceCoverageJson = {
   toJson: (value: Model.ServiceCoverage): Json.ServiceCoverage => convert(value, ServiceCoverageShape, true) as Json.ServiceCoverage,
   fromJson: (value: Json.ServiceCoverage): Model.ServiceCoverage => convert(value, ServiceCoverageShape, false) as Model.ServiceCoverage,

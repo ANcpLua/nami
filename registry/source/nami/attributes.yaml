@@ -56,3 +56,28 @@ attributes:
       Lets equal tool calls be grouped without comparing
       `gen_ai.tool.call.arguments`.
     examples: ["sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"]
+  - key: nami.build.diagnostic.count
+    type: int
+    stability: development
+    brief: >
+      How many diagnostics of nami's instrumentation analyzer the build of the
+      service reported (NAMI001 to NAMI005).
+    note: >
+      Set on the resource by `Nami.Instrumentation` from the compiler's error log
+      of the application project. `0` means the build reported none; a resource
+      without this key carries no report, which is not the same.
+    examples: [0, 2]
+  - key: nami.build.diagnostics
+    type: string[]
+    stability: development
+    brief: >
+      The diagnostics of nami's instrumentation analyzer that the build of the
+      service reported, as the compiler printed them.
+    note: >
+      Each entry reads `<file>(<line>,<column>): <level> <id>: <message>`, with
+      the file relative to the project directory, or `<level> <id>: <message>`
+      without a location. At most 10 entries of at most 512 characters each,
+      ordered by file, line, column and id; `nami.build.diagnostic.count` gives
+      the total. Suppressed diagnostics are left out.
+    examples:
+      - ["Program.cs(12,5): warning NAMI005: Logs not reported by nami: a LoggerFactory made with new keeps the providers it is given. Make it with LoggerFactory.Create, or take it from a host"]

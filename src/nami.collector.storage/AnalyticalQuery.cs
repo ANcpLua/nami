@@ -261,7 +261,20 @@ internal sealed record InstrumentationStatusQueryResult(
     IReadOnlyList<ObservedSdkCandidate> ResourceSdks,
     bool ResourceSdksTruncated,
     long EvidenceCount,
-    IReadOnlyList<SignalActivity>? FilteredSignals = null);
+    IReadOnlyList<SignalActivity>? FilteredSignals = null,
+    BuildReportCandidate? BuildReport = null);
+
+/// <summary>
+///     What the service's latest resource before the snapshot says about its build: <c>telemetry.distro.*</c> and the
+///     build report <c>Nami.Instrumentation</c> puts on it (<c>nami.build.diagnostic.count</c>, <c>nami.build.diagnostics</c>).
+///     <see cref="Count" /> is null when the resource carries no report.
+/// </summary>
+internal sealed record BuildReportCandidate(
+    ulong ObservedUnixNano,
+    string? DistroName,
+    string? DistroVersion,
+    long? Count,
+    IReadOnlyList<string> Entries);
 
 internal sealed record UnknownServiceResult(string Service, IReadOnlyList<string> KnownServices);
 

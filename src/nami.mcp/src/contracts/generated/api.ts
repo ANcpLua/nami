@@ -585,6 +585,7 @@ export interface ProjectedServiceCoverage {
   "resourceSdks"?: ObservedSdk[];
   "resourceSdksTruncated"?: boolean;
   "scopes"?: ObservedScope[];
+  "buildDiagnostics"?: BuildDiagnostics;
   "coverageLimits"?: CoverageLimit[];
 }
 
@@ -606,6 +607,20 @@ export interface ObservedScope {
   "sampleNames"?: string[];
 }
 
+export interface BuildDiagnostics {
+  "observedAt": string;
+  "instrumentationVersion"?: string;
+  "count": number;
+  "diagnostics": BuildDiagnostic[];
+}
+
+export interface BuildDiagnostic {
+  "id": string;
+  "location"?: string;
+  "level": string;
+  "message": string;
+}
+
 export interface CoverageLimit {
   "kind": CoverageLimitKind;
   "signal"?: "traces" | "metrics" | "logs";
@@ -619,6 +634,7 @@ export interface ServiceCoverage {
   "resourceSdks": ObservedSdk[];
   "resourceSdksTruncated"?: boolean;
   "scopes": ObservedScope[];
+  "buildDiagnostics"?: BuildDiagnostics;
   "coverageLimits": CoverageLimit[];
 }
 

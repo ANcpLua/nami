@@ -10,4 +10,46 @@
     <CompilerVisibleProperty Include="IsTestProject"/>
     <CompilerVisibleProperty Include="IsTestingPlatformApplication"/>
   </ItemGroup>
+
+  <!--
+    What the build says about nami's coverage travels with nami's export (docs/specs/agent-tools.md, Fork 4 B): an agent
+    that reads nami over a remote connector never sees the build's output. The compiler writes its diagnostics to an
+    error log; after the compile, NamiBuildDiagnostics reads the NAMI ones from it and hands them to the application as
+    two runtime settings, which NamiInstrumentation.Start puts on the resource (nami.build.diagnostic.count,
+    nami.build.diagnostics). A runtime setting reaches runtimeconfig.json under the JIT and is compiled into the binary
+    under NativeAOT (ILC's runtime knobs); both read it with AppContext.GetData. Only where nami exports from an
+    application: an executable, with NamiExport not false, and a test project only with NamiExport true.
+  -->
+  <UsingTask TaskName="NamiBuildDiagnostics"
+             TaskFactory="RoslynCodeTaskFactory"
+             AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <Task>
+      <Code Type="Class" Language="cs" Source="$(MSBuildThisFileDirectory)NamiBuildDiagnostics.cs.txt"/>
+    </Task>
+  </UsingTask>
+
+  <Target Name="_NamiPrepareBuildDiagnostics" BeforeTargets="CoreCompile" Condition="'$(DesignTimeBuild)' != 'true'">
+    <PropertyGroup>
+      <_NamiReportsBuild Condition="('$(OutputType)' == 'Exe' or '$(OutputType)' == 'WinExe') and '$(NamiExport)' != 'false' and
+                                    ('$(NamiExport)' == 'true' or ('$(IsTestProject)' != 'true' and '$(IsTestingPlatformApplication)' != 'true'))">true</_NamiReportsBuild>
+      <!-- A log the project names is read as it is; otherwise nami asks for one in the intermediate folder. -->
+      <ErrorLog Condition="'$(_NamiReportsBuild)' == 'true' and '$(ErrorLog)' == ''">$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'nami.sarif')),version=2.1</ErrorLog>
+    </PropertyGroup>
+    <ItemGroup Condition="'$(_NamiReportsBuild)' == 'true'">
+      <!-- A missing log makes the compile run again, so an up-to-date build still has its report. -->
+      <CustomAdditionalCompileOutputs Include="$([System.Text.RegularExpressions.Regex]::Replace('$(ErrorLog)', ',version=.*$', ''))"/>
+    </ItemGroup>
+  </Target>
+
+  <Target Name="_NamiReadBuildDiagnostics" AfterTargets="CoreCompile" Condition="'$(_NamiReportsBuild)' == 'true'">
+    <NamiBuildDiagnostics ErrorLog="$(ErrorLog)" ProjectDirectory="$(MSBuildProjectDirectory)">
+      <Output TaskParameter="Count" PropertyName="_NamiBuildDiagnosticCount"/>
+      <Output TaskParameter="Diagnostics" PropertyName="_NamiBuildDiagnostics"/>
+    </NamiBuildDiagnostics>
+    <ItemGroup Condition="'$(_NamiBuildDiagnosticCount)' != ''">
+      <RuntimeHostConfigurationOption Include="Nami.Instrumentation.BuildDiagnosticCount" Value="$(_NamiBuildDiagnosticCount)"/>
+      <RuntimeHostConfigurationOption Include="Nami.Instrumentation.BuildDiagnostics" Value="$(_NamiBuildDiagnostics)"
+                                      Condition="'$(_NamiBuildDiagnostics)' != ''"/>
+    </ItemGroup>
+  </Target>
 </Project>

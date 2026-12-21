@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Nami.Api.Contracts;
 using Nami.Api.Contracts.Tools;
 using Nami.Collector.Storage;
@@ -8,10 +9,10 @@ namespace Nami.Tools;
 ///     Builds the <c>instrumentation_status</c> answer for one service: per-signal activity, observed telemetry SDKs,
 ///     deterministically ordered instrumentation scopes, and Goal-2 machine-readable <c>coverage_limits</c>.
 /// </summary>
-internal static class InstrumentationStatusTool
+internal static partial class InstrumentationStatusTool
 {
-    private const string BuildDiagnosticsUnavailableMessage =
-        "For .NET applications using Nami.Instrumentation, compile-time diagnostics NAMI001-NAMI005 exist in MSBuild output and are not carried over OTLP; run dotnet build in the application repository to inspect them.";
+    /// <summary>The most build diagnostics one answer lists (the contract's maxItems); the count gives the total.</summary>
+    private const int MaxBuildDiagnostics = 10;
 
     private static readonly string[] s_allSignals = ["traces", "metrics", "logs"];
 
@@ -118,11 +119,13 @@ internal static class InstrumentationStatusTool
             }
         }
 
-        limits.Add(new CoverageLimit
-        {
-            Kind = CoverageLimitKind.BuildDiagnosticsUnavailable,
-            Message = BuildDiagnosticsUnavailableMessage
-        });
+        var buildDiagnostics = BuildDiagnosticsOf(query.BuildReport);
+        if (buildDiagnostics is null)
+            limits.Add(new CoverageLimit
+            {
+                Kind = CoverageLimitKind.BuildDiagnosticsUnavailable,
+                Message = BuildDiagnosticsUnavailableMessage(query.Service, query.BuildReport)
+            });
 
         var scopes = new List<ObservedScope>(orderedScopes.Count);
         foreach (var scope in orderedScopes)
@@ -160,6 +163,7 @@ internal static class InstrumentationStatusTool
             ResourceSdks = sdks,
             ResourceSdksTruncated = query.ResourceSdksTruncated ? true : null,
             Scopes = scopes,
+            BuildDiagnostics = buildDiagnostics,
             CoverageLimits = limits
         };
 
@@ -172,6 +176,50 @@ internal static class InstrumentationStatusTool
             Single: true,
             PagedArrayMember: "scopes");
     }
+
+    /// <summary>
+    ///     The build report of the service's latest resource, or null when it carries none. An entry that does not read
+    ///     <c>file(line,column): level id: message</c> or <c>level id: message</c> is left out; the count, which is the
+    ///     sender's, still says how many there were.
+    /// </summary>
+    private static BuildDiagnostics? BuildDiagnosticsOf(BuildReportCandidate? report)
+    {
+        if (report?.Count is not { } count) return null;
+        var diagnostics = new List<BuildDiagnostic>(Math.Min(report.Entries.Count, MaxBuildDiagnostics));
+        foreach (var entry in report.Entries)
+        {
+            if (diagnostics.Count == MaxBuildDiagnostics) break;
+            if (BuildDiagnosticEntry().Match(entry) is not { Success: true } match) continue;
+            diagnostics.Add(new BuildDiagnostic
+            {
+                Id = match.Groups["id"].Value,
+                Location = match.Groups["location"].Success ? match.Groups["location"].Value : null,
+                Level = match.Groups["level"].Value,
+                Message = match.Groups["message"].Value
+            });
+        }
+
+        return new BuildDiagnostics
+        {
+            ObservedAt = ToolDispatcher.Timestamp(report.ObservedUnixNano),
+            InstrumentationVersion = report.DistroName == "Nami.Instrumentation" ? report.DistroVersion : null,
+            Count = Math.Max(count, diagnostics.Count),
+            Diagnostics = diagnostics
+        };
+    }
+
+    // Goal 2: say which of the two it is, a package that did not report or no package at all.
+    private static string BuildDiagnosticsUnavailableMessage(string service, BuildReportCandidate? report) =>
+        "For .NET applications using Nami.Instrumentation, the build reports NAMI001-NAMI005 on the resource " +
+        "(nami.build.diagnostic.count, nami.build.diagnostics), and the latest resource of " + service + " carries no such report: " +
+        (report?.DistroName == "Nami.Instrumentation"
+            ? $"it runs Nami.Instrumentation {report.DistroVersion}, built by a version from before build reports or without a readable compiler error log."
+            : "it is not exported by Nami.Instrumentation, or by a version from before build reports, or the application exports through its own OpenTelemetry setup (NAMI003).") +
+        " Run dotnet build in the application repository to inspect them.";
+
+    /// <summary>One entry of <c>nami.build.diagnostics</c>, as the compiler prints a diagnostic.</summary>
+    [GeneratedRegex(@"^(?:(?<location>.+?\(\d+,\d+\)): )?(?<level>warning|error|info) (?<id>NAMI\d{3}): (?<message>.*)$", RegexOptions.Singleline | RegexOptions.CultureInvariant)]
+    private static partial Regex BuildDiagnosticEntry();
 
     // Under a filter the last-seen time of spans and metric series is an event time; only the unfiltered signal has
     // its receipt time. Late or clock-skewed records therefore look silent without having failed to arrive.

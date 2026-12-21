@@ -56,7 +56,7 @@ Generated from the pinned Weaver registry (`https://ancplua.github.io/nami/schem
 | [`mcp`](mcp.md) | 4 | 0 | 4 | 0 | 0 | 2 |
 | [`message`](message.md) | 4 | 0 | 0 | 0 | 0 | 0 |
 | [`messaging`](messaging.md) | 49 | 0 | 10 | 0 | 5 | 6 |
-| [`nami`](nami.md) | 6 | 0 | 5 | 0 | 0 | 0 |
+| [`nami`](nami.md) | 8 | 0 | 5 | 0 | 0 | 0 |
 | [`net`](net.md) | 15 | 0 | 0 | 0 | 0 | 0 |
 | [`network`](network.md) | 25 | 8 | 0 | 0 | 0 | 0 |
 | [`nfs`](nfs.md) | 2 | 0 | 16 | 0 | 0 | 0 |
@@ -97,6 +97,6 @@ Generated from the pinned Weaver registry (`https://ancplua.github.io/nami/schem
 | [`vcs`](vcs.md) | 21 | 0 | 10 | 0 | 0 | 0 |
 | [`webengine`](webengine.md) | 3 | 0 | 0 | 0 | 0 | 0 |
 
-Total attributes: 1032; stable and not deprecated: 126.
+Total attributes: 1034; stable and not deprecated: 126.
 Total metrics: 598; stable and not deprecated: 53.
 Total events: 27; spans: 45.

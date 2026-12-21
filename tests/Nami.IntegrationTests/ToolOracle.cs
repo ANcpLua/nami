@@ -566,16 +566,17 @@ internal static class ToolOracle
             BuildSignalScopes("logs", groups, includeInstruments: false);
         }
 
-        if (signal is null && !hasFilters && examined == 0)
-        {
-            var latest = snapshot.Resources
-                .Where(r => r.ServiceName == service && r.ObservedUnixNano < endNano)
-                .OrderByDescending(static r => r.ObservedUnixNano)
-                .ThenByDescending(static r => r.SequenceNumber)
-                .FirstOrDefault();
-            if (latest is not null && DuckDbStore.TryExtractSdkFromResourceJson(latest.AttributesJson) is { } sdk)
-                sdks.Observe(sdk, 0);
-        }
+        // The latest resource before the snapshot: the build report whatever the window and filters, and the SDK
+        // fallback only unfiltered on an empty window.
+        var latest = snapshot.Resources
+            .Where(r => r.ServiceName == service && r.ObservedUnixNano < endNano)
+            .OrderByDescending(static r => r.ObservedUnixNano)
+            .ThenByDescending(static r => r.SequenceNumber)
+            .FirstOrDefault();
+        var buildReport = latest is null ? null : DuckDbStore.ReadBuildReport(latest.AttributesJson, latest.ObservedUnixNano);
+        if (signal is null && !hasFilters && examined == 0 && latest is not null &&
+            DuckDbStore.TryExtractSdkFromResourceJson(latest.AttributesJson) is { } latestSdk)
+            sdks.Observe(latestSdk, 0);
 
         List<SignalActivity>? filteredSignals = null;
         if (hasFilters)
@@ -621,6 +622,6 @@ internal static class ToolOracle
         var handle = new SnapshotHandle(snapshot.Id, snapshot.ProjectId, snapshot.CapturedAt, snapshot.Signals, 0);
         return InstrumentationStatusTool.RunFromQuery(
             new InstrumentationStatusQueryResult(handle, service, signal, scopePrefix, scopes, orderedSdks,
-                sdksTruncated, examined, filteredSignals), window);
+                sdksTruncated, examined, filteredSignals, buildReport), window);
     }
 }
