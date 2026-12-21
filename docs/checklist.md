@@ -117,7 +117,9 @@ the order of work in [decision 0001](decisions/0001-remote-connector-and-who-pay
       ([decision 0003](decisions/0003-the-listing-is-a-capped-hosted-service.md)).
 - [ ] A skills-only plugin bundle that points at the same server and is submitted with the
       listing: skills and metadata for agents to build, run, inspect and query the stack within
-      their authorized scope.
+      their authorized scope. The investigation playbook `nami-debug` does not wait for it: since
+      2026-12-21 the server serves it as an MCP skill
+      ([agent-tools.md](specs/agent-tools.md), "Playbook / skills").
 - [ ] Prove ten-tool schemas, errors, freshness, bounds and annotations from those Claude
       clients (D1). Local MCP fixtures are existing evidence, not hosted acceptance.
 - [ ] Record unavailable credentials, deployment and host review as remaining external proof.

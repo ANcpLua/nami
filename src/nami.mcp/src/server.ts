@@ -5,6 +5,7 @@ import type { ContractDefinitions } from "./contracts/generated/definitions.js";
 import schemas from "./contracts/generated/contract-schemas.json" with { type: "json" };
 import { CONTRACT_REVISION, PRODUCT_VERSION, TOOLS } from "./contracts/generated/manifest.js";
 import { EngineError, type Engine } from "./engine.js";
+import { skills } from "./skills.js";
 
 // One engine accepts a tool's arguments and names the constraint that refused them. The input schemas use only
 // keywords that mean the same in every JSON Schema draft; the first failed constraint is the one reported.
@@ -117,7 +118,9 @@ export function createServer(engine: Engine, credential: string | null = null): 
       + "Before writing or fixing OpenTelemetry names, call conventions_check and check its specifications age (and changes_url when superseded or check_upstream). "
       + "For .NET applications using Nami.Instrumentation, build-time diagnostics (NAMI001-NAMI005) do not travel over OTLP; run dotnet build in the application repository to inspect them, then rebuild and re-check instrumentation_status on a fresh snapshot.",
     cacheHints: { "server/discover": { ttlMs: 3600000, cacheScope: "public" },
-      "tools/list": { ttlMs: 3600000, cacheScope: "public" } }, maxToolInputElements: 32768
+      "tools/list": { ttlMs: 3600000, cacheScope: "public" } }, maxToolInputElements: 32768,
+    // The full playbook behind the summary above, as the MCP skill nami-debug (skills.ts).
+    extensions: [skills]
   });
   const answer = (
     name: string,

@@ -55,8 +55,11 @@ aggregating parallel `registry-and-contracts`, `warnings`, `tests-unit-integrati
 and merges a pull request onto `main` automatically when they are green. Path filtering
 runs in `changes`: the four code jobs are skipped only when every changed path matches `docs/*`
 (excluding `docs/semconv/*`, which still runs them), `README.md`, `CLAUDE.md`, `GEMINI.md`,
-`LICENSE`, `.agents/*`, `.claude/*`, `skills/*`, or `.github/workflows/container.yml`, while
+`LICENSE`, `.agents/*`, `.claude/*`, or `.github/workflows/container.yml`, while
 `workflow_dispatch`, empty diffs, and pushes with an empty or zero `before` SHA always run them.
+`skills/*` was on that list until 2026-12-21; since then `nami-mcp` compiles `skills/nami-debug/SKILL.md` into
+itself and serves it as an MCP skill, and `McpSkillTests` checks it, so a change there runs the code jobs and,
+in `container.yml`, builds the image.
 [Decision 0004](decisions/0004-nami-serves-claude-only.md) (forbidding that record's banned vendor
 prefix at the start of a name in non-binary tracked or non-ignored untracked files, exempting only
 the decision record and `tests/Nami.IntegrationTests/AntVariableNameTests.cs`) is enforced on pull

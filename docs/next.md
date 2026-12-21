@@ -155,6 +155,15 @@ Alexander prefers a plain list of what works, what does not and what nobody has 
   SDK recency cap, and `WindowSpec.ResolveStart` overflow (PR #61 `5015a61`, PR #63 `40746e1`); test helpers were
   deduplicated and legacy `CollectionAssert` calls migrated to MSTest 4.5 `Assert.AreSequenceEqual` in PR #64
   (`0085ed1`).
+- The investigation playbook ships inside nami (2026-12-21): `nami-mcp` serves
+  [skills/nami-debug/SKILL.md](../skills/nami-debug/SKILL.md) as the MCP skill `nami-debug` through the Skills extension
+  (`io.modelcontextprotocol/skills`, SEP-2640, `@modelcontextprotocol/server` `2.6.0`), compiled into the binary from that
+  one file by `src/nami.mcp/src/skills.ts`. Every client of the server gets it, a remote connector user who installs no
+  plugin included (goals 1 and 5); MCP `instructions` stays the short summary. `McpSkillTests` checks over stdio and
+  HTTP that `skills/list` names it and that the served file equals the repository's byte for byte. Measured the same day
+  with Claude Code `2.1.353` over stdio against a locally built `nami-mcp`: an interactive session called `skills/list`,
+  listed `/nami:nami-debug` in the `/` menu and read `skill://nami-debug/SKILL.md` when it was invoked; `claude -p`
+  called `resources/list` and `tools/list` but not `skills/list`, and its `init` event listed no nami skill.
 
 ## What does not work, or nobody has tried
 
