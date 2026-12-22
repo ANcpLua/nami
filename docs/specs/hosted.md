@@ -185,7 +185,8 @@ the next round stores it, or the stop when it is a clean one.
 
 **A use and the round cannot both win.** Each takes the project's count and replaces it whole, and the slower of two decides again on what
 the faster one left. The round decides about a project when its turn comes, not once for all at its start. After a use of the read
-key it leaves the project alone; once the deletion has begun, both keys open nothing. Deleting by the read key is not bound by any of this.
+key it leaves the project alone; once the deletion has begun, both keys open nothing, and an export
+that was let in before and waited meanwhile is refused. Deleting by the read key is not bound by any of this.
 
 ## What nami keeps about a person
 
@@ -318,7 +319,7 @@ many calls of the same project run.
   hard stop, a date that jumps by 60 days in both directions, a store without a note of its time, a gap that a hard stop follows at once, two gaps
   days apart, one before and one after the clock was set back, a gap and a use that could not be written before a clean stop; the month, unused projects, a project that is refused every day for a month, a
   forgotten program for 90 days, a use while the round deletes another project, a use right before a stop, the writes of a day, a deletion that
-  a stop interrupted, every table empty after a deletion, the month's bytes, the services, the ceiling of the store, the share of processor time.
+  a stop interrupted, one that fails while the round goes on, an export that waited during one, every table empty after a deletion, the month's bytes, the services, the ceiling of the store, the share of processor time.
 - Without a test of their own: the 10 seconds of a call, the 8 MiB of an export in this mode (the bound itself is tested in
   `StoredSizeBoundTests`), and the limit of the heap, which `hosted_cost.py` met five times without the engine ending.
 - `SignInClockTests` covers the 20 sign-ins of a project and that addresses are forgotten.

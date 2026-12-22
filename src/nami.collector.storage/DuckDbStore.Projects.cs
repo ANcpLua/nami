@@ -195,8 +195,16 @@ internal sealed partial class DuckDbStore
         {
             // Decided when its turn comes: somebody may have come back while the round deleted another one.
             if (!projects.Ends(project)) continue;
-            await DeleteProjectAsync(project, ct).ConfigureAwait(false);
-            deleted++;
+            try
+            {
+                await DeleteProjectAsync(project, ct).ConfigureAwait(false);
+                deleted++;
+            }
+            catch (Exception error) when (error is not (OperationCanceledException or ObjectDisposedException))
+            {
+                // Its keys open nothing any more, and the next round goes on with it. What the others wait for does not wait for it.
+                DuckDbStoreLog.ProjectNotDeleted(_logger, error);
+            }
         }
 
         if (deleted > 0) await CheckpointAsync(ct).ConfigureAwait(false);
