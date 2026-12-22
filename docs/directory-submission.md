@@ -1,0 +1,501 @@
+# Claude Directory submission
+
+The map of nami's submission to the Claude Directory: what the developer portal (claude.ai/directory/manage) asks, what
+Anthropic's pages demand beyond it, and where nami stands. [Section 8](#8-nami-against-the-forms) is the table to work
+from, [section 10](#10-what-only-alexander-can-do) lists what waits for Alexander.
+
+- **The forms** (sections 1 to 5) were captured on 26 and 27 November 2026 from screenshots of the portal, in an account on
+  a paid plan. They have not been captured again since.
+- **The documentation** (sections 6 and 7) was read on 26 November 2026 and the pages that decide something again on
+  22 December 2026; [the list](#pages-read) says which.
+- **nami's state** (section 8) is that of 22 December 2026, with nami's own sign-in and the changes to the tools of that day.
+
+**How to read this.** Treat the portal like a compiler. The last step of each form lists every unmet requirement, and a
+submission is ready when that list is empty. Field names, options and error texts are the portal's own wording. Where the
+portal and the documentation disagree, the portal is right; section 6 lists the differences. If the portal has changed,
+update this file and its dates.
+
+**Not captured.** Step 2 (Content) of the connector form with a server connected, and everything a form shows only after a
+source validates. The collapsed panel "Before you validate: what the checks look for" on the plugin form's Source step;
+section 7 has the documentation's version of it.
+
+## 1. Where the forms are
+
+- Claude app, sidebar: **Plugins**. Its **Add** menu has Create with Claude, Create a plugin, Upload plugin and Add marketplace (section 5).
+- Developer portal: **Submissions**, then **Submit new**, then "What would you like to submit?"
+- **Plugin bundle**: "A hosted collection of files, served from a GitHub repository. It can include skills, commands, agents, hooks, and MCP servers."
+- **MCP connector**: "One remote MCP server, which can be listed by itself with its own controls and metrics. MCP connectors can also be linked to Plugin bundles."
+- "Everything in the Claude Directory is called a plugin, whether it's a full bundle or a single MCP connector."
+- A form's entries are "Kept in this tab until you close it".
+
+## 2. Organization status: Community or Verified
+
+Submissions page, panel **Verified status**. This organization: **Community** when the panel was captured. Since then it has
+proven a domain, `otel.cc` (DNS TXT record), and asked for Verified on 14 December 2026; the request was open on
+22 December 2026.
+
+- "Verified means Anthropic knows your organization is a real company. It is about who you are, not a test of your plugins."
+- "To request Verified you need": **A paid plan** and **A proven domain**, both met (22 December 2026).
+- "A person at Anthropic then reviews your request. They check that your legal name and website match your domain, and that in the past 12 months none of your listings was taken down and no rejection was upheld on appeal."
+- **Ownership proof**: "Show that a domain or a server belongs to your organization."
+
+| Proof | Portal's words | State |
+| --- | --- | --- |
+| Domain | "Add a DNS TXT record to a domain your organization owns." Button: Prove a domain | available |
+| MCP server card | "A code in the JSON file a server publishes about itself." | Not available yet |
+| Review by Anthropic | "A check by a person at Anthropic, for a server that a domain or an MCP server card can't prove." | Not available yet |
+
+Panel **What Verified gives you** (captured 27 November 2026):
+
+- "Permission to ship plugins that run code on the user's machine, such as command hooks and local MCP servers"
+- "The Verified badge on all your plugins"
+- "Custom icons on your plugins"
+- "Plugin names that use your own brand, which the usual naming rules would block"
+
+"Anthropic sets the Verified label on an MCP server's listing separately from your organization's status. A custom icon and images, URL patterns, and default catalog placement for an MCP server come with that label."
+
+"Anthropic can remove Verified, and gives the reason when it does. Your plugins then stay live as community plugins, and you can appeal."
+
+Below the panel, **Your cases**: "Verified requests and appeals from your organization show here."
+
+So two different things carry the word Verified:
+
+- **The organization's status** is requested, as above. It governs plugin bundles: whether a bundle may run code on the user's machine, the badge, custom icons and own-brand names. The plugin form's Source step adds: "Only Verified organizations can submit a plugin that includes a mod".
+- **The label on a connector's listing** cannot be requested. Every connector is scanned and listed as Community; Anthropic may then escalate a listing to a review in which a person tests each tool. (Documentation: "Connector verification".) A custom icon and images, URL patterns and default catalog placement come with this label, not with the organization's status.
+
+The Plugins page in the Claude app has the tabs All, Connectors and Skills, and a filter with the two values Verified and Community.
+
+## 3. MCP connector form (7 steps)
+
+Steps: Source, Content, Listing, Test & launch, Data handling, Compliance, Review and submit. Note on the first step: "This form is for remote MCP servers only. Local MCP servers can be distributed inside plugins, but may not be supported in every Claude product."
+
+### Step 1: Source
+
+"Connect the server you want listed, then tell us how people sign in to it."
+
+| Field | Required | Portal's rule |
+| --- | --- | --- |
+| Server connection | yes | "Connect your MCP server as a custom connector so the URL and tool list can be verified at submission time." Button **Add custom connector** (dialog in section 5). "A connector you add here stays in Settings → Connectors until you remove it." |
+| Captured tool list | yes | Read from the connected server. |
+| URL configuration | default set | **Everyone uses the same URL** (default). **Multiple URLs**: "Users pick from a fixed list of URLs (e.g. regional endpoints)." **URL pattern**: "Users enter their own URL matching a regex (e.g. per-tenant subdomain)." **Per-customer URL**: "Each customer's URL differs by one part, like a subdomain or org id (e.g. Salesforce My Domain)." |
+| Authentication requirement | default set | **Always required** (default): "Users connect and sign in before any tools or resources are available." **Required when the server asks**: "Claude connects without credentials first, then prompts to sign in if the server requires it." **None**: "Anyone can use this server without signing in or providing credentials." |
+| Method: OAuth sign-in | card, removable | OAuth client, one of: **Dynamic Client Registration** (default), "Clients register themselves with the server (RFC 7591)". **Client ID Metadata Document**, "The server accepts a published client metadata URL". **Anthropic-held client credentials**, "Anthropic stores one client ID used for every connection". **Installers bring their own OAuth client**, "Each organization supplies a client ID it registered with the server". |
+| OAuth: Additional request headers | optional | Add header. "Sent on every MCP request alongside the OAuth bearer token. Installers provide the values when they connect, unless you mark a header as held by Anthropic." |
+| Method: Static headers | card, added with "Add static headers" | Request headers. Each row: Header name (a dropdown), Required (checkbox, on by default), "Anthropic holds one shared value" (checkbox). "Declare the header names your server needs, such as an API key header. Each organization enters the values when they connect, unless you mark a header as held by Anthropic." |
+| Default method | default set | No preference (default), OAuth sign-in, Static headers. "The method Claude offers first when a user connects." |
+
+"What you set here is applied to connections exactly as entered." A header row added and left without a name is an error; delete empty rows.
+
+### Step 2: Content
+
+Not captured. Documentation: the server's tools, prompts and resources are read from the connected server and grouped by whether their annotations say read-only or write; tools without a title or annotation are flagged and have to be fixed on the server.
+
+### Step 3: Listing
+
+"How your MCP server appears in the directory. You can edit this after you submit."
+
+| Field | Required | Portal's rule |
+| --- | --- | --- |
+| Name | yes | Documentation: up to 100 characters. |
+| Slug | yes, although labelled "(optional)" | "Permanent after submission. Lowercase letters, numbers, and hyphens." |
+| One-liner | yes | 200 characters. "A short tagline for your MCP server" |
+| Description | yes | 2000 characters. "Describe what your MCP server does and its key features…" |
+| Categories | yes | At least one. "Categories are used to filter MCP servers in the directory. Select up to 5." The list: Productivity, Communication, Data & Analytics, Development tools, Financial Services, Consumer Health, Health & Life Sciences, Media & Entertainment, Commerce & Shopping, Legal, Sales and marketing, Creative, Nonprofit, Education, Travel, Other. |
+| Author name, Author URL | one author needed, although both labelled "(optional)" | "Shown as "by …" on the listing." "If left blank, these default to your company name and website." |
+| Icon | no | "The directory and Claude show the favicon from your server's URL; we recommend leaving it at that. A custom icon replaces it in the directory listing only." Takes an image URL; button Check icon. The Verified panel says a custom icon for an MCP server comes with the Verified label on its listing (section 2). |
+| Documentation | yes | A URL. "Public-facing docs shown to users. IT admins often review these when deciding whether to approve an MCP server." |
+| Support | yes | "A support URL or email address." |
+| Privacy policy | yes | A URL. |
+
+### Step 4: Test & launch
+
+"Tell us what people can do with your MCP server, and confirm you've tested every tool."
+
+| Field | Required | Portal's rule |
+| --- | --- | --- |
+| Use cases | at least one | Up to three pairs of **Use case** and **Example prompt**. "Shown to reviewers, not on your public listing. For example: Look up a product, with the prompt "What sizes are in stock at the Portland store?"" |
+| Prerequisites | yes | "The accounts, permissions or setup a user needs before connecting. Shown to reviewers. For example: A paid Acme account with admin permissions" |
+| Read/write capabilities | yes | **Read only**, "Retrieves data but never modifies it". **Write only**, "Creates or modifies data but does not read it". **Read and write**, "Both retrieves and modifies data". "Based on what your tools do; we check it against their annotations." |
+| Self-tested | no | Checkbox: "I have run every tool via MCP Inspector or as a custom connector in Claude". The review page shows it as "Tested with MCP Inspector". |
+
+### Step 5: Data handling
+
+"Tell reviewers what the MCP server reads, writes, and sends off-platform."
+
+| Field | Required | Options |
+| --- | --- | --- |
+| API ownership | yes | **We own the API**, "The MCP server calls our own production APIs". **We proxy a partner's API with permission**, "Calls go to a third-party API we're authorized to integrate (e.g. Zapier-style)". **Calls a third-party API we don't control**, "Typically blocks listing — explain in Additional notes". |
+| Personal health data | yes | Yes, No, Other / depends on configuration. "Does this MCP server access, process, or store personal health information?" |
+| Sponsored or promoted content | yes | Yes, No, Other. "Sponsored, promoted, and advertising content is prohibited in the directory. Does this MCP server surface any?" |
+
+### Step 6: Compliance
+
+"Tell us who is behind this MCP server, and confirm that it meets Anthropic's directory policies."
+
+| Field | Required | Portal's rule |
+| --- | --- | --- |
+| Company name | yes | "Tell us about the company or organization behind this MCP server." |
+| Company website | yes | "For example: https://example.com". Has to start with https:// to serve as the author. |
+| Full name, Email | prefilled | "Prefilled from your Claude account." "We'll use this contact for any questions about your submission." |
+| Role | no |  |
+| Anthropic contact | no | "If you've been working with someone at Anthropic, let us know who." |
+| Policy acknowledgements | all six | See below. "Tick every box below." |
+| Additional notes | no | "Anything else the review team should know about your MCP server." |
+
+The six acknowledgements:
+
+1. "I have read and understand the MCP Directory developer guidelines."
+2. "My MCP server does not transfer money, cryptocurrency, or other financial assets on a user's behalf."
+3. "My MCP server does not use AI models to generate images, video, or audio."
+4. "Tool descriptions contain no instructions about model behavior, other tools, or external instruction sources, and no hidden or encoded text."
+5. "My MCP server does not collect conversation data beyond what is needed for its function."
+6. "Public documentation for this MCP server will be live by the publish date."
+
+### Step 7: Review and submit
+
+"Confirm the details, then submit. Review can take a few weeks, and approval isn't guaranteed."
+
+An untouched form reports "Fix these 22 things to continue". Two of the 22 come from header rows that were added and left empty ("Additional request headers: Every header needs a name", "Request headers: Every header needs a name"). The 20 that are real:
+
+| Step | Error text |
+| --- | --- |
+| Source | "Connection: This field is required" |
+| Source | "Connection: A captured tool list is required to submit. Connect your server on the Connection step, or reconnect it in Settings → Connectors, to capture it." |
+| Listing | "Name: This field is required" |
+| Listing | "Slug: Slug is required" |
+| Listing | "One-liner: This field is required" |
+| Listing | "Description: This field is required" |
+| Listing | "Categories: Select at least one category" |
+| Listing | "Author URL: An author is required to submit — add one on the Listing step, or fill in your company name and an https:// website to use those" |
+| Listing | "Documentation: This field is required" |
+| Listing | "Support: This field is required" |
+| Listing | "Privacy policy: This field is required" |
+| Test & launch | "Use cases: Add at least one use case with an example prompt" |
+| Test & launch | "Prerequisites: This field is required" |
+| Test & launch | "Read / write capabilities: This field is required" |
+| Data handling | "API ownership: This field is required" |
+| Data handling | "Personal health data: This field is required" |
+| Data handling | "Sponsored or promoted content: This field is required" |
+| Compliance | "Company name: This field is required" |
+| Compliance | "Company website: This field is required" |
+| Compliance | "Policy acknowledgements: All policy items must be acknowledged" |
+
+The review page names the rows: Server URL, Captured tool list, Authentication, OAuth sign-in, OAuth request headers, Static headers, Authentication mode (with the defaults: "OAuth 2.0 + Dynamic Client Registration"), Name, Slug, One-liner, Description, Author, Categories, Icon, Documentation, Support URL, Privacy policy, Use cases, Prerequisites, Read/write capabilities, Tested with MCP Inspector, API ownership, Personal health data, Sponsored content, Company name, Company website, Primary contact, Contact email, Role, Anthropic contact, Policies acknowledged, Additional information. Button: Submit for review.
+
+## 4. Plugin bundle form (6 steps)
+
+Steps: Source, Content, Listing, Data handling, Compliance, Review and submit.
+
+### Step 1: Source
+
+"Point us at the repository. We validate the manifest and run the directory's checks before you continue. Only Verified organizations can submit a plugin that includes a mod, and your organization isn't Verified. If your plugin has a mod, remove it before you submit."
+
+| Field | Portal's rule |
+| --- | --- |
+| Repository | "A GitHub repository: its URL, or owner/repo. A link to a folder on a branch (or owner/repo@branch) fills in the path and branch below." |
+| Plugin path (optional) | In the panel "Plugin in a subfolder or on another branch?". Empty means the repository root. "The folder that holds .claude-plugin/plugin.json, if the plugin isn't at the repository root." |
+| Branch or tag (optional) | Same panel. Empty means the default branch. "What the directory follows for new versions. Leave empty to follow the repository's default branch; a tag stays on its commit until you change it." |
+| Validate | Button. "The repository's default branch is tracked. New commits there are picked up and scanned." |
+
+### Steps 2 and 3: Content, Listing
+
+Both are filled from the validated repository, not typed.
+
+- Content: "This step shows the plugin's skills, agents, commands, hooks, MCP servers and files. Validate a source on the Source step to see them here."
+- Listing: "How the plugin appears in the directory, exactly as it will be installed. Validate a source to see it here." Documentation: the text comes from `plugin.json` and the README; to change it, change the repository and validate again.
+
+### Step 4: Data handling
+
+"Tell reviewers what the plugin reads, writes, and sends off-platform."
+
+| Question | Options |
+| --- | --- |
+| "Does the plugin read or store personal data (names, emails, addresses)?" "Includes data pulled through connectors, like a CRM's customer records." | No, Reads only, Reads and stores |
+| "Does any skill send data to a service other than the declared connectors?" | No, "Yes — listed in README" |
+| "How long does your service retain data received from Claude?" | Not retained, Under 30 days, Longer |
+| "Is the plugin intended for users under 18?" | Yes, No |
+
+### Step 5: Compliance
+
+"Contact details, and what you confirm on behalf of \[the account\]'s Organization before review." Contact email, prefilled: "Where scan results and review questions go. Not shown publicly." Four confirmations:
+
+1. "I have read and agree to the Software Directory Terms and the Directory Policy on behalf of \[the organization\]."
+2. "The plugin's privacy policy accurately describes the data it handles."
+3. "The plugin does not exfiltrate credentials or execute code outside its declared MCP servers."
+4. "Anthropic may contact \[the email\] about this submission and future policy changes."
+
+### Step 6: Review and submit
+
+"Confirm the details, then submit. A security and policy compliance scan runs first; anything held for review goes to a reviewer, and approval isn't guaranteed."
+
+Rows: Source ("Nothing selected", "Not run yet"), Listed on, Auto-publish ("Yes" by default), Data handling (Personal data, Other services, Retention, Under 18; each "Not answered yet"), Compliance (the email, and "Not agreed yet" for each confirmation). Documentation: the portal works out which apps a plugin supports from its parts and shows them before submitting, which is what "Listed on" holds. "Validate a source first. Once there are no blocking issues you can confirm the details here and submit." Button: Submit for review.
+
+## 5. Other dialogs
+
+- **Add custom connector**: Name ("Shown in the connectors list.") and MCP server URL ("The HTTPS address where the server accepts MCP requests, for example https://mcp.example.com/mcp."). "Only use connectors from developers you trust. Anthropic does not control which tools developers make available and cannot verify that they will work as intended or that they won't change."
+- **Create with Claude** asks two questions. "What should your new plugin help with?" with Automate a recurring task, Teach Claude expertise, Connect an outside tool, Change Claude's app itself, or free text. "Who will use this plugin?" with Just me, My team or company, People at other companies too, or free text. Documentation: the result is saved to the account and is not a directory listing; a listing needs the files in a GitHub repository.
+- **Create a plugin**: Plugin name, Description, and an editor that starts with `skills/skill/SKILL.md` holding an empty `name:` in its front matter. Add file, Save version.
+- **Upload a plugin**: "Add a plugin to your workspace from a .zip or .plugin archive, or a skill from a .skill, .zip, or .md file." "The archive must contain a .claude-plugin/plugin.json manifest, or a top-level SKILL.md that declares the plugin's components".
+- **Add marketplace**: "Browse Anthropic sources" or "Add from a repository", "Sync a plugin marketplace from a GitHub repository or Git URL".
+
+## 6. Where the portal and the documentation disagree
+
+The portal as captured in November 2026, the documentation as read on 22 December 2026.
+
+| Topic | Documentation | Portal |
+| --- | --- | --- |
+| Connector steps | Ten: Connection, Tools, Listing, Use cases, Company, Authentication, Data handling, Test & launch, Compliance, Review and submit. | Seven (section 3). |
+| Acknowledgements | "Seven policy acknowledgments", one of them about first-party API usage. | Six. API ownership is its own question in Data handling. |
+| URL options | Universal URL, Multiple URLs, URL pattern. | A fourth: Per-customer URL. |
+| Icon | "You have the listing materials: documentation URL, privacy policy URL, support contact, an icon". | Optional; the favicon of the server's address is recommended. |
+| Header key as sign-in | The requirements list says "use OAuth 2.0 for authenticated services". | Static headers is offered as a method. The authentication page explains its limits (section 7). |
+| Review time | Not fixed. | "Review can take a few weeks". |
+
+Two differences of November are gone. The documentation now describes the organization's request for Verified as the portal
+has it ("Select Help and appeals … then select Request verified", Publish to the directory). And it now says where test
+credentials go: "Don't put credentials in the portal", a reviewer "asks for test access by email" (Submit a connector).
+One contradiction is inside the documentation: "Community listings don't need a test account" (Test your connector), while
+the Software Directory Policy, 3D, still asks every developer for "a standard testing account with sample data".
+
+## 7. Rules from the documentation that the forms do not show
+
+Paraphrased unless quoted. Each line names the page it comes from; the pages are [listed at the end](#pages-read).
+
+### Connectors
+
+- The server is remote and reached over HTTPS, with Streamable HTTP as the transport. (Submit a connector; Software Directory Policy)
+- Every tool has a `title` and `readOnlyHint: true` or `destructiveHint: true`. Tool names are at most 64 characters. A tool never mixes reading and writing. (Connector pre-submission checklist)
+- A tool description says "precisely what the tool does and when to invoke it". What it may not do, and how nami reads that, is in [Tool descriptions, instructions and skills](#tool-descriptions-instructions-and-skills). (same)
+- "Every tool must return a successful response when called with valid parameters"; errors say what to change; a response is sized to the task. (same) How large it may be is in [Result size](#result-size).
+- Sign-in types Claude supports: OAuth with dynamic registration or a client metadata document (both by default), OAuth with a client Anthropic holds, credentials entered at connection time (by arrangement with Anthropic), static headers, none. (Authentication for connectors)
+- Static headers: no longer called a beta since the November reading; available for custom connectors on every plan. The value is not to be used to identify the user, and on Team and Enterprise every member's request carries the same one. The header names `authorization`, `x-api-key` and `x-auth-token` work for every connector; any other name needs Anthropic's approval first (mcp-review@anthropic.com). (same)
+- OAuth, the checkable parts: an unauthenticated request gets `401` with `WWW-Authenticate: Bearer resource_metadata="…"`; the metadata's `resource` equals the server address exactly as a user enters it; only the first entry of `authorization_servers` is used; PKCE with S256; the hosted apps return to `https://claude.ai/api/mcp/auth_callback`; Claude Code returns to `http://localhost/callback` or `http://127.0.0.1/callback` on any port and identifies itself with its own client metadata document; discovery, registration and token endpoints answer within 10 seconds, refresh within 30; the token endpoint accepts form-encoded bodies; refresh tokens rotate for public clients. For a listing that expects many connections, a client metadata document or an Anthropic-held client is preferred over dynamic registration. (same)
+- A listing whose users connect to different URLs is published only once it has the Verified label, and its review takes longer. (same; Submit a connector)
+- Reviewers get "at least three working examples of prompts or use cases" and a test account with sample data (Software Directory Policy, 3D and 3E). The account is asked for by email when a listing goes to Verified review, never entered in the portal: "Have a test or sandbox account ready", filled with sample data. (Test your connector)
+- "The MCP server domain should match your service." (Connector pre-submission checklist)
+- A privacy policy link is needed when the software collects user data or connects to a remote service. Public documentation is live by the publish date. (Software Directory Policy; Connector pre-submission checklist)
+- After submitting: an automatic scan, then a Community listing by default; some submissions also get a person's review. Statuses: Draft, In review, Changes requested, Not approved, Approved (the submitter presses Publish), Published. Contact: mcp-review@anthropic.com. (Track your directory submission)
+
+### Tool descriptions, instructions and skills
+
+Acknowledgement 4 of the form is about tool descriptions. The checklist behind it rejects descriptions that "Instruct Claude
+to call external software or tools the user didn't request", "Interfere with Claude calling other tools", "Direct Claude to
+pull behavioral instructions from external sources", "Contain hidden, obfuscated, or encoded instructions", or "Tell Claude to
+behave in ways unrelated to the tool's function" (Connector pre-submission checklist, "Avoid prompt-injection patterns", read
+22 December 2026). nami reads the four kinds of text it sends like this:
+
+- **Tool descriptions**, those of arguments and results included: the acknowledgement word for word. A description says what
+  its tool does and for which question, names no other tool, tells the model nothing to do and holds no address. A test keeps
+  the checkable part so (`ToolDescriptionTests`).
+- **The server's `instructions`**: not a tool description, so naming nami's own tools and the order they work in belongs
+  here. The MCP specification of 28 July 2026 calls the field "Natural-language guidance describing the server and its
+  features" that "should focus on information that helps the model use the server effectively and should not duplicate
+  information already in tool descriptions", and Claude Code's page asks server authors for it ("Add clear, descriptive server
+  instructions"). No directory page mentions the field. The policy's section 2 still covers it, because that section "applies
+  to Software that provides Claude with tools or capabilities through natural language descriptions, including MCP servers,
+  Skill folders": no coercing Claude "into calling other external software … unless requested and intended by a user" (2D), no
+  behavioral instructions pulled from external sources (2F), nothing hidden (2G). So the text names nami's tools and nothing
+  outside nami; until 22 December 2026 it also told Claude to run `dotnet build`.
+- **The served skill `nami-debug`**: a skill exists to instruct, and Anthropic documents serving one ("Skills over MCP lets
+  your MCP server give Claude skills", Serve skills from your MCP server). The same section 2 names "Skill folders". So the
+  skill may say how to investigate, in readable text; steps in the user's repository, such as a build, are for the case that the
+  user asked for that work, and `changes_url` is a list of changed names, not a source of instructions. For a directory
+  connector "Anthropic scans skills", again at every change of the file, and "Claude can't load the version until the scan
+  finishes" (same page).
+
+- **The texts of an answer**: the headline of a result (`content[0]`) and the hint of an error. They are answers to a call
+  and no descriptions. A headline ends with what nami's own tools can do next ("Next: errors_recent"), which 2D allows: it
+  forbids "other external software". An address stands in one of them only: `conventions_check` names the page with the upstream
+  changes when its own state is old, as data and without telling Claude to follow anything there.
+
+### Result size
+
+| | Chat (web, desktop) | Claude Code |
+| --- | --- | --- |
+| "Maximum tool result size" (Building an MCP server for Claude) | "~150,000 characters" | "25,000 tokens, configurable with `MAX_MCP_OUTPUT_TOKENS`" |
+| Beside it (Claude Code's MCP page) | | a result "longer than 50,000 characters, whatever its token count" is saved to a file, and Claude gets a preview and the path |
+| What is counted | not documented | the structured content alone (measured, below) |
+
+nami sends each result twice, as `structuredContent` and as JSON text in `content[1]`, because the MCP specification asks for
+it ("a tool that returns structured content SHOULD also return the serialized JSON in a TextContent block", 2026-07-28) and no
+page of Anthropic's says which of the two chat reads. Measured on 22 December 2026 with Claude Code 2.1.354 over Streamable
+HTTP, one trace of 1,500 spans:
+
+| `max_bytes` | Structured content | Whole response | Claude Code hands the model |
+| --- | --- | --- | --- |
+| 32768 (default) | 31,814 characters | 68,601 | the structured content, whole, about 14,300 tokens |
+| 49152 | 48,204 | 103,757 | the structured content, whole, about 21,500 tokens |
+| 65536 | 64,593 | 138,911 | a file path and a preview |
+| 262144 (the maximum until that day) | 261,424 | 561,086 | not tried |
+
+So the maximum is 49,152 bytes. It stays below Claude Code's 50,000 characters, and in chat both copies fit even in the
+worst case: inside the text copy a character is escaped to two at most, and three times 49,152 is 147,456, which leaves
+about 2,500 characters for the headline and the envelope (only a headline full of names of 256 characters would need
+more). Two consequences. No row may block the ones after it: `sessions_get` pages `commits`, `test_claims` and
+`commands` like its `tool_calls` (a session of 300 commands was refused before, at the default and at any size chat
+takes), and a row larger than a page is shortened and says what is missing. The entries that a span of more than a page
+leaves out (`omitted`) are returned by no other call. And Claude Code shows the model neither the headline in
+`content[0]` nor its "Next:" hint on a success, so whatever a model has to know stands in the structured content; of an
+error it shows both texts.
+
+### Plugin bundles
+
+- The plugin folder is the folder holding `.claude-plugin/plugin.json`, at the repository root or in a subfolder. One plugin per submission. The first organization to submit a repository folder holds that listing. (Plugin pre-submission checklist; Publish to the directory)
+- The repository is on github.com. It may be private while validating and has to be public before the listing goes live. Submitting needs a GitHub account connected on claude.ai that can push to it. (Submit your plugin)
+- Size. Validation stops above 50 MiB as GitHub archives the repository, 256 MiB unpacked, 10,000 files and folders, or 5 MiB for any file in the plugin folder. A version is held for a reviewer above 512 files, for any file of 256 KiB or more that is not an image or font, and for any binary that is not an image or font, compiled executables included. (Plugin pre-submission checklist)
+- `plugin.json`: `name` in lowercase letters, digits and hyphens, at most 64 characters, not taken by another organization, and not a reserved word on its own (`claude`, `anthropic`, `official`, `plugin`, `mcp`, `test`). Set `description`, `author` and `version`. The name is permanent; `displayName` can change. (same; Plugin structure and testing)
+- A README of at least 40 words outside code blocks, shown as the listing's description, and a `LICENSE` file or a `license` field. System files such as `.DS_Store` in the plugin folder block validation. (Plugin pre-submission checklist)
+- A remote server in `.mcp.json` has `type` `http`, `sse` or `ws` and a `url` that is an absolute `https://` address, a `${user_config.KEY}` reference, or `""` when the plugin has no fixed address. No secrets in any file. (same)
+- A local server is started by `command` and `args` that run a file inside the plugin with plain arguments and paths written from `${CLAUDE_PLUGIN_ROOT}`. A launcher (`npx`, `bunx`, `uvx` and the like) has to pin an exact version, and even then the version is held for a reviewer. So is an install from a lockfile. (same)
+- Where a plugin's parts load: (Plugin feature support across platforms)
+
+| Part | Chat (web, desktop, phone) | Cowork | Claude Code |
+| --- | --- | --- | --- |
+| Skills, commands | loads | loads | loads |
+| Agents, hooks | ignored outside the unified Claude experience | loads | loads |
+| Remote server with a fixed address | works once connected on the plugin's Connectors tab | loads | loads |
+| Local server started by a command | ignored | loads when the session runs on the user's computer | loads |
+| Server whose address comes from `${user_config.*}` | ignored | ignored unless the option has a default | loads, asks for the value |
+| Top-level `bin/` folder | plugin can't be installed | plugin can't be installed | loads |
+
+- The security scan looks for behaviour the plugin does not disclose. The README says everything the plugin runs, sends and fetches, and the source is readable, not compiled or minified. A first submission that fails the scan is rejected. (Plugin pre-submission checklist)
+- After submitting: every commit on the tracked branch is scanned. A person reviews a new listing before it goes live, and by default an Anthropic reviewer publishes each version. Statuses: Draft, Scanning, Needs changes, In review, Approved, Published, Not live yet, Delisted, Withdrawn. An organization can create 10 submissions in 24 hours, drafts included. Contact: the plugin's menu in the portal, or directory@anthropic.com. (Submit your plugin; Track your directory submission)
+
+## 8. nami against the forms
+
+State of 22 December 2026.
+
+### Which form fits which way of running nami
+
+| Way to run nami | Form | Works in | Who pays for the server | What it needs that nami lacks |
+| --- | --- | --- | --- | --- |
+| One hosted address for everyone | MCP connector, "Everyone uses the same URL" | chat, Cowork, Claude Code | Alexander | caps and accounts in the engine, a host, a privacy policy. Sign-in exists. No Verified of either kind; it lists as Community. |
+| Each user's own copy at their own address | MCP connector, URL pattern or Per-customer URL | chat, Cowork, Claude Code | each user | the Verified label on the listing, which Anthropic sets and nobody can request. The organization's status does not count for it (section 2). |
+| Local server inside a bundle | Plugin bundle | Claude Code, and Cowork on the user's computer; chat ignores it | nobody | a Verified organization, because the bundle runs code on the user's machine (section 2): the request is open since 14 December 2026. After that: the native engine and the DuckDB library beside it are compiled binaries, which are held for a reviewer, and are expected to exceed the 5 MiB file limit (not measured); a pinned launcher would have to fetch them, and every version then waits for a reviewer. |
+| Skills and commands only, no server in the bundle | Plugin bundle | chat, Cowork and Claude Code for the skills; the tools only where a user has connected their own nami | each user, for their own copy | by the panel's wording no Verified organization, since nothing in the bundle runs on the user's machine. Not confirmed until the portal validates such a folder (open question 2). No plugin folder exists in the repository; the skill does (`skills/nami-debug`), and the server serves it by itself. |
+| Skills pointing at the hosted address | Plugin bundle, paired with the connector | chat, Cowork, Claude Code | nobody beyond the hosted address | the connector first. |
+
+If a plugin bundle is submitted from nami's repository: the plugin path names its subfolder, and the repository is inside the size limits (929 tracked files and a pack of 11.73 MiB on 22 December 2026). The directory scans every new commit on what it follows, and work lands on nami's `main` many times a day, so following a tag keeps the directory on releases.
+
+### The connector form, field by field
+
+| Portal field | nami on 22 December 2026 | Whose |
+| --- | --- | --- |
+| Server URL | Missing. No hosted address exists. [Decision 0003](decisions/0003-the-listing-is-a-capped-hosted-service.md) plans one capped hosted service, and `.railway/railway.ts` is in the repository. "The MCP server domain should match your service": an address under `otel.cc`, the proven domain, would. | Alexander pays, agents build |
+| Captured tool list | Ready. Ten tools, each with a `title` (also in its annotations), `readOnlyHint: true`, `idempotentHint: true`, `destructiveHint: false` and `openWorldHint: false`, generated from `contracts/models/tools.tsp` and `sessions.tsp`. | fact |
+| Authentication | Built, off by default (`NAMI_SIGN_IN=on`, [specs/sign-in.md](specs/sign-in.md)). For the form: "Always required", method OAuth sign-in with "Client ID Metadata Document"; dynamic registration works as well. The checkable parts of section 7 are covered by `SignInTests` and one sign-in from Claude Code 2.1.354; Claude on the web and in the desktop app have not been tried, because no copy has a public address. The consent page asks for a project's read key: a stranger from the directory has none until the hosted service gives them a project. The key in `x-otlp-api-key` is for self-run copies and stays out of the form. | agents |
+| Name, Slug | To decide. The slug is permanent. | Alexander |
+| One-liner, Description | To write: 200 and 2000 characters. | agents draft, Alexander approves |
+| Categories | To choose, one to five from the list in section 3. "Development tools" fits what nami is; "Data & Analytics" is the other candidate. | Alexander |
+| Author, Company name, Company website | There is no company. The form needs a name and an `https://` website; `https://otel.cc` is a proven domain. | Alexander |
+| Icon | Optional. `docs/assets/nami-icon.svg` is in the repository; the portal shows the favicon of the server's address, and `nami-mcp` serves none. A custom icon needs the Verified label on the listing. | agents |
+| Documentation | README and docs are public in the repository. The page for users, "Ways to run nami" in [distribution.md](distribution.md), is not published. | agents |
+| Support | None stated. | Alexander |
+| Privacy policy | Missing. A hosted service stores its users' telemetry. "Missing or incomplete privacy policies result in immediate rejection" (Submit a connector, said there of local connectors). | agents draft, Alexander stands behind it |
+| Use cases | To write: three, each with a prompt that works against the reviewers' test project. | agents |
+| Prerequisites | To write: what a user needs before connecting. For nami that includes an application or agent that sends OpenTelemetry data to it: without one, every answer is that nothing arrived. | agents |
+| Read/write capabilities | Read only. | fact |
+| Self-tested | All ten tools ran through MCP Inspector on 22 December 2026 (below). As a custom connector in Claude: not yet, for want of a public address. | agents run, Alexander confirms |
+| API ownership | We own the API. | fact |
+| Personal health data | nami stores whatever telemetry a user's application sends and is not built for health data. "No" or "Other / depends on configuration". | Alexander |
+| Sponsored or promoted content | No. | fact |
+| Acknowledgements | 2 and 3 hold by design. 4 holds since 22 December 2026 in the reading of section 7. 5: of a call nami keeps the tool's name, the duration, the error code and the caller's trace context, where one is sent, but no argument (`src/nami/Hosting/EngineProtocol.cs`). 1 and 6 need Alexander to read the guidelines and the documentation to be public. | agents check, Alexander ticks |
+| Result size | Not a form field. Settled on 22 December 2026: `max_bytes` is 49,152 at most, and both copies of the largest result fit chat and Claude Code (section 7). | fact |
+| Test account | Not a form field, and never entered in the portal. A populated project with steps a reviewer can follow is missing. | agents |
+
+### The tools in MCP Inspector
+
+MCP Inspector 2.20.0, command-line mode, on 22 December 2026 against the published native binary on loopback without sign-in.
+The project held 300 traces of a small shop with failures, one trace of 1,500 spans, logs, metrics, a GenAI conversation,
+the Claude Code capture of the integration tests and a Claude Code session of 300 commands.
+
+```bash
+bunx --bun @modelcontextprotocol/inspector --cli http://127.0.0.1:5210/mcp --transport http --method tools/call --tool-name errors_recent --tool-arg service=shop-web
+```
+
+Every valid call returned a result. `tools/list` gave 0 errors and 40 warnings, all of one kind: a nullable field of an output
+schema is written as a list of types with `"null"` (10 times `["string", "null"]`, 30 times `["integer", "null"]`), which some
+clients other than Claude cannot map. Left as it is.
+
+| Tool | Valid call | A typical mistake | What the error says to change |
+| --- | --- | --- | --- |
+| `sources_status` | no arguments | `service=Shop-Web` | "Use one of the allowed names, or omit service for all services", with the names |
+| `errors_recent` | `service=shop-web` | `since=yesterday` | "Expected a past RFC 3339 timestamp or relative time such as -15m or PT15M" |
+| `traces_slowest` | `limit=5` | `limit=500` | "limit must be <= 100", with the description of `limit` |
+| `traces_get` | the 1,500-span trace | `trace_id=abc` | "trace_id must NOT have fewer than 32 characters", "32 lowercase hex characters" |
+| `logs_search` | `query=payment gateway timeout` | no `query` | "query is required", with an example |
+| `changes_recent` | no arguments | `kind=version` | "kind is not accepted here; accepted: service, session_id, …" |
+| `conventions_check` | no arguments | `names=[]` | "names must NOT have fewer than 1 items", "Omit to check what the services sent" |
+| `instrumentation_status` | `service=shop-web` | `signal=trace` | "signal must be one of traces, metrics, logs" |
+| `sessions_search` | `since=-30d` | `agent=x` | "agent is not accepted here; accepted: …, agent_name" |
+| `sessions_get` | the 300-command session | `session_id=nope` | "Check the ID, which is matched exactly; records older than the retention are deleted" |
+
+Thirty more mistakes went to the server directly the same day, with the same outcome. The run found two defects, both fixed
+that day: an error carried structured content that did not match the tool's output schema, so the Inspector showed "data must
+have required property 'freshness'" instead of nami's message; and `sessions_get` refused a session with many commands.
+
+### Sentences in nami's docs that the capture contradicted
+
+Corrected on 22 December 2026:
+
+- `docs/distribution.md`, "What a directory listing needs", is replaced by this file. It said that a key in a request header is
+  not accepted, and listed an icon as needed.
+- [Decision 0001](decisions/0001-remote-connector-and-who-pays.md) said the same about the header, and did not know that a
+  plugin with a bundled server needs a Verified organization.
+  [Decision 0003](decisions/0003-the-listing-is-a-capped-hosted-service.md) knew one Verified where there are two. An accepted
+  record is not rewritten, so each has a dated note at its end. Neither decision changes.
+
+## 9. Open questions
+
+Answered by the panel "What Verified gives you" on 27 November 2026:
+
+- A listing with per-user addresses needs the label on the listing. The organization's status does not count for it.
+- A plugin bundle with a local server, or with command hooks, needs a Verified organization. This matches a public pull request (XBP-Europe/sagemath-mcp, number 323, 25 November 2026) that records the portal blocking a plugin from an organization that is not Verified.
+
+Answered by the documentation on 22 December 2026: reviewers ask for test access by email, and nothing goes into the portal.
+
+Still open:
+
+1. Can a developer without a registered company become Verified? The panel speaks of "a real company" and a "legal name". The
+   open request will answer it.
+2. Does a bundle of skills and commands alone, with no server and no hooks, validate for a Community organization? The
+   Validate button answers this for any folder.
+3. Which of the two copies of a result does Claude's chat read, and does it count one or both against its limit? A custom
+   connector answers it. nami fits either way.
+4. Does Claude's chat show `nami-debug` from a connector? The page says so for paid plans in the unified Claude experience,
+   and that "Anthropic keeps skills off for some connectors".
+
+## 10. What only Alexander can do
+
+- Choose the name and the permanent slug.
+- Give a company or author name and an `https://` website.
+- Pay for a host.
+- Stand behind the privacy policy and the support contact.
+- Read the Software Directory Terms and Policy, tick the acknowledgements and press Submit for review.
+
+## Pages read
+
+Read on 26 November 2026, and those marked * again on 22 December 2026:
+
+- * Publish to the directory: https://claude.com/docs/directory/publish
+- * Track your directory submission: https://claude.com/docs/directory/submission-status
+- * Submit a connector to the directory: https://claude.com/docs/connectors/building/submission
+- * Connector pre-submission checklist: https://claude.com/docs/connectors/building/review-criteria
+- * Authentication for connectors: https://claude.com/docs/connectors/building/authentication
+- * Connector verification: https://claude.com/docs/connectors/verification
+- Plugins: https://claude.com/docs/plugins/overview
+- Plugin structure and testing: https://claude.com/docs/plugins/build
+- * Plugin feature support across platforms: https://claude.com/docs/plugins/platform-support
+- * Plugin pre-submission checklist: https://claude.com/docs/plugins/pre-submission-checklist
+- * Submit your plugin: https://claude.com/docs/plugins/submit
+- Create a plugin with Claude: https://claude.com/docs/plugins/create-with-claude
+- Mods overview: https://code.claude.com/docs/en/plugins/mods/overview
+- * Anthropic Software Directory Policy, dated October 27, 2026: https://support.claude.com/en/articles/13145358-anthropic-software-directory-policy
+
+Read on 22 December 2026 for the first time:
+
+- Building an MCP server for Claude (the size and time limits): https://claude.com/docs/connectors/building
+- Test your connector: https://claude.com/docs/connectors/building/testing
+- Serve skills from your MCP server: https://claude.com/docs/connectors/building/skills
+- Connect Claude Code to tools via MCP: https://code.claude.com/docs/en/mcp
+- MCP specification 2026-07-28, tools and schema: https://modelcontextprotocol.io/specification/2026-07-28/server/tools

@@ -99,11 +99,7 @@ scalar Count extends JsonInteger;
 // Semantic Scalars - Special Purpose Types
 // =============================================================================
 
-@doc("""
-  Opaque pagination cursor. Pass the `next_cursor` of one page to receive the
-  next page of the same query. Its content is not part of the contract and
-  must not be parsed or built by a client.
-  """)
+@doc("Opaque pagination cursor: the next_cursor of one page selects the next page of the same query. Its content is not part of the contract.")
 scalar Cursor extends string;
 
 // The revision is a canonical digest of the semantic OpenAPI projection and the
@@ -201,7 +197,7 @@ model Attribute {
   @doc("Attribute value")
   value: AttributeValue;
 
-  @doc("What nami's state of the OpenTelemetry conventions says about this key. deprecated and removed keys are not valid any more; unknown keys are custom, misspelled or newer than that state. conventions_check says how old the state is and what is known about the key.")
+  @doc("What nami's state of the OpenTelemetry conventions says about this key. deprecated and removed keys are not valid any more; unknown keys are custom, misspelled or newer than that state.")
   stability?:
     | "stable"
     | "development"

@@ -841,7 +841,7 @@ public sealed class InstrumentationStatusTests(TestContext context)
         var instrMany = await RunAsync(store, manySnapshot, """{"service":"missing"}""");
         Assert.IsTrue(instrMany.IsError);
         Assert.IsFalse(instrMany.Content.TryGetProperty("allowed", out _));
-        Assert.AreEqual("Call sources_status without service to list the services that have sent telemetry.",
+        Assert.AreEqual("service.name is matched exactly; sources_status without service lists every name.",
             instrMany.Content.GetProperty("hint").GetString());
     }
 

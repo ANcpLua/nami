@@ -1,6 +1,6 @@
 # Start here: what nami is for, what works, what comes next
 
-As of 2026-12-22, after nami's own sign-in on `/mcp` (2026-12-22, under "What works"), after the build's NAMI diagnostics over OTLP for an application and the projects it references (Fork 4 B, 2026-12-21 and 2026-12-22, under "What works") and the MCP skill `nami-debug` (2026-12-21, under "What works"), and of 2026-12-18, after `Nami.Instrumentation` packaging and generator/runtime ABI versioning (step 2, now ABI `3`), real-app trials on `ANcpLua/Paperless` (`145b2c8` and `4b5befe`, step 3), and Step 1 Slice 1 through PR #86 (`b5183e7`: `instrumentation_status`, GenAI sessions with `telemetry_source`/`unobserved_fields`, `ILogger` + `UnhandledException` OTLP log export, `Microsoft.Agents.AI` `invoke_agent`, multi-root `root_count`, `session_id` GenAI pivoting, and live dogfooding fixes under Alexander's confirmed forks `1A`–`7A` in [specs/agent-tools.md](specs/agent-tools.md)). Written for the next agent, whichever model it is, so that nobody needs an old chat to go on. When you finish a step, change this file in the same pull request: a list that is wrong is worse than none.
+As of 2026-12-22, after the tools were made ready for the Claude Directory (2026-12-22, under "What works"), after nami's own sign-in on `/mcp` (2026-12-22, under "What works"), after the build's NAMI diagnostics over OTLP for an application and the projects it references (Fork 4 B, 2026-12-21 and 2026-12-22, under "What works") and the MCP skill `nami-debug` (2026-12-21, under "What works"), and of 2026-12-18, after `Nami.Instrumentation` packaging and generator/runtime ABI versioning (step 2, now ABI `3`), real-app trials on `ANcpLua/Paperless` (`145b2c8` and `4b5befe`, step 3), and Step 1 Slice 1 through PR #86 (`b5183e7`: `instrumentation_status`, GenAI sessions with `telemetry_source`/`unobserved_fields`, `ILogger` + `UnhandledException` OTLP log export, `Microsoft.Agents.AI` `invoke_agent`, multi-root `root_count`, `session_id` GenAI pivoting, and live dogfooding fixes under Alexander's confirmed forks `1A`–`7A` in [specs/agent-tools.md](specs/agent-tools.md)). Written for the next agent, whichever model it is, so that nobody needs an old chat to go on. When you finish a step, change this file in the same pull request: a list that is wrong is worse than none.
 
 ## The whole goal: five points Alexander set on 2026-12-16
 
@@ -201,11 +201,33 @@ Alexander prefers a plain list of what works, what does not and what nobody has 
   rotation, revocation and the refusals) and by `SignInClockTests`; an independent reviewer attacked it, and Claude Code
   `2.1.354` signed in to a local copy, called a tool, refreshed and logged out.
 
+- The ten tools keep to what the Claude Directory checks (2026-12-22, goal 1; the map of the submission is
+  [directory-submission.md](directory-submission.md)). Each has a title, in its own field and in the annotations. A
+  description says what the tool does and for which question; it names no other tool and tells the model nothing to do
+  (`ToolDescriptionTests`). `max_bytes` ends at 49,152, because nami sends a result twice and chat takes about 150,000
+  characters; measured with Claude Code `2.1.354`, which reads the structured content alone and moves more than 50,000
+  characters to a file. No row blocks the ones after it: `sessions_get` pages `commits`, `test_claims`, `commands` and
+  `tool_calls` (before, a session with 300 commands was refused at the default size), and a row larger than a page is
+  shortened, with the size in each cut value and `omitted` counting the entries of a span that were left out
+  (`AnswerSizeTests`). An error carries no structured content any more, because MCP Inspector checked it against the
+  output schema and showed the mismatch instead of the message; where the input schema refuses the value of an argument,
+  the hint is the contract's description of it, and for an unknown argument the accepted ones are listed. All ten ran
+  through MCP Inspector `2.20.0` with valid calls and typical mistakes.
+
 ## What does not work, or nobody has tried
 
 - The sign-in has not been tried from Claude on the web or in the desktop app, nor on Railway: both need a copy at a public
   HTTPS address, which is the next item of [checklist.md](checklist.md#5-agent-distribution--claude-connector). nami has no
   list of its sign-ins; replacing a project's read key stops all that were made with it.
+- The listing itself: no public address, no privacy policy, no support contact, no project for a stranger who connects, no
+  test project for the reviewers, and no try from Claude's chat. The table "The connector form, field by field" in
+  [directory-submission.md](directory-submission.md#the-connector-form-field-by-field) says whose each item is. Not known: which of the
+  two copies of a result Claude's chat reads.
+- A span with more than one page of attributes, events or links, those of its resource and scope included (about 48 KB
+  with its texts cut to 128 bytes), is answered with the entries that fit and the count of the rest; no tool returns the
+  rest. Stack traces that a logger wrote as log attributes are not returned by any tool either.
+- Claude Code `2.1.354` hands the model the structured content of a result and not the headline, so the headline's
+  hints ("Next: …", "N of M (truncated)") reach only clients that read the texts, and errors.
 - Microsoft Agent Framework: `invoke_agent` is switched on where the app's code runs an agent (ABI 3, 2026-12-17), through
   one pooled `OpenTelemetryAgent` per provider; agents a library runs (workflows, `AsAIFunction`) are not, and a custom
   agent running another agent directly in `RunCoreAsync` counts as one run. Its restated chat metrics are dropped from
@@ -247,9 +269,9 @@ Alexander prefers a plain list of what works, what does not and what nobody has 
 
 ## Distribution and business model tracks (2026-12-18)
 
-Keep the three distribution paths separate so documentation, templates, and product decisions never conflate them (see also [distribution.md](distribution.md) and [deploy-railway.md](deploy-railway.md)):
+Keep the three distribution paths separate so documentation, templates, and product decisions never conflate them (see also [distribution.md](distribution.md), [directory-submission.md](directory-submission.md) and [deploy-railway.md](deploy-railway.md)):
 
-1. **Public MIT core + Verified Railway Template (shipping now):** `nami` stays MIT open source with a public multi-arch container image (`ghcr.io/ancplua/nami:latest`). Users deploy an isolated `nami` container + DuckDB volume into their own Railway project (per `docs.railway.com/pricing/free-plan` and `pricing/plans`, read 2026-12-18: Free `$0/mo` with `$5/mo` grant sleeps after 5–10 min without outbound traffic; Hobby `$5/mo` runs always-on; Pro `$20/mo` adds team controls and up to 1 TB volumes) with zero-egress private OTLP (`http://${{nami.RAILWAY_PRIVATE_DOMAIN}}:4318`) and read-key HTTPS `/mcp`. Monetization here is solely Railway's **Open Source Partner kickback** (15% base + 10% support = 25% of paid Railway usage, auto-credits first, then Stripe Connect payouts at >=$100/mo)—zero multi-tenant data liability, zero custom billing stack, and the MIT image is never locked behind a private Docker image. Human-only finish once GHCR + `docs/deploy-railway.md` land: flip GHCR package visibility to Public if created private, author & publish the Railway template (`ANcpLua` author name, 1:1 transparent `nami` icon), and submit at `railway.com/partners`.
+1. **Public MIT core + published Railway template (shipping now):** `nami` stays MIT open source with a public multi-arch container image (`ghcr.io/ancplua/nami:latest`). Users deploy an isolated `nami` container + DuckDB volume into their own Railway project (per `docs.railway.com/pricing/free-plan` and `pricing/plans`, read 2026-12-18: Free `$0/mo` with `$5/mo` grant sleeps after 5–10 min without outbound traffic; Hobby `$5/mo` runs always-on; Pro `$20/mo` adds team controls and up to 1 TB volumes) with zero-egress private OTLP (`http://${{nami.RAILWAY_PRIVATE_DOMAIN}}:4318`) and read-key HTTPS `/mcp`. Monetization here is Railway's two programs behind the deploy button (read 2026-12-22, [distribution.md](distribution.md#where-the-numbers-and-claims-come-from)): the **template kickback** (15% + 10% for support = up to 25% of the template's usage, as credits or in cash, withdrawals from 100 USD) and, through the referral code in the link, the **affiliate commission** (15% of a new customer's invoices in the first 12 months)—zero multi-tenant data liability, zero custom billing stack, and the MIT image is never locked behind a private Docker image. The image is public and the template is published at `https://railway.com/deploy/nami` (both seen 2026-12-22). Open: the Open Source Partner verification at `railway.com/partners`.
 2. **Claude Directory Remote MCP (separate after-Sunday decision):** Hosted OAuth 2.0 remote MCP server for Claude.ai users who want click-to-connect without managing a container. The sign-in it needs is built since 2026-12-22 ([specs/sign-in.md](specs/sign-in.md)) and serves self-run copies as well; accounts and caps (decision 0003) are not.
 3. **Optional future Open-Core / Pro tier (strictly later, only if team demand materializes):** Only distinct team-only features (multi-user OAuth/RBAC, team dashboards, cold archive to R2/S3, alerting) would justify a separate commercial image; never conflate this with the MIT core.
 

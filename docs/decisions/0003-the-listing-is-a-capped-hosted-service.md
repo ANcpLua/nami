@@ -56,3 +56,9 @@ the skills-only plugin.
   project and the spending limit at the host.
 - The self-run way and the template come first and do not wait for the hosted
   service.
+
+## Notes
+
+- 2026-12-22, from [directory-submission.md](../directory-submission.md): "there is no application for it" ("What
+  mattered") holds for the label on a listing, which per-user addresses need. An organization can ask for a Verified
+  status of its own, which a plugin with a local server needs; ANcpLua asked on 14 December 2026. The decision stands.

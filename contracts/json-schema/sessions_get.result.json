@@ -94,7 +94,7 @@
     },
     "next_cursor": {
       "type": "string",
-      "description": "Opaque pagination cursor. Pass the `next_cursor` of one page to receive the\nnext page of the same query. Its content is not part of the contract and\nmust not be parsed or built by a client."
+      "description": "Opaque pagination cursor: the next_cursor of one page selects the next page of the same query. Its content is not part of the contract."
     },
     "session": {
       "type": "object",
@@ -511,7 +511,7 @@
           "description": "RFC 3339 timestamp preserved exactly as text, including fractional precision and offset. Leap seconds are not supported. Execution windows additionally require an instant representable by the telemetry store."
         }
       },
-      "description": "A field projection of SessionDetail; omitted members were not requested.",
+      "description": "A field projection of SessionDetail; an omitted member was not requested, or is a list whose rows are all on other pages.",
       "additionalProperties": false
     }
   },

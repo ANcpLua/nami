@@ -19,7 +19,9 @@ model ToolRows {
   signals: string[];
   allowedFields: string[];
   single: boolean = false;
-  pagedArrayMember: string | null = null;
+
+  /** The lists of a single item whose rows are paged, in the order in which the pages carry them. */
+  pagedLists: string[] | null = null;
 
   /** Further members of the answer beside the rows; every page carries them. */
   context: ProjectedJsonObject | null = null;
@@ -43,6 +45,9 @@ model SpanApiValues {
     | null;
   events: Nami.Api.Contracts.OTel.Traces.Span.events | null;
   links: Nami.Api.Contracts.OTel.Traces.Span.links | null;
+
+  /** null for a stored span: only the page that has to shorten a span sets it. */
+  omitted: Nami.Api.Contracts.OTel.Traces.Span.omitted | null;
 }
 model ResourceApiValues {
   serviceName: Nami.Api.Contracts.OTel.Resource.Resource.serviceName;

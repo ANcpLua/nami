@@ -5770,6 +5770,12 @@
         "json": "links",
         "optional": false,
         "nullable": true
+      },
+      {
+        "code": "omitted",
+        "json": "omitted",
+        "optional": false,
+        "nullable": true
       }
     ]
   },
@@ -5840,8 +5846,8 @@
         "nullable": false
       },
       {
-        "code": "pagedArrayMember",
-        "json": "pagedArrayMember",
+        "code": "pagedLists",
+        "json": "pagedLists",
         "optional": false,
         "nullable": true
       },

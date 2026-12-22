@@ -94,7 +94,7 @@
     },
     "next_cursor": {
       "type": "string",
-      "description": "Opaque pagination cursor. Pass the `next_cursor` of one page to receive the\nnext page of the same query. Its content is not part of the contract and\nmust not be parsed or built by a client."
+      "description": "Opaque pagination cursor: the next_cursor of one page selects the next page of the same query. Its content is not part of the contract."
     },
     "trace": {
       "type": "object",
@@ -211,7 +211,7 @@
                         "removed",
                         "unknown"
                       ],
-                      "description": "What nami's state of the OpenTelemetry conventions says about this key. deprecated and removed keys are not valid any more; unknown keys are custom, misspelled or newer than that state. conventions_check says how old the state is and what is known about the key."
+                      "description": "What nami's state of the OpenTelemetry conventions says about this key. deprecated and removed keys are not valid any more; unknown keys are custom, misspelled or newer than that state."
                     },
                     "replaced_by": {
                       "type": "string",
@@ -280,7 +280,7 @@
                               "removed",
                               "unknown"
                             ],
-                            "description": "What nami's state of the OpenTelemetry conventions says about this key. deprecated and removed keys are not valid any more; unknown keys are custom, misspelled or newer than that state. conventions_check says how old the state is and what is known about the key."
+                            "description": "What nami's state of the OpenTelemetry conventions says about this key. deprecated and removed keys are not valid any more; unknown keys are custom, misspelled or newer than that state."
                           },
                           "replaced_by": {
                             "type": "string",
@@ -377,7 +377,7 @@
                               "removed",
                               "unknown"
                             ],
-                            "description": "What nami's state of the OpenTelemetry conventions says about this key. deprecated and removed keys are not valid any more; unknown keys are custom, misspelled or newer than that state. conventions_check says how old the state is and what is known about the key."
+                            "description": "What nami's state of the OpenTelemetry conventions says about this key. deprecated and removed keys are not valid any more; unknown keys are custom, misspelled or newer than that state."
                           },
                           "replaced_by": {
                             "type": "string",
@@ -406,6 +406,43 @@
                   "additionalProperties": false
                 },
                 "description": "Links to other spans"
+              },
+              "omitted": {
+                "type": "object",
+                "properties": {
+                  "attributes": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991,
+                    "description": "Generic non-negative counter"
+                  },
+                  "events": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991,
+                    "description": "Generic non-negative counter"
+                  },
+                  "links": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991,
+                    "description": "Generic non-negative counter"
+                  },
+                  "resource_attributes": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991,
+                    "description": "Generic non-negative counter"
+                  },
+                  "scope_attributes": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991,
+                    "description": "Generic non-negative counter"
+                  }
+                },
+                "description": "How many entries this page leaves out of the span's lists to fit max_bytes; no other call returns them. Absent when nothing is left out.",
+                "additionalProperties": false
               },
               "dropped_links_count": {
                 "type": "integer",
@@ -483,7 +520,7 @@
                             "removed",
                             "unknown"
                           ],
-                          "description": "What nami's state of the OpenTelemetry conventions says about this key. deprecated and removed keys are not valid any more; unknown keys are custom, misspelled or newer than that state. conventions_check says how old the state is and what is known about the key."
+                          "description": "What nami's state of the OpenTelemetry conventions says about this key. deprecated and removed keys are not valid any more; unknown keys are custom, misspelled or newer than that state."
                         },
                         "replaced_by": {
                           "type": "string",
@@ -598,7 +635,7 @@
                             "removed",
                             "unknown"
                           ],
-                          "description": "What nami's state of the OpenTelemetry conventions says about this key. deprecated and removed keys are not valid any more; unknown keys are custom, misspelled or newer than that state. conventions_check says how old the state is and what is known about the key."
+                          "description": "What nami's state of the OpenTelemetry conventions says about this key. deprecated and removed keys are not valid any more; unknown keys are custom, misspelled or newer than that state."
                         },
                         "replaced_by": {
                           "type": "string",
@@ -756,7 +793,7 @@
                       "removed",
                       "unknown"
                     ],
-                    "description": "What nami's state of the OpenTelemetry conventions says about this key. deprecated and removed keys are not valid any more; unknown keys are custom, misspelled or newer than that state. conventions_check says how old the state is and what is known about the key."
+                    "description": "What nami's state of the OpenTelemetry conventions says about this key. deprecated and removed keys are not valid any more; unknown keys are custom, misspelled or newer than that state."
                   },
                   "replaced_by": {
                     "type": "string",
@@ -825,7 +862,7 @@
                             "removed",
                             "unknown"
                           ],
-                          "description": "What nami's state of the OpenTelemetry conventions says about this key. deprecated and removed keys are not valid any more; unknown keys are custom, misspelled or newer than that state. conventions_check says how old the state is and what is known about the key."
+                          "description": "What nami's state of the OpenTelemetry conventions says about this key. deprecated and removed keys are not valid any more; unknown keys are custom, misspelled or newer than that state."
                         },
                         "replaced_by": {
                           "type": "string",
@@ -922,7 +959,7 @@
                             "removed",
                             "unknown"
                           ],
-                          "description": "What nami's state of the OpenTelemetry conventions says about this key. deprecated and removed keys are not valid any more; unknown keys are custom, misspelled or newer than that state. conventions_check says how old the state is and what is known about the key."
+                          "description": "What nami's state of the OpenTelemetry conventions says about this key. deprecated and removed keys are not valid any more; unknown keys are custom, misspelled or newer than that state."
                         },
                         "replaced_by": {
                           "type": "string",
@@ -951,6 +988,43 @@
                 "additionalProperties": false
               },
               "description": "Links to other spans"
+            },
+            "omitted": {
+              "type": "object",
+              "properties": {
+                "attributes": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991,
+                  "description": "Generic non-negative counter"
+                },
+                "events": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991,
+                  "description": "Generic non-negative counter"
+                },
+                "links": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991,
+                  "description": "Generic non-negative counter"
+                },
+                "resource_attributes": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991,
+                  "description": "Generic non-negative counter"
+                },
+                "scope_attributes": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991,
+                  "description": "Generic non-negative counter"
+                }
+              },
+              "description": "How many entries this page leaves out of the span's lists to fit max_bytes; no other call returns them. Absent when nothing is left out.",
+              "additionalProperties": false
             },
             "dropped_links_count": {
               "type": "integer",
@@ -1028,7 +1102,7 @@
                           "removed",
                           "unknown"
                         ],
-                        "description": "What nami's state of the OpenTelemetry conventions says about this key. deprecated and removed keys are not valid any more; unknown keys are custom, misspelled or newer than that state. conventions_check says how old the state is and what is known about the key."
+                        "description": "What nami's state of the OpenTelemetry conventions says about this key. deprecated and removed keys are not valid any more; unknown keys are custom, misspelled or newer than that state."
                       },
                       "replaced_by": {
                         "type": "string",
@@ -1143,7 +1217,7 @@
                           "removed",
                           "unknown"
                         ],
-                        "description": "What nami's state of the OpenTelemetry conventions says about this key. deprecated and removed keys are not valid any more; unknown keys are custom, misspelled or newer than that state. conventions_check says how old the state is and what is known about the key."
+                        "description": "What nami's state of the OpenTelemetry conventions says about this key. deprecated and removed keys are not valid any more; unknown keys are custom, misspelled or newer than that state."
                       },
                       "replaced_by": {
                         "type": "string",
@@ -1166,7 +1240,7 @@
               "additionalProperties": false
             }
           },
-          "description": "Root span of the trace",
+          "description": "Root span of the trace, which is one of the spans as well. A page too small for this copy and a span shortens this copy first.",
           "additionalProperties": false
         },
         "span_count": {

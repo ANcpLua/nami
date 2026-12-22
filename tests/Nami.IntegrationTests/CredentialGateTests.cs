@@ -240,7 +240,7 @@ public sealed partial class CredentialGateTests(TestContext context)
                     string? cursor = null;
                     do
                     {
-                        input["max_bytes"] = 262144;
+                        input["max_bytes"] = 49152;
                         if (cursor is not null) input["cursor"] = cursor;
                         using var document = JsonDocument.Parse(input.ToJsonString());
                         var result = await tools.InvokeAsync(tool, document.RootElement, projectId, context.CancellationToken);

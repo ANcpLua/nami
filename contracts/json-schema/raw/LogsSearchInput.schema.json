@@ -21,7 +21,8 @@
     "unevaluatedProperties": {
         "not": {}
     },
-    "description": "Find log records whose body contains query as literal, case-sensitive text (not a regular expression, no wildcards), newest first, in the window (since, default the last hour). Only the body is searched, not attributes, severity or the service name; narrow by service with service, or by record and resource attributes with session_id or attributes. Each record has its timestamp, severity, body, service and, when the log was written inside a span, trace_id and span_id for traces_get. Prefer several short, distinctive queries (an error code, an exception class name) over one long sentence.",
+    "description": "Finds log records whose body contains query as literal, case-sensitive text (not a regular expression, no wildcards), newest first, in the window (since, default the last hour). For finding a message by a distinctive part of its text, such as an error code or an exception class name. Only the body is searched, not attributes, severity or the service name; service, session_id and attributes narrow the records. Each record has its timestamp, severity, body, service and, when the log was written inside a span, trace_id and span_id.",
+    "title": "Search log text",
     "$defs": {
         "ToolReadInput": {
             "type": "object",
@@ -30,11 +31,11 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 256,
-                    "description": "Only telemetry from the service with exactly this service.name (case-sensitive). sources_status lists the names; an unknown name is refused with the known ones."
+                    "description": "Only telemetry from the service with exactly this service.name (case-sensitive). An unknown name is refused, with the known names when there are at most 20."
                 },
                 "sessionId": {
                     "$ref": "#/$defs/SessionId",
-                    "description": "Only telemetry carrying this session.id or gen_ai.conversation.id on the record or its resource (so sessions listed by sessions_search, including GenAI span sessions, pivot cleanly to traces, errors, logs and coverage). Combined with attributes when both are passed."
+                    "description": "Only telemetry carrying this session.id or gen_ai.conversation.id on the record or its resource, so one session ID selects its traces, errors, logs and coverage. Combined with attributes when both are passed."
                 },
                 "attributes": {
                     "type": "array",
@@ -42,12 +43,12 @@
                         "$ref": "#/$defs/AttributeFilter"
                     },
                     "maxItems": 32,
-                    "description": "Only telemetry whose record or resource attributes match every key-value pair (exact, case-sensitive AND; at most 32 pairs). Spans, logs and metrics check record and resource attributes; changes_recent checks resource attributes; sources_status reports services and signals with matching telemetry."
+                    "description": "Only telemetry whose record or resource attributes match every key-value pair (exact, case-sensitive AND; at most 32 pairs). Spans, logs and metrics are matched on record and resource attributes, deploy-like changes on resource attributes alone."
                 },
                 "since": {
                     "$ref": "#/$defs/TimeSpec",
                     "default": "-60m",
-                    "description": "Start of the window: a negative duration relative to now (-30s, -15m, -2h, -7d) or a past RFC 3339 time (2026-11-22T13:00:00Z). The window ends now (when the snapshot was taken). Default -60m. traces_get reads a trace whole whatever since says."
+                    "description": "Start of the window: a negative duration relative to now (-30s, -15m, -2h, -7d) or a past RFC 3339 time (2026-11-22T13:00:00Z). The window ends now (when the snapshot was taken). Default -60m. A single trace or session is read whole whatever since says."
                 },
                 "fields": {
                     "type": "array",
@@ -55,22 +56,22 @@
                         "type": "string"
                     },
                     "maxItems": 128,
-                    "description": "Return only these members of each result row (of the trace for traces_get). Default: all members. Unknown fields are refused with the allowed field names."
+                    "description": "Return only these members of each result row, or of the one trace, session or service a tool returns. Default: all members. Unknown fields are refused with the allowed field names."
                 },
                 "maxBytes": {
                     "type": "integer",
                     "minimum": 1024,
-                    "maximum": 262144,
+                    "maximum": 49152,
                     "default": 32768,
-                    "description": "Size budget for one page, in UTF-8 bytes of JSON, 1024 to 262144, default 32768. Rows that do not fit move to the next page (see next_cursor). Raise it only when a single row or span does not fit."
+                    "description": "Size budget for one page, in UTF-8 bytes of JSON, 1024 to 49152, default 32768. Rows that do not fit follow on the next page (next_cursor). A row too large for a page of its own is shortened and says so."
                 },
                 "snapshotId": {
                     "$ref": "#/$defs/SnapshotId",
-                    "description": "ID of the frozen view of the data an earlier answer returned. Pass it to get byte-identical answers across tools in one investigation. Expires 30 minutes after it was taken; then call without it. With cursor, snapshot_id is optional: the cursor carries its snapshot."
+                    "description": "ID of the frozen view of the data that an earlier answer returned. The same call on one snapshot gives the same bytes, and every tool on it reads the same data. Expires 30 minutes after it was taken. Default: a new snapshot, or the one a cursor carries."
                 },
                 "cursor": {
                     "$ref": "#/$defs/Cursor",
-                    "description": "Opaque next_cursor from the preceding page; keep all other arguments unchanged."
+                    "description": "Opaque next_cursor from the preceding page. It is valid with the same arguments as that page; only max_bytes may differ."
                 }
             },
             "description": "Arguments shared by every read-only tool."
@@ -120,7 +121,7 @@
         },
         "Cursor": {
             "type": "string",
-            "description": "Opaque pagination cursor. Pass the `next_cursor` of one page to receive the\nnext page of the same query. Its content is not part of the contract and\nmust not be parsed or built by a client."
+            "description": "Opaque pagination cursor: the next_cursor of one page selects the next page of the same query. Its content is not part of the contract."
         }
     }
 }

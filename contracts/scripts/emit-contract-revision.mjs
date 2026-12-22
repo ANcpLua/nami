@@ -22,10 +22,22 @@ console.log(`emit-contract-revision: ${revision}`);
 
 // Shared wire artifacts and configuration names: no second hand-maintained tool or key table.
 await mkdir(typescriptGeneratedDirectory, {recursive: true});
-const toolEntries = wire.tools.map(tool => ({...tool, description: schemas[tool.input].description ?? tool.input}));
+// A tool's title and description are @summary and @doc of its input model. The manifest carries both, so the runtime
+// input schema does not repeat them: a client hands the model the description and the schema.
+const toolEntries = wire.tools.map(tool => {
+  const { title, description } = schemas[tool.input];
+  if (!title || !description) throw new Error(`${tool.input} needs @summary (the tool's title) and @doc (its description).`);
+  return {...tool, title, description};
+});
+const inputs = new Set(toolEntries.map(tool => tool.input));
+const runtimeSchema = name => {
+  if (!inputs.has(name)) return schemas[name];
+  const { title: _title, description: _description, ...schema } = schemas[name];
+  return schema;
+};
 const runtimeSchemas = new Set(["Common.ToolReadInput", "Common.ToolError", ...toolEntries.flatMap(tool => [tool.input, tool.output])]);
 await writeFile(join(typescriptGeneratedDirectory, "contract-schemas.json"),
-  JSON.stringify(Object.fromEntries([...runtimeSchemas].sort().map(name => [name, schemas[name]]))));
+  JSON.stringify(Object.fromEntries([...runtimeSchemas].sort().map(name => [name, runtimeSchema(name)]))));
 const version = (await readFile(new URL("../../Version.props", import.meta.url), "utf8"))
   .match(/<NamiVersion>([^<]+)<\/NamiVersion>/)?.[1];
 if (!version) throw new Error("Version.props has no NamiVersion.");

@@ -78,8 +78,8 @@ internal static class ToolDispatcher
         ToolInputException inputError => Error("invalid_argument", inputError.Message, inputError.Field,
             inputError.Allowed),
         ToolNotFoundException notFound => Error("not_found", notFound.Message, notFound.Field, null,
-            notFound.ResourceId),
-        FormatException => Error("invalid_argument", "Malformed cursor or timestamp.", "cursor"),
+            notFound.ResourceId,
+            notFound.Excluded ? null : "Check the ID, which is matched exactly; records older than the retention are deleted."),
         OverflowException => Error("invalid_argument", "Timestamp or count is outside its supported range.", "since"),
         ArgumentOutOfRangeException => Error("invalid_argument", "Timestamp is outside its supported range.", "since"),
         // A retained value nested past the JSON readers' depth, stored before ingest bounded nesting, cannot be
@@ -103,7 +103,7 @@ internal static class ToolDispatcher
                     ? "Use one of the allowed names."
                     : "Use one of the allowed names, or omit service for all services."),
             _ => Error("not_found", message, "service",
-                hint: "Call sources_status without service to list the services that have sent telemetry.")
+                hint: "service.name is matched exactly; sources_status without service lists every name.")
         };
     }
 
@@ -341,7 +341,8 @@ internal static class ToolDispatcher
                     'S' => (3, TimeSpan.TicksPerSecond),
                     _ => (0, 0L)
                 };
-                if (rank == 0 || rank <= lastTimeRank)
+                if (rank == 0) throw new ToolInputException("since", MalformedIsoDurationMessage);
+                if (rank <= lastTimeRank)
                 {
                     throw new ToolInputException("since",
                         "Malformed ISO-8601 duration; time units must appear in H, M, S order (for example PT1H30M).");
@@ -442,8 +443,11 @@ internal sealed class ToolNotFoundException : Exception
     {
         Field = fieldName;
         ResourceId = resourceId;
+        Excluded = window.Service is not null || window.SessionIdFilter is not null || window.Attributes is { Count: > 0 };
     }
 
+    /// <summary>The resource is retained and only the call's filters exclude it; the message names them.</summary>
+    internal bool Excluded { get; }
     internal string Field { get; }
     internal string ResourceId { get; }
 
@@ -562,7 +566,8 @@ internal sealed class NamiToolService(INamiStore store)
         }
         catch (SnapshotUnavailableException error)
         {
-            return ToolDispatcher.Error("not_found", error.Message, "snapshot_id", resourceId: snapshotId);
+            return ToolDispatcher.Error("not_found", error.Message, "snapshot_id", resourceId: snapshotId,
+                hint: "Omit snapshot_id and cursor to read a new snapshot; a snapshot expires after 30 minutes.");
         }
         catch (Exception error) when (ToolDispatcher.TryMapException(error) is { } mapped)
         {

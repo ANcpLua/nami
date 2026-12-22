@@ -57,7 +57,7 @@ public sealed class ContentAtIngestTests(TestContext context)
         var found = await SessionTools.CallAsync(host, "logs_search",
             new JsonObject
             {
-                ["since"] = SignedInSessions.WindowStart, ["max_bytes"] = 262144, ["query"] = "claude_code.tool_result"
+                ["since"] = SignedInSessions.WindowStart, ["max_bytes"] = 49152, ["query"] = "claude_code.tool_result"
             }, context.CancellationToken);
         Assert.AreEqual(16, found.GetProperty("records").GetArrayLength(),
             "logs_search must find the capture's 16 tool_result events, or the scans below prove nothing.");

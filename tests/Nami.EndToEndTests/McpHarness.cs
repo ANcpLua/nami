@@ -306,9 +306,22 @@ internal sealed class McpHarness : IAsyncDisposable
 
 internal static class ToolAnswers
 {
-    /// <summary>The structured content of a tool call's answer; an answer without one fails the test.</summary>
-    internal static JsonElement Content(CallToolResult result) =>
-        (object?)result.StructuredContent is JsonElement json
-            ? json
-            : throw new InvalidOperationException("No structured content");
+    /// <summary>
+    ///     The JSON object of a tool call's answer: the structured content of a result, and the second text of an error.
+    ///     An error with structured content fails the test, because that would have to match the tool's output schema.
+    /// </summary>
+    internal static JsonElement Content(CallToolResult result)
+    {
+        if (result.IsError != true)
+        {
+            return (object?)result.StructuredContent is JsonElement json
+                ? json
+                : throw new InvalidOperationException("No structured content");
+        }
+
+        Assert.IsNull((object?)result.StructuredContent, "An error must not carry structured content.");
+        Assert.HasCount(2, result.Content);
+        using var error = JsonDocument.Parse(Assert.IsExactInstanceOfType<TextContentBlock>(result.Content[1]).Text);
+        return error.RootElement.Clone();
+    }
 }

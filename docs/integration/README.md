@@ -1,7 +1,7 @@
 # Nami integration
 
 Nami uses a TypeScript/Bun MCP server and a C#/.NET 11 NativeAOT engine.
-The engine owns OTLP ingestion, DuckDB persistence and the six read-only analysis
+The engine owns OTLP ingestion, DuckDB persistence and the ten read-only analysis
 tools. TypeSpec owns application contracts; Weaver owns semantic conventions.
 
 ## Maintained documentation
@@ -9,7 +9,8 @@ tools. TypeSpec owns application contracts; Weaver owns semantic conventions.
 | Topic | Source |
 | --- | --- |
 | Permanent decisions (binding) | [Decisions](../decisions/README.md) |
-| The public "Ways to run nami" page and what a directory listing needs | [Distribution](../distribution.md) |
+| The public "Ways to run nami" page | [Distribution](../distribution.md) |
+| What the Claude Directory asks for a listing, and where nami stands | [Directory submission](../directory-submission.md) |
 | Product scope and acceptance requirements | [PRD](../prd/nami.md) and [request/response requirements](../prd/nami-request-response-review.md) |
 | Implemented scope and remaining work | [Checklist](../checklist.md) and [requirement evidence](requirement-evidence.md) |
 | Build and tests | [Testing](../testing.md) and [verification map](../verification.md) |

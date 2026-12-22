@@ -118,7 +118,7 @@ public sealed class AttributeDepthTests(TestContext context)
     {
         var snapshot = await store.ReadSnapshotAsync("default", ct: context.CancellationToken);
         return await ToolOracle.AnswerAsync(store, "traces_get", snapshot,
-            $$"""{"since":"{{Since}}","trace_id":"{{traceId}}","max_bytes":262144}""", context.CancellationToken);
+            $$"""{"since":"{{Since}}","trace_id":"{{traceId}}","max_bytes":49152}""", context.CancellationToken);
     }
 
     /// <summary>An exporter's request: an ordinary span and one carrying <paramref name="value" />, decoded from protobuf.</summary>

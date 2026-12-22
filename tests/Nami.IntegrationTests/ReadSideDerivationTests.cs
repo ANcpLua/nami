@@ -64,12 +64,12 @@ public sealed class ReadSideDerivationTests(TestContext context)
     }
 
     /// <summary>
-    ///     Ingest keeps up to 256 KiB of a value; an answer is 32 KiB by default and 256 KiB at most. A span that
+    ///     Ingest keeps up to 256 KiB of a value; an answer is 32 KiB by default and 48 KiB at most. A span that
     ///     holds such a value is still answered: the answer carries the first 4096 bytes and says how many are stored.
     /// </summary>
     [TestMethod]
     [DataRow(32768, DisplayName = "max_bytes 32768, the default")]
-    [DataRow(262144, DisplayName = "max_bytes 262144, the maximum")]
+    [DataRow(49152, DisplayName = "max_bytes 49152, the maximum")]
     public async Task TracesGet_ASpanWithAValueOfTheCap_IsAnswered_WithTheValueShortenedAndMarked(int maxBytes)
     {
         var clock = new FakeTimeProvider(TestData.s_now);

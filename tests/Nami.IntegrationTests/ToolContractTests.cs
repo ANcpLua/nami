@@ -384,7 +384,7 @@ public sealed class ToolContractTests(TestContext context)
 
     [TestMethod]
     [DataRow(1023, DisplayName = "Below minimum budget")]
-    [DataRow(262145, DisplayName = "Above maximum budget")]
+    [DataRow(49153, DisplayName = "Above maximum budget")]
     public async Task ToolError_EachRefusalClass_HasOneShape(int budget)
     {
         await using var store = new DuckDbStore(":memory:", timeProvider: new FakeTimeProvider(TestData.s_now));

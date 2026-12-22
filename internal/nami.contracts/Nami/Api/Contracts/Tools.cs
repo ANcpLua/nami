@@ -57,7 +57,7 @@ public sealed class SourcesStatusInput
     public const string SinceDefault = "-60m";
     public const int MaxBytesDefault = 32768;
     public const int MaxBytesMinimum = 1024;
-    public const int MaxBytesMaximum = 262144;
+    public const int MaxBytesMaximum = 49152;
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("service")]
     public string? Service { get; init; }
@@ -144,7 +144,7 @@ public sealed class ErrorsRecentInput
     public const string SinceDefault = "-60m";
     public const int MaxBytesDefault = 32768;
     public const int MaxBytesMinimum = 1024;
-    public const int MaxBytesMaximum = 262144;
+    public const int MaxBytesMaximum = 49152;
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("service")]
     public string? Service { get; init; }
@@ -240,7 +240,7 @@ public sealed class TracesGetInput
     public const string SinceDefault = "-60m";
     public const int MaxBytesDefault = 32768;
     public const int MaxBytesMinimum = 1024;
-    public const int MaxBytesMaximum = 262144;
+    public const int MaxBytesMaximum = 49152;
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("service")]
     public string? Service { get; init; }
@@ -331,7 +331,7 @@ public sealed class TracesSlowestInput
     public const string SinceDefault = "-60m";
     public const int MaxBytesDefault = 32768;
     public const int MaxBytesMinimum = 1024;
-    public const int MaxBytesMaximum = 262144;
+    public const int MaxBytesMaximum = 49152;
     public const int LimitDefault = 10;
     public const int LimitMinimum = 1;
     public const int LimitMaximum = 100;
@@ -440,7 +440,7 @@ public sealed class LogsSearchInput
     public const string SinceDefault = "-60m";
     public const int MaxBytesDefault = 32768;
     public const int MaxBytesMinimum = 1024;
-    public const int MaxBytesMaximum = 262144;
+    public const int MaxBytesMaximum = 49152;
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("service")]
     public string? Service { get; init; }
@@ -528,7 +528,7 @@ public sealed class ChangesRecentInput
     public const string SinceDefault = "-60m";
     public const int MaxBytesDefault = 32768;
     public const int MaxBytesMinimum = 1024;
-    public const int MaxBytesMaximum = 262144;
+    public const int MaxBytesMaximum = 49152;
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("service")]
     public string? Service { get; init; }
@@ -613,7 +613,7 @@ public sealed class ConventionsCheckInput
     public const string SinceDefault = "-60m";
     public const int MaxBytesDefault = 32768;
     public const int MaxBytesMinimum = 1024;
-    public const int MaxBytesMaximum = 262144;
+    public const int MaxBytesMaximum = 49152;
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("service")]
     public string? Service { get; init; }
@@ -691,6 +691,8 @@ public sealed class SpecificationState
 
 public sealed class ProjectedCheckedName
 {
+    public const long SentByOmittedMinimum = 0;
+    public const long SentByOmittedMaximum = 9007199254740991;
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("name")]
     public string? Name { get; init; }
@@ -727,6 +729,10 @@ public sealed class ProjectedCheckedName
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("sent_by")]
     public IReadOnlyList<Nami.Api.Contracts.Tools.NameUse>? SentBy { get; init; }
+    [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<long>))]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("sent_by_omitted")]
+    public long? SentByOmitted { get; init; }
 }
 
 public sealed class NameUse
@@ -746,6 +752,8 @@ public sealed class NameUse
 
 public sealed class CheckedName
 {
+    public const long SentByOmittedMinimum = 0;
+    public const long SentByOmittedMaximum = 9007199254740991;
     [JsonPropertyName("name")]
     public required string Name { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -780,6 +788,10 @@ public sealed class CheckedName
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("sent_by")]
     public IReadOnlyList<Nami.Api.Contracts.Tools.NameUse>? SentBy { get; init; }
+    [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<long>))]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("sent_by_omitted")]
+    public long? SentByOmitted { get; init; }
 }
 
 public sealed class InstrumentationStatusInput
@@ -787,7 +799,7 @@ public sealed class InstrumentationStatusInput
     public const string SinceDefault = "-60m";
     public const int MaxBytesDefault = 32768;
     public const int MaxBytesMinimum = 1024;
-    public const int MaxBytesMaximum = 262144;
+    public const int MaxBytesMaximum = 49152;
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("session_id")]
     public string? SessionId { get; init; }
@@ -1007,7 +1019,7 @@ public sealed class SessionsSearchInput
     public const string SinceDefault = "-60m";
     public const int MaxBytesDefault = 32768;
     public const int MaxBytesMinimum = 1024;
-    public const int MaxBytesMaximum = 262144;
+    public const int MaxBytesMaximum = 49152;
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("service")]
     public string? Service { get; init; }
@@ -1201,7 +1213,7 @@ public sealed class SessionsGetInput
     public const string SinceDefault = "-60m";
     public const int MaxBytesDefault = 32768;
     public const int MaxBytesMinimum = 1024;
-    public const int MaxBytesMaximum = 262144;
+    public const int MaxBytesMaximum = 49152;
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("service")]
     public string? Service { get; init; }

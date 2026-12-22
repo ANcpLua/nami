@@ -9,7 +9,7 @@
       "minLength": 1,
       "maxLength": 128,
       "pattern": "^[A-Za-z0-9._~-]*[A-Za-z0-9_~-][A-Za-z0-9._~-]*$",
-      "description": "Only telemetry carrying this session.id or gen_ai.conversation.id on the record or its resource (so sessions listed by sessions_search, including GenAI span sessions, pivot cleanly to traces, errors, logs and coverage). Combined with attributes when both are passed."
+      "description": "Only telemetry carrying this session.id or gen_ai.conversation.id on the record or its resource, so one session ID selects its traces, errors, logs and coverage. Combined with attributes when both are passed."
     },
     "attributes": {
       "type": "array",
@@ -36,13 +36,13 @@
         "additionalProperties": false
       },
       "maxItems": 32,
-      "description": "Only telemetry whose record or resource attributes match every key-value pair (exact, case-sensitive AND; at most 32 pairs). Spans, logs and metrics check record and resource attributes; changes_recent checks resource attributes; sources_status reports services and signals with matching telemetry."
+      "description": "Only telemetry whose record or resource attributes match every key-value pair (exact, case-sensitive AND; at most 32 pairs). Spans, logs and metrics are matched on record and resource attributes, deploy-like changes on resource attributes alone."
     },
     "since": {
       "type": "string",
       "minLength": 1,
       "maxLength": 256,
-      "description": "Start of the window: a negative duration relative to now (-30s, -15m, -2h, -7d) or a past RFC 3339 time (2026-11-22T13:00:00Z). The window ends now (when the snapshot was taken). Default -60m. traces_get reads a trace whole whatever since says.",
+      "description": "Start of the window: a negative duration relative to now (-30s, -15m, -2h, -7d) or a past RFC 3339 time (2026-11-22T13:00:00Z). The window ends now (when the snapshot was taken). Default -60m. A single trace or session is read whole whatever since says.",
       "default": "-60m"
     },
     "fields": {
@@ -51,30 +51,30 @@
         "type": "string"
       },
       "maxItems": 128,
-      "description": "Return only these members of each result row (of the trace for traces_get). Default: all members. Unknown fields are refused with the allowed field names."
+      "description": "Return only these members of each result row, or of the one trace, session or service a tool returns. Default: all members. Unknown fields are refused with the allowed field names."
     },
     "max_bytes": {
       "type": "integer",
       "minimum": 1024,
-      "maximum": 262144,
-      "description": "Size budget for one page, in UTF-8 bytes of JSON, 1024 to 262144, default 32768. Rows that do not fit move to the next page (see next_cursor). Raise it only when a single row or span does not fit.",
+      "maximum": 49152,
+      "description": "Size budget for one page, in UTF-8 bytes of JSON, 1024 to 49152, default 32768. Rows that do not fit follow on the next page (next_cursor). A row too large for a page of its own is shortened and says so.",
       "default": 32768
     },
     "snapshot_id": {
       "type": "string",
       "minLength": 1,
       "maxLength": 256,
-      "description": "ID of the frozen view of the data an earlier answer returned. Pass it to get byte-identical answers across tools in one investigation. Expires 30 minutes after it was taken; then call without it. With cursor, snapshot_id is optional: the cursor carries its snapshot."
+      "description": "ID of the frozen view of the data that an earlier answer returned. The same call on one snapshot gives the same bytes, and every tool on it reads the same data. Expires 30 minutes after it was taken. Default: a new snapshot, or the one a cursor carries."
     },
     "cursor": {
       "type": "string",
-      "description": "Opaque next_cursor from the preceding page; keep all other arguments unchanged."
+      "description": "Opaque next_cursor from the preceding page. It is valid with the same arguments as that page; only max_bytes may differ."
     },
     "service": {
       "type": "string",
       "minLength": 1,
       "maxLength": 256,
-      "description": "Exact, case-sensitive service.name to inspect (from sources_status)."
+      "description": "Exact, case-sensitive service.name to inspect. An unknown name is refused, with the known names when there are at most 20."
     },
     "signal": {
       "type": "string",
@@ -92,6 +92,7 @@
       "description": "Exact, case-sensitive literal prefix filter on scope_name (no wildcards; unnamed scopes do not match). Narrows coverage.scopes and coverage.scope_count without altering coverage.signals, coverage.resource_sdks, or freshness.examined."
     }
   },
-  "description": "Inspect one service's instrumentation coverage as observed over OTLP in the window (since, default the last hour): per-signal activity (traces, metrics, logs), observed telemetry SDKs, distinct instrumentation scopes with counts, metric instrument counts, and sample names, plus explicit coverage_limits naming silent signals, ingestion lag, and build-time diagnostics NAMI001-NAMI005 that do not travel over OTLP. Requires service (exact, case-sensitive service.name from sources_status). Narrow scopes with signal or scope_prefix, or filter records with session_id and attributes. Scopes are ordered by signal (traces, metrics, logs), then record_count descending, and paged under max_bytes via next_cursor.",
+  "description": "Reports one service's instrumentation coverage as observed over OTLP in the window (since, default the last hour): per-signal activity (traces, metrics, logs), observed telemetry SDKs, distinct instrumentation scopes with counts, metric instrument counts and sample names, what the service's own build reported about its coverage (build_diagnostics), and coverage_limits naming silent signals, ingestion lag and what the build report does not cover. For the question whether an expected library or signal is missing because it is not instrumented. service is required (exact, case-sensitive service.name). signal and scope_prefix narrow the scopes; session_id and attributes filter the records. Scopes are ordered by signal (traces, metrics, logs), then record_count descending, and paged: next_cursor is present while more follow.",
+  "title": "Check instrumentation coverage",
   "additionalProperties": false
 }

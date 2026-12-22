@@ -227,6 +227,10 @@
                         "$ref": "#/$defs/NameUse"
                     },
                     "description": "The services of this project that sent the name in the window. Absent when none did."
+                },
+                "sentByOmitted": {
+                    "$ref": "#/$defs/Count",
+                    "description": "How many entries of sent_by this page leaves out to fit max_bytes. Absent when none."
                 }
             },
             "unevaluatedProperties": {
@@ -418,7 +422,7 @@
         },
         "Cursor": {
             "type": "string",
-            "description": "Opaque pagination cursor. Pass the `next_cursor` of one page to receive the\nnext page of the same query. Its content is not part of the contract and\nmust not be parsed or built by a client."
+            "description": "Opaque pagination cursor: the next_cursor of one page selects the next page of the same query. Its content is not part of the contract."
         },
         "Timestamp": {
             "type": "string",

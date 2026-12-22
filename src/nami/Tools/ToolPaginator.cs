@@ -11,7 +11,7 @@ namespace Nami.Tools;
 /// </summary>
 internal static class ToolPaginator
 {
-    private const string DifferentSnapshotMessage = "Cursor belongs to a different snapshot.";
+    private const string DifferentSnapshotMessage = "Cursor belongs to a different snapshot; omit snapshot_id, which the cursor carries.";
 
     internal static string? SnapshotId(JsonElement input)
     {
@@ -49,12 +49,20 @@ internal static class ToolPaginator
                 throw new ToolInputException("fields", "Unknown projected field: " + field, result.AllowedFields);
         }
 
+        // The rows a cursor counts: the items, or the entries of a single item's paged lists, one list after the other.
+        var entity = result.Single ? ToolAnswerRedactor.Project(result.Items[0], fields) : null;
+        var lists = (entity is null ? [result.Member] : result.PagedLists ?? [])
+            .Where(list => entity is null || entity[list] is JsonArray).ToArray();
+        var rows = entity is null
+            ? []
+            : lists.SelectMany(list => TakeRows((JsonArray)entity[list]!).Select(row => new PageRow(list, row))).ToArray();
+        var rowCount = entity is null ? result.Items.Count : rows.Length;
+        Func<int, PageRow> rowAt = entity is null
+            ? i => new PageRow(result.Member, ToolAnswerRedactor.Project(result.Items[i], fields))
+            : i => rows[i];
+
         var queryHash = QueryHash(input);
-        var pagedMember = result.PagedArrayMember;
-        var maxOffset = result.Single && pagedMember is not null && result.Items[0][pagedMember] is JsonArray singleItems
-            ? singleItems.Count
-            : result.Items.Count;
-        var offset = ParseCursorOffset(input, snapshotId, name, queryHash, maxOffset);
+        var offset = ParseCursorOffset(input, snapshotId, name, queryHash, rowCount);
 
         var windowEnd = NamiTimeConversions.ToUnixNanoUnsigned(window.End);
         ulong? observedWatermark = null;
@@ -100,49 +108,93 @@ internal static class ToolPaginator
             envelope[member] = value?.DeepClone();
         var scope = new CursorScope(snapshotId, name, queryHash);
 
-        if (result.Single)
+        // A page holds the rows that fit. When not even its first row does, the page is shortened until it does, so that no
+        // row blocks the ones after it. The item around the rows goes first: a trace repeats its root span there.
+        if (TryPage(entity, null) is { } whole) return whole;
+        if (entity is not null)
         {
-            var item = ToolAnswerRedactor.Project(result.Items[0], fields);
-            envelope[result.Member] = item;
-            freshness["returned"] = 1;
-            if (pagedMember is not null && item[pagedMember] is JsonArray singleArray)
+            foreach (var step in ToolAnswerRedactor.ValueSteps.Append(ToolAnswerRedactor.Smallest))
+                if (TryPage(ToolAnswerRedactor.Shrink(entity, step), null) is { } around) return around;
+        }
+
+        if (offset < rowCount)
+        {
+            var (list, node) = rowAt(offset);
+            ToolRunResult? TryRow(ToolAnswerRedactor.ShrinkStep step) => TryPage(
+                ToolAnswerRedactor.Shrink(entity, ToolAnswerRedactor.Smallest),
+                new PageRow(list, ToolAnswerRedactor.Shrink(node, step)));
+            foreach (var step in ToolAnswerRedactor.ValueSteps)
+                if (TryRow(step) is { } shortened) return shortened;
+
+            // Short values are not enough: as many entries of the row's lists as fit, found by halving.
+            if (TryRow(ToolAnswerRedactor.Smallest) is { } best)
             {
-                var source = singleArray.Select(static node => node?.DeepClone()).ToArray();
-                singleArray.Clear();
-                if (!TryFillBudgetedArray(envelope, freshness, singleArray, source.Length, offset, i => source[i],
-                        initiallyTruncated: false, updateReturnedCount: false, maxBytes, scope))
+                var (fits, tooMany) = (0, ToolAnswerRedactor.LongestList(node));
+                while (tooMany - fits > 1)
                 {
-                    var itemNoun = pagedMember == "spans" ? "a span" : "one item";
-                    return ToolDispatcher.Error("invalid_argument",
-                        $"max_bytes cannot fit {itemNoun}; request fewer fields.", "fields", result.AllowedFields);
+                    var middle = fits + (tooMany - fits) / 2;
+                    if (TryRow(new(ToolAnswerRedactor.SmallestValueUtf8Bytes, middle)) is { } more) (best, fits) = (more, middle);
+                    else tooMany = middle;
                 }
-            }
 
-            var serialized = ContractJson.ValidateAndSerialize(schema, envelope);
-            if (Encoding.UTF8.GetByteCount(serialized.GetRawText()) > maxBytes)
-            {
-                return ToolDispatcher.Error("invalid_argument",
-                    $"Projected {result.Member} exceeds max_bytes; request fewer fields.", "fields",
-                    result.AllowedFields);
+                return best;
             }
-
-            return new ToolRunResult(serialized, false);
         }
 
-        var page = new JsonArray();
-        envelope[result.Member] = page;
-        if (!TryFillBudgetedArray(envelope, freshness, page, result.Items.Count, offset,
-                i => ToolAnswerRedactor.Project(result.Items[i], fields),
-                initiallyTruncated: limited, updateReturnedCount: true, maxBytes, scope))
+        var repair = maxBytes < ToolReadInput.MaxBytesMaximum
+            ? string.Create(CultureInfo.InvariantCulture,
+                $"raise max_bytes (at most {ToolReadInput.MaxBytesMaximum}) or request fewer fields")
+            : "request fewer fields";
+        return ToolDispatcher.Error("invalid_argument",
+            string.Create(CultureInfo.InvariantCulture,
+                $"One result does not fit in max_bytes {maxBytes}, even shortened; {repair}."),
+            maxBytes < ToolReadInput.MaxBytesMaximum ? "max_bytes" : "fields",
+            maxBytes < ToolReadInput.MaxBytesMaximum ? null : result.AllowedFields);
+
+        ToolRunResult? TryPage(JsonObject? single, PageRow? firstRow)
         {
-            return ToolDispatcher.Error("invalid_argument",
-                "max_bytes cannot fit one result item; increase it or project fewer fields.", "max_bytes");
-        }
+            // The row lists start empty; for a single item they stand inside it.
+            var container = single ?? envelope;
+            foreach (var list in lists) container[list] = new JsonArray();
+            if (single is not null) envelope[result.Member] = single;
+            envelope.Remove("next_cursor");
+            freshness["returned"] = result.Single ? 1 : 0;
+            freshness["truncated"] = limited;
+            JsonElement? output = null;
+            if (TryFillBudgetedArrays(envelope, freshness, container, rowCount, offset,
+                    i => firstRow is { } replaced && i == offset ? replaced : rowAt(i),
+                    initiallyTruncated: limited, updateReturnedCount: !result.Single, maxBytes, scope))
+            {
+                // Of several lists, one whose rows are all on other pages is left out: an empty list would say that
+                // there are none.
+                if (lists.Length > 1)
+                {
+                    foreach (var list in lists)
+                    {
+                        if (container[list] is JsonArray { Count: 0 } && rows.Any(row => row.List == list))
+                            container.Remove(list);
+                    }
+                }
 
-        var output = ContractJson.ValidateAndSerialize(schema, envelope);
-        return Encoding.UTF8.GetByteCount(output.GetRawText()) > maxBytes
-            ? ToolDispatcher.Error("invalid_argument", "max_bytes is smaller than the result envelope.", "max_bytes")
-            : new ToolRunResult(output, false);
+                output = ContractJson.ValidateAndSerialize(schema, envelope);
+            }
+
+            // The next try puts the same rows into new lists, and a node stands in one list at a time.
+            foreach (var list in lists) (container[list] as JsonArray)?.Clear();
+            return output is { } page && Encoding.UTF8.GetByteCount(page.GetRawText()) <= maxBytes
+                ? new ToolRunResult(page, false)
+                : null;
+        }
+    }
+
+    /// <summary>One entry of a page and the list it belongs to.</summary>
+    private readonly record struct PageRow(string List, JsonNode? Node);
+
+    private static JsonNode?[] TakeRows(JsonArray list)
+    {
+        var rows = list.ToArray();
+        list.Clear();
+        return rows;
     }
 
     private static int ParseCursorOffset(JsonElement input, string snapshotId, string tool, string queryHash,
@@ -154,7 +206,7 @@ internal static class ToolPaginator
         if (cursor.SnapshotId != snapshotId)
             throw new ToolInputException("cursor", DifferentSnapshotMessage);
         if (cursor.Tool != tool)
-            throw new ToolInputException("cursor", $"Cursor does not match tool '{tool}'.");
+            throw new ToolInputException("cursor", $"Cursor belongs to another tool than {tool}; omit cursor for the first page.");
         if (cursor.QueryHash != queryHash)
         {
             throw new ToolInputException("cursor",
@@ -162,20 +214,20 @@ internal static class ToolPaginator
         }
 
         if (cursor.Offset is not { } offset)
-            throw new ToolInputException("cursor", "Cursor offset is invalid.");
+            throw new ToolInputException("cursor", "Cursor offset is invalid; omit cursor for the first page.");
         if (offset > maxOffset)
-            throw new ToolInputException("cursor", "Cursor offset is out of range for this result set.");
+            throw new ToolInputException("cursor", "Cursor offset is out of range for this result set; omit cursor for the first page.");
 
         return offset;
     }
 
-    private static bool TryFillBudgetedArray(
+    private static bool TryFillBudgetedArrays(
         JsonObject envelope,
         JsonObject freshness,
-        JsonArray target,
+        JsonObject container,
         int totalCount,
         int offset,
-        Func<int, JsonNode?> itemAt,
+        Func<int, PageRow> rowAt,
         bool initiallyTruncated,
         bool updateReturnedCount,
         int maxBytes,
@@ -184,17 +236,20 @@ internal static class ToolPaginator
         var baseBytes = Encoding.UTF8.GetByteCount(envelope.ToJsonString());
         var estimatedBytes = baseBytes + scope.MaxCursorOverhead(totalCount);
 
+        var added = 0;
         for (var i = offset; i < totalCount; i++)
         {
-            var node = itemAt(i);
+            var (list, node) = rowAt(i);
+            var target = (JsonArray)container[list]!;
             var itemBytes = node is null
                 ? 4
                 : Encoding.UTF8.GetByteCount(node.ToJsonString()) + (target.Count > 0 ? 1 : 0);
             target.Add(node);
+            added++;
             estimatedBytes += itemBytes;
 
             var hasMore = i + 1 < totalCount;
-            if (updateReturnedCount) freshness["returned"] = target.Count;
+            if (updateReturnedCount) freshness["returned"] = added;
             freshness["truncated"] = initiallyTruncated || hasMore;
             if (hasMore) envelope["next_cursor"] = scope.Encode(i + 1);
             else envelope.Remove("next_cursor");
@@ -208,13 +263,14 @@ internal static class ToolPaginator
             }
 
             target.RemoveAt(target.Count - 1);
-            if (updateReturnedCount) freshness["returned"] = target.Count;
+            added--;
+            if (updateReturnedCount) freshness["returned"] = added;
             freshness["truncated"] = true;
             envelope["next_cursor"] = scope.Encode(i);
             break;
         }
 
-        return target.Count > 0 || offset >= totalCount;
+        return added > 0 || offset >= totalCount;
     }
 
     private static string QueryHash(JsonElement input)
@@ -239,9 +295,17 @@ internal static class ToolPaginator
         internal static Cursor Decode(string cursor)
         {
             var encoded = cursor.Replace('-', '+').Replace('_', '/');
-            var parts = Encoding.UTF8
-                .GetString(Convert.FromBase64String(encoded.PadRight((encoded.Length + 3) / 4 * 4, '='))).Split('|');
-            if (parts.Length != 4) throw new FormatException("Malformed cursor.");
+            encoded = encoded.PadRight((encoded.Length + 3) / 4 * 4, '=');
+            var decoded = new byte[encoded.Length];
+            var parts = Convert.TryFromBase64String(encoded, decoded, out var length)
+                ? Encoding.UTF8.GetString(decoded, 0, length).Split('|')
+                : [];
+            if (parts.Length != 4)
+            {
+                throw new ToolInputException("cursor",
+                    "This is no next_cursor of nami; pass one unchanged, or omit cursor for the first page.");
+            }
+
             int? offset = int.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out var parsed)
                 ? parsed
                 : null;

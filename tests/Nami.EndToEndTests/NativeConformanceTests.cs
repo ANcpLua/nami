@@ -113,10 +113,5 @@ public sealed class NativeConformanceTests(TestContext context)
         return new JsonObject { ["query"] = "order", ["snapshot_id"] = id }.ToJsonString();
     }
 
-    private static JsonElement Structured(CallToolResult result)
-    {
-        return (object?)result.StructuredContent is JsonElement content
-            ? content
-            : throw new InvalidOperationException("Missing structured result");
-    }
+    private static JsonElement Structured(CallToolResult result) => ToolAnswers.Content(result);
 }

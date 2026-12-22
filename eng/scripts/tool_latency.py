@@ -121,7 +121,7 @@ def tool(mcp, name, arguments):
         raise SystemExit(f"{name} failed: {json.dumps(payload)[:400]}")
     result = payload["result"]
     if result.get("isError"):
-        raise SystemExit(f"{name} refused: {json.dumps(result.get('structuredContent'))[:400]}")
+        raise SystemExit(f"{name} refused: {json.dumps([text.get('text') for text in result.get('content', [])])[:400]}")
     return result["structuredContent"], took
 
 

@@ -161,6 +161,53 @@ public sealed class ToolDescriptionTests(TestContext context)
         ]);
     }
 
+    /// <summary>
+    ///     What Alexander confirms on the directory's form: "Tool descriptions contain no instructions about model
+    ///     behavior, other tools, or external instruction sources, and no hidden or encoded text." The part a machine can
+    ///     check, over every text of the tools/list golden, which HostTransportTests compares with the running host: a
+    ///     tool names no other tool, no address, and holds only printable ASCII without long runs of one word.
+    ///     The limits of the names, titles and descriptions are in docs/directory-submission.md, section 7.
+    /// </summary>
+    [TestMethod]
+    public async Task ToolsList_EveryTool_HasATitleAndKeepsToTheDirectorysRulesForDescriptions()
+    {
+        using var golden = JsonDocument.Parse(await File.ReadAllTextAsync(
+            Path.Combine(ProcessRunner.RepositoryRoot, "tests/Nami.EndToEndTests/Fixtures/tools-list.json"),
+            context.CancellationToken));
+        var tools = golden.RootElement.GetProperty("tools").EnumerateArray().ToArray();
+        var names = tools.Select(static tool => tool.GetProperty("name").GetString()!).ToArray();
+        Assert.HasCount(10, names);
+        Assert.HasCount(10, tools.Select(static tool => tool.GetProperty("title").GetString()).ToHashSet());
+        foreach (var tool in tools)
+        {
+            var name = tool.GetProperty("name").GetString()!;
+            var annotations = tool.GetProperty("annotations");
+            Assert.IsLessThanOrEqualTo(64, name.Length);
+            Assert.AreEqual(tool.GetProperty("title").GetString(), annotations.GetProperty("title").GetString(), name);
+            Assert.IsTrue(annotations.GetProperty("readOnlyHint").GetBoolean(), name);
+            Assert.IsLessThanOrEqualTo(4096, tool.GetProperty("description").GetString()!.Length, name);
+            foreach (var text in Texts(tool))
+            {
+                Assert.DoesNotContain(other => other != name && text.Contains(other, StringComparison.Ordinal), names,
+                    $"{name} names another tool: {text}");
+                Assert.DoesNotContain("://", text, name);
+                Assert.IsTrue(text.All(static character => character is >= ' ' and <= '~'), $"{name}: {text}");
+                Assert.IsTrue(text.Split(' ').All(static word => word.Length <= 100), $"{name}: {text}");
+            }
+        }
+    }
+
+    /// <summary>Every description and title anywhere in a tool, its input and output schemas included.</summary>
+    private static IEnumerable<string> Texts(JsonElement node) => node.ValueKind switch
+    {
+        JsonValueKind.Object => node.EnumerateObject().SelectMany(static member =>
+            member.Name is "description" or "title" && member.Value.ValueKind == JsonValueKind.String
+                ? [member.Value.GetString()!]
+                : Texts(member.Value)),
+        JsonValueKind.Array => node.EnumerateArray().SelectMany(Texts),
+        _ => []
+    };
+
     private async Task<JsonElement> CallAsync(DuckDbStore store, string tool)
     {
         using var document = JsonDocument.Parse("{}");

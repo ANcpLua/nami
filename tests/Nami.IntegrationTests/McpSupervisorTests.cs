@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Nami.Tests.Infrastructure;
 
 namespace Nami.IntegrationTests;
@@ -269,9 +270,9 @@ public sealed class McpSupervisorTests(TestContext context)
         [
             ("unknownNestedDeep", "nested", "nested is not accepted here; accepted: " + string.Join(", ", accepted),
                 "Replace the argument with one of the accepted arguments or drop it.", true),
-            ("belowMinimum", "max_bytes", "max_bytes must be >= 1024", "Constraint: minimum.", false),
-            ("wrongItemType", "fields[1]", "fields[1] must be string", "Constraint: type.", false),
-            ("tooLong", "service", "service must NOT have more than 256 characters", "Constraint: maxLength.", false),
+            ("belowMinimum", "max_bytes", "max_bytes must be >= 1024", Description("max_bytes"), false),
+            ("wrongItemType", "fields[1]", "fields[1] must be string", Description("fields"), false),
+            ("tooLong", "service", "service must NOT have more than 256 characters", Description("service"), false),
             ("nameWithSurrogate", "\uFFFD", "\uFFFD is not accepted here; accepted: " + string.Join(", ", accepted),
                 "Replace the argument with one of the accepted arguments or drop it.", true)
         ];
@@ -298,6 +299,11 @@ public sealed class McpSupervisorTests(TestContext context)
         Assert.IsFalse(seen.GetProperty("laterIsError").GetBoolean(), "A valid call after the refusals must succeed.");
         Assert.IsTrue(seen.GetProperty("laterForwarded").GetBoolean());
         Assert.AreEqual(1, seen.GetProperty("framesInAll").GetInt32(), "Only the valid call may have reached the engine.");
+
+        // The hint is the contract's own description of the argument, which says what a valid value is.
+        static string Description(string argument) => JsonNode.Parse(File.ReadAllText(
+                Path.Combine(ProcessRunner.RepositoryRoot, "contracts/json-schema/sources_status.input.json")))!
+            ["properties"]![argument]!["description"]!.GetValue<string>();
     }
 
     [TestMethod]

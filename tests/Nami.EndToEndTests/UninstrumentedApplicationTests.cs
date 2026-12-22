@@ -165,15 +165,13 @@ public sealed class UninstrumentedApplicationTests(TestContext context)
         var last = "";
         while (TimeProvider.System.GetUtcNow() < deadline)
         {
-            var result = await nami.CallAsync("traces_get", $$"""{"trace_id":"{{traceId}}","max_bytes":262144}""",
+            var result = await nami.CallAsync("traces_get", $$"""{"trace_id":"{{traceId}}","max_bytes":49152}""",
                 cancellationToken);
-            if ((object?)result.StructuredContent is JsonElement content)
-            {
-                last = content.GetRawText();
-                if (result.IsError != true && content.TryGetProperty("trace", out var trace) &&
-                    trace.GetProperty("spans").EnumerateArray().Any(span => Name(span) == lastSpan))
-                    return trace.Clone();
-            }
+            var content = ToolAnswers.Content(result);
+            last = content.GetRawText();
+            if (result.IsError != true && content.TryGetProperty("trace", out var trace) &&
+                trace.GetProperty("spans").EnumerateArray().Any(span => Name(span) == lastSpan))
+                return trace.Clone();
 
             await Task.Delay(TimeSpan.FromMilliseconds(200), cancellationToken);
         }

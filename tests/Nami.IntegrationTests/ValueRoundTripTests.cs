@@ -117,7 +117,7 @@ public sealed class ValueRoundTripTests(TestContext context)
             }
 
             clock.Advance(TimeSpan.FromSeconds(1));
-            using var input = JsonDocument.Parse(new JsonObject { ["trace_id"] = TraceId, ["max_bytes"] = 262144 }.ToJsonString());
+            using var input = JsonDocument.Parse(new JsonObject { ["trace_id"] = TraceId, ["max_bytes"] = 49152 }.ToJsonString());
             var result = await new NamiToolService(host.Store).InvokeAsync("traces_get", input.RootElement,
                 ProjectScope.DefaultProjectId, context.CancellationToken);
             Assert.IsFalse(result.IsError, result.Content.GetRawText());
