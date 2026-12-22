@@ -231,6 +231,7 @@ export interface Span {
   "events"?: SpanEvent[];
   "dropped_events_count"?: number;
   "links"?: SpanLink[];
+  "omitted"?: SpanOmission;
   "dropped_links_count"?: number;
   "status": SpanStatus;
   "flags"?: number;
@@ -252,6 +253,14 @@ export interface SpanLink {
   "attributes"?: Attribute[];
   "dropped_attributes_count"?: number;
   "flags"?: number;
+}
+
+export interface SpanOmission {
+  "attributes"?: number;
+  "events"?: number;
+  "links"?: number;
+  "resource_attributes"?: number;
+  "scope_attributes"?: number;
 }
 
 export interface SpanStatus {
@@ -538,6 +547,7 @@ export interface ProjectedCheckedName {
   "type"?: string;
   "values"?: string[];
   "sent_by"?: NameUse[];
+  "sent_by_omitted"?: number;
 }
 
 export interface NameUse {
@@ -560,6 +570,7 @@ export interface CheckedName {
   "type"?: string;
   "values"?: string[];
   "sent_by"?: NameUse[];
+  "sent_by_omitted"?: number;
 }
 
 export interface InstrumentationStatusInput {

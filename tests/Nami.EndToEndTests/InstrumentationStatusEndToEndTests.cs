@@ -207,7 +207,7 @@ public sealed class InstrumentationStatusEndToEndTests(TestContext context)
         var laggedHeadline = Assert.IsExactInstanceOfType<TextContentBlock>(lagged.Content[0]).Text;
         Assert.Contains("no metrics, logs arrived (nothing arrived)", laggedHeadline);
         Assert.Contains("traces behind window; ask again after ingestion catches up", laggedHeadline);
-        Assert.DoesNotContain("dotnet build", laggedHeadline);
+        Assert.DoesNotContain("build output", laggedHeadline);
         Assert.DoesNotContain("NAMI001-NAMI005", laggedHeadline);
 
         // 2. Paginated call under max_bytes=1024 -> headline reports partial slice + next_cursor repeat hint.
@@ -276,12 +276,12 @@ public sealed class InstrumentationStatusEndToEndTests(TestContext context)
         await SeedSpanAsync(2, "scope-nami-svc", "Nami.Instrumentation", null);
         await SeedSpanAsync(3, "sdk-dotnet-svc", "MyApp.CustomWorker", "dotnet");
 
-        // Non-.NET service omits dotnet build / NAMI001-NAMI005 from the headline while retaining the qualified limit.
+        // Non-.NET service omits the build output and NAMI001-NAMI005 from the headline while retaining the qualified limit.
         var nonDotNet = await host.CallAsync("instrumentation_status", """{"service":"claude-code"}""",
             context.CancellationToken);
         Assert.AreNotEqual(true, nonDotNet.IsError);
         var nonDotNetHeadline = Assert.IsExactInstanceOfType<TextContentBlock>(nonDotNet.Content[0]).Text;
-        Assert.DoesNotContain("dotnet build", nonDotNetHeadline);
+        Assert.DoesNotContain("build output", nonDotNetHeadline);
         Assert.DoesNotContain("NAMI001-NAMI005", nonDotNetHeadline);
         var buildLimit = Content(nonDotNet).GetProperty("coverage").GetProperty("coverage_limits").EnumerateArray()
             .Single(static l => l.GetProperty("kind").GetString() == "build_diagnostics_unavailable");
@@ -294,7 +294,7 @@ public sealed class InstrumentationStatusEndToEndTests(TestContext context)
                 new JsonObject { ["service"] = dotnetService }.ToJsonString(), context.CancellationToken);
             Assert.AreNotEqual(true, res.IsError, dotnetService);
             var text = Assert.IsExactInstanceOfType<TextContentBlock>(res.Content[0]).Text;
-            Assert.Contains("; run dotnet build locally for NAMI001-NAMI005.", text, dotnetService + ": " + text);
+            Assert.Contains("; when it is built with Nami.Instrumentation, its build output lists NAMI001-NAMI005.", text, dotnetService + ": " + text);
         }
     }
 
@@ -337,7 +337,7 @@ public sealed class InstrumentationStatusEndToEndTests(TestContext context)
     /// <summary>
     ///     A service built with Nami.Instrumentation sends what its build said (docs/specs/agent-tools.md, Fork 4 B):
     ///     the answer lists it in build_diagnostics instead of build_diagnostics_unavailable, and the headline names it
-    ///     instead of sending the agent to dotnet build.
+    ///     instead of pointing to the build output.
     /// </summary>
     [TestMethod]
     [Timeout(90000, CooperativeCancellation = true)]
@@ -404,6 +404,6 @@ public sealed class InstrumentationStatusEndToEndTests(TestContext context)
             build.GetProperty("projects").EnumerateArray().Select(static project => project.GetProperty("checked").GetBoolean()).ToArray());
 
         Assert.Contains("build reported 2 NAMI diagnostics (NAMI001 x1, NAMI005 x1) in the checked projects, nothing known about 1 of 3 (Report.Old) as of ", headline);
-        Assert.DoesNotContain("dotnet build", headline);
+        Assert.DoesNotContain("build output", headline);
     }
 }

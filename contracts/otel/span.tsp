@@ -69,6 +69,9 @@ model Span {
   @doc("Links to other spans")
   links?: SpanLink[];
 
+  @doc("How many entries this page leaves out of the span's lists to fit max_bytes; no other call returns them. Absent when nothing is left out.")
+  omitted?: SpanOmission;
+
   @doc("Dropped links count")
   @encodedName("application/json", "dropped_links_count")
   droppedLinksCount?: Count;
@@ -85,6 +88,19 @@ model Span {
   @doc("Instrumentation scope")
   @encodedName("application/json", "instrumentation_scope")
   instrumentationScope?: InstrumentationScope;
+}
+
+@doc("How many entries of a span's lists a page leaves out. Each list keeps its first entries, and events their exceptions before others.")
+model SpanOmission {
+  attributes?: Count;
+  events?: Count;
+  links?: Count;
+
+  @encodedName("application/json", "resource_attributes")
+  resourceAttributes?: Count;
+
+  @encodedName("application/json", "scope_attributes")
+  scopeAttributes?: Count;
 }
 
 @doc("Span status")
@@ -149,7 +165,7 @@ model TraceSummary {
   @encodedName("application/json", "trace_id")
   traceId: TraceId;
 
-  @doc("Root span of the trace")
+  @doc("Root span of the trace, which is one of the spans as well. A page too small for this copy and a span shortens this copy first.")
   @encodedName("application/json", "root_span")
   rootSpan?: Span;
 

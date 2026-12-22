@@ -71,3 +71,11 @@ words under the deploy button. Its wording and editing rules are in
   Railway, set 10 Nov 2026). At that amount Alexander's services there go offline.
 - Income from Railway's share is a bonus, not a plan: its own report of 5 Dec 2025
   names two authors above 100,000 USD, six above 10,000 and thirty above 1,000.
+
+## Notes
+
+- 2026-12-22, from [directory-submission.md](../directory-submission.md): the developer portal offers static headers
+  as a sign-in method, so "a key in a request header is not accepted" ("What mattered") is no longer right. A key in a
+  header cannot tell one user from another and only three header names work without approval, so OAuth stays nami's
+  way. The option "Local only, as a plugin with a bundled server" also needs an organization that Anthropic has
+  verified. The decision stands.

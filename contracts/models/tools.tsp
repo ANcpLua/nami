@@ -4,7 +4,8 @@ using Nami.Api.Contracts.Common;
 using TypeSpec.JsonSchema;
 namespace Nami.Api.Contracts.Tools;
 
-@doc("List every service that has sent telemetry to nami, and for each of its three signals (traces, metrics, logs) whether it is active or silent. A signal is active when something arrived at or after since (default: the last hour) and silent otherwise; a silent signal carries silent_for and, if it was ever seen, last_seen. Call this first: it tells you which services exist (the values service accepts in every nami tool) and whether missing evidence means nothing happened or nothing was sent. With session_id or attributes, lists only services and signals with matching telemetry. nami stores metrics but has no tool that reads metric values. Rows are ordered by service name.")
+@summary("List telemetry sources")
+@doc("Lists every service that has sent telemetry to nami and, for each of its three signals (traces, metrics, logs), whether it is active or silent. For the questions which services exist, and whether telemetry is missing because nothing was sent. A signal is active when something arrived at or after since (default: the last hour) and silent otherwise; a silent signal carries silent_for and, if it was ever seen, last_seen. With session_id or attributes, lists only services and signals with matching telemetry. nami stores metrics but returns no metric values. Rows are ordered by service name.")
 @jsonSchema
 model SourcesStatusInput extends ToolReadInput {}
 @doc("Recorded service and signal activity.")
@@ -39,7 +40,8 @@ union SignalStatus {
   silent: SilentSignalStatus,
 }
 
-@doc("Group the errors recorded in the window (since, default the last hour) by error type and operation, most frequent first, with first and last occurrence, a count and one example trace ID. Three things count as an error: a log record named exception, an exception event on a span, and a span with status error that recorded no exception. A plain log line at ERROR severity is not an error here; find those with logs_search. No stack traces are returned: pass example_trace_id to traces_get to read the exception event and the spans around it. operation is the span name, or log when the log record has no span.")
+@summary("Group recent errors")
+@doc("Groups the errors recorded in the window (since, default the last hour) by error type and operation, most frequent first, with first and last occurrence, a count and one example trace ID. For the questions what fails, since when and how often. Three things count as an error: a log record named exception, an exception event on a span, and a span with status error that recorded no exception. A plain log line at ERROR severity is not counted. Stack traces are not returned; for a group whose source is span_event, the exception event of the example trace holds one. operation is the span name, or log when the log record has no span.")
 @jsonSchema
 model ErrorsRecentInput extends ToolReadInput {}
 @doc("Groups of errors from log events, span events and error-status spans.")
@@ -60,7 +62,8 @@ model ErrorGroup {
   source: "log_event" | "span_event" | "span_status";
 }
 
-@doc("Read one trace by its 32-character lowercase hex trace ID: its root span, duration, services, error flag and every span with attributes, events (including exception events) and links. Use it after errors_recent, traces_slowest or logs_search gave you a trace ID. The trace is read whole whatever since says, up to the snapshot; with service, session_id or attributes, it is found only when one of its spans matches them. Spans are ordered by start time and paged: when next_cursor is present, call again with it to read the next spans. To keep the answer small, pass fields, for example [\"trace_id\",\"root_span\",\"span_count\",\"duration_ns\",\"has_error\"] without spans.")
+@summary("Read one trace")
+@doc("Returns one trace by its 32-character lowercase hex trace ID: its root span, duration, services, error flag and every span with attributes, events (including exception events) and links. For the question what happened inside one request, once its trace ID is known. The trace is read whole whatever since says, up to the snapshot; with service, session_id or attributes, it is found only when one of its spans matches them. Spans are ordered by start time and paged: next_cursor is present while more follow. fields without spans, for example [\"trace_id\",\"root_span\",\"span_count\",\"duration_ns\",\"has_error\"], keeps the answer small. A span too large for a page of its own is returned shortened: each cut value names its size, and omitted counts the entries left out of its lists.")
 @jsonSchema
 model TracesGetInput extends ToolReadInput {
   @encodedName("application/json", "trace_id") traceId: TraceId;
@@ -75,7 +78,8 @@ model TracesGetResult extends ToolResult {
   trace: ProjectedTrace;
 }
 
-@doc("Rank the traces that started in the window (since, default the last hour) by duration, longest first, and return up to limit of them (default 10, at most 100) with trace ID, root operation, duration in milliseconds, start time and status (error if any span failed). service keeps any trace that contains at least one span from that service. Use it for latency questions; for failures start with errors_recent. operation keeps only traces whose root span has exactly this name (case-sensitive; take names from an earlier traces_slowest or traces_get answer). Pass a trace_id from the answer to traces_get for the spans.")
+@summary("Rank the slowest traces")
+@doc("Ranks the traces that started in the window (since, default the last hour) by duration, longest first, and returns up to limit of them (default 10, at most 100) with trace ID, root operation, duration in milliseconds, start time and status (error if any span failed). For questions about latency and slow requests. service keeps any trace that contains at least one span from that service. operation keeps only traces whose root span has exactly this name (case-sensitive).")
 @jsonSchema
 model TracesSlowestInput extends ToolReadInput {
   @doc("Exact, case-sensitive name of the trace's root span, for example GET /orders/{id}. Omit for all operations.")
@@ -112,7 +116,8 @@ model SlowTrace {
   rootCount?: Count;
 }
 
-@doc("Find log records whose body contains query as literal, case-sensitive text (not a regular expression, no wildcards), newest first, in the window (since, default the last hour). Only the body is searched, not attributes, severity or the service name; narrow by service with service, or by record and resource attributes with session_id or attributes. Each record has its timestamp, severity, body, service and, when the log was written inside a span, trace_id and span_id for traces_get. Prefer several short, distinctive queries (an error code, an exception class name) over one long sentence.")
+@summary("Search log text")
+@doc("Finds log records whose body contains query as literal, case-sensitive text (not a regular expression, no wildcards), newest first, in the window (since, default the last hour). For finding a message by a distinctive part of its text, such as an error code or an exception class name. Only the body is searched, not attributes, severity or the service name; service, session_id and attributes narrow the records. Each record has its timestamp, severity, body, service and, when the log was written inside a span, trace_id and span_id.")
 @jsonSchema
 model LogsSearchInput extends ToolReadInput {
   @doc("Literal, case-sensitive text to find in log bodies, 1 to 4096 characters, for example OutOfMemoryException or order 4711.")
@@ -135,7 +140,8 @@ model LogHit {
   service: string;
 }
 
-@doc("List the deploy-like changes nami saw in the resource attributes services send, newest first, in the window (since, default the last hour): a new commit (vcs.ref.head.revision), a new service.version, a new deployment.environment.name, or a changed cicd.* attribute. Use it to ask whether something changed shortly before errors or latency began. It reads only what the services reported; it does not ask a deployment system. from is absent when this is the first value nami saw for that service, which is not necessarily a deploy. Values seen at most 15 minutes apart count as instances running side by side, as in a rolling upgrade, and taking turns is no change; a switch back to an earlier value is listed once the other value has been unseen for more than 15 minutes, dated when it happened, so a later call can list a change an earlier call did not.")
+@summary("List recent deploys and version changes")
+@doc("Lists the deploy-like changes nami saw in the resource attributes services send, newest first, in the window (since, default the last hour): a new commit (vcs.ref.head.revision), a new service.version, a new deployment.environment.name, or a changed cicd.* attribute. For the question whether something changed shortly before errors or latency began. It reads only what the services reported, not a deployment system. from is absent when this is the first value nami saw for that service, which is not necessarily a deploy. Values seen at most 15 minutes apart count as instances running side by side, as in a rolling upgrade, and taking turns is no change; a switch back to an earlier value is listed once the other value has been unseen for more than 15 minutes, dated when it happened, so a later call can list a change an earlier call did not.")
 @jsonSchema
 model ChangesRecentInput extends ToolReadInput {}
 @doc("Observed revision, version, environment and pipeline changes.")
@@ -165,7 +171,8 @@ scalar ConventionText extends string;
 @pattern("^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
 scalar CalendarDay extends string;
 
-@doc("Check OpenTelemetry names before you write, read or correct instrumentation: what you know from training may be outdated, because the conventions rename and remove attributes, metrics, spans and events. With names, says for each one whether it is current, deprecated, removed or unknown, which valid name replaces it (replaced_by), the release that changed it and its definition. Without names, lists the deprecated and removed attribute keys and metric names the services of this project sent in the window (since, default the last hour), with service and count, so they can be corrected at the source. The answer is only as new as specifications says: superseded means a newer release exists, check_upstream means the state is so old that one has to be expected. In both cases read changes_url before you rely on a name. unknown means this state does not define the name: it is custom, misspelled or newer.")
+@summary("Check OpenTelemetry names")
+@doc("Checks OpenTelemetry attribute keys, metric names, span types and event names against the semantic conventions, which rename and remove names between releases. For writing, reading or correcting instrumentation. With names, says for each one whether it is current, deprecated, removed or unknown, which valid name replaces it (replaced_by), the release that changed it and its definition. Without names, lists the deprecated and removed attribute keys and metric names the services of this project sent in the window (since, default the last hour), with service and count. specifications states how old the conventions behind the answer are: superseded means a newer release exists, check_upstream means the state is so old that one has to be expected, and changes_url shows every change since. unknown means this state does not define the name: it is custom, misspelled or newer.")
 @jsonSchema
 model ConventionsCheckInput extends ToolReadInput {
   @doc("Names to look up, 1 to 64, for example [\"gen_ai.system\", \"http.server.duration\"]. Omit to check what the services sent.")
@@ -243,6 +250,10 @@ model CheckedName {
   @doc("The services of this project that sent the name in the window. Absent when none did.")
   @encodedName("application/json", "sent_by")
   sentBy?: NameUse[];
+
+  @doc("How many entries of sent_by this page leaves out to fit max_bytes. Absent when none.")
+  @encodedName("application/json", "sent_by_omitted")
+  sentByOmitted?: Count;
 }
 @doc("How often one service sent a name in one signal.")
 model NameUse {
@@ -255,12 +266,13 @@ model NameUse {
   @encodedName("application/json", "last_seen") lastSeen: Timestamp;
 }
 
-@doc("Inspect one service's instrumentation coverage as observed over OTLP in the window (since, default the last hour): per-signal activity (traces, metrics, logs), observed telemetry SDKs, distinct instrumentation scopes with counts, metric instrument counts, and sample names, plus explicit coverage_limits naming silent signals, ingestion lag, and build-time diagnostics NAMI001-NAMI005 that do not travel over OTLP. Requires service (exact, case-sensitive service.name from sources_status). Narrow scopes with signal or scope_prefix, or filter records with session_id and attributes. Scopes are ordered by signal (traces, metrics, logs), then record_count descending, and paged under max_bytes via next_cursor.")
+@summary("Check instrumentation coverage")
+@doc("Reports one service's instrumentation coverage as observed over OTLP in the window (since, default the last hour): per-signal activity (traces, metrics, logs), observed telemetry SDKs, distinct instrumentation scopes with counts, metric instrument counts and sample names, what the service's own build reported about its coverage (build_diagnostics), and coverage_limits naming silent signals, ingestion lag and what the build report does not cover. For the question whether an expected library or signal is missing because it is not instrumented. service is required (exact, case-sensitive service.name). signal and scope_prefix narrow the scopes; session_id and attributes filter the records. Scopes are ordered by signal (traces, metrics, logs), then record_count descending, and paged: next_cursor is present while more follow.")
 @jsonSchema
 model InstrumentationStatusInput {
   ...OmitProperties<ToolReadInput, "service">;
 
-  @doc("Exact, case-sensitive service.name to inspect (from sources_status).")
+  @doc("Exact, case-sensitive service.name to inspect. An unknown name is refused, with the known names when there are at most 20.")
   @minLength(1)
   @maxLength(256)
   service: string;
@@ -289,7 +301,7 @@ model ServiceCoverage {
   @encodedName("application/json", "scope_count")
   scopeCount: Count;
 
-  @doc("Per-signal activity for the queried signals, matching sources_status on the same snapshot.")
+  @doc("Per-signal activity for the queried signals, in the same states as in the list of services on the same snapshot.")
   signals: SignalStatus[];
 
   @doc("Distinct non-empty telemetry SDK and service.version tuples observed for the service, sorted ordinally (nulls last) and capped at 16 entries.")

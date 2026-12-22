@@ -187,7 +187,7 @@ public sealed partial class CredentialShapeTests(TestContext context)
                          ("traces_get", new JsonObject { ["trace_id"] = TraceId })
                      })
             {
-                input["max_bytes"] = 262144;
+                input["max_bytes"] = 49152;
                 using var document = JsonDocument.Parse(input.ToJsonString());
                 var result = await tools.InvokeAsync(tool, document.RootElement, ProjectScope.DefaultProjectId, context.CancellationToken);
                 answers.Add((tool, result.Content.GetRawText()));
@@ -314,7 +314,7 @@ public sealed partial class CredentialShapeTests(TestContext context)
                          ("traces_get", new JsonObject { ["trace_id"] = traceId })
                      })
             {
-                input["max_bytes"] = 262144;
+                input["max_bytes"] = 49152;
                 using var document = JsonDocument.Parse(input.ToJsonString());
                 var result = await new NamiToolService(store).InvokeAsync(tool, document.RootElement, ProjectScope.DefaultProjectId, context.CancellationToken);
                 var text = result.Content.GetRawText().Replace("\\u002B", "+", StringComparison.Ordinal);

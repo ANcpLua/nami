@@ -59,37 +59,37 @@ model AttributeFilter {
 
 @doc("Arguments shared by every read-only tool.")
 model ToolReadInput {
-  @doc("Only telemetry from the service with exactly this service.name (case-sensitive). sources_status lists the names; an unknown name is refused with the known ones.")
+  @doc("Only telemetry from the service with exactly this service.name (case-sensitive). An unknown name is refused, with the known names when there are at most 20.")
   @minLength(1)
   @maxLength(256)
   service?: string;
 
-  @doc("Only telemetry carrying this session.id or gen_ai.conversation.id on the record or its resource (so sessions listed by sessions_search, including GenAI span sessions, pivot cleanly to traces, errors, logs and coverage). Combined with attributes when both are passed.")
+  @doc("Only telemetry carrying this session.id or gen_ai.conversation.id on the record or its resource, so one session ID selects its traces, errors, logs and coverage. Combined with attributes when both are passed.")
   @encodedName("application/json", "session_id")
   sessionId?: SessionId;
 
-  @doc("Only telemetry whose record or resource attributes match every key-value pair (exact, case-sensitive AND; at most 32 pairs). Spans, logs and metrics check record and resource attributes; changes_recent checks resource attributes; sources_status reports services and signals with matching telemetry.")
+  @doc("Only telemetry whose record or resource attributes match every key-value pair (exact, case-sensitive AND; at most 32 pairs). Spans, logs and metrics are matched on record and resource attributes, deploy-like changes on resource attributes alone.")
   @maxItems(32)
   attributes?: AttributeFilter[];
 
-  @doc("Start of the window: a negative duration relative to now (-30s, -15m, -2h, -7d) or a past RFC 3339 time (2026-11-22T13:00:00Z). The window ends now (when the snapshot was taken). Default -60m. traces_get reads a trace whole whatever since says.")
+  @doc("Start of the window: a negative duration relative to now (-30s, -15m, -2h, -7d) or a past RFC 3339 time (2026-11-22T13:00:00Z). The window ends now (when the snapshot was taken). Default -60m. A single trace or session is read whole whatever since says.")
   since?: TimeSpec = "-60m";
 
-  @doc("Return only these members of each result row (of the trace for traces_get). Default: all members. Unknown fields are refused with the allowed field names.")
+  @doc("Return only these members of each result row, or of the one trace, session or service a tool returns. Default: all members. Unknown fields are refused with the allowed field names.")
   @maxItems(128)
   fields?: string[];
 
-  @doc("Size budget for one page, in UTF-8 bytes of JSON, 1024 to 262144, default 32768. Rows that do not fit move to the next page (see next_cursor). Raise it only when a single row or span does not fit.")
+  @doc("Size budget for one page, in UTF-8 bytes of JSON, 1024 to 49152, default 32768. Rows that do not fit follow on the next page (next_cursor). A row too large for a page of its own is shortened and says so.")
   @minValue(1024)
-  @maxValue(262144)
+  @maxValue(49152)
   @encodedName("application/json", "max_bytes")
   maxBytes?: int32 = 32768;
 
-  @doc("ID of the frozen view of the data an earlier answer returned. Pass it to get byte-identical answers across tools in one investigation. Expires 30 minutes after it was taken; then call without it. With cursor, snapshot_id is optional: the cursor carries its snapshot.")
+  @doc("ID of the frozen view of the data that an earlier answer returned. The same call on one snapshot gives the same bytes, and every tool on it reads the same data. Expires 30 minutes after it was taken. Default: a new snapshot, or the one a cursor carries.")
   @encodedName("application/json", "snapshot_id")
   snapshotId?: SnapshotId;
 
-  @doc("Opaque next_cursor from the preceding page; keep all other arguments unchanged.")
+  @doc("Opaque next_cursor from the preceding page. It is valid with the same arguments as that page; only max_bytes may differ.")
   cursor?: Cursor;
 }
 

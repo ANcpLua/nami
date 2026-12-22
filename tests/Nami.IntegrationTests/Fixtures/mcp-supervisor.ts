@@ -35,6 +35,13 @@ async function launcher(mode: string) {
   await writeFile(path, `#!/bin/sh\nexec ${quote(process.execPath)} ${quote(fixture)} ${quote(mode)} ${quote(state)} "$@"\n`, { mode: 0o700 });
   return path;
 }
+// An error carries its object as its second text only: as structured content it would have to match the tool's output
+// schema. The scenarios read both kinds of answer from one member, so this puts the error's object there.
+function withError(result: any) {
+  if (result?.isError !== true) return result;
+  assert.equal(result.structuredContent, undefined, "An error must not carry structured content.");
+  return { ...result, structuredContent: JSON.parse(result.content[1].text) };
+}
 async function request(handler: ReturnType<typeof createMcpHandler>, input: unknown, meta?: Record<string, unknown>) {
   const response = await handler.fetch(new Request("http://localhost/mcp", {
     method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream", "MCP-Protocol-Version": "2025-11-25" },
@@ -43,7 +50,7 @@ async function request(handler: ReturnType<typeof createMcpHandler>, input: unkn
   assert.equal(response.status, 200);
   const body = await response.text();
   const data = body.split("\n").find(line => line.startsWith("data: "));
-  return JSON.parse(data ? data.slice(6) : body).result;
+  return withError(JSON.parse(data ? data.slice(6) : body).result);
 }
 
 const lines = async (name: string) => existsSync(join(state, name))
@@ -55,7 +62,7 @@ const toolCall = (url: string, signal?: AbortSignal) => fetch(url + "/mcp", {
 async function toolResult(response: Response) {
   const body = await response.text();
   const data = body.split("\n").find(line => line.startsWith("data: "));
-  return JSON.parse(data ? data.slice(6) : body).result as { isError?: boolean; structuredContent?: { code?: string } };
+  return withError(JSON.parse(data ? data.slice(6) : body).result) as { isError?: boolean; structuredContent?: { code?: string } };
 }
 async function healthOf(url: string) {
   const response = await fetch(url + "/health");

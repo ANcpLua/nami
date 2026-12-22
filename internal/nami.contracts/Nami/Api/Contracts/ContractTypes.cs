@@ -67,6 +67,7 @@ public static class ContractTypes
         _ when type == typeof(global::Nami.Api.Contracts.OTel.Traces.Span) => "OTel.Traces.Span",
         _ when type == typeof(global::Nami.Api.Contracts.OTel.Traces.SpanEvent) => "OTel.Traces.SpanEvent",
         _ when type == typeof(global::Nami.Api.Contracts.OTel.Traces.SpanLink) => "OTel.Traces.SpanLink",
+        _ when type == typeof(global::Nami.Api.Contracts.OTel.Traces.SpanOmission) => "OTel.Traces.SpanOmission",
         _ when type == typeof(global::Nami.Api.Contracts.OTel.Traces.SpanStatus) => "OTel.Traces.SpanStatus",
         _ when type == typeof(global::Nami.Api.Contracts.OTel.Traces.Trace) => "OTel.Traces.Trace",
         _ when type == typeof(global::Nami.Api.Contracts.OTel.Traces.TraceSummary) => "OTel.Traces.TraceSummary",
@@ -173,6 +174,7 @@ public static class ContractTypes
         "OTel.Traces.Span" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.OTel.Traces.Span))!,
         "OTel.Traces.SpanEvent" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.OTel.Traces.SpanEvent))!,
         "OTel.Traces.SpanLink" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.OTel.Traces.SpanLink))!,
+        "OTel.Traces.SpanOmission" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.OTel.Traces.SpanOmission))!,
         "OTel.Traces.SpanStatus" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.OTel.Traces.SpanStatus))!,
         "OTel.Traces.Trace" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.OTel.Traces.Trace))!,
         "OTel.Traces.TraceSummary" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.OTel.Traces.TraceSummary))!,
@@ -281,6 +283,7 @@ public static class ContractTypes
 [JsonSerializable(typeof(global::Nami.Api.Contracts.OTel.Traces.Span))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.OTel.Traces.SpanEvent))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.OTel.Traces.SpanLink))]
+[JsonSerializable(typeof(global::Nami.Api.Contracts.OTel.Traces.SpanOmission))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.OTel.Traces.SpanStatus))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.OTel.Traces.Trace))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.OTel.Traces.TraceSummary))]

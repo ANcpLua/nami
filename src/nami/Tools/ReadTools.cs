@@ -426,7 +426,7 @@ internal static class TracesGetTool
             RootCount = ToolValues.RootCount(spans) is > 1 and var rootCount ? rootCount : null
         });
         return new ToolRows("trace", [result], spans.Count, ["traces"],
-            ContractFields.For<ProjectedTrace>(), Single: true, PagedArrayMember: "spans");
+            ContractFields.For<ProjectedTrace>(), Single: true, PagedLists: ["spans"]);
     }
 }
 
@@ -571,7 +571,8 @@ internal static class ToolValues
             Events = SpanChildStorage.DeserializeEvents(span.EventsJson)?.Select(static value =>
                 ModelMappings.ToModel(value, new EventApiValues { Attributes = AttributeModels(value.AttributesJson) })).ToArray(),
             Links = SpanChildStorage.DeserializeLinks(span.LinksJson)?.Select(static value =>
-                ModelMappings.ToModel(value, new LinkApiValues { Attributes = AttributeModels(value.AttributesJson) })).ToArray()
+                ModelMappings.ToModel(value, new LinkApiValues { Attributes = AttributeModels(value.AttributesJson) })).ToArray(),
+            Omitted = null
         });
     }
 }

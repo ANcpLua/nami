@@ -82,17 +82,15 @@ internal static class SessionTools
         return content;
     }
 
-    internal static JsonElement Structured(CallToolResult result, string tool)
-    {
-        return (object?)result.StructuredContent is JsonElement json
-            ? json
-            : throw new InvalidOperationException($"{tool} returned no structured content.");
-    }
+    internal static JsonElement Structured(CallToolResult result, string tool) =>
+        result.Content.Count > 0
+            ? ToolAnswers.Content(result)
+            : throw new InvalidOperationException($"{tool} returned no content.");
 
-    internal static JsonObject Search(string since, int maxBytes = 262144) =>
+    internal static JsonObject Search(string since, int maxBytes = 49152) =>
         new() { ["since"] = since, ["max_bytes"] = maxBytes };
 
-    internal static JsonObject Get(string sessionId, int maxBytes = 262144) =>
+    internal static JsonObject Get(string sessionId, int maxBytes = 49152) =>
         new() { [SessionsContract.SessionId] = sessionId, ["max_bytes"] = maxBytes };
 
     /// <summary>The structured result's UTF-8 size, which <c>max_bytes</c> bounds.</summary>

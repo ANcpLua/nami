@@ -44,7 +44,7 @@
                 },
                 "rootSpan": {
                     "$ref": "#/$defs/Span",
-                    "description": "Root span of the trace"
+                    "description": "Root span of the trace, which is one of the spans as well. A page too small for this copy and a span shortens this copy first."
                 },
                 "spanCount": {
                     "type": "integer",
@@ -164,6 +164,10 @@
                         "$ref": "#/$defs/SpanLink"
                     },
                     "description": "Links to other spans"
+                },
+                "omitted": {
+                    "$ref": "#/$defs/SpanOmission",
+                    "description": "How many entries this page leaves out of the span's lists to fit max_bytes; no other call returns them. Absent when nothing is left out."
                 },
                 "droppedLinksCount": {
                     "$ref": "#/$defs/Count",
@@ -346,7 +350,7 @@
         },
         "Cursor": {
             "type": "string",
-            "description": "Opaque pagination cursor. Pass the `next_cursor` of one page to receive the\nnext page of the same query. Its content is not part of the contract and\nmust not be parsed or built by a client."
+            "description": "Opaque pagination cursor: the next_cursor of one page selects the next page of the same query. Its content is not part of the contract."
         },
         "SpanId": {
             "type": "string",
@@ -430,7 +434,7 @@
                             "const": "unknown"
                         }
                     ],
-                    "description": "What nami's state of the OpenTelemetry conventions says about this key. deprecated and removed keys are not valid any more; unknown keys are custom, misspelled or newer than that state. conventions_check says how old the state is and what is known about the key."
+                    "description": "What nami's state of the OpenTelemetry conventions says about this key. deprecated and removed keys are not valid any more; unknown keys are custom, misspelled or newer than that state."
                 },
                 "replacedBy": {
                     "type": "string",
@@ -518,6 +522,30 @@
                 "not": {}
             },
             "description": "Link to another span (e.g., batch processing)"
+        },
+        "SpanOmission": {
+            "type": "object",
+            "properties": {
+                "attributes": {
+                    "$ref": "#/$defs/Count"
+                },
+                "events": {
+                    "$ref": "#/$defs/Count"
+                },
+                "links": {
+                    "$ref": "#/$defs/Count"
+                },
+                "resourceAttributes": {
+                    "$ref": "#/$defs/Count"
+                },
+                "scopeAttributes": {
+                    "$ref": "#/$defs/Count"
+                }
+            },
+            "unevaluatedProperties": {
+                "not": {}
+            },
+            "description": "How many entries of a span's lists a page leaves out. Each list keeps its first entries, and events their exceptions before others."
         },
         "SpanStatus": {
             "type": "object",

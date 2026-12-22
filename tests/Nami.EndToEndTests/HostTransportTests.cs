@@ -344,6 +344,8 @@ public sealed class HostTransportTests(TestContext context)
             Assert.IsTrue(tool.Annotations.IdempotentHint);
             Assert.IsFalse(tool.Annotations.DestructiveHint);
             Assert.IsFalse(tool.Annotations.OpenWorldHint);
+            Assert.IsFalse(string.IsNullOrWhiteSpace(tool.Title));
+            Assert.AreEqual(tool.Title, tool.Annotations.Title);
             Assert.IsNotNull(tool.OutputSchema);
         }
 

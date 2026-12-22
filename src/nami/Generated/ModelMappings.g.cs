@@ -60,6 +60,7 @@ internal static class ModelMappings
         Events = computed.Events,
         DroppedEventsCount = source.DroppedEventsCount,
         Links = computed.Links,
+        Omitted = computed.Omitted,
         DroppedLinksCount = source.DroppedLinksCount,
         Status = computed.Status,
         Flags = source.Flags,

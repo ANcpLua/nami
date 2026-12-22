@@ -1,7 +1,8 @@
 # How nami reaches Claude, and who pays
 
-Written on 10 November 2026. This file holds the wording for the public page and
-what a directory listing needs, so none of it depends on anyone's memory. Nothing here
+Written on 10 November 2026. This file holds the wording for the public page, so none of
+it depends on anyone's memory; what the directory listing needs moved to
+[directory-submission.md](directory-submission.md) on 22 December 2026. Nothing here
 was built yet as of that 10 November 2026 draft except running nami locally (for the current
 prebuilt GHCR container image and Railway template status, see [README.md](../README.md),
 "Deploy on Railway", and [docs/deploy-railway.md](deploy-railway.md)); each part of the page
@@ -81,9 +82,9 @@ when the computer sleeps or is off.
 Send telemetry to nami over OTLP/HTTP on port 4318 on the same computer. The tunnel
 carries only the connection to Claude.
 
-*Before publishing:* sign-in exists on `/mcp`; the steps were run end to end with
-one named tunnel product from Claude on the web; the page says which
-tunnel product was tested.
+*Before publishing:* the steps are run end to end with one named tunnel product from
+Claude on the web, which nobody has done yet, and the page says which product that was.
+The sign-in they need exists since 22 December 2026 ([specs/sign-in.md](specs/sign-in.md)).
 
 ### Your own copy at a host
 
@@ -129,32 +130,16 @@ count that rejects above the limit, retention per project, a project limit per
 account); a tool call no longer copies a whole project; a privacy policy and a
 contact address exist; the numbers are set from measured cost per project.
 
-## What a directory listing needs
+## The directory listing
 
-From Anthropic's submission pages, read 10 November 2026:
-
-- Sign-in with OAuth 2.0; a key in a request header is not accepted for a listing.
-  One client registered for Claude at the authorization server and entered in the
-  developer portal is an accepted way ("Anthropic-held client credentials"); the
-  redirect address is `https://claude.ai/api/mcp/auth_callback`. Claude Code does not
-  use that client and needs client metadata documents or dynamic registration.
-- Every tool carries a `title` and a read-only or destructive hint. The tools
-  have the hint and no title today.
-- Test credentials for a fully populated account, a privacy policy, public
-  documentation, a support contact and an icon.
-- A whole tool result stays under about 150,000 characters in chat and 25,000 tokens
-  in Claude Code. nami sends the result twice today and allows `max_bytes` up to
-  262,144.
-- A listing whose users each enter their own server address is possible, and is
-  published only once the listing is Verified.
+What the listing needs, field by field, and where nami stands: [directory-submission.md](directory-submission.md).
 
 ## Where the numbers and claims come from
 
 - Local servers are ignored in chat and loaded in Cowork and Claude Code: Anthropic,
   "Plugin feature support across platforms".
-- Listing requirements: Anthropic, "Publish to the directory", "Authentication for
-  connectors", "Connector pre-submission checklist", "Submit a connector to the
-  directory", and the Software Directory Policy.
+- Listing requirements: the pages listed in
+  [directory-submission.md](directory-submission.md#pages-read).
 - Railway pays template authors up to 25% of what it earns from deployments of their
   template (15% for usage, 10% for answering support questions), with cash-out from
   100 USD. Its post of 5 December 2025 reports almost 1 million USD paid in total,

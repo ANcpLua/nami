@@ -357,10 +357,10 @@ keeps their OpenTelemetry names up to date:
 Every tool also takes `service` (required for `instrumentation_status`, optional filter elsewhere),
 `session_id` (required for `sessions_get` to select the session, optional filter elsewhere),
 `attributes` (array of `{key, value}` objects matched as an exact, case-sensitive AND; at most 32
-items), `since` (`-15m` or RFC 3339, default `-60m`; ignored by `traces_get` and `sessions_get`,
-which read the trace or session whole up to the snapshot), `fields`, `max_bytes` (1024 to 262144,
+items), `since` (`-15m`, `PT15M` or RFC 3339, default `-60m`; ignored by `traces_get` and `sessions_get`,
+which read the trace or session whole up to the snapshot), `fields`, `max_bytes` (1024 to 49152,
 default 32768), `snapshot_id` and `cursor`. The window is `[since, now)`. An unknown field is
-refused with the list of allowed ones. Every tool is annotated `readOnlyHint: true`,
+refused with the list of allowed ones. Every tool has a `title` and is annotated `readOnlyHint: true`,
 `idempotentHint: true`, `destructiveHint: false` and `openWorldHint: false`: the same call on the
 same snapshot gives the same bytes, and `tools/list` is sorted and cacheable (`ttlMs`,
 `cacheScope`). Input and output schemas are the JSON Schema emitted from the TypeSpec in
@@ -368,9 +368,19 @@ same snapshot gives the same bytes, and `tools/list` is sorted and cacheable (`t
 
 A result is one object in three places: `content[0]` is a headline naming the top rows, their ids
 and the tool to call next; `content[1]` is the result as JSON; `structuredContent` is the same
-object, and `max_bytes` bounds it. A refusal is an `isError` result carrying a `ToolError`:
-`code`, `message`, `retryable`, and where they apply `field`, `allowed`, `hint`, `resource_type`
-and `resource_id`. Profiles and baggage answer `data_unavailable`. A `traceparent` in `_meta`
+object, and `max_bytes` bounds it. At the maximum of 49152 bytes both copies together fit what
+Claude takes in chat, and one fits Claude Code
+([why](docs/directory-submission.md#result-size)). What does not fit follows on the next page:
+rows, spans, and the `commits`, `test_claims`, `commands` and `tool_calls` of a session, one list
+after the other. A single row larger than a page is shortened so that the rows after it stay readable;
+each cut value names its size, and in a span `omitted` counts the entries left out of its `attributes`,
+`events` and `links` and of its resource's and scope's attributes (`resource_attributes`,
+`scope_attributes`). Exceptions are the last events to go. No other call returns those entries.
+
+A refusal is an `isError` result whose `content[0]` is the message and whose `content[1]` is a
+`ToolError` as JSON: `code`, `message`, `retryable`, and where they apply `field`, `allowed`,
+`hint`, `resource_type` and `resource_id`. It has no `structuredContent`, because that would have
+to match the tool's `outputSchema`. Profiles and baggage answer `data_unavailable`. A `traceparent` in `_meta`
 makes the tool's span a child of the caller's span.
 
 Each call reads one immutable snapshot of the project and names it as `snapshot_id`. Passing it back

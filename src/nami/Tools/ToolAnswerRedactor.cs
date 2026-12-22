@@ -1,5 +1,7 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 
 namespace Nami.Tools;
 
@@ -7,7 +9,7 @@ namespace Nami.Tools;
 ///     Prepares a single tool-answer item before byte-budget pagination: projects requested fields, redacts any
 ///     credential that predates ingest redaction, and shortens string values past <see cref="MaxAnswerValueUtf8Bytes" />.
 /// </summary>
-internal static class ToolAnswerRedactor
+internal static partial class ToolAnswerRedactor
 {
     // Ingest retains up to 256 KiB per value while an answer defaults to 32 KiB; longer values are shortened in the
     // answer only, with an inline marker reporting their stored length.
@@ -164,8 +166,7 @@ internal static class ToolAnswerRedactor
                 // Keep AttributeBytesValue atomic and schema-valid: never recurse into "base64" with string
                 // shortening (which produces invalid base64 and breaks Common.AttributeObjectValue).
                 if (raw.Length > MaxAnswerValueUtf8Bytes)
-                    return JsonValue.Create(string.Create(CultureInfo.InvariantCulture,
-                        $"[bytes omitted in this answer: {length} bytes stored]"));
+                    return OmittedBytes(length);
             }
 
             return null;
@@ -178,14 +179,18 @@ internal static class ToolAnswerRedactor
         return ReferenceEquals(shortened, text) ? null : JsonValue.Create(shortened);
     }
 
-    private static string Shortened(string text)
+    private static string Shortened(string text, int limit = MaxAnswerValueUtf8Bytes)
     {
-        if (text.Length <= MaxAnswerValueUtf8Bytes / 3) return text;
+        if (text.Length <= limit / 3) return text;
         var stored = Encoding.UTF8.GetByteCount(text);
-        if (stored <= MaxAnswerValueUtf8Bytes) return text;
+        if (stored <= limit) return text;
+        // A text the first cut already shortened names its stored size: a second cut keeps it.
+        if (stored is > MaxAnswerValueUtf8Bytes - 4 and <= MaxAnswerValueUtf8Bytes &&
+            FirstCut().Match(text) is { Success: true } cut)
+            stored = int.Parse(cut.Groups["stored"].ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture);
         var marker = string.Create(CultureInfo.InvariantCulture,
             $"...[shortened in this answer: {stored} bytes stored]");
-        var budget = MaxAnswerValueUtf8Bytes - marker.Length;
+        var budget = limit - marker.Length;
         var length = 0;
         foreach (var rune in text.EnumerateRunes())
         {
@@ -196,4 +201,134 @@ internal static class ToolAnswerRedactor
 
         return string.Concat(text.AsSpan(0, length), marker);
     }
+
+    [GeneratedRegex(@"\.\.\.\[shortened in this answer: (?<stored>\d{1,9}) bytes stored\]\z", RegexOptions.CultureInvariant)]
+    private static partial Regex FirstCut();
+
+    /// <summary>
+    ///     How far an item that does not fit a page is shortened: the longest value it keeps, and how many entries of
+    ///     each of its lists. Values go first, because each cut value says so itself; entries only when that is not enough.
+    /// </summary>
+    internal readonly record struct ShrinkStep(int ValueUtf8Bytes, int Entries = int.MaxValue);
+
+    internal const int SmallestValueUtf8Bytes = 128;
+
+    internal static readonly ShrinkStep[] ValueSteps = [new(1024), new(256), new(SmallestValueUtf8Bytes)];
+
+    /// <summary>The least an item can be shortened to: short values, and none of the entries <see cref="Entries" /> names.</summary>
+    internal static readonly ShrinkStep Smallest = new(SmallestValueUtf8Bytes, 0);
+
+    private static readonly string[] s_spanLists = ["attributes", "events", "links"];
+
+    /// <summary>A copy of an already projected item or row, shortened to <paramref name="step" />.</summary>
+    [return: NotNullIfNotNull(nameof(node))]
+    internal static T? Shrink<T>(T? node, ShrinkStep step) where T : JsonNode
+    {
+        if (node is null) return null;
+        var copy = (T)node.DeepClone();
+        foreach (var (list, owner, count) in Entries(copy))
+        {
+            var before = list.Count;
+            Trim(list, step.Entries);
+            if (list.Count < before) owner()[count] = before - list.Count;
+        }
+
+        ShortenValues(copy, step.ValueUtf8Bytes);
+        return copy;
+    }
+
+    /// <summary>The length of the longest list <see cref="Shrink{T}" /> can take entries from; 0 without one.</summary>
+    internal static int LongestList(JsonNode? node) =>
+        node is null ? 0 : Entries(node).Select(static entry => entry.List.Count).DefaultIfEmpty(0).Max();
+
+    // The lists a page can leave entries out of, with the object and the member that count them. A trace carries its root
+    // span beside the paged spans; a row of a trace is a span itself.
+    private static List<(JsonArray List, Func<JsonObject> Owner, string Count)> Entries(JsonNode node)
+    {
+        var entries = new List<(JsonArray, Func<JsonObject>, string)>();
+        if (node is not JsonObject item) return entries;
+        if (item["sent_by"] is JsonArray senders) entries.Add((senders, () => item, "sent_by_omitted"));
+        foreach (var span in new[] { item, item["root_span"] as JsonObject })
+        {
+            if (span is null || !span.ContainsKey("span_id") || !span.ContainsKey("start_time_unix_nano")) continue;
+            JsonObject Omitted()
+            {
+                if (span["omitted"] is JsonObject existing) return existing;
+                var created = new JsonObject();
+                span["omitted"] = created;
+                return created;
+            }
+
+            foreach (var list in s_spanLists)
+                if (span[list] is JsonArray own) entries.Add((own, Omitted, list));
+            if (span["resource"]?["attributes"] is JsonArray resource) entries.Add((resource, Omitted, "resource_attributes"));
+            if (span["instrumentation_scope"]?["attributes"] is JsonArray scope) entries.Add((scope, Omitted, "scope_attributes"));
+        }
+
+        return entries;
+    }
+
+    // The first entries stay, and exceptions before other events: a span usually ends with the exception that failed it.
+    private static void Trim(JsonArray list, int kept)
+    {
+        for (var pass = 0; pass < 2 && list.Count > kept; pass++)
+        {
+            for (var index = list.Count - 1; index >= 0 && list.Count > kept; index--)
+            {
+                if (pass > 0 || list[index] is not JsonObject entry || entry["name"]?.ToString() != "exception")
+                    list.RemoveAt(index);
+            }
+        }
+    }
+
+    // An attribute's key and an identifier stay whole: shortened, they would name something else.
+    private static void ShortenValues(JsonNode node, int limit)
+    {
+        switch (node)
+        {
+            case JsonObject item:
+                var attribute = item.ContainsKey("key") && item.ContainsKey("value");
+                foreach (var (name, value) in item.ToArray())
+                {
+                    if (value is null || name == "key" || name.EndsWith("_id", StringComparison.Ordinal)) continue;
+                    var shortened = attribute && name == "value" ? AttributeValue(value, limit) : ShortenedText(value, limit);
+                    if (shortened is not null) item[name] = shortened;
+                    else if (!attribute || name != "value") ShortenValues(value, limit);
+                }
+
+                break;
+            case JsonArray list:
+                for (var index = 0; index < list.Count; index++)
+                {
+                    if (list[index] is not { } value) continue;
+                    if (ShortenedText(value, limit) is { } text) list[index] = text;
+                    else ShortenValues(value, limit);
+                }
+
+                break;
+        }
+    }
+
+    private static JsonValue? ShortenedText(JsonNode value, int limit)
+    {
+        if (value is not JsonValue leaf || leaf.GetValueKind() != JsonValueKind.String) return null;
+        var text = leaf.GetValue<string>();
+        var shortened = Shortened(text, limit);
+        return ReferenceEquals(shortened, text) ? null : JsonValue.Create(shortened);
+    }
+
+    // The value of an attribute is the sender's: a list or map inside it is never taken apart by member names, which are
+    // the sender's too. One that is too long is left out as a whole and says how long it was.
+    private static JsonValue? AttributeValue(JsonNode value, int limit)
+    {
+        if (value is JsonValue) return ShortenedText(value, limit);
+        var bytes = Encoding.UTF8.GetByteCount(value.ToJsonString());
+        return bytes <= limit
+            ? null
+            : JsonValue.Create(string.Create(CultureInfo.InvariantCulture,
+                $"[value left out of this answer: {bytes} bytes as JSON]"));
+    }
+
+    private static JsonValue OmittedBytes(int stored) => JsonValue.Create(string.Create(CultureInfo.InvariantCulture,
+        $"[bytes omitted in this answer: {stored} bytes stored]"));
 }

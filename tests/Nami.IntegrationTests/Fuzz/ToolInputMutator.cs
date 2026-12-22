@@ -47,7 +47,7 @@ internal sealed class ToolInputMutator(Random random)
         var notes = new List<string>();
         if (random.Next(2) == 0) input["since"] = s_since[random.Next(s_since.Length)];
         if (random.Next(4) == 0) input["service"] = random.Next(2) == 0 ? "checkout" : s_strings[random.Next(s_strings.Length)];
-        if (random.Next(3) == 0) input["max_bytes"] = Integer(1024, 262144);
+        if (random.Next(3) == 0) input["max_bytes"] = Integer(1024, 49152);
         if (random.Next(4) == 0) input["fields"] = Fields(tool);
         if (random.Next(5) == 0 && cursors.Count > 0) input["cursor"] = Cursor(cursors[random.Next(cursors.Count)]);
         if (random.Next(6) == 0) input["snapshot_id"] = snapshots.Count > 0 && random.Next(2) == 0
@@ -283,7 +283,7 @@ internal static class ToolOracle
 
             var budget = document.RootElement.ValueKind == JsonValueKind.Object &&
                          document.RootElement.TryGetProperty("max_bytes", out var bytes) &&
-                         bytes.ValueKind == JsonValueKind.Number && bytes.TryGetDouble(out var parsed) && parsed is >= 1024 and <= 262144
+                         bytes.ValueKind == JsonValueKind.Number && bytes.TryGetDouble(out var parsed) && parsed is >= 1024 and <= 49152
                 ? (int)parsed
                 : 32768;
             if (Encoding.UTF8.GetByteCount(text) > budget)

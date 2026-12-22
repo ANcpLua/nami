@@ -57,6 +57,9 @@ public sealed class Span
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("links")]
     public IReadOnlyList<Nami.Api.Contracts.OTel.Traces.SpanLink>? Links { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("omitted")]
+    public Nami.Api.Contracts.OTel.Traces.SpanOmission? Omitted { get; init; }
     [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<long>))]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("dropped_links_count")]
@@ -117,6 +120,40 @@ public sealed class SpanLink
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("flags")]
     public uint? Flags { get; init; }
+}
+
+public sealed class SpanOmission
+{
+    public const long AttributesMinimum = 0;
+    public const long AttributesMaximum = 9007199254740991;
+    public const long EventsMinimum = 0;
+    public const long EventsMaximum = 9007199254740991;
+    public const long LinksMinimum = 0;
+    public const long LinksMaximum = 9007199254740991;
+    public const long ResourceAttributesMinimum = 0;
+    public const long ResourceAttributesMaximum = 9007199254740991;
+    public const long ScopeAttributesMinimum = 0;
+    public const long ScopeAttributesMaximum = 9007199254740991;
+    [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<long>))]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("attributes")]
+    public long? Attributes { get; init; }
+    [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<long>))]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("events")]
+    public long? Events { get; init; }
+    [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<long>))]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("links")]
+    public long? Links { get; init; }
+    [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<long>))]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("resource_attributes")]
+    public long? ResourceAttributes { get; init; }
+    [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<long>))]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("scope_attributes")]
+    public long? ScopeAttributes { get; init; }
 }
 
 public sealed class SpanStatus

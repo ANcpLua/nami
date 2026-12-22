@@ -7,7 +7,7 @@ public static class ContractFields
         var type when type == typeof(global::Nami.Api.Contracts.Tools.ProjectedChange) => ["observed_at", "service", "kind", "from", "to", "source_key"],
         var type when type == typeof(global::Nami.Api.Contracts.Common.Freshness) => ["watermark", "complete", "unobserved_signals", "lagging_signals", "examined", "matched", "returned", "truncated"],
         var type when type == typeof(global::Nami.Api.Contracts.Tools.SpecificationState) => ["specification", "version", "as_of", "age_days", "status", "newer_version", "newer_since", "changes_url"],
-        var type when type == typeof(global::Nami.Api.Contracts.Tools.ProjectedCheckedName) => ["name", "kind", "status", "replaced_by", "changed_in", "note", "stability", "specification", "brief", "type", "values", "sent_by"],
+        var type when type == typeof(global::Nami.Api.Contracts.Tools.ProjectedCheckedName) => ["name", "kind", "status", "replaced_by", "changed_in", "note", "stability", "specification", "brief", "type", "values", "sent_by", "sent_by_omitted"],
         var type when type == typeof(global::Nami.Api.Contracts.Tools.ProjectedErrorGroup) => ["error_type", "operation", "first_seen", "last_seen", "count", "example_trace_id", "source"],
         var type when type == typeof(global::Nami.Api.Contracts.Tools.ProjectedServiceCoverage) => ["service", "scope_count", "signals", "resource_sdks", "resource_sdks_truncated", "scopes", "build_diagnostics", "coverage_limits"],
         var type when type == typeof(global::Nami.Api.Contracts.Tools.ProjectedLogHit) => ["timestamp", "severity", "body", "trace_id", "span_id", "service"],

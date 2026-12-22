@@ -350,28 +350,28 @@
   "model": "Host.fail before ready (exitWith 1)"
  },
  "src/nami.mcp/src/server.ts|execute|failureCode|1": {
-  "memberHash": "8801ea0ae32420ba",
-  "line": 137,
+  "memberHash": "ad742ef9029a74c5",
+  "line": 173,
   "model": "Host.outcomeOf .tool"
  },
  "src/nami.mcp/src/server.ts|execute|abortRethrow|1": {
-  "memberHash": "8801ea0ae32420ba",
-  "line": 136,
+  "memberHash": "ad742ef9029a74c5",
+  "line": 172,
   "model": "Host.Outcome.cancelled"
  },
  "src/nami.mcp/src/server.ts|execute|engineCall|1": {
-  "memberHash": "8801ea0ae32420ba",
-  "line": 132,
+  "memberHash": "ad742ef9029a74c5",
+  "line": 168,
   "model": "Host.step .requestTool (only arguments the input schema accepted enter Engine.request)"
  },
  "src/nami.mcp/src/server.ts|<top level>|refusal|1": {
   "memberHash": "056353700a526dc8",
-  "line": 29,
+  "line": 30,
   "model": "abstraction: a call whose arguments the schema refused is answered by the host and is no Host event"
  },
  "src/nami.mcp/src/server.ts|register|refusal|1": {
   "memberHash": "b776a843a785847c",
-  "line": 171,
+  "line": 207,
   "model": "abstraction: a call whose arguments the schema refused is answered by the host and is no Host event"
  },
  "src/nami/Hosting/EngineProtocol.cs|Accept|pending|1": {

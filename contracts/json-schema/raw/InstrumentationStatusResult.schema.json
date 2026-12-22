@@ -35,7 +35,7 @@
                     "items": {
                         "$ref": "#/$defs/SignalStatus"
                     },
-                    "description": "Per-signal activity for the queried signals, matching sources_status on the same snapshot."
+                    "description": "Per-signal activity for the queried signals, in the same states as in the list of services on the same snapshot."
                 },
                 "resourceSdks": {
                     "type": "array",
@@ -389,7 +389,7 @@
         },
         "Cursor": {
             "type": "string",
-            "description": "Opaque pagination cursor. Pass the `next_cursor` of one page to receive the\nnext page of the same query. Its content is not part of the contract and\nmust not be parsed or built by a client."
+            "description": "Opaque pagination cursor: the next_cursor of one page selects the next page of the same query. Its content is not part of the contract."
         },
         "ActiveSignalStatus": {
             "type": "object",

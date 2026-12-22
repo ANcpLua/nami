@@ -422,7 +422,7 @@ public sealed class ToolReadInput
     public const string SinceDefault = "-60m";
     public const int MaxBytesDefault = 32768;
     public const int MaxBytesMinimum = 1024;
-    public const int MaxBytesMaximum = 262144;
+    public const int MaxBytesMaximum = 49152;
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("service")]
     public string? Service { get; init; }

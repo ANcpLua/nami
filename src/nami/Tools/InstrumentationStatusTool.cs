@@ -186,7 +186,7 @@ internal static partial class InstrumentationStatusTool
             queriedSignals,
             ContractFields.For<ProjectedServiceCoverage>(),
             Single: true,
-            PagedArrayMember: "scopes");
+            PagedLists: ["scopes"]);
     }
 
     /// <summary>
@@ -269,7 +269,7 @@ internal static partial class InstrumentationStatusTool
         (report?.DistroName == "Nami.Instrumentation"
             ? $"it runs Nami.Instrumentation{(report.DistroVersion is { } version ? " " + version : "")}, but its build left no report (it ran without analyzers, its compiler error log could not be read, or it did not run the package's MSBuild targets)."
             : "it is not exported by Nami.Instrumentation, or by a version from before build reports (which names no telemetry.distro), or the application exports through its own OpenTelemetry setup (NAMI003).") +
-        " Run dotnet build in the application repository to inspect them.";
+        " When the application is built with Nami.Instrumentation, the output of its dotnet build lists them.";
 
     /// <summary>One entry of <c>nami.build.diagnostics</c>, as the build prints a diagnostic.</summary>
     [GeneratedRegex(@"^(?:(?<location>.+?\(\d+,\d+\)): )?(?<level>warning|error|info) (?<id>NAMI\d+): (?<message>.*?)(?: \[(?<project>[^\[\]]+)\])?$", RegexOptions.Singleline | RegexOptions.CultureInvariant)]

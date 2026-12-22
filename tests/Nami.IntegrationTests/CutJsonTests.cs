@@ -83,7 +83,7 @@ public sealed class CutJsonTests(TestContext context)
 
         using var input = JsonDocument.Parse(new JsonObject
         {
-            ["trace_id"] = 1.ToString("x32", CultureInfo.InvariantCulture), ["max_bytes"] = 262144
+            ["trace_id"] = 1.ToString("x32", CultureInfo.InvariantCulture), ["max_bytes"] = 49152
         }.ToJsonString());
         var answer = await new NamiToolService(store).InvokeAsync("traces_get", input.RootElement,
             ProjectScope.DefaultProjectId, context.CancellationToken);

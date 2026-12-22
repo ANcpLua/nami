@@ -43,7 +43,7 @@ public sealed class LiveNamiTests(TestContext context)
         Assert.Contains(GetTool, names, $"The nami at {endpoint} offers {string.Join(", ", names)}.");
 
         var sessions = new List<JsonElement>();
-        var input = new JsonObject { ["since"] = since, ["max_bytes"] = 262144 };
+        var input = new JsonObject { ["since"] = since, ["max_bytes"] = 49152 };
         for (var page = 1; ; page++)
         {
             var result = await CallAsync(client, SearchTool, input);
@@ -67,10 +67,13 @@ public sealed class LiveNamiTests(TestContext context)
             Assert.IsGreaterThan(0, session.GetProperty(ToolCallCount).GetInt64(), where);
             Assert.IsGreaterThan(0d, session.GetProperty(DurationMs).GetDouble(), where);
 
-            var detail = (await CallAsync(client, GetTool,
-                new JsonObject { [SessionId] = id, ["max_bytes"] = 262144 })).GetProperty(SessionMember);
-            Assert.IsNotEmpty(detail.GetProperty(ToolCalls).EnumerateArray().ToArray(), where);
-            foreach (var claim in detail.GetProperty(TestClaims).EnumerateArray())
+            // Two calls, because a list whose rows are all on other pages is absent from a page.
+            var calls = (await CallAsync(client, GetTool,
+                new JsonObject { [SessionId] = id, ["fields"] = new JsonArray(ToolCalls) })).GetProperty(SessionMember);
+            Assert.IsNotEmpty(calls.GetProperty(ToolCalls).EnumerateArray().ToArray(), where);
+            var claims = (await CallAsync(client, GetTool,
+                new JsonObject { [SessionId] = id, ["fields"] = new JsonArray(TestClaims) })).GetProperty(SessionMember);
+            foreach (var claim in claims.GetProperty(TestClaims).EnumerateArray())
                 Assert.Contains(SessionTools.Text(claim, ClaimStatus), s_statuses, where + ": " + claim.GetRawText());
         }
     }
