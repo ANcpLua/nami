@@ -25,10 +25,13 @@ public static class NamiInstrumentation
     private const string ProtocolVariable = "OTEL_EXPORTER_OTLP_PROTOCOL";
     private const string LogsExporterVariable = "OTEL_LOGS_EXPORTER";
 
-    // The runtime settings the package's targets write after the compile (NamiBuildDiagnostics), and their separator.
+    // The runtime settings the package's targets write after the compile (NamiBuildDiagnostics), and what separates the
+    // entries of a list.
     private const string BuildDiagnosticCountSetting = "Nami.Instrumentation.BuildDiagnosticCount";
     private const string BuildDiagnosticsSetting = "Nami.Instrumentation.BuildDiagnostics";
-    private const char BuildDiagnosticSeparator = '\u001e';
+    private const string BuildProjectCountSetting = "Nami.Instrumentation.BuildProjectCount";
+    private const string BuildProjectsSetting = "Nami.Instrumentation.BuildProjects";
+    private const char BuildSettingSeparator = '\u001e';
     private static readonly EventId s_unhandledExceptionEvent = new(0, "exception");
 
     /// <summary>How long a process that is ending waits for a collector that does not answer.</summary>
@@ -168,8 +171,9 @@ public static class NamiInstrumentation
 
     /// <summary>
     ///     Who exports, and what the application's build said about nami's coverage: <c>telemetry.distro.*</c> name this
-    ///     package, and the two runtime settings that buildTransitive/Nami.Instrumentation.targets writes from the
-    ///     compiler's error log become the attributes of <see cref="BuildReportAttributes" />, generated from registry/source/nami.
+    ///     package, and the runtime settings that buildTransitive/Nami.Instrumentation.targets writes from the compiler's
+    ///     error logs of the application and the projects it references become the attributes of
+    ///     <see cref="BuildReportAttributes" />, generated from registry/source/nami.
     ///     Without the count the build left no report, and no <c>nami.build.*</c> attribute is set: a reader tells "the build
     ///     reported none" (a count of 0) from "nothing was reported" (no count).
     /// </summary>
@@ -177,12 +181,21 @@ public static class NamiInstrumentation
     {
         yield return new KeyValuePair<string, object>("telemetry.distro.name", "Nami.Instrumentation");
         yield return new KeyValuePair<string, object>("telemetry.distro.version", BuildVersion.ProductVersion);
-        if (AppContext.GetData(BuildDiagnosticCountSetting)?.ToString() is not { } text ||
-            !long.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var count)) yield break;
+        if (CountSetting(BuildDiagnosticCountSetting) is not { } count) yield break;
         yield return new KeyValuePair<string, object>(BuildReportAttributes.BuildDiagnosticCount, count);
-        if (AppContext.GetData(BuildDiagnosticsSetting)?.ToString() is { Length: > 0 } diagnostics)
-            yield return new KeyValuePair<string, object>(BuildReportAttributes.BuildDiagnostics, diagnostics.Split(BuildDiagnosticSeparator));
+        if (ListSetting(BuildDiagnosticsSetting) is { } diagnostics)
+            yield return new KeyValuePair<string, object>(BuildReportAttributes.BuildDiagnostics, diagnostics);
+        if (CountSetting(BuildProjectCountSetting) is { } projectCount)
+            yield return new KeyValuePair<string, object>(BuildReportAttributes.BuildProjectCount, projectCount);
+        if (ListSetting(BuildProjectsSetting) is { } projects)
+            yield return new KeyValuePair<string, object>(BuildReportAttributes.BuildProjects, projects);
     }
+
+    private static long? CountSetting(string name) =>
+        long.TryParse(AppContext.GetData(name)?.ToString(), NumberStyles.None, CultureInfo.InvariantCulture, out var count) ? count : null;
+
+    private static string[]? ListSetting(string name) =>
+        AppContext.GetData(name)?.ToString() is { Length: > 0 } entries ? entries.Split(BuildSettingSeparator) : null;
 
     /// <summary>Flushes what is still queued and stops listening. Runs at process exit; a second call does nothing.</summary>
     public static void Stop()

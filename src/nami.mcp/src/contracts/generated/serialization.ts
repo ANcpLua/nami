@@ -412,15 +412,20 @@ export const ObservedScopeJson = {
   toJson: (value: Model.ObservedScope): Json.ObservedScope => convert(value, ObservedScopeShape, true) as Json.ObservedScope,
   fromJson: (value: Json.ObservedScope): Model.ObservedScope => convert(value, ObservedScopeShape, false) as Model.ObservedScope,
 };
-const BuildDiagnosticsShape: Shape = { fields: [["observedAt", "observed_at", "string"], ["instrumentationVersion", "instrumentation_version", "string"], ["count", "count", "number"], ["diagnostics", "diagnostics", { array: () => BuildDiagnosticShape }]] };
+const BuildDiagnosticsShape: Shape = { fields: [["observedAt", "observed_at", "string"], ["instrumentationVersion", "instrumentation_version", "string"], ["count", "count", "number"], ["diagnostics", "diagnostics", { array: () => BuildDiagnosticShape }], ["projectCount", "project_count", "number"], ["projects", "projects", { array: () => BuildProjectShape }]] };
 export const BuildDiagnosticsJson = {
   toJson: (value: Model.BuildDiagnostics): Json.BuildDiagnostics => convert(value, BuildDiagnosticsShape, true) as Json.BuildDiagnostics,
   fromJson: (value: Json.BuildDiagnostics): Model.BuildDiagnostics => convert(value, BuildDiagnosticsShape, false) as Model.BuildDiagnostics,
 };
-const BuildDiagnosticShape: Shape = { fields: [["id", "id", "string"], ["location", "location", "string"], ["level", "level", "string"], ["message", "message", "string"]] };
+const BuildDiagnosticShape: Shape = { fields: [["id", "id", "string"], ["project", "project", "string"], ["location", "location", "string"], ["level", "level", "string"], ["message", "message", "string"]] };
 export const BuildDiagnosticJson = {
   toJson: (value: Model.BuildDiagnostic): Json.BuildDiagnostic => convert(value, BuildDiagnosticShape, true) as Json.BuildDiagnostic,
   fromJson: (value: Json.BuildDiagnostic): Model.BuildDiagnostic => convert(value, BuildDiagnosticShape, false) as Model.BuildDiagnostic,
+};
+const BuildProjectShape: Shape = { fields: [["name", "name", "string"], ["checked", "checked", "boolean"], ["count", "count", "number"]] };
+export const BuildProjectJson = {
+  toJson: (value: Model.BuildProject): Json.BuildProject => convert(value, BuildProjectShape, true) as Json.BuildProject,
+  fromJson: (value: Json.BuildProject): Model.BuildProject => convert(value, BuildProjectShape, false) as Model.BuildProject,
 };
 const CoverageLimitShape: Shape = { fields: [["kind", "kind", "unknown"], ["signal", "signal", { union: [{ literal: "traces" }, { literal: "metrics" }, { literal: "logs" }] }], ["message", "message", "string"]] };
 export const CoverageLimitJson = {

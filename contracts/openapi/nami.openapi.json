@@ -1683,9 +1683,13 @@
             "type": "string",
             "description": "The diagnostic id, such as NAMI002."
           },
+          "project": {
+            "type": "string",
+            "description": "The project it was reported in, as named in projects; omitted when the report does not say."
+          },
           "location": {
             "type": "string",
-            "description": "Where the compiler reported it, as file(line,column) with the file relative to the project directory; omitted for a diagnostic without a location, such as NAMI001."
+            "description": "Where the compiler reported it, as file(line,column) with the file relative to the directory of its project; omitted for a diagnostic without a location, such as NAMI001."
           },
           "level": {
             "type": "string",
@@ -1693,7 +1697,7 @@
           },
           "message": {
             "type": "string",
-            "description": "The compiler's message, at most 512 characters together with its location, level and id."
+            "description": "The compiler's message, at most 512 characters together with its location, level, id and project."
           }
         },
         "unevaluatedProperties": {
@@ -1719,7 +1723,7 @@
           },
           "count": {
             "$ref": "#/components/schemas/Common.Count",
-            "description": "How many diagnostics the build reported, suppressed ones left out; 0 means it reported none. Can exceed the number of entries in diagnostics."
+            "description": "How many diagnostics the build reported in the checked projects, suppressed ones left out; 0 means it reported none there. Can exceed the number of entries in diagnostics."
           },
           "diagnostics": {
             "type": "array",
@@ -1727,13 +1731,50 @@
               "$ref": "#/components/schemas/Tools.BuildDiagnostic"
             },
             "maxItems": 10,
-            "description": "The first diagnostics as the compiler reported them, ordered by location (those without one first); at most 10."
+            "description": "The first diagnostics as the compiler reported them, the application's own first, then by project and location (those without a location first); at most 10."
+          },
+          "project_count": {
+            "$ref": "#/components/schemas/Common.Count",
+            "description": "How many projects the build spoke of: the application project and every project it references, also through another one. Omitted when the report does not say."
+          },
+          "projects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Tools.BuildProject"
+            },
+            "maxItems": 20,
+            "description": "The application project first, then the projects nothing is known about, those with diagnostics and the clean ones; at most 20. Omitted when the report does not say which projects it covers."
           }
         },
         "unevaluatedProperties": {
           "not": {}
         },
-        "description": "The build report a service sent on its resource: the resource attributes nami.build.diagnostic.count and nami.build.diagnostics, which Nami.Instrumentation reads from the compiler's error log of the application project. Diagnostics of other projects of the solution are not in it."
+        "description": "The build report a service sent on its resource: the resource attributes nami.build.*, which Nami.Instrumentation reads from the compiler's error logs of the application project and the projects it references. NuGet packages, prebuilt assemblies and projects of the solution the application does not reference are not in it."
+      },
+      "Tools.BuildProject": {
+        "type": "object",
+        "required": [
+          "name",
+          "checked"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The project's file name without its extension."
+          },
+          "checked": {
+            "type": "boolean",
+            "description": "Whether nami's analyzer ran in the compile that made this project's assembly. false: nothing is known about its instrumentation gaps, which is not the same as none."
+          },
+          "count": {
+            "$ref": "#/components/schemas/Common.Count",
+            "description": "How many diagnostics the build reported in this project; omitted when it was not checked."
+          }
+        },
+        "unevaluatedProperties": {
+          "not": {}
+        },
+        "description": "One project of a service's build, and whether nami's instrumentation analyzer looked at it."
       },
       "Tools.CalendarDay": {
         "type": "string",
@@ -2014,7 +2055,8 @@
           "signal_filtered_empty",
           "signal_watermark_behind",
           "signal_active_no_window_records",
-          "build_diagnostics_unavailable"
+          "build_diagnostics_unavailable",
+          "build_projects_unchecked"
         ],
         "description": "Machine-readable reason why observed OTLP coverage is incomplete or stops short of build-time diagnostics."
       },
@@ -2630,7 +2672,7 @@
           },
           "build_diagnostics": {
             "$ref": "#/components/schemas/Tools.BuildDiagnostics",
-            "description": "What the service's own build reported about nami's coverage (NAMI001 to NAMI005 of Nami.Instrumentation), as carried by the service's latest resource before the snapshot; omitted when that resource carries no build report, and coverage_limits then holds build_diagnostics_unavailable."
+            "description": "What the service's own build reported about nami's coverage (NAMI001 to NAMI005 of Nami.Instrumentation), as carried by the service's latest resource before the snapshot; omitted when that resource carries no build report, and coverage_limits then holds build_diagnostics_unavailable. Where the report leaves projects out, coverage_limits holds build_projects_unchecked."
           },
           "coverage_limits": {
             "type": "array",
@@ -3009,7 +3051,7 @@
           },
           "build_diagnostics": {
             "$ref": "#/components/schemas/Tools.BuildDiagnostics",
-            "description": "What the service's own build reported about nami's coverage (NAMI001 to NAMI005 of Nami.Instrumentation), as carried by the service's latest resource before the snapshot; omitted when that resource carries no build report, and coverage_limits then holds build_diagnostics_unavailable."
+            "description": "What the service's own build reported about nami's coverage (NAMI001 to NAMI005 of Nami.Instrumentation), as carried by the service's latest resource before the snapshot; omitted when that resource carries no build report, and coverage_limits then holds build_diagnostics_unavailable. Where the report leaves projects out, coverage_limits holds build_projects_unchecked."
           },
           "coverage_limits": {
             "type": "array",

@@ -500,9 +500,9 @@ internal sealed partial class DuckDbStore
     }
 
     /// <summary>
-    ///     <c>telemetry.distro.*</c> and the build report of one stored resource (registry/source/nami). The count may arrive
-    ///     as an integer or as its text; a count that is neither, negative or above the contract's bound is no report. A
-    ///     single string where a list belongs is one entry.
+    ///     <c>telemetry.distro.*</c> and the build report of one stored resource (registry/source/nami). A count may arrive
+    ///     as an integer or as its text; one that is neither, negative or above the contract's bound is none, and without the
+    ///     count of diagnostics there is no report. A single string where a list belongs is one entry.
     /// </summary>
     internal static BuildReportCandidate? ReadBuildReport(string? resourceJson, ulong observedUnixNano)
     {
@@ -513,22 +513,23 @@ internal sealed partial class DuckDbStore
         AttributeValue? Attribute(string key) => root.TryGetProperty(key, out var value) ? StoredAttributeJson.Decode(value) : null;
         var distroName = StoredAttributeJson.Text(Attribute("telemetry.distro.name"));
         var distroVersion = StoredAttributeJson.Text(Attribute("telemetry.distro.version"));
-        // A count the contract cannot carry (above 2^53 - 1) is no report.
-        long? count = long.TryParse(StoredAttributeJson.Text(Attribute(NamiAttributes.BuildDiagnosticCount)),
+        // A count the contract cannot carry (above 2^53 - 1) is none.
+        long? Count(string key) => long.TryParse(StoredAttributeJson.Text(Attribute(key)),
             NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) && parsed <= Nami.Api.Contracts.Tools.BuildDiagnostics.CountMaximum
             ? parsed
             : null;
-        IReadOnlyList<string> entries = count is null
-            ? []
-            : Attribute(NamiAttributes.BuildDiagnostics) switch
-            {
-                AttributeValue.ArrayValue array => [.. array.Value.OfType<AttributeValue.StringValue>().Select(static item => item.Value)],
-                AttributeValue.StringValue single => [single.Value],
-                _ => []
-            };
-        return distroName is null && distroVersion is null && count is null
+        IReadOnlyList<string> List(string key) => Attribute(key) switch
+        {
+            AttributeValue.ArrayValue array => [.. array.Value.OfType<AttributeValue.StringValue>().Select(static item => item.Value)],
+            AttributeValue.StringValue single => [single.Value],
+            _ => []
+        };
+        if (Count(NamiAttributes.BuildDiagnosticCount) is { } count)
+            return new BuildReportCandidate(observedUnixNano, distroName, distroVersion, count, List(NamiAttributes.BuildDiagnostics),
+                Count(NamiAttributes.BuildProjectCount), List(NamiAttributes.BuildProjects));
+        return distroName is null && distroVersion is null
             ? null
-            : new BuildReportCandidate(observedUnixNano, distroName, distroVersion, count, entries);
+            : new BuildReportCandidate(observedUnixNano, distroName, distroVersion, null, [], null, []);
     }
 
     internal static (IReadOnlyList<ObservedSdkCandidate> Sdks, bool Truncated) OrderAndCapSdks(

@@ -62,6 +62,7 @@ export const CoverageLimitKindValues = {
   "signalWatermarkBehind": "signal_watermark_behind",
   "signalActiveNoWindowRecords": "signal_active_no_window_records",
   "buildDiagnosticsUnavailable": "build_diagnostics_unavailable",
+  "buildProjectsUnchecked": "build_projects_unchecked",
 } as const;
 export type CoverageLimitKind = typeof CoverageLimitKindValues[keyof typeof CoverageLimitKindValues];
 
@@ -612,13 +613,22 @@ export interface BuildDiagnostics {
   "instrumentation_version"?: string;
   "count": number;
   "diagnostics": BuildDiagnostic[];
+  "project_count"?: number;
+  "projects"?: BuildProject[];
 }
 
 export interface BuildDiagnostic {
   "id": string;
+  "project"?: string;
   "location"?: string;
   "level": string;
   "message": string;
+}
+
+export interface BuildProject {
+  "name": string;
+  "checked": boolean;
+  "count"?: number;
 }
 
 export interface CoverageLimit {

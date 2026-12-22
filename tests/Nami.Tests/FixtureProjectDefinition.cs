@@ -15,6 +15,7 @@ public sealed class FixtureProjectDefinition
     private readonly List<(string Key, string Path, string Pattern)> _packageSources = [];
     private readonly Dictionary<string, string> _properties = new(StringComparer.Ordinal);
     private readonly SortedSet<string> _recordedProperties = new(StringComparer.Ordinal);
+    private readonly List<string> _projectReferences = [];
     private readonly List<string> _references = [];
     private readonly Dictionary<string, string> _sources = new(StringComparer.Ordinal);
 
@@ -71,6 +72,13 @@ public sealed class FixtureProjectDefinition
         return this;
     }
 
+    /// <summary>Another project of the same build, by its project file.</summary>
+    public FixtureProjectDefinition AddProjectReference(string path)
+    {
+        _projectReferences.Add(Path.GetFullPath(path));
+        return this;
+    }
+
     public FixtureProjectDefinition AddAnalyzerReference(string path)
     {
         _analyzers.Add(Path.GetFullPath(path));
@@ -117,6 +125,10 @@ public sealed class FixtureProjectDefinition
                 ? null
                 : new XElement("ItemGroup",
                     _frameworks.Select(name => new XElement("FrameworkReference", new XAttribute("Include", name)))),
+            _projectReferences.Count == 0
+                ? null
+                : new XElement("ItemGroup",
+                    _projectReferences.Select(path => new XElement("ProjectReference", new XAttribute("Include", path)))),
             _analyzers.Count == 0
                 ? null
                 : new XElement("ItemGroup",

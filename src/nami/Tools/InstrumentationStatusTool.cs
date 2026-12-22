@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 using Nami.Api.Contracts;
 using Nami.Api.Contracts.Tools;
@@ -16,6 +17,12 @@ internal static partial class InstrumentationStatusTool
 
     /// <summary>The longest entry the package writes; a longer one from another sender is cut to it.</summary>
     private const int MaxBuildDiagnosticLength = 512;
+
+    /// <summary>The most projects one answer lists (the contract's maxItems); the project count gives the total.</summary>
+    private const int MaxBuildProjects = 20;
+
+    /// <summary>The longest project name the package writes; a longer one from another sender is cut to it.</summary>
+    private const int MaxBuildProjectNameLength = 128;
 
     private static readonly string[] s_allSignals = ["traces", "metrics", "logs"];
 
@@ -129,6 +136,8 @@ internal static partial class InstrumentationStatusTool
                 Kind = CoverageLimitKind.BuildDiagnosticsUnavailable,
                 Message = BuildDiagnosticsUnavailableMessage(query.Service, query.BuildReport)
             });
+        else if (UncheckedProjectsMessage(query.Service, buildDiagnostics) is { } gaps)
+            limits.Add(new CoverageLimit { Kind = CoverageLimitKind.BuildProjectsUnchecked, Message = gaps });
 
         var scopes = new List<ObservedScope>(orderedScopes.Count);
         foreach (var scope in orderedScopes)
@@ -182,8 +191,9 @@ internal static partial class InstrumentationStatusTool
 
     /// <summary>
     ///     The build report of the service's latest resource, or null when it carries none. An entry that does not read
-    ///     <c>file(line,column): level id: message</c> or <c>level id: message</c> is left out; the count, which is the
-    ///     sender's, still says how many there were.
+    ///     <c>file(line,column): level id: message [project]</c>, location and project being optional, is left out, and so is
+    ///     a project that does not read <c>name: count</c> or <c>name: unknown</c>; the counts, which are the sender's, still
+    ///     say how many there were.
     /// </summary>
     private static BuildDiagnostics? BuildDiagnosticsOf(BuildReportCandidate? report)
     {
@@ -192,16 +202,31 @@ internal static partial class InstrumentationStatusTool
         foreach (var entry in report.Entries)
         {
             if (diagnostics.Count == MaxBuildDiagnostics) break;
-            var line = entry.Length <= MaxBuildDiagnosticLength
-                ? entry
-                : entry[..(char.IsHighSurrogate(entry[MaxBuildDiagnosticLength - 2]) ? MaxBuildDiagnosticLength - 2 : MaxBuildDiagnosticLength - 1)] + "\u2026";
-            if (BuildDiagnosticEntry().Match(line) is not { Success: true } match) continue;
+            if (BuildDiagnosticEntry().Match(Cut(entry, MaxBuildDiagnosticLength)) is not { Success: true } match) continue;
             diagnostics.Add(new BuildDiagnostic
             {
                 Id = match.Groups["id"].Value,
+                Project = match.Groups["project"].Success ? match.Groups["project"].Value : null,
                 Location = match.Groups["location"].Success ? match.Groups["location"].Value : null,
                 Level = match.Groups["level"].Value,
                 Message = match.Groups["message"].Value
+            });
+        }
+
+        var projects = new List<BuildProject>(Math.Min(report.Projects.Count, MaxBuildProjects));
+        foreach (var entry in report.Projects)
+        {
+            if (projects.Count == MaxBuildProjects) break;
+            if (BuildProjectEntry().Match(entry) is not { Success: true } match) continue;
+            long? found = long.TryParse(match.Groups["count"].ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) &&
+                          parsed <= BuildProject.CountMaximum
+                ? parsed
+                : null;
+            projects.Add(new BuildProject
+            {
+                Name = Cut(match.Groups["name"].Value, MaxBuildProjectNameLength),
+                Checked = found is not null,
+                Count = found
             });
         }
 
@@ -210,8 +235,29 @@ internal static partial class InstrumentationStatusTool
             ObservedAt = ToolDispatcher.Timestamp(report.ObservedUnixNano),
             InstrumentationVersion = report.DistroName == "Nami.Instrumentation" ? report.DistroVersion : null,
             Count = Math.Max(count, diagnostics.Count),
-            Diagnostics = diagnostics
+            Diagnostics = diagnostics,
+            ProjectCount = projects.Count == 0 ? null : Math.Max(report.ProjectCount ?? 0, projects.Count),
+            Projects = projects.Count == 0 ? null : projects
         };
+    }
+
+    private static string Cut(string text, int length) => text.Length <= length
+        ? text
+        : text[..(char.IsHighSurrogate(text[length - 2]) ? length - 2 : length - 1)] + "\u2026";
+
+    // Goal 2: a count that leaves projects out is half an answer, and says so where an agent looks for what is missing.
+    private static string? UncheckedProjectsMessage(string service, BuildDiagnostics build)
+    {
+        if (build.Projects is not { } projects)
+            return $"The build report of {service} does not say which projects it covers: take its count as the application's own project only, and the other projects of the solution as unknown.";
+        var names = projects.Where(static project => !project.Checked).Select(static project => project.Name).ToArray();
+        // The package lists unknown projects before the checked ones: only a list full of them can leave more out.
+        var more = build.ProjectCount > projects.Count && names.Length > 0 && !projects[^1].Checked;
+        return names.Length == 0
+            ? null
+            : $"The build of {service} left nothing about {(more ? "at least " : "")}{names.Length} of {build.ProjectCount} projects: {string.Join(", ", names)}. " +
+              "They were compiled without nami's analyzer or left no readable error log, so their instrumentation gaps are unknown, not none, and projects only they reference may be missing here. " +
+              "Add a PackageReference to Nami.Instrumentation to each of them and build with analyzers.";
     }
 
     // Goal 2: say which it is. A resource that names Nami.Instrumentation (telemetry.distro.name, set by every version
@@ -225,9 +271,13 @@ internal static partial class InstrumentationStatusTool
             : "it is not exported by Nami.Instrumentation, or by a version from before build reports (which names no telemetry.distro), or the application exports through its own OpenTelemetry setup (NAMI003).") +
         " Run dotnet build in the application repository to inspect them.";
 
-    /// <summary>One entry of <c>nami.build.diagnostics</c>, as the compiler prints a diagnostic.</summary>
-    [GeneratedRegex(@"^(?:(?<location>.+?\(\d+,\d+\)): )?(?<level>warning|error|info) (?<id>NAMI\d+): (?<message>.*)$", RegexOptions.Singleline | RegexOptions.CultureInvariant)]
+    /// <summary>One entry of <c>nami.build.diagnostics</c>, as the build prints a diagnostic.</summary>
+    [GeneratedRegex(@"^(?:(?<location>.+?\(\d+,\d+\)): )?(?<level>warning|error|info) (?<id>NAMI\d+): (?<message>.*?)(?: \[(?<project>[^\[\]]+)\])?$", RegexOptions.Singleline | RegexOptions.CultureInvariant)]
     private static partial Regex BuildDiagnosticEntry();
+
+    /// <summary>One entry of <c>nami.build.projects</c>.</summary>
+    [GeneratedRegex(@"^(?<name>.+): (?:(?<count>\d+)|unknown)$", RegexOptions.Singleline | RegexOptions.CultureInvariant)]
+    private static partial Regex BuildProjectEntry();
 
     // Under a filter the last-seen time of spans and metric series is an event time; only the unfiltered signal has
     // its receipt time. Late or clock-skewed records therefore look silent without having failed to arrive.

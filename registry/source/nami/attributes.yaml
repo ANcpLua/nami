@@ -63,9 +63,11 @@ attributes:
       How many diagnostics of nami's instrumentation analyzer the build of the
       service reported (NAMI001 to NAMI005).
     note: >
-      Set on the resource by `Nami.Instrumentation` from the compiler's error log
-      of the application project. `0` means the build reported none; a resource
-      without this key carries no report, which is not the same.
+      Set on the resource by `Nami.Instrumentation` from the compiler's error logs
+      of the application project and of the projects it references, as far as
+      `nami.build.projects` gives them a count. `0` means the build reported none
+      in those projects; a resource without this key carries no report, which is
+      not the same.
     examples: [0, 2]
   - key: nami.build.diagnostics
     type: string[]
@@ -74,10 +76,35 @@ attributes:
       The diagnostics of nami's instrumentation analyzer that the build of the
       service reported, as the compiler printed them.
     note: >
-      Each entry reads `<file>(<line>,<column>): <level> <id>: <message>`, with
-      the file relative to the project directory, or `<level> <id>: <message>`
-      without a location. At most 10 entries of at most 512 characters each,
-      ordered by file, line, column and id; `nami.build.diagnostic.count` gives
-      the total. Suppressed diagnostics are left out.
+      Each entry reads `<file>(<line>,<column>): <level> <id>: <message> [<project>]`,
+      with the file relative to the directory of the project, or
+      `<level> <id>: <message> [<project>]` without a location. At most 10 entries
+      of at most 512 characters each, the application's own first, then by
+      project, file, line, column and id; `nami.build.diagnostic.count` gives the
+      total. Suppressed diagnostics are left out.
     examples:
-      - ["Program.cs(12,5): warning NAMI005: Logs not reported by nami: a LoggerFactory made with new keeps the providers it is given. Make it with LoggerFactory.Create, or take it from a host"]
+      - ["Program.cs(12,5): warning NAMI005: Logs not reported by nami: a LoggerFactory made with new keeps the providers it is given. Make it with LoggerFactory.Create, or take it from a host [Shop.Api]"]
+  - key: nami.build.project.count
+    type: int
+    stability: development
+    brief: >
+      How many projects the build report of the service speaks of: the application
+      project and every project it references, also through another one.
+    note: >
+      Set beside `nami.build.diagnostic.count`. NuGet packages and prebuilt
+      assemblies are not projects, and the report says nothing about them.
+    examples: [3]
+  - key: nami.build.projects
+    type: string[]
+    stability: development
+    brief: >
+      The projects the build report of the service speaks of, each with what
+      nami's instrumentation analyzer reported there.
+    note: >
+      Each entry reads `<project>: <count>`, or `<project>: unknown` for a project
+      that was compiled without the analyzer or left no readable error log: the
+      report says nothing about it. At most 20 entries, a project name cut at 128
+      characters: the application, then unknown projects, then those with
+      diagnostics, then clean ones; `nami.build.project.count` gives the total.
+    examples:
+      - ["Shop.Api: 1", "Shop.Legacy: unknown", "Shop.Domain: 0"]

@@ -18,6 +18,7 @@ namespace Nami.Tests;
 [PublicAPI]
 public sealed class FixtureProject : IAsyncDisposable
 {
+    private readonly List<FixtureProject> _projectReferences = [];
     private bool _disposed;
 
     public FixtureProject(string name)
@@ -87,6 +88,15 @@ public sealed class FixtureProject : IAsyncDisposable
         return this;
     }
 
+    /// <summary>References another fixture, which this project's build then writes, restores and builds with it.</summary>
+    public FixtureProject AddProjectReference(FixtureProject project)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        Definition.AddProjectReference(project.ProjectPath);
+        _projectReferences.Add(project);
+        return this;
+    }
+
     /// <summary>Runs the analyzers and generators of a built assembly in the project's compilation.</summary>
     public FixtureProject AddAnalyzerReference(string path)
     {
@@ -97,14 +107,21 @@ public sealed class FixtureProject : IAsyncDisposable
     public Task<FixtureBuildResult> BuildAsync(CancellationToken cancellationToken) =>
         RunAsync("build", false, cancellationToken);
 
+    /// <summary>
+    ///     Builds once more what lies on disk, without writing the project again: MSBuild compiles only the projects
+    ///     a test has changed since.
+    /// </summary>
+    public Task<FixtureBuildResult> BuildAgainAsync(CancellationToken cancellationToken) =>
+        RunAsync("build", false, cancellationToken, false);
+
     public Task<FixtureBuildResult> PublishAsync(bool nativeAot, CancellationToken cancellationToken) =>
         RunAsync("publish", nativeAot, cancellationToken);
 
-    private async Task<FixtureBuildResult> RunAsync(string command, bool nativeAot, CancellationToken cancellationToken)
+    private async Task<FixtureBuildResult> RunAsync(string command, bool nativeAot, CancellationToken cancellationToken, bool materialize = true)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         cancellationToken.ThrowIfCancellationRequested();
-        Materialize();
+        if (materialize) Materialize();
         var output = Path.Combine(DirectoryPath, command == "publish" ? nativeAot ? "native" : "published" : "output");
         var start = new ProcessStartInfo(ChildProcess.DotnetHost) { WorkingDirectory = DirectoryPath };
         foreach (var argument in new[]
@@ -142,6 +159,7 @@ public sealed class FixtureProject : IAsyncDisposable
 
     private void Materialize()
     {
+        foreach (var project in _projectReferences) project.Materialize();
         Directory.CreateDirectory(DirectoryPath);
         File.Copy(Path.Combine(AppContext.BaseDirectory, "fixture-global.json"),
             Path.Combine(DirectoryPath, "global.json"), true);

@@ -346,7 +346,7 @@ public sealed class InstrumentationStatusEndToEndTests(TestContext context)
         await using var host = await McpHarness.StartAsync(TestData.HostBinary, false,
             context.TestTempDirectory ?? throw new InvalidOperationException("Missing test temp directory"),
             context.CancellationToken);
-        const string Unreached = "Program.cs(5,23): warning NAMI005: Logs not reported by nami: a LoggerFactory made with new keeps the providers it is given. Make it with LoggerFactory.Create, or take it from a host";
+        const string Unreached = "Program.cs(5,23): warning NAMI005: Logs not reported by nami: a LoggerFactory made with new keeps the providers it is given. Make it with LoggerFactory.Create, or take it from a host [Report.Lib]";
         const string Untried = "warning NAMI001: A2A 9.9.9 has not been tried with nami (tried: 1.0.0-preview4 on 2026-12-16); its telemetry is passed on as the library reports it, unverified";
         var payload = JsonNode.Parse(OtlpData.Traces(TestData.Nanos(TimeProvider.System.GetUtcNow().AddSeconds(-2)), service: "Report.App"))!;
         var resource = payload["resourceSpans"]![0]!["resource"]!["attributes"]!.AsArray();
@@ -365,6 +365,19 @@ public sealed class InstrumentationStatusEndToEndTests(TestContext context)
                 }
             }
         });
+        resource.Add(new JsonObject { ["key"] = "nami.build.project.count", ["value"] = new JsonObject { ["intValue"] = "3" } });
+        resource.Add(new JsonObject
+        {
+            ["key"] = "nami.build.projects",
+            ["value"] = new JsonObject
+            {
+                ["arrayValue"] = new JsonObject
+                {
+                    ["values"] = new JsonArray(new JsonObject { ["stringValue"] = "Report.App: 1" },
+                        new JsonObject { ["stringValue"] = "Report.Old: unknown" }, new JsonObject { ["stringValue"] = "Report.Lib: 1" })
+                }
+            }
+        });
         using (var resp = await host.SendJsonAsync("traces", payload.ToJsonString(), context.CancellationToken))
             Assert.AreEqual(HttpStatusCode.OK, resp.StatusCode);
 
@@ -374,8 +387,9 @@ public sealed class InstrumentationStatusEndToEndTests(TestContext context)
         var json = Content(answer);
         Assert.IsNull(ContractJson.Validate("Tools.InstrumentationStatusResult", json));
         var coverage = json.GetProperty("coverage");
-        Assert.DoesNotContain("build_diagnostics_unavailable", coverage.GetProperty("coverage_limits").EnumerateArray()
-            .Select(static limit => limit.GetProperty("kind").GetString()).ToArray());
+        var limits = coverage.GetProperty("coverage_limits").EnumerateArray().Select(static limit => limit.GetProperty("kind").GetString()).ToArray();
+        Assert.DoesNotContain("build_diagnostics_unavailable", limits);
+        Assert.Contains("build_projects_unchecked", limits);
         var build = coverage.GetProperty("build_diagnostics");
         Assert.AreEqual(2, build.GetProperty("count").GetInt32());
         Assert.AreEqual("0.1.0", build.GetProperty("instrumentation_version").GetString());
@@ -384,9 +398,12 @@ public sealed class InstrumentationStatusEndToEndTests(TestContext context)
         Assert.IsFalse(diagnostics[0].TryGetProperty("location", out _));
         Assert.AreEqual("Program.cs(5,23)", diagnostics[1].GetProperty("location").GetString());
         Assert.AreEqual("warning", diagnostics[1].GetProperty("level").GetString());
-        Assert.StartsWith("Logs not reported by nami: a LoggerFactory made with new", diagnostics[1].GetProperty("message").GetString());
+        Assert.EndsWith("or take it from a host", diagnostics[1].GetProperty("message").GetString());
+        Assert.AreEqual("Report.Lib", diagnostics[1].GetProperty("project").GetString());
+        Assert.AreSequenceEqual([true, false, true],
+            build.GetProperty("projects").EnumerateArray().Select(static project => project.GetProperty("checked").GetBoolean()).ToArray());
 
-        Assert.Contains("build reported 2 NAMI diagnostics (NAMI001 x1, NAMI005 x1) as of ", headline);
+        Assert.Contains("build reported 2 NAMI diagnostics (NAMI001 x1, NAMI005 x1) in the checked projects, nothing known about 1 of 3 (Report.Old) as of ", headline);
         Assert.DoesNotContain("dotnet build", headline);
     }
 }

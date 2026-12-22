@@ -304,7 +304,7 @@ model ServiceCoverage {
   @doc("Distinct observed instrumentation scopes ordered by signal (traces, metrics, logs), record_count descending, then scope_name, scope_version, and scope_schema_url ascending (nulls last).")
   scopes: ObservedScope[];
 
-  @doc("What the service's own build reported about nami's coverage (NAMI001 to NAMI005 of Nami.Instrumentation), as carried by the service's latest resource before the snapshot; omitted when that resource carries no build report, and coverage_limits then holds build_diagnostics_unavailable.")
+  @doc("What the service's own build reported about nami's coverage (NAMI001 to NAMI005 of Nami.Instrumentation), as carried by the service's latest resource before the snapshot; omitted when that resource carries no build report, and coverage_limits then holds build_diagnostics_unavailable. Where the report leaves projects out, coverage_limits holds build_projects_unchecked.")
   @encodedName("application/json", "build_diagnostics")
   buildDiagnostics?: BuildDiagnostics;
 
@@ -313,7 +313,7 @@ model ServiceCoverage {
   coverageLimits: CoverageLimit[];
 }
 
-@doc("The build report a service sent on its resource: the resource attributes nami.build.diagnostic.count and nami.build.diagnostics, which Nami.Instrumentation reads from the compiler's error log of the application project. Diagnostics of other projects of the solution are not in it.")
+@doc("The build report a service sent on its resource: the resource attributes nami.build.*, which Nami.Instrumentation reads from the compiler's error logs of the application project and the projects it references. NuGet packages, prebuilt assemblies and projects of the solution the application does not reference are not in it.")
 model BuildDiagnostics {
   @doc("When nami received the resource that carried the report: the service's latest resource observation before the snapshot.")
   @encodedName("application/json", "observed_at")
@@ -323,12 +323,20 @@ model BuildDiagnostics {
   @encodedName("application/json", "instrumentation_version")
   instrumentationVersion?: string;
 
-  @doc("How many diagnostics the build reported, suppressed ones left out; 0 means it reported none. Can exceed the number of entries in diagnostics.")
+  @doc("How many diagnostics the build reported in the checked projects, suppressed ones left out; 0 means it reported none there. Can exceed the number of entries in diagnostics.")
   count: Count;
 
-  @doc("The first diagnostics as the compiler reported them, ordered by location (those without one first); at most 10.")
+  @doc("The first diagnostics as the compiler reported them, the application's own first, then by project and location (those without a location first); at most 10.")
   @maxItems(10)
   diagnostics: BuildDiagnostic[];
+
+  @doc("How many projects the build spoke of: the application project and every project it references, also through another one. Omitted when the report does not say.")
+  @encodedName("application/json", "project_count")
+  projectCount?: Count;
+
+  @doc("The application project first, then the projects nothing is known about, those with diagnostics and the clean ones; at most 20. Omitted when the report does not say which projects it covers.")
+  @maxItems(20)
+  projects?: BuildProject[];
 }
 
 @doc("One diagnostic of nami's instrumentation analyzer in the service's build.")
@@ -336,14 +344,29 @@ model BuildDiagnostic {
   @doc("The diagnostic id, such as NAMI002.")
   id: string;
 
-  @doc("Where the compiler reported it, as file(line,column) with the file relative to the project directory; omitted for a diagnostic without a location, such as NAMI001.")
+  @doc("The project it was reported in, as named in projects; omitted when the report does not say.")
+  project?: string;
+
+  @doc("Where the compiler reported it, as file(line,column) with the file relative to the directory of its project; omitted for a diagnostic without a location, such as NAMI001.")
   location?: string;
 
   @doc("warning, error or info, as the compiler reported it.")
   level: string;
 
-  @doc("The compiler's message, at most 512 characters together with its location, level and id.")
+  @doc("The compiler's message, at most 512 characters together with its location, level, id and project.")
   message: string;
+}
+
+@doc("One project of a service's build, and whether nami's instrumentation analyzer looked at it.")
+model BuildProject {
+  @doc("The project's file name without its extension.")
+  name: string;
+
+  @doc("Whether nami's analyzer ran in the compile that made this project's assembly. false: nothing is known about its instrumentation gaps, which is not the same as none.")
+  checked: boolean;
+
+  @doc("How many diagnostics the build reported in this project; omitted when it was not checked.")
+  count?: Count;
 }
 
 @doc("One distinct telemetry SDK and service.version tuple observed in resource attributes.")
@@ -401,6 +424,7 @@ enum CoverageLimitKind {
   signalWatermarkBehind: "signal_watermark_behind",
   signalActiveNoWindowRecords: "signal_active_no_window_records",
   buildDiagnosticsUnavailable: "build_diagnostics_unavailable",
+  buildProjectsUnchecked: "build_projects_unchecked",
 }
 
 @doc("One machine-readable disclosure of why observed OTLP coverage is incomplete or stops short of build-time diagnostics.")
