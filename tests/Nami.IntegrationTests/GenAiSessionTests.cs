@@ -894,12 +894,12 @@ public sealed class GenAiSessionTests(TestContext context)
         clock.Advance(TimeSpan.FromSeconds(1));
         var snapshot = await store.ReadSnapshotAsync(ProjectScope.DefaultProjectId, ct: context.CancellationToken);
 
-        string[] genAiUnobserved = ["effort", "efforts", "cost_usd_micros", "commands", "commits", "test_claims"];
+        string[] genAiUnobserved = ["effort", "efforts", "cost_usd_micros", "command", "commits", "test_claims"];
         string[] bareUnobserved =
         [
             "model", "models", "effort", "efforts", "input_tokens", "output_tokens", "cache_read_tokens",
             "cache_creation_tokens", "cost_usd_micros", "tool_call_count", "tool_failure_count", "tool_calls",
-            "commands", "commits", "test_claims"
+            "command", "commits", "test_claims"
         ];
         var expected = new Dictionary<string, (string Source, string[] Unobserved)>(StringComparer.Ordinal)
         {
@@ -1010,7 +1010,7 @@ public sealed class GenAiSessionTests(TestContext context)
         clock.Advance(TimeSpan.FromSeconds(1));
         var snapshot = await store.ReadSnapshotAsync(ProjectScope.DefaultProjectId, ct: context.CancellationToken);
 
-        string[] toolDetails = ["commands", "commits", "test_claims"];
+        string[] toolDetails = ["command", "commits", "test_claims"];
         var expected = new Dictionary<string, string[]>(StringComparer.Ordinal)
         {
             [WithoutDetailsId] = toolDetails,
@@ -1038,9 +1038,9 @@ public sealed class GenAiSessionTests(TestContext context)
         }
 
         var withDetails = await ToolOracle.AnswerAsync(store, "sessions_get", snapshot,
-            $$"""{"session_id":"{{WithDetailsId}}","fields":["commands"]}""", context.CancellationToken);
-        Assert.AreEqual("ls -la", Assert.ContainsSingle(withDetails.Content.GetProperty("session").GetProperty("commands")
-            .EnumerateArray().ToArray()).GetProperty("command").GetString());
+            $$"""{"session_id":"{{WithDetailsId}}","fields":["tool_calls"]}""", context.CancellationToken);
+        Assert.AreEqual("ls -la", Assert.ContainsSingle(withDetails.Content.GetProperty("session").GetProperty("tool_calls")
+            .EnumerateArray().Where(static call => call.TryGetProperty("command", out _)).ToArray()).GetProperty("command").GetString());
 
         static string[] Names(JsonElement array) =>
             array.EnumerateArray().Select(static e => e.GetString()!).ToArray();

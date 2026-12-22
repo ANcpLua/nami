@@ -61,6 +61,29 @@ internal static class ToolPaginator
             ? i => new PageRow(result.Member, ToolAnswerRedactor.Project(result.Items[i], fields))
             : i => rows[i];
 
+        // What the spans of a trace point to comes with the spans, asked for or not; without them, for the whole trace when
+        // asked for.
+        TraceTables.Page? tables = null;
+        if (result.Tables is { } traceTables)
+        {
+            var paged = lists.Length > 0;
+            string[] members =
+            [
+                .. new[] { TraceTables.ConventionStatus, TraceTables.Resources, TraceTables.Scopes }.Where(member =>
+                    fields.Length == 0 || fields.Contains(member, StringComparer.Ordinal) ||
+                    (paged && member != TraceTables.ConventionStatus))
+            ];
+            tables = new TraceTables.Page(traceTables, members);
+            if (!paged)
+            {
+                tables.Start(entity!);
+                if (members.Length > 0)
+                    foreach (var span in (JsonArray)result.Items[0][TraceTables.Spans]!) tables.Add(span);
+                tables.End();
+                tables = null;
+            }
+        }
+
         var queryHash = QueryHash(input);
         var offset = ParseCursorOffset(input, snapshotId, name, queryHash, rowCount);
 
@@ -109,36 +132,28 @@ internal static class ToolPaginator
         var scope = new CursorScope(snapshotId, name, queryHash);
 
         // A page holds the rows that fit. When not even its first row does, the page is shortened until it does, so that no
-        // row blocks the ones after it. The item around the rows goes first: a trace repeats its root span there.
-        if (TryPage(entity, null) is { } whole) return whole;
+        // row blocks the ones after it. The item around the rows goes first, then what the row points to, then the row.
+        if (TryPage(entity) is { } whole) return whole;
         if (entity is not null)
         {
-            foreach (var step in ToolAnswerRedactor.ValueSteps.Append(ToolAnswerRedactor.Smallest))
-                if (TryPage(ToolAnswerRedactor.Shrink(entity, step), null) is { } around) return around;
+            ToolRunResult? TryAround(ToolAnswerRedactor.ShrinkStep step) => TryPage(ToolAnswerRedactor.Shrink(entity, step));
+            if (Shortened(TryAround, ToolAnswerRedactor.LongestList(entity)) is { } around) return around;
         }
 
         if (offset < rowCount)
         {
             var (list, node) = rowAt(offset);
-            ToolRunResult? TryRow(ToolAnswerRedactor.ShrinkStep step) => TryPage(
-                ToolAnswerRedactor.Shrink(entity, ToolAnswerRedactor.Smallest),
-                new PageRow(list, ToolAnswerRedactor.Shrink(node, step)));
-            foreach (var step in ToolAnswerRedactor.ValueSteps)
-                if (TryRow(step) is { } shortened) return shortened;
-
-            // Short values are not enough: as many entries of the row's lists as fit, found by halving.
-            if (TryRow(ToolAnswerRedactor.Smallest) is { } best)
+            var smallest = ToolAnswerRedactor.Shrink(entity, ToolAnswerRedactor.Smallest);
+            if (tables is not null)
             {
-                var (fits, tooMany) = (0, ToolAnswerRedactor.LongestList(node));
-                while (tooMany - fits > 1)
-                {
-                    var middle = fits + (tooMany - fits) / 2;
-                    if (TryRow(new(ToolAnswerRedactor.SmallestValueUtf8Bytes, middle)) is { } more) (best, fits) = (more, middle);
-                    else tooMany = middle;
-                }
-
-                return best;
+                var entries = result.Tables!.LongestList(node);
+                if (Shortened(step => TryPage(smallest, null, step), entries) is { } described) return described;
             }
+
+            ToolRunResult? TryRow(ToolAnswerRedactor.ShrinkStep step) =>
+                TryPage(smallest, new PageRow(list, ToolAnswerRedactor.Shrink(node, step)), step);
+            if (Shortened(TryRow, Math.Max(ToolAnswerRedactor.LongestList(node), result.Tables?.LongestList(node) ?? 0)) is { } row)
+                return row;
         }
 
         var repair = maxBytes < ToolReadInput.MaxBytesMaximum
@@ -151,11 +166,35 @@ internal static class ToolPaginator
             maxBytes < ToolReadInput.MaxBytesMaximum ? "max_bytes" : "fields",
             maxBytes < ToolReadInput.MaxBytesMaximum ? null : result.AllowedFields);
 
-        ToolRunResult? TryPage(JsonObject? single, PageRow? firstRow)
+        // The least shortening that fits: long values first, and when short values are not enough, as many entries of each
+        // list as fit, found by halving.
+        static ToolRunResult? Shortened(Func<ToolAnswerRedactor.ShrinkStep, ToolRunResult?> attempt, int longestList)
         {
-            // The row lists start empty; for a single item they stand inside it.
+            foreach (var step in ToolAnswerRedactor.ValueSteps)
+                if (attempt(step) is { } shortened) return shortened;
+            if (attempt(ToolAnswerRedactor.Smallest) is not { } best) return null;
+            var (fits, tooMany) = (0, longestList);
+            while (tooMany - fits > 1)
+            {
+                var middle = fits + (tooMany - fits) / 2;
+                if (attempt(new(ToolAnswerRedactor.SmallestValueUtf8Bytes, middle)) is { } more) (best, fits) = (more, middle);
+                else tooMany = middle;
+            }
+
+            return best;
+        }
+
+        ToolRunResult? TryPage(JsonObject? single, PageRow? firstRow = null, ToolAnswerRedactor.ShrinkStep? firstEntries = null)
+        {
+            // The row lists start empty; for a single item they stand inside it, after what their rows point to.
             var container = single ?? envelope;
-            foreach (var list in lists) container[list] = new JsonArray();
+            tables?.Start(container);
+            foreach (var list in lists)
+            {
+                container.Remove(list);
+                container[list] = new JsonArray();
+            }
+
             if (single is not null) envelope[result.Member] = single;
             envelope.Remove("next_cursor");
             freshness["returned"] = result.Single ? 1 : 0;
@@ -163,8 +202,9 @@ internal static class ToolPaginator
             JsonElement? output = null;
             if (TryFillBudgetedArrays(envelope, freshness, container, rowCount, offset,
                     i => firstRow is { } replaced && i == offset ? replaced : rowAt(i),
-                    initiallyTruncated: limited, updateReturnedCount: !result.Single, maxBytes, scope))
+                    initiallyTruncated: limited, updateReturnedCount: !result.Single, maxBytes, scope, tables, firstEntries))
             {
+                tables?.End();
                 // Of several lists, one whose rows are all on other pages is left out: an empty list would say that
                 // there are none.
                 if (lists.Length > 1)
@@ -181,6 +221,7 @@ internal static class ToolPaginator
 
             // The next try puts the same rows into new lists, and a node stands in one list at a time.
             foreach (var list in lists) (container[list] as JsonArray)?.Clear();
+            tables?.Clear();
             return output is { } page && Encoding.UTF8.GetByteCount(page.GetRawText()) <= maxBytes
                 ? new ToolRunResult(page, false)
                 : null;
@@ -231,7 +272,9 @@ internal static class ToolPaginator
         bool initiallyTruncated,
         bool updateReturnedCount,
         int maxBytes,
-        CursorScope scope)
+        CursorScope scope,
+        TraceTables.Page? tables,
+        ToolAnswerRedactor.ShrinkStep? firstEntries)
     {
         var baseBytes = Encoding.UTF8.GetByteCount(envelope.ToJsonString());
         var estimatedBytes = baseBytes + scope.MaxCursorOverhead(totalCount);
@@ -246,7 +289,7 @@ internal static class ToolPaginator
                 : Encoding.UTF8.GetByteCount(node.ToJsonString()) + (target.Count > 0 ? 1 : 0);
             target.Add(node);
             added++;
-            estimatedBytes += itemBytes;
+            estimatedBytes += itemBytes + (tables?.Add(node, i == offset ? firstEntries : null) ?? 0);
 
             var hasMore = i + 1 < totalCount;
             if (updateReturnedCount) freshness["returned"] = added;
@@ -255,7 +298,7 @@ internal static class ToolPaginator
             else envelope.Remove("next_cursor");
 
             if (estimatedBytes <= maxBytes) continue;
-            var actualBytes = Encoding.UTF8.GetByteCount(envelope.ToJsonString());
+            var actualBytes = Encoding.UTF8.GetByteCount(envelope.ToJsonString()) - (tables?.EmptyBytes() ?? 0);
             if (actualBytes <= maxBytes)
             {
                 estimatedBytes = actualBytes + 8;
@@ -264,6 +307,13 @@ internal static class ToolPaginator
 
             target.RemoveAt(target.Count - 1);
             added--;
+            if (tables is not null)
+            {
+                // The entries only the removed row needs go with it.
+                tables.Start(container);
+                for (var kept = 0; kept < target.Count; kept++) tables.Add(target[kept], kept == 0 ? firstEntries : null);
+            }
+
             if (updateReturnedCount) freshness["returned"] = added;
             freshness["truncated"] = true;
             envelope["next_cursor"] = scope.Encode(i);

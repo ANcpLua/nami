@@ -583,7 +583,9 @@ public sealed class HostTransportTests(TestContext context)
                 var traceId = matches[0].GetProperty("trace_id").GetString();
                 var trace = Content(await host.CallAsync("traces_get",
                     new JsonObject { ["trace_id"] = traceId }.ToJsonString(), deadline.Token));
-                root = trace.GetProperty("trace").GetProperty("root_span");
+                var id = trace.GetProperty("trace").GetProperty("root_span").GetProperty("span_id").GetString();
+                root = trace.GetProperty("trace").GetProperty("spans").EnumerateArray()
+                    .Single(span => span.GetProperty("span_id").GetString() == id);
                 break;
             }
 
@@ -767,7 +769,7 @@ public sealed class HostTransportTests(TestContext context)
         var narrowed = await host.CallAsync("sessions_get",
             """{"session_id":"e2e-conv-genai","fields":["session_id","cost_usd_micros"]}""", context.CancellationToken);
         Assert.AreNotEqual(true, narrowed.IsError);
-        Assert.Contains("unobserved_fields omitted by fields, so a 0 or empty value may mean unobserved.",
+        Assert.Contains("unobserved_fields omitted by fields, so a 0, an empty or a missing value may mean unobserved.",
             Assert.IsExactInstanceOfType<TextContentBlock>(narrowed.Content[0]).Text);
 
         // sources_status is empty only under a filter: the advice is to drop it, not that nothing arrived.
@@ -1086,7 +1088,7 @@ public sealed class HostTransportTests(TestContext context)
             context.TestTempDirectory ?? throw new InvalidOperationException("Missing test temp directory"),
             context.CancellationToken);
         var now = TestData.Nanos(TimeProvider.System.GetUtcNow().AddSeconds(-5));
-        const string Caveat = "unobserved_fields omitted by fields, so a 0 or empty value may mean unobserved.";
+        const string Caveat = "unobserved_fields omitted by fields, so a 0, an empty or a missing value may mean unobserved.";
 
         // An agy session: one chat span with tokens and 12 execute_tool spans.
         using (var resp = await host.SendJsonAsync("traces", OtlpData.Traces(now, service: "agy", operation: "chat gemini-4-neon-b",
@@ -1129,8 +1131,10 @@ public sealed class HostTransportTests(TestContext context)
                      ("sessions_search", """{"service":"agy","fields":["session_id","input_tokens","efforts","tool_failure_count"]}""", true),
                      // Measured cost and tool count of a Claude Code session are not in question.
                      ("sessions_search", """{"service":"claude-code","fields":["session_id","telemetry_source","cost_usd_micros","tool_call_count"]}""", false),
-                     // Bash ran without tool details: an empty commands list may mean unobserved.
-                     ("sessions_get", """{"session_id":"e2e-cc-001","fields":["session_id","telemetry_source","commands"]}""", true),
+                     // Bash ran without tool details: an empty commits list may mean unobserved.
+                     ("sessions_get", """{"session_id":"e2e-cc-001","fields":["session_id","telemetry_source","commits"]}""", true),
+                     // For the same reason its Bash call names no command.
+                     ("sessions_get", """{"session_id":"e2e-cc-001","fields":["session_id","telemetry_source","tool_calls"]}""", true),
                      // Under service=heavy only the hook log is read: its zeros describe the filtered view.
                      ("sessions_search", """{"service":"heavy","fields":["session_id","telemetry_source","cost_usd_micros","tool_call_count"]}""", true)
                  })

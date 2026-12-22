@@ -108,15 +108,21 @@ public sealed class IngestStoreTests(TestContext context)
         Assert.AreEqual("deprecated", await StabilityInTheAnswerAsync(store, snapshot, "http.method"), "the answer says what the stored key is");
     }
 
-    /// <summary>What traces_get says about an attribute's name: nami judges it when it answers, by the conventions it holds then.</summary>
+    /// <summary>
+    ///     What traces_get says about an attribute's name: nami judges it when it answers, by the conventions it holds then,
+    ///     and lists it under its status; a name that is not listed is stable.
+    /// </summary>
     private async Task<string?> StabilityInTheAnswerAsync(DuckDbStore store, TelemetrySnapshot snapshot, string key)
     {
         using var input = JsonDocument.Parse($$"""{"trace_id":"{{Assert.ContainsSingle(snapshot.Spans).TraceId}}"}""");
         var answer = await new NamiToolService(store).InvokeAsync("traces_get", input.RootElement, "default", context.CancellationToken);
         Assert.IsFalse(answer.IsError, answer.Content.GetRawText());
-        var span = Assert.ContainsSingle(answer.Content.GetProperty("trace").GetProperty("spans").EnumerateArray());
-        return Assert.ContainsSingle(span.GetProperty("attributes").EnumerateArray().Where(attribute => attribute.GetProperty("key").GetString() == key))
-            .GetProperty("stability").GetString();
+        var trace = answer.Content.GetProperty("trace");
+        var span = Assert.ContainsSingle(trace.GetProperty("spans").EnumerateArray());
+        Assert.Contains(key, TraceAnswer.Attributes(trace, span).Keys);
+        return trace.GetProperty("convention_status").EnumerateObject().Where(list => list.Value.EnumerateArray().Any(entry =>
+            (entry.ValueKind == JsonValueKind.String ? entry : entry.GetProperty("key")).GetString() == key))
+            .Select(static list => list.Name).SingleOrDefault() ?? "stable";
     }
 
     [DependsOn(nameof(Catalog_EmbeddedConstants_MatchRegistrySnapshot))]

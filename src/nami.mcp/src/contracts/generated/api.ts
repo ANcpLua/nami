@@ -25,35 +25,6 @@ export const SpanStatusCodeValues = {
 } as const;
 export type SpanStatusCode = typeof SpanStatusCodeValues[keyof typeof SpanStatusCodeValues];
 
-export const SeverityNumberValues = {
-  "unspecified": 0,
-  "trace": 1,
-  "trace2": 2,
-  "trace3": 3,
-  "trace4": 4,
-  "debug": 5,
-  "debug2": 6,
-  "debug3": 7,
-  "debug4": 8,
-  "info": 9,
-  "info2": 10,
-  "info3": 11,
-  "info4": 12,
-  "warn": 13,
-  "warn2": 14,
-  "warn3": 15,
-  "warn4": 16,
-  "error": 17,
-  "error2": 18,
-  "error3": 19,
-  "error4": 20,
-  "fatal": 21,
-  "fatal2": 22,
-  "fatal3": 23,
-  "fatal4": 24,
-} as const;
-export type SeverityNumber = typeof SeverityNumberValues[keyof typeof SeverityNumberValues];
-
 export const CoverageLimitKindValues = {
   "signalNeverSeen": "signal_never_seen",
   "signalSilentInWindow": "signal_silent_in_window",
@@ -86,7 +57,7 @@ export const SessionUnobservedFieldValues = {
   "toolCallCount": "tool_call_count",
   "toolFailureCount": "tool_failure_count",
   "toolCalls": "tool_calls",
-  "commands": "commands",
+  "command": "command",
   "commits": "commits",
   "testClaims": "test_claims",
 } as const;
@@ -142,12 +113,6 @@ export interface AttributeKeyValueListValue {
 export interface Attribute {
   "key": string;
   "value": AttributeValue;
-  "stability"?: "stable" | "development" | "alpha" | "beta" | "release_candidate" | "deprecated" | "removed" | "unknown";
-  "replacedBy"?: string;
-}
-
-export interface Attributes {
-  "items": Attribute[];
 }
 
 export interface EntityRef {
@@ -158,11 +123,17 @@ export interface EntityRef {
 }
 
 export interface InstrumentationScope {
+  "scopeId": string;
   "scopeName"?: string;
   "scopeVersion"?: string;
   "schemaUrl"?: string;
-  "scopeAttributes"?: Attribute[];
+  "scopeAttributes"?: Record<string, AttributeValue>;
+  "omitted"?: ScopeOmission;
   "droppedAttributesCount"?: number;
+}
+
+export interface ScopeOmission {
+  "attributes"?: number;
 }
 
 export interface ToolError {
@@ -210,23 +181,32 @@ export interface ToolResult {
 }
 
 export interface Resource {
+  "resourceId": string;
   "serviceName": string;
-  "attributes"?: Attribute[];
+  "attributes"?: Record<string, AttributeValue>;
+  "attributesOnEverySpan"?: Record<string, AttributeValue>;
+  "omitted"?: ResourceOmission;
   "schemaUrl"?: string;
   "droppedAttributesCount"?: number;
   "entityRefs"?: EntityRef[];
 }
 
+export interface ResourceOmission {
+  "attributes"?: number;
+  "attributesOnEverySpan"?: number;
+}
+
 export interface Span {
   "spanId": string;
-  "traceId": string;
+  "resourceId": string;
+  "scopeId"?: string;
   "parentSpanId"?: string;
   "traceState"?: string;
   "name": string;
   "kind": SpanKind;
   "startTimeUnixNano": string;
   "endTimeUnixNano": string;
-  "attributes"?: Attribute[];
+  "attributes"?: Record<string, AttributeValue>;
   "droppedAttributesCount"?: number;
   "events"?: SpanEvent[];
   "droppedEventsCount"?: number;
@@ -235,14 +215,12 @@ export interface Span {
   "droppedLinksCount"?: number;
   "status": SpanStatus;
   "flags"?: number;
-  "resource": Resource;
-  "instrumentationScope"?: InstrumentationScope;
 }
 
 export interface SpanEvent {
   "name": string;
   "timeUnixNano": string;
-  "attributes"?: Attribute[];
+  "attributes"?: Record<string, AttributeValue>;
   "droppedAttributesCount"?: number;
 }
 
@@ -250,7 +228,7 @@ export interface SpanLink {
   "traceId": string;
   "spanId": string;
   "traceState"?: string;
-  "attributes"?: Attribute[];
+  "attributes"?: Record<string, AttributeValue>;
   "droppedAttributesCount"?: number;
   "flags"?: number;
 }
@@ -259,8 +237,6 @@ export interface SpanOmission {
   "attributes"?: number;
   "events"?: number;
   "links"?: number;
-  "resourceAttributes"?: number;
-  "scopeAttributes"?: number;
 }
 
 export interface SpanStatus {
@@ -268,9 +244,41 @@ export interface SpanStatus {
   "message"?: string;
 }
 
+export interface RootSpan {
+  "spanId": string;
+  "name": string;
+  "service": string;
+}
+
+export interface OutdatedKey {
+  "key": string;
+  "replacedBy"?: string;
+}
+
+export interface ConventionStatus {
+  "deprecated"?: OutdatedKey[];
+  "removed"?: OutdatedKey[];
+  "unknown"?: string[];
+  "development"?: string[];
+  "alpha"?: string[];
+  "beta"?: string[];
+  "releaseCandidate"?: string[];
+  "omitted"?: ConventionStatusOmission;
+}
+
+export interface ConventionStatusOmission {
+  "deprecated"?: number;
+  "removed"?: number;
+  "unknown"?: number;
+  "development"?: number;
+  "alpha"?: number;
+  "beta"?: number;
+  "releaseCandidate"?: number;
+}
+
 export interface TraceSummary {
   "traceId": string;
-  "rootSpan"?: Span;
+  "rootSpan"?: RootSpan;
   "spanCount": number;
   "durationNs": string;
   "startTime": string;
@@ -280,25 +288,12 @@ export interface TraceSummary {
 }
 
 export interface Trace extends TraceSummary {
+  "conventionStatus"?: ConventionStatus;
+  "resources": Resource[];
+  "scopes"?: InstrumentationScope[];
   "spans": Span[];
   "rootMissing"?: boolean;
   "rootCount"?: number;
-}
-
-export interface LogRecord {
-  "timeUnixNano"?: string;
-  "observedTimeUnixNano"?: string;
-  "severityNumber": SeverityNumber;
-  "severityText"?: string;
-  "body": AttributeValue;
-  "attributes"?: Attribute[];
-  "droppedAttributesCount"?: number;
-  "flags"?: number;
-  "traceId"?: string;
-  "spanId"?: string;
-  "eventName"?: string;
-  "resource": Resource;
-  "instrumentationScope"?: InstrumentationScope;
 }
 
 export interface MetricExemplar {
@@ -420,11 +415,14 @@ export interface TracesGetResult extends ToolResult {
 }
 
 export interface ProjectedTrace {
+  "conventionStatus"?: ConventionStatus;
+  "resources"?: Resource[];
+  "scopes"?: InstrumentationScope[];
   "spans"?: Span[];
   "rootMissing"?: boolean;
   "rootCount"?: number;
   "traceId"?: string;
-  "rootSpan"?: Span;
+  "rootSpan"?: RootSpan;
   "spanCount"?: number;
   "durationNs"?: string;
   "startTime"?: string;
@@ -726,7 +724,6 @@ export interface SessionsGetResult extends ToolResult {
 
 export interface ProjectedSessionDetail {
   "toolCalls"?: SessionToolCall[];
-  "commands"?: SessionCommand[];
   "commits"?: SessionCommit[];
   "testClaims"?: TestClaim[];
   "sessionId"?: string;
@@ -753,23 +750,11 @@ export interface SessionToolCall {
   "toolUseId": string;
   "toolName": string;
   "command"?: string;
-  "success": boolean;
-  "errorType"?: string;
-  "durationMs": number;
-  "finishedAt": string;
-  "subagentId"?: string;
-  "traceId"?: string;
-  "spanId"?: string;
-}
-
-export interface SessionCommand {
-  "command": string;
-  "success": boolean;
-  "toolUseId": string;
-  "errorType"?: string;
-  "durationMs": number;
-  "finishedAt": string;
   "runInBackground"?: boolean;
+  "success": boolean;
+  "errorType"?: string;
+  "durationMs": number;
+  "finishedAt": string;
   "subagentId"?: string;
   "traceId"?: string;
   "spanId"?: string;
@@ -801,7 +786,6 @@ export interface GateRun {
 
 export interface SessionDetail extends SessionSummary {
   "toolCalls": SessionToolCall[];
-  "commands": SessionCommand[];
   "commits": SessionCommit[];
   "testClaims": TestClaim[];
 }

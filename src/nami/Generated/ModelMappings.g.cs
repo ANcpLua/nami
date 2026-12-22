@@ -15,18 +15,23 @@ internal static class ModelMappings
     };
     internal static Nami.Api.Contracts.Common.InstrumentationScope ToModel(Nami.Collector.Storage.SpanStorageRow source, Nami.Tools.ScopeApiValues computed) => new()
     {
+        ScopeId = computed.ScopeId,
         ScopeName = source.ScopeName,
         ScopeVersion = source.ScopeVersion,
         SchemaUrl = source.ScopeSchemaUrl,
         ScopeAttributes = computed.ScopeAttributes,
-        DroppedAttributesCount = source.ScopeDroppedAttributesCount,
+        Omitted = computed.Omitted,
+        DroppedAttributesCount = computed.DroppedAttributesCount,
     };
     internal static Nami.Api.Contracts.OTel.Resource.Resource ToModel(Nami.Collector.Storage.SpanStorageRow source, Nami.Tools.ResourceApiValues computed) => new()
     {
+        ResourceId = computed.ResourceId,
         ServiceName = computed.ServiceName,
         Attributes = computed.Attributes,
+        AttributesOnEverySpan = computed.AttributesOnEverySpan,
+        Omitted = computed.Omitted,
         SchemaUrl = source.ResourceSchemaUrl,
-        DroppedAttributesCount = source.ResourceDroppedAttributesCount,
+        DroppedAttributesCount = computed.DroppedAttributesCount,
         EntityRefs = computed.EntityRefs,
     };
     internal static Nami.Api.Contracts.OTel.Traces.SpanEvent ToModel(Nami.Collector.Storage.SpanEventJson source, Nami.Tools.EventApiValues computed) => new()
@@ -34,7 +39,7 @@ internal static class ModelMappings
         Name = source.Name,
         TimeUnixNano = source.TimeUnixNano,
         Attributes = computed.Attributes,
-        DroppedAttributesCount = source.DroppedAttributesCount,
+        DroppedAttributesCount = computed.DroppedAttributesCount,
     };
     internal static Nami.Api.Contracts.OTel.Traces.SpanLink ToModel(Nami.Collector.Storage.SpanLinkJson source, Nami.Tools.LinkApiValues computed) => new()
     {
@@ -42,13 +47,14 @@ internal static class ModelMappings
         SpanId = source.SpanId,
         TraceState = source.TraceState,
         Attributes = computed.Attributes,
-        DroppedAttributesCount = source.DroppedAttributesCount,
+        DroppedAttributesCount = computed.DroppedAttributesCount,
         Flags = source.Flags,
     };
     internal static Nami.Api.Contracts.OTel.Traces.Span ToModel(Nami.Collector.Storage.SpanStorageRow source, Nami.Tools.SpanApiValues computed) => new()
     {
         SpanId = source.SpanId,
-        TraceId = source.TraceId,
+        ResourceId = computed.ResourceId,
+        ScopeId = computed.ScopeId,
         ParentSpanId = source.ParentSpanId,
         TraceState = source.TraceState,
         Name = source.Name,
@@ -56,15 +62,13 @@ internal static class ModelMappings
         StartTimeUnixNano = source.StartTimeUnixNano,
         EndTimeUnixNano = source.EndTimeUnixNano,
         Attributes = computed.Attributes,
-        DroppedAttributesCount = source.DroppedAttributesCount,
+        DroppedAttributesCount = computed.DroppedAttributesCount,
         Events = computed.Events,
-        DroppedEventsCount = source.DroppedEventsCount,
+        DroppedEventsCount = computed.DroppedEventsCount,
         Links = computed.Links,
         Omitted = computed.Omitted,
-        DroppedLinksCount = source.DroppedLinksCount,
+        DroppedLinksCount = computed.DroppedLinksCount,
         Status = computed.Status,
         Flags = source.Flags,
-        Resource = computed.Resource,
-        InstrumentationScope = computed.InstrumentationScope,
     };
 }

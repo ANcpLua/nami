@@ -32,18 +32,11 @@ internal static partial class ToolAnswerRedactor
         switch (node)
         {
             case JsonObject item:
-                var named = item["key"] is JsonValue key && key.GetValueKind() == JsonValueKind.String &&
-                            CredentialRedaction.NamesACredential(key.GetValue<string>());
                 var isKvList = KindOf(item) == "kvlist";
                 foreach (var (name, value) in item.ToArray())
                 {
                     if (value is null) continue;
-                    if (named && name == "value")
-                    {
-                        if (AsCredential(value) is var replaced && !ReferenceEquals(replaced, value))
-                            item[name] = replaced;
-                    }
-                    else if (isKvList && name == "values" && value is JsonObject map)
+                    if (value is JsonObject map && (isKvList ? name == "values" : IsAttributeMap(name)))
                     {
                         RedactMembers(map, inheritCredential: false);
                     }
@@ -92,7 +85,7 @@ internal static partial class ToolAnswerRedactor
     {
         foreach (var (name, value) in map.ToArray())
         {
-            var kept = CredentialRedaction.Redact(name);
+            var kept = Shortened(CredentialRedaction.Redact(name));
             JsonNode? redacted = null;
             if (value is not null)
             {
@@ -107,8 +100,12 @@ internal static partial class ToolAnswerRedactor
                 continue;
             }
 
+            // Two names can redact to the same text; both entries stay.
             map.Remove(name);
-            map[kept] = redacted ?? value;
+            var free = kept;
+            for (var number = 2; map.ContainsKey(free); number++)
+                free = string.Create(CultureInfo.InvariantCulture, $"{kept} ({number})");
+            map[free] = redacted ?? value;
         }
     }
 
@@ -218,7 +215,22 @@ internal static partial class ToolAnswerRedactor
     /// <summary>The least an item can be shortened to: short values, and none of the entries <see cref="Entries" /> names.</summary>
     internal static readonly ShrinkStep Smallest = new(SmallestValueUtf8Bytes, 0);
 
-    private static readonly string[] s_spanLists = ["attributes", "events", "links"];
+    internal const string Attributes = "attributes";
+    internal const string AttributesOnEverySpan = "attributes_on_every_span";
+
+    // Maps from a sender's key to its value. These members stand on nami's own objects only: a sender's list or map is
+    // never searched for them, because its member names are the sender's.
+    private static bool IsAttributeMap(string member) => member is Attributes or AttributesOnEverySpan;
+
+    /// <summary>The attribute keys of a span with its events and links, of a resource, or of a scope.</summary>
+    internal static IEnumerable<string> AttributeKeys(JsonNode? node)
+    {
+        if (node is not JsonObject item) return [];
+        var maps = new[] { item[Attributes], item[AttributesOnEverySpan] }
+            .Concat(new[] { item["events"], item["links"] }.OfType<JsonArray>()
+                .SelectMany(static list => list.Select(static entry => entry?[Attributes])));
+        return maps.OfType<JsonObject>().SelectMany(static map => map.Select(static attribute => attribute.Key));
+    }
 
     /// <summary>A copy of an already projected item or row, shortened to <paramref name="step" />.</summary>
     [return: NotNullIfNotNull(nameof(node))]
@@ -228,9 +240,9 @@ internal static partial class ToolAnswerRedactor
         var copy = (T)node.DeepClone();
         foreach (var (list, owner, count) in Entries(copy))
         {
-            var before = list.Count;
+            var before = Length(list);
             Trim(list, step.Entries);
-            if (list.Count < before) owner()[count] = before - list.Count;
+            if (Length(list) < before) owner()[count] = before - Length(list);
         }
 
         ShortenValues(copy, step.ValueUtf8Bytes);
@@ -239,38 +251,54 @@ internal static partial class ToolAnswerRedactor
 
     /// <summary>The length of the longest list <see cref="Shrink{T}" /> can take entries from; 0 without one.</summary>
     internal static int LongestList(JsonNode? node) =>
-        node is null ? 0 : Entries(node).Select(static entry => entry.List.Count).DefaultIfEmpty(0).Max();
+        node is null ? 0 : Entries(node).Select(static entry => Length(entry.List)).DefaultIfEmpty(0).Max();
 
-    // The lists a page can leave entries out of, with the object and the member that count them. A trace carries its root
-    // span beside the paged spans; a row of a trace is a span itself.
-    private static List<(JsonArray List, Func<JsonObject> Owner, string Count)> Entries(JsonNode node)
+    private static int Length(JsonNode list) => list is JsonObject map ? map.Count : ((JsonArray)list).Count;
+
+    // The lists and attribute maps a page can leave entries out of, with the object and the member that count them. A
+    // row of a trace is a span; its resources and scopes stand beside the spans, or are the item itself.
+    private static List<(JsonNode List, Func<JsonObject> Owner, string Count)> Entries(JsonNode node)
     {
-        var entries = new List<(JsonArray, Func<JsonObject>, string)>();
+        var entries = new List<(JsonNode, Func<JsonObject>, string)>();
         if (node is not JsonObject item) return entries;
         if (item["sent_by"] is JsonArray senders) entries.Add((senders, () => item, "sent_by_omitted"));
-        foreach (var span in new[] { item, item["root_span"] as JsonObject })
+        var described = new[] { item[TraceTables.Resources], item[TraceTables.Scopes] }.OfType<JsonArray>()
+            .SelectMany(static list => list.OfType<JsonObject>()).Prepend(item);
+        foreach (var owner in described)
         {
-            if (span is null || !span.ContainsKey("span_id") || !span.ContainsKey("start_time_unix_nano")) continue;
-            JsonObject Omitted()
-            {
-                if (span["omitted"] is JsonObject existing) return existing;
-                var created = new JsonObject();
-                span["omitted"] = created;
-                return created;
-            }
+            foreach (var member in new[] { Attributes, AttributesOnEverySpan })
+                if (owner[member] is JsonObject map) entries.Add((map, () => Omitted(owner), member));
+            foreach (var member in new[] { "events", "links" })
+                if (owner[member] is JsonArray list) entries.Add((list, () => Omitted(owner), member));
+        }
 
-            foreach (var list in s_spanLists)
-                if (span[list] is JsonArray own) entries.Add((own, Omitted, list));
-            if (span["resource"]?["attributes"] is JsonArray resource) entries.Add((resource, Omitted, "resource_attributes"));
-            if (span["instrumentation_scope"]?["attributes"] is JsonArray scope) entries.Add((scope, Omitted, "scope_attributes"));
+        if (item[TraceTables.ConventionStatus] is JsonObject status)
+        {
+            foreach (var (name, keys) in status)
+                if (keys is JsonArray list) entries.Add((list, () => Omitted(status), name));
         }
 
         return entries;
+
+        static JsonObject Omitted(JsonObject owner)
+        {
+            if (owner["omitted"] is JsonObject existing) return existing;
+            var created = new JsonObject();
+            owner["omitted"] = created;
+            return created;
+        }
     }
 
     // The first entries stay, and exceptions before other events: a span usually ends with the exception that failed it.
-    private static void Trim(JsonArray list, int kept)
+    private static void Trim(JsonNode entries, int kept)
     {
+        if (entries is JsonObject map)
+        {
+            while (map.Count > kept) map.RemoveAt(map.Count - 1);
+            return;
+        }
+
+        var list = (JsonArray)entries;
         for (var pass = 0; pass < 2 && list.Count > kept; pass++)
         {
             for (var index = list.Count - 1; index >= 0 && list.Count > kept; index--)
@@ -281,19 +309,29 @@ internal static partial class ToolAnswerRedactor
         }
     }
 
-    // An attribute's key and an identifier stay whole: shortened, they would name something else.
+    // An attribute's key and an identifier stay whole: shortened, they would name something else. The omitted counts of a
+    // span or resource bear the names of attribute maps and are numbers.
     private static void ShortenValues(JsonNode node, int limit)
     {
         switch (node)
         {
             case JsonObject item:
-                var attribute = item.ContainsKey("key") && item.ContainsKey("value");
                 foreach (var (name, value) in item.ToArray())
                 {
-                    if (value is null || name == "key" || name.EndsWith("_id", StringComparison.Ordinal)) continue;
-                    var shortened = attribute && name == "value" ? AttributeValue(value, limit) : ShortenedText(value, limit);
-                    if (shortened is not null) item[name] = shortened;
-                    else if (!attribute || name != "value") ShortenValues(value, limit);
+                    if (value is null || name is TraceTables.ConventionStatus || name.EndsWith("_id", StringComparison.Ordinal)) continue;
+                    if (IsAttributeMap(name) && value is JsonObject map)
+                    {
+                        foreach (var (key, sent) in map.ToArray())
+                            if (sent is not null && AttributeValue(sent, limit) is { } cut) map[key] = cut;
+                    }
+                    else if (ShortenedText(value, limit) is { } shortened)
+                    {
+                        item[name] = shortened;
+                    }
+                    else
+                    {
+                        ShortenValues(value, limit);
+                    }
                 }
 
                 break;

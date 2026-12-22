@@ -11,7 +11,6 @@ using Nami.Api.Schema.Emit.CSharp;
   Nami.Api.Contracts.OTel.Enums,
   "Nami.Api.Contracts.OTel.Enums"
 );
-@@csharpNamespace(Nami.Api.Contracts.OTel.Logs, "Nami.Api.Contracts.OTel.Logs");
 @@csharpNamespace(
   Nami.Api.Contracts.OTel.Resource,
   "Nami.Api.Contracts.OTel.Resource"
@@ -384,10 +383,6 @@ using Nami.Api.Schema.Emit.CSharp;
   Nami.Api.Contracts.OTel.Resource.Resource.schemaUrl,
   Nami.Models.Storage.Rows.SpanStorageRow.resourceSchemaUrl
 );
-@@projectionSource(
-  Nami.Api.Contracts.OTel.Resource.Resource.droppedAttributesCount,
-  Nami.Models.Storage.Rows.SpanStorageRow.resourceDroppedAttributesCount
-);
 @@modelProjection(
   Nami.Api.Contracts.Common.InstrumentationScope,
   Nami.Models.Storage.Rows.SpanStorageRow,
@@ -396,10 +391,6 @@ using Nami.Api.Schema.Emit.CSharp;
 @@projectionSource(
   Nami.Api.Contracts.Common.InstrumentationScope.schemaUrl,
   Nami.Models.Storage.Rows.SpanStorageRow.scopeSchemaUrl
-);
-@@projectionSource(
-  Nami.Api.Contracts.Common.InstrumentationScope.droppedAttributesCount,
-  Nami.Models.Storage.Rows.SpanStorageRow.scopeDroppedAttributesCount
 );
 @@modelProjection(
   Nami.Api.Contracts.OTel.Traces.SpanEvent,

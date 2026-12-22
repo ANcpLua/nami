@@ -417,9 +417,9 @@ function instrumentationHeadline(result: Record<string, unknown>, requestedSigna
   return `${header}: ${body}. ${next}`;
 }
 
-const SESSION_TOOL_DETAIL_FIELDS = ["commands", "commits", "test_claims"] as const;
+const SESSION_TOOL_DETAIL_FIELDS = ["commits", "test_claims"] as const;
 /** The lists of a session in the order in which its pages carry them (SessionsTools.cs). */
-const SESSION_PAGED_LISTS = ["commits", "test_claims", "commands", "tool_calls"] as const;
+const SESSION_PAGED_LISTS = ["commits", "test_claims", "tool_calls"] as const;
 const SESSION_GENAI_UNOBSERVED_FIELDS = ["effort", "efforts", "cost_usd_micros", ...SESSION_TOOL_DETAIL_FIELDS] as const;
 const SESSION_OBSERVED_FIELDS = [
   "model", "models", "effort", "efforts", "input_tokens", "output_tokens",
@@ -442,6 +442,8 @@ function rowHasUnqualifiedZero(
   requestedFields: ReadonlySet<string> | null,
 ): boolean {
   if ("unobserved_fields" in row) return false;
+  // Without tool details, Bash calls name no command.
+  if (Array.isArray(row.tool_calls) && row.tool_calls.some((call) => isRecord(call) && call.tool_name === "Bash" && !("command" in call))) return true;
   const hasStructuredData = SESSION_STRUCTURED_SIGNAL_FIELDS.some(
     (key) => key in row && !isEmptyOrZero(row[key]),
   );
@@ -504,7 +506,7 @@ function headline(
   }).filter(Boolean);
   // Without unobserved_fields, a zero or empty projected value anywhere on the page may mean unobserved.
   const unqualified = isSession && allRows.filter(isRecord).some((row) => rowHasUnqualifiedZero(name, row, requestedFields))
-    ? "unobserved_fields omitted by fields, so a 0 or empty value may mean unobserved." : "";
+    ? "unobserved_fields omitted by fields, so a 0, an empty or a missing value may mean unobserved." : "";
   const empty = freshness.returned === 0;
   const next = result.next_cursor ? `Repeat ${name} with next_cursor as cursor.`
     : empty ? name === "sources_status" ? "Next: widen since or drop the session_id or attributes filter."

@@ -9,38 +9,50 @@ namespace Nami.Tools;
 
 internal sealed partial record ScopeApiValues
 {
-    public required IReadOnlyList<Nami.Api.Contracts.Common.Attribute> ScopeAttributes { get; init; }
+    public required string ScopeId { get; init; }
+    public required IReadOnlyDictionary<string, Nami.Api.Contracts.Common.AttributeValue?>? ScopeAttributes { get; init; }
+    public required Nami.Api.Contracts.Common.ScopeOmission? Omitted { get; init; }
+    public required long? DroppedAttributesCount { get; init; }
 }
 
 internal sealed partial record ResourceApiValues
 {
+    public required string ResourceId { get; init; }
     public required string ServiceName { get; init; }
-    public required IReadOnlyList<Nami.Api.Contracts.Common.Attribute> Attributes { get; init; }
+    public required IReadOnlyDictionary<string, Nami.Api.Contracts.Common.AttributeValue?>? Attributes { get; init; }
+    public required IReadOnlyDictionary<string, Nami.Api.Contracts.Common.AttributeValue?>? AttributesOnEverySpan { get; init; }
+    public required Nami.Api.Contracts.OTel.Resource.ResourceOmission? Omitted { get; init; }
+    public required long? DroppedAttributesCount { get; init; }
     public required IReadOnlyList<Nami.Api.Contracts.Common.EntityRef>? EntityRefs { get; init; }
 }
 
 internal sealed partial record EventApiValues
 {
-    public required IReadOnlyList<Nami.Api.Contracts.Common.Attribute> Attributes { get; init; }
+    public required IReadOnlyDictionary<string, Nami.Api.Contracts.Common.AttributeValue?>? Attributes { get; init; }
+    public required long? DroppedAttributesCount { get; init; }
 }
 
 internal sealed partial record LinkApiValues
 {
-    public required IReadOnlyList<Nami.Api.Contracts.Common.Attribute> Attributes { get; init; }
+    public required IReadOnlyDictionary<string, Nami.Api.Contracts.Common.AttributeValue?>? Attributes { get; init; }
+    public required long? DroppedAttributesCount { get; init; }
 }
 
 internal sealed partial record SpanApiValues
 {
+    public required string ResourceId { get; init; }
+    public required string? ScopeId { get; init; }
     public required Nami.Api.Contracts.OTel.Enums.SpanKind Kind { get; init; }
-    public required IReadOnlyList<Nami.Api.Contracts.Common.Attribute> Attributes { get; init; }
+    public required IReadOnlyDictionary<string, Nami.Api.Contracts.Common.AttributeValue?>? Attributes { get; init; }
+    public required long? DroppedAttributesCount { get; init; }
+    public required long? DroppedEventsCount { get; init; }
+    public required long? DroppedLinksCount { get; init; }
     public required Nami.Api.Contracts.OTel.Traces.SpanStatus Status { get; init; }
-    public required Nami.Api.Contracts.OTel.Resource.Resource Resource { get; init; }
-    public required Nami.Api.Contracts.Common.InstrumentationScope? InstrumentationScope { get; init; }
     public required IReadOnlyList<Nami.Api.Contracts.OTel.Traces.SpanEvent>? Events { get; init; }
     public required IReadOnlyList<Nami.Api.Contracts.OTel.Traces.SpanLink>? Links { get; init; }
     public required Nami.Api.Contracts.OTel.Traces.SpanOmission? Omitted { get; init; }
 }
 
 internal readonly record struct ToolRunResult(JsonElement Content, bool IsError);
-internal sealed record ToolRows(string Member, IReadOnlyList<System.Text.Json.Nodes.JsonObject> Items, long Examined, IReadOnlyList<string> Signals, IReadOnlyList<string> AllowedFields, bool Single = false, IReadOnlyList<string>? PagedLists = null, System.Text.Json.Nodes.JsonObject? Context = null);
+internal sealed record ToolRows(string Member, IReadOnlyList<System.Text.Json.Nodes.JsonObject> Items, long Examined, IReadOnlyList<string> Signals, IReadOnlyList<string> AllowedFields, bool Single = false, IReadOnlyList<string>? PagedLists = null, System.Text.Json.Nodes.JsonObject? Context = null, Nami.Tools.TraceTables? Tables = null);
 internal readonly partial record struct ToolWindow(DateTimeOffset Start, DateTimeOffset End, string? Service, IReadOnlyDictionary<string, ulong>? Watermarks = null, IReadOnlyList<Nami.Api.Contracts.Common.AttributeFilter>? Attributes = null);

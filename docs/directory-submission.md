@@ -331,12 +331,60 @@ HTTP, one trace of 1,500 spans:
 So the maximum is 49,152 bytes. It stays below Claude Code's 50,000 characters, and in chat both copies fit even in the
 worst case: inside the text copy a character is escaped to two at most, and three times 49,152 is 147,456, which leaves
 about 2,500 characters for the headline and the envelope (only a headline full of names of 256 characters would need
-more). Two consequences. No row may block the ones after it: `sessions_get` pages `commits`, `test_claims` and
-`commands` like its `tool_calls` (a session of 300 commands was refused before, at the default and at any size chat
+more). Two consequences. No row may block the ones after it: `sessions_get` pages `commits` and `test_claims`
+like its `tool_calls` (a session of 300 commands was refused before, at the default and at any size chat
 takes), and a row larger than a page is shortened and says what is missing. The entries that a span of more than a page
-leaves out (`omitted`) are returned by no other call. And Claude Code shows the model neither the headline in
+leaves out at the maximum (`omitted`) are returned by no other call. And Claude Code shows the model neither the headline in
 `content[0]` nor its "Next:" hint on a success, so whatever a model has to know stands in the structured content; of an
 error it shows both texts.
+
+### What an answer costs
+
+"MCP servers must be frugal with their use of tokens. The amount of tokens a given tool call uses should be roughly
+commensurate with the complexity or impact of the task. When possible, users should be given options to exclude unnecessary
+text in the response." (Software Directory Policy, 5B, read 22 December 2026.) The option is `fields`, on every tool.
+
+Until 22 December 2026 `traces_get` repeated on every span what its spans have in common. Since then it says that once a page
+and points to it:
+
+- `resources` and `scopes` hold each resource and each scope once; a span names its entries by `resource_id` and `scope_id`.
+  They come with the spans even when `fields` does not name them, so no pointer lacks its target.
+- `attributes_on_every_span` of a resource holds the span attributes that all its spans, two or more, carry with the same
+  value. Claude Code puts the user, the account, the session and the client on every span.
+- `attributes` maps a key to its value, and `convention_status` lists once the keys that are deprecated, removed, unknown or
+  current without being stable, where every attribute carried a `stability` before. A key it does not list is stable. It is
+  absent when every key is stable or `fields` leaves it out.
+- `root_span` names the root span (ID, name, service), which stands among the spans; it was a second copy of it on every page.
+  A span leaves out the trace ID, counts of 0 and the `service.name` that nami itself had copied from the resource.
+
+Tokens of the structured content, measured on 22 December 2026 with `eng/scripts/answer_tokens.py` (Anthropic's token counting
+for `claude-opus-5-6`), default page size, all pages together. "Before" is commit 202fbc23.
+
+| Answer | Before | After | A span or row, before and after |
+| --- | --- | --- | --- |
+| `traces_get`, the largest trace of the Claude Code capture (27 spans) | 45,588 on 4 pages | 13,925 on 1 page | 1,688 → 516 |
+| `traces_get`, a trace of five services on Kubernetes (129 spans) | 153,911 on 11 pages | 32,286 on 3 pages | 1,193 → 250 |
+| `sessions_get`, a session of 120 Bash commands | 35,868 on 3 pages | 19,386 on 2 pages | 299 → 162 a command |
+
+Every span of both traces was put together again from the new answer and compared with the old one: nothing is missing.
+
+The other nine tools the same day:
+
+- **Changed: `sessions_get`.** `commands` repeated every Bash call that `tool_calls` listed already, with its command, its
+  outcome and its IDs. The list is gone; a tool call carries `command` and `run_in_background` itself, and
+  `unobserved_fields` says `command`.
+- **Left alone: `sources_status`** (158 tokens a service), **`errors_recent`** (160 a group), **`traces_slowest`** (100 a trace),
+  **`changes_recent`** (72 a change), **`conventions_check`** (330 a name), **`instrumentation_status`** (170 to 275 a scope) and
+  **`sessions_search`** (264 a session). Their rows repeat member names and a service's name, no block of data, and a whole
+  answer took between 480 and 1,160 tokens.
+- **Left alone: `logs_search`** (109 a record). A record repeats its service (7 tokens) and its trace ID (28 with a random
+  ID). A table of traces would save that only where many hits share a trace.
+- **Left as it is in `sessions_get`:** the `trace_id` and `span_id` of a tool call, the same for all calls of a turn. Said once a
+  turn they would save 33 of 174 tokens a call, but `trace_id` is the argument the next call to `traces_get` needs.
+
+Whether an agent still understands the answer was tried the same day: `claude -p` with Claude Haiku 5.5, no explanation, was
+asked on which Kubernetes node and in which version the process ran that recorded a failed span. It followed `resource_id` and
+`scope_id` to the right entries, also over a page boundary, and found an attribute under `attributes_on_every_span`.
 
 ### Plugin bundles
 

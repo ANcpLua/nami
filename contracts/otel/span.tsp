@@ -19,17 +19,21 @@ namespace Nami.Api.Contracts.OTel.Traces;
 // Span Model
 // =============================================================================
 
-@doc("OpenTelemetry Span representing a single operation in a distributed trace")
+@doc("One operation of a trace. The trace ID stands on the trace, and what sent the span stands once in resources and scopes.")
 model Span {
   @doc("Unique span identifier (16 hex chars)")
   @encodedName("application/json", "span_id")
   spanId: SpanId;
 
-  @doc("Trace identifier (32 hex chars)")
-  @encodedName("application/json", "trace_id")
-  traceId: TraceId;
+  @doc("Which entry of resources sent this span.")
+  @encodedName("application/json", "resource_id")
+  resourceId: string;
 
-  @doc("Parent span identifier (null for root spans)")
+  @doc("Which entry of scopes, that is which instrumentation library, recorded this span. Absent when the sender named none.")
+  @encodedName("application/json", "scope_id")
+  scopeId?: string;
+
+  @doc("Parent span identifier (absent on root spans)")
   @encodedName("application/json", "parent_span_id")
   parentSpanId?: SpanId;
 
@@ -52,27 +56,27 @@ model Span {
   @encodedName("application/json", "end_time_unix_nano")
   endTimeUnixNano: UnixNanos;
 
-  @doc("Span attributes")
-  attributes?: Attribute[];
+  @doc("Attributes of this span by key. One that every span of its resource carries with the same value stands in attributes_on_every_span of that resource instead. Absent when none is left.")
+  attributes?: Record<AttributeValue>;
 
-  @doc("Dropped attributes count")
+  @doc("How many attributes were dropped before nami stored the span. Absent when none.")
   @encodedName("application/json", "dropped_attributes_count")
   droppedAttributesCount?: Count;
 
   @doc("Span events (logs attached to span)")
   events?: SpanEvent[];
 
-  @doc("Dropped events count")
+  @doc("How many events were dropped before nami stored the span. Absent when none.")
   @encodedName("application/json", "dropped_events_count")
   droppedEventsCount?: Count;
 
   @doc("Links to other spans")
   links?: SpanLink[];
 
-  @doc("How many entries this page leaves out of the span's lists to fit max_bytes; no other call returns them. Absent when nothing is left out.")
+  @doc("How many entries this page leaves out of the span's lists to fit max_bytes. A larger max_bytes returns more of them, up to its maximum. Absent when nothing is left out.")
   omitted?: SpanOmission;
 
-  @doc("Dropped links count")
+  @doc("How many links were dropped before nami stored the span. Absent when none.")
   @encodedName("application/json", "dropped_links_count")
   droppedLinksCount?: Count;
 
@@ -81,13 +85,6 @@ model Span {
 
   @doc("Span flags")
   flags?: OtlpFlags;
-
-  @doc("Resource describing the entity that produced this span")
-  resource: Nami.Api.Contracts.OTel.Resource.Resource;
-
-  @doc("Instrumentation scope")
-  @encodedName("application/json", "instrumentation_scope")
-  instrumentationScope?: InstrumentationScope;
 }
 
 @doc("How many entries of a span's lists a page leaves out. Each list keeps its first entries, and events their exceptions before others.")
@@ -95,12 +92,6 @@ model SpanOmission {
   attributes?: Count;
   events?: Count;
   links?: Count;
-
-  @encodedName("application/json", "resource_attributes")
-  resourceAttributes?: Count;
-
-  @encodedName("application/json", "scope_attributes")
-  scopeAttributes?: Count;
 }
 
 @doc("Span status")
@@ -122,10 +113,10 @@ model SpanEvent {
   @encodedName("application/json", "time_unix_nano")
   timeUnixNano: UnixNanos;
 
-  @doc("Event attributes")
-  attributes?: Attribute[];
+  @doc("Event attributes by key. Absent when there are none.")
+  attributes?: Record<AttributeValue>;
 
-  @doc("Dropped attributes count")
+  @doc("How many attributes were dropped before nami stored them. Absent when none.")
   @encodedName("application/json", "dropped_attributes_count")
   droppedAttributesCount?: Count;
 }
@@ -144,10 +135,10 @@ model SpanLink {
   @encodedName("application/json", "trace_state")
   traceState?: TraceState;
 
-  @doc("Link attributes")
-  attributes?: Attribute[];
+  @doc("Link attributes by key. Absent when there are none.")
+  attributes?: Record<AttributeValue>;
 
-  @doc("Dropped attributes count")
+  @doc("How many attributes were dropped before nami stored them. Absent when none.")
   @encodedName("application/json", "dropped_attributes_count")
   droppedAttributesCount?: Count;
 
@@ -159,15 +150,72 @@ model SpanLink {
 // Trace Model (Collection of Spans)
 // =============================================================================
 
+@doc("Which span a trace starts with.")
+model RootSpan {
+  @encodedName("application/json", "span_id")
+  spanId: SpanId;
+
+  name: string;
+
+  @doc("The service that sent it.")
+  service: string;
+}
+
+@doc("An attribute key that OpenTelemetry has given up.")
+model OutdatedKey {
+  key: string;
+
+  @doc("The valid key to use instead, when the conventions declare one successor.")
+  @encodedName("application/json", "replaced_by")
+  replacedBy?: string;
+}
+
+@doc("What nami's state of the OpenTelemetry conventions says about attribute keys, each once. A key that is not listed is stable.")
+model ConventionStatus {
+  @doc("Still defined, not to be used any more.")
+  deprecated?: OutdatedKey[];
+
+  @doc("No longer defined.")
+  removed?: OutdatedKey[];
+
+  @doc("Not defined in that state: custom, misspelled or newer.")
+  `unknown`?: string[];
+
+  @doc("Current, and may still change.")
+  development?: string[];
+
+  alpha?: string[];
+  beta?: string[];
+
+  @encodedName("application/json", "release_candidate")
+  releaseCandidate?: string[];
+
+  @doc("How many keys this page leaves out of the lists to fit max_bytes; they are not stable either. Absent when nothing is left out.")
+  omitted?: ConventionStatusOmission;
+}
+
+@doc("How many keys of each list a page leaves out.")
+model ConventionStatusOmission {
+  deprecated?: Count;
+  removed?: Count;
+  `unknown`?: Count;
+  development?: Count;
+  alpha?: Count;
+  beta?: Count;
+
+  @encodedName("application/json", "release_candidate")
+  releaseCandidate?: Count;
+}
+
 @doc("Trace summary without the full span collection")
 model TraceSummary {
   @doc("Trace identifier")
   @encodedName("application/json", "trace_id")
   traceId: TraceId;
 
-  @doc("Root span of the trace, which is one of the spans as well. A page too small for this copy and a span shortens this copy first.")
+  @doc("The span the trace starts with. Its times, attributes and events stand with the other spans.")
   @encodedName("application/json", "root_span")
-  rootSpan?: Span;
+  rootSpan?: RootSpan;
 
   @doc("Total span count")
   @encodedName("application/json", "span_count")
@@ -195,10 +243,20 @@ model TraceSummary {
 
 @doc("Complete trace containing all related spans")
 model Trace extends TraceSummary {
-  @doc("All spans in this trace")
+  @doc("The attribute keys on this page that are not stable in the OpenTelemetry conventions; for the whole trace when spans are not requested. Absent when every key is stable, and when fields is given without it.")
+  @encodedName("application/json", "convention_status")
+  conventionStatus?: ConventionStatus;
+
+  @doc("What sent the spans of this page, each once and with the same resource_id on every page; of the whole trace when spans are not requested. They come with the spans whether or not fields names them.")
+  resources: Nami.Api.Contracts.OTel.Resource.Resource[];
+
+  @doc("The instrumentation libraries that recorded the spans of this page, in the same way as resources. Absent when no span names one.")
+  scopes?: InstrumentationScope[];
+
+  @doc("All spans in this trace, by start time")
   spans: Span[];
 
-  @doc("True when no stored span of the trace is without a parent and root_span names a parent that has not arrived: the trace is still running or incomplete, so its duration and root_span cover only what arrived. Omitted otherwise.")
+  @doc("True when no stored span of the trace is without a parent and the span named by root_span has a parent that has not arrived: the trace is still running or incomplete, so its duration and root_span cover only what arrived. Omitted otherwise.")
   @encodedName("application/json", "root_missing")
   rootMissing?: boolean;
 

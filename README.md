@@ -349,12 +349,12 @@ keeps their OpenTelemetry names up to date:
 | --- | --- | --- |
 | `sources_status` | Is it sending at all? `last_seen` per signal (traces, metrics, logs); a signal with nothing received is `silent`, with `silent_for`. | |
 | `errors_recent` | Errors grouped by type and operation, with `first_seen`, `last_seen`, `count`, `source` (first of `log_event`, `span_event`, `span_status`) and optional `example_trace_id`; no stack traces. | |
-| `traces_get` | One trace, projected to `fields`. | `trace_id` (required) |
+| `traces_get` | One trace, projected to `fields`: its spans, and once a page what they share: `resources`, `scopes`, the attributes on every span of a resource, and the attribute keys that are not stable in the conventions. | `trace_id` (required) |
 | `traces_slowest` | The slow tail, not the average: the slowest traces, optionally of one operation. | `operation`, `limit` (default 10, at most 100) |
 | `logs_search` | Log records that contain `query` exactly as typed: no regex, no case folding. | `query` (required) |
 | `changes_recent` | Revisions, versions, environments and pipeline runs that changed in the window. | |
 | `sessions_search` | Sessions read from `claude_code_logs` (`session.id`, subagents included), `genai_spans` (`gen_ai.conversation.id` with `chat`/`execute_tool`/`invoke_agent` spans when that session has no Claude Code log events), or `bare_logs` (other log records carrying `session.id`), reporting `telemetry_source`, `unobserved_fields`, duration, and—where observed—models, tokens, tool call/failure counts, plus Claude Code `effort`/`efforts` and `cost_usd_micros`. | `agent_name` |
-| `sessions_get` | One session (`claude_code_logs`, `genai_spans`, or `bare_logs`) with `telemetry_source`, `unobserved_fields`, ordered `tool_calls` (when observed), and—for `claude_code_logs` with `OTEL_LOG_TOOL_DETAILS=1`—Bash `commands`, git `commits`, and test-gate `test_claims` (`verified` / `contradicted` / `unverified` with `evidence`). For `genai_spans`, `effort`/`efforts`, `cost_usd_micros`, `commands`, `commits`, and `test_claims` are unobserved; for `bare_logs`, all 15 model, effort, token, cost, and tool fields are unobserved. | `session_id` (required) |
+| `sessions_get` | One session (`claude_code_logs`, `genai_spans`, or `bare_logs`) with `telemetry_source`, `unobserved_fields`, ordered `tool_calls` (when observed), and—for `claude_code_logs` with `OTEL_LOG_TOOL_DETAILS=1`—the `command` of each Bash call, git `commits`, and test-gate `test_claims` (`verified` / `contradicted` / `unverified` with `evidence`). For `genai_spans`, `effort`/`efforts`, `cost_usd_micros`, `command`, `commits`, and `test_claims` are unobserved; for `bare_logs`, all 15 model, effort, token, cost, and tool fields are unobserved. | `session_id` (required) |
 | `conventions_check` | Are these OpenTelemetry names still valid, and how old is that answer? Without `names`: which deprecated or removed names the services still send, where and how often. | `names` |
 | `instrumentation_status` | Which scopes and signals a service is emitting as observed over OTLP, plus silent signals and coverage limits (including what the build reported of `NAMI001`, `NAMI002` and `NAMI005` for a .NET application and the projects it references, and which projects it did not check). | `service` (required), `signal`, `scope_prefix` |
 
@@ -375,11 +375,17 @@ and the tool to call next; `content[1]` is the result as JSON; `structuredConten
 object, and `max_bytes` bounds it. At the maximum of 49152 bytes both copies together fit what
 Claude takes in chat, and one fits Claude Code
 ([why](docs/directory-submission.md#result-size)). What does not fit follows on the next page:
-rows, spans, and the `commits`, `test_claims`, `commands` and `tool_calls` of a session, one list
+rows, spans, and the `commits`, `test_claims` and `tool_calls` of a session, one list
 after the other. A single row larger than a page is shortened so that the rows after it stay readable;
-each cut value names its size, and in a span `omitted` counts the entries left out of its `attributes`,
-`events` and `links` and of its resource's and scope's attributes (`resource_attributes`,
-`scope_attributes`). Exceptions are the last events to go. No other call returns those entries.
+each cut value names its size, and `omitted` counts the entries left out: on a span of its `attributes`, `events`
+and `links`, on a resource of its `attributes` and `attributes_on_every_span`, on a scope of its `attributes`.
+Exceptions are the last events to go. A larger `max_bytes` returns more of them, up to its maximum.
+
+In `traces_get` a span names its entry in `resources` by `resource_id` and its entry in `scopes` by `scope_id`. A page
+carries the entries its spans point to, whatever `fields` says, and an ID means the same on every page of a trace.
+Attributes are a map from key to value. When a resource has two or more spans in the trace, the attributes that all of
+them carry with the same value stand in `attributes_on_every_span` of that resource instead of on each span: Claude Code, for example, puts the user, the
+account and the session on every span ([what that saves](docs/directory-submission.md#what-an-answer-costs)).
 
 A refusal is an `isError` result whose `content[0]` is the message and whose `content[1]` is a
 `ToolError` as JSON: `code`, `message`, `retryable`, and where they apply `field`, `allowed`,
@@ -402,7 +408,12 @@ core and GenAI conventions nami was built with, its day and its age; `superseded
 exists, `check_upstream` that the state is older than these conventions usually stay unchanged, and
 `changes_url` shows every change since. A name that is gone keeps its history: `replaced_by` is the valid
 successor where the conventions declare one, and `note` quotes them where they declare none or several.
-`traces_get` gives the same verdict for every attribute (`stability`, `replaced_by`). Why it works this way:
+`traces_get` gives the short form of that verdict once a page: its `convention_status` lists the attribute keys that are
+`deprecated` or `removed`, with `replaced_by` where there is one successor, the `unknown` ones, and the current ones
+that may still change (`development`, `alpha`, `beta`, `release_candidate`). A key it does not list is stable. It is absent when
+every key is stable, and when `fields` is given without it; its own `omitted` counts keys a page had no room for; age
+and notes are in `conventions_check` alone.
+Why it works this way:
 [decision 0005](docs/decisions/0005-every-answer-says-how-old-its-conventions-are.md).
 
 Every result carries the freshness block:

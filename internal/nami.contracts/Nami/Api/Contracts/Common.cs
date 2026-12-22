@@ -299,18 +299,6 @@ public sealed class Attribute
     [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
     [JsonPropertyName("value")]
     public required Nami.Api.Contracts.Common.AttributeValue? Value { get; init; }
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    [JsonPropertyName("stability")]
-    public string? Stability { get; init; }
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    [JsonPropertyName("replaced_by")]
-    public string? ReplacedBy { get; init; }
-}
-
-public sealed class Attributes
-{
-    [JsonPropertyName("items")]
-    public required IReadOnlyList<Nami.Api.Contracts.Common.Attribute> Items { get; init; }
 }
 
 public sealed class EntityRef
@@ -331,6 +319,8 @@ public sealed class InstrumentationScope
 {
     public const long DroppedAttributesCountMinimum = 0;
     public const long DroppedAttributesCountMaximum = 9007199254740991;
+    [JsonPropertyName("scope_id")]
+    public required string ScopeId { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("name")]
     public string? ScopeName { get; init; }
@@ -342,11 +332,24 @@ public sealed class InstrumentationScope
     public string? SchemaUrl { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("attributes")]
-    public IReadOnlyList<Nami.Api.Contracts.Common.Attribute>? ScopeAttributes { get; init; }
+    public IReadOnlyDictionary<string, Nami.Api.Contracts.Common.AttributeValue?>? ScopeAttributes { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("omitted")]
+    public Nami.Api.Contracts.Common.ScopeOmission? Omitted { get; init; }
     [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<long>))]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("dropped_attributes_count")]
     public long? DroppedAttributesCount { get; init; }
+}
+
+public sealed class ScopeOmission
+{
+    public const long AttributesMinimum = 0;
+    public const long AttributesMaximum = 9007199254740991;
+    [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<long>))]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("attributes")]
+    public long? Attributes { get; init; }
 }
 
 public sealed class ToolError

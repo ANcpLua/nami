@@ -165,7 +165,7 @@ public sealed class SessionToolsTests(TestContext context)
         // - equal-timestamp logs with different gen_ai.agent.name (deterministic LogId tie-break)
         // - extreme double (1e30) & negative double (-1e30) & huge int sums (clamped to MaxSafeJsonInteger)
         // - oversized and redaction-expanded tool_use_id (capped <= 256 chars)
-        // - non-Bash tool with tool_parameters.full_command (must NOT appear in tool_calls[].command or commands[])
+        // - non-Bash tool with tool_parameters.full_command (must NOT appear in tool_calls[].command)
         // - commit revision in ResourceJson + cross-session failing gate run with credential session_id & ResourceJson revision
         await store.InsertLogsAsync(
         [
@@ -272,8 +272,7 @@ public sealed class SessionToolsTests(TestContext context)
         Assert.IsLessThanOrEqualTo(256, expandedActual.Length);
         Assert.DoesNotContain("token=abc", expandedActual);
 
-        var commands = detail.GetProperty("commands").EnumerateArray().ToArray();
-        Assert.HasCount(1, commands);
+        Assert.IsTrue(toolCalls[1].TryGetProperty("command", out _), "The Bash call names its command.");
         Assert.DoesNotContain("should-not-appear", liveGet.Content.GetRawText());
 
         var claim = Assert.ContainsSingle(detail.GetProperty("test_claims").EnumerateArray().ToArray());
@@ -281,6 +280,34 @@ public sealed class SessionToolsTests(TestContext context)
         Assert.AreEqual("contradicted", claim.GetProperty("status").GetString());
         var evidence = Assert.ContainsSingle(claim.GetProperty("evidence").EnumerateArray().ToArray());
         Assert.AreEqual("REDACTED", evidence.GetProperty("session_id").GetString());
+    }
+
+    /// <summary>A call started in the background reports its launch, whatever the tool: an agent as well as a command.</summary>
+    [TestMethod]
+    public async Task SessionsGet_ACallStartedInTheBackground_SaysSo()
+    {
+        var clock = new FakeTimeProvider(DateTimeOffset.Parse("2026-12-17T00:00:00Z", CultureInfo.InvariantCulture));
+        await using var store = new DuckDbStore(":memory:", timeProvider: clock);
+        var time = TestData.Nanos(clock.GetUtcNow().AddMinutes(-1));
+        await store.InsertLogsAsync(
+        [
+            .. new[] { ("Agent", "true"), ("Bash", "true"), ("Bash", "false") }.Select((call, i) => new LogStorageRow
+            {
+                ProjectId = ProjectScope.DefaultProjectId, LogId = $"log-{i}", SessionId = "background", SeverityNumber = 9,
+                TimeUnixNano = time + (ulong)i, ObservedTimeUnixNano = time + (ulong)i, EventName = "tool_result",
+                Body = "\"claude_code.tool_result\"", ServiceName = "claude-code", ResourceJson = """{"service.name":"claude-code"}""",
+                AttributesJson = $$"""{"tool_use_id":"toolu_{{i}}","tool_name":"{{call.Item1}}","success":true,"tool_input":"{\"run_in_background\":{{call.Item2}}}"}"""
+            })
+        ], context.CancellationToken);
+        clock.Advance(TimeSpan.FromSeconds(1));
+        using var input = JsonDocument.Parse("""{"session_id":"background","fields":["tool_calls"]}""");
+
+        var answer = await new NamiToolService(store).InvokeAsync("sessions_get", input.RootElement,
+            ProjectScope.DefaultProjectId, context.CancellationToken);
+
+        Assert.IsFalse(answer.IsError, answer.Content.GetRawText());
+        Assert.AreSequenceEqual([true, true, false], answer.Content.GetProperty("session").GetProperty("tool_calls").EnumerateArray()
+            .Select(static call => call.TryGetProperty("run_in_background", out var flag) && flag.GetBoolean()).ToArray());
     }
 
     [TestMethod]

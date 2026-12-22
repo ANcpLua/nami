@@ -49,9 +49,7 @@ internal static class SessionsContract
     internal const string ToolName = "tool_name";
     internal const string Success = "success";
 
-    /// <summary>The session's Bash commands in order: <c>command</c> is <c>full_command</c>, with boolean <c>success</c>.</summary>
-    internal const string Commands = "commands";
-
+    /// <summary>On a Bash call among the tool calls: its <c>full_command</c>. The calls that carry it are the session's commands.</summary>
     internal const string Command = "command";
 
     /// <summary>The session's commits in order: <c>revision</c> is the 40-hex <c>vcs.ref.head.revision</c>.</summary>

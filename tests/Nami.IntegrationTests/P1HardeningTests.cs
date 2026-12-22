@@ -86,8 +86,7 @@ public sealed class P1HardeningTests(TestContext context)
 
         Assert.IsFalse(answer.IsError, answer.Content.GetRawText());
         var span = Assert.ContainsSingle(answer.Content.GetProperty("trace").GetProperty("spans").EnumerateArray().ToArray());
-        var returned = span.GetProperty("attributes").EnumerateArray()
-            .ToDictionary(static a => a.GetProperty("key").GetString()!, static a => a.GetProperty("value"));
+        var returned = TraceAnswer.Attributes(answer.Content.GetProperty("trace"), span);
 
         Assert.AreEqual("bytes", returned["small_bytes"].GetProperty("kind").GetString());
         Assert.AreEqual(normalizedSmallBase64, returned["small_bytes"].GetProperty("base64").GetString());

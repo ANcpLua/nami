@@ -234,15 +234,18 @@ public sealed class ConventionsCheckTests(TestContext context)
         foreach (var definition in AttributeCatalog.All) Assert.IsNotNull(Conventions.Attribute(definition.Key), definition.Key);
     }
 
-    /// <summary>traces_get used to call such a key deprecated, or even unknown, and leave the agent alone with that.</summary>
+    /// <summary>
+    ///     traces_get names each key that is not stable once, with its successor where there is one, and lists no stable
+    ///     one: neither http.request.method on the span nor service.name on the resource.
+    /// </summary>
     [TestMethod]
-    public async Task TracesGet_OutdatedAttribute_NamesItsSuccessor()
+    public async Task TracesGet_KeysThatAreNotStable_AreNamedOnceWithTheirSuccessor()
     {
         var clock = new FakeTimeProvider(TestData.s_now);
         await using var store = new DuckDbStore(":memory:", timeProvider: clock);
         await StorageTestData.SeedTraces(store, OtlpData.Traces(TestData.Nanos(TestData.s_now.AddSeconds(-5)), attributes: new JsonArray(
             OtlpData.Attribute("gen_ai.system", "anthropic"), OtlpData.Attribute("browser.user_agent", "x"),
-            OtlpData.Attribute("http.request.method", "GET"))), context.CancellationToken);
+            OtlpData.Attribute("acme.custom", "x"), OtlpData.Attribute("gen_ai.agent.name", "x"), OtlpData.Attribute("http.request.method", "GET"))), context.CancellationToken);
         clock.Advance(TimeSpan.FromSeconds(1));
         var snapshot = await store.ReadSnapshotAsync("default", ct: context.CancellationToken);
 
@@ -250,8 +253,7 @@ public sealed class ConventionsCheckTests(TestContext context)
             """{"trace_id":"00000000000000000000000000000001"}""", context.CancellationToken);
 
         Assert.AreEqual(
-            "browser.user_agent removed user_agent.original | gen_ai.system deprecated gen_ai.provider.name | http.request.method stable | service.name stable",
-            string.Join(" | ", answer.Content.GetProperty("trace").GetProperty("root_span").GetProperty("attributes").EnumerateArray()
-                .Select(static attribute => $"{Text(attribute, "key")} {Text(attribute, "stability")} {Text(attribute, "replaced_by")}".TrimEnd())));
+            """{"deprecated":[{"key":"gen_ai.system","replaced_by":"gen_ai.provider.name"}],"removed":[{"key":"browser.user_agent","replaced_by":"user_agent.original"}],"unknown":["acme.custom"],"development":["nami.project.id","gen_ai.agent.name"]}""",
+            answer.Content.GetProperty("trace").GetProperty("convention_status").GetRawText());
     }
 }

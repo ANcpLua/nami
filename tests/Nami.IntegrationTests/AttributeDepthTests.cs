@@ -78,9 +78,10 @@ public sealed class AttributeDepthTests(TestContext context)
     [TestMethod]
     public async Task TracesGet_RetainedValueNestedPastTheReaders_AnswersARefusal()
     {
-        // A store written before ingest bounded the nesting can hold such a value; its trace answers a refusal.
+        // A store written before ingest bounded the nesting can hold such a value; its trace answers a refusal. Protobuf
+        // admits 31 levels; 29 were too many as well until attributes became a map, which is one level less.
         var value = OtlpAttributeValue.FromString("leaf");
-        for (var i = 0; i < 29; i++)
+        for (var i = 0; i < 31; i++)
             value = OtlpAttributeValue.FromKeyValueList(new NormalizedAttributes { ["feature_flag.result.value"] = value });
         var span = new SpanIngestionRecord
         {

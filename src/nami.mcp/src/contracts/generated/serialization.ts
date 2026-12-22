@@ -97,25 +97,25 @@ export const AttributeObjectValueJson = {
   toJson: (value: Model.AttributeObjectValue): Json.AttributeObjectValue => convert(value, AttributeObjectValueShape, true) as Json.AttributeObjectValue,
   fromJson: (value: Json.AttributeObjectValue): Model.AttributeObjectValue => convert(value, AttributeObjectValueShape, false) as Model.AttributeObjectValue,
 };
-const AttributeShape: Shape = { fields: [["key", "key", "string"], ["value", "value", () => AttributeValueShape], ["stability", "stability", { union: [{ literal: "stable" }, { literal: "development" }, { literal: "alpha" }, { literal: "beta" }, { literal: "release_candidate" }, { literal: "deprecated" }, { literal: "removed" }, { literal: "unknown" }] }], ["replacedBy", "replaced_by", "string"]] };
+const AttributeShape: Shape = { fields: [["key", "key", "string"], ["value", "value", () => AttributeValueShape]] };
 export const AttributeJson = {
   toJson: (value: Model.Attribute): Json.Attribute => convert(value, AttributeShape, true) as Json.Attribute,
   fromJson: (value: Json.Attribute): Model.Attribute => convert(value, AttributeShape, false) as Model.Attribute,
-};
-const AttributesShape: Shape = { fields: [["items", "items", { array: () => AttributeShape }]] };
-export const AttributesJson = {
-  toJson: (value: Model.Attributes): Json.Attributes => convert(value, AttributesShape, true) as Json.Attributes,
-  fromJson: (value: Json.Attributes): Model.Attributes => convert(value, AttributesShape, false) as Model.Attributes,
 };
 const EntityRefShape: Shape = { fields: [["schemaUrl", "schema_url", "string"], ["type", "type", "string"], ["idKeys", "id_keys", { array: "string" }], ["descriptionKeys", "description_keys", { array: "string" }]] };
 export const EntityRefJson = {
   toJson: (value: Model.EntityRef): Json.EntityRef => convert(value, EntityRefShape, true) as Json.EntityRef,
   fromJson: (value: Json.EntityRef): Model.EntityRef => convert(value, EntityRefShape, false) as Model.EntityRef,
 };
-const InstrumentationScopeShape: Shape = { fields: [["scopeName", "name", "string"], ["scopeVersion", "version", "string"], ["schemaUrl", "schema_url", "string"], ["scopeAttributes", "attributes", { array: () => AttributeShape }], ["droppedAttributesCount", "dropped_attributes_count", "number"]] };
+const InstrumentationScopeShape: Shape = { fields: [["scopeId", "scope_id", "string"], ["scopeName", "name", "string"], ["scopeVersion", "version", "string"], ["schemaUrl", "schema_url", "string"], ["scopeAttributes", "attributes", { record: () => AttributeValueShape }], ["omitted", "omitted", () => ScopeOmissionShape], ["droppedAttributesCount", "dropped_attributes_count", "number"]] };
 export const InstrumentationScopeJson = {
   toJson: (value: Model.InstrumentationScope): Json.InstrumentationScope => convert(value, InstrumentationScopeShape, true) as Json.InstrumentationScope,
   fromJson: (value: Json.InstrumentationScope): Model.InstrumentationScope => convert(value, InstrumentationScopeShape, false) as Model.InstrumentationScope,
+};
+const ScopeOmissionShape: Shape = { fields: [["attributes", "attributes", "number"]] };
+export const ScopeOmissionJson = {
+  toJson: (value: Model.ScopeOmission): Json.ScopeOmission => convert(value, ScopeOmissionShape, true) as Json.ScopeOmission,
+  fromJson: (value: Json.ScopeOmission): Model.ScopeOmission => convert(value, ScopeOmissionShape, false) as Model.ScopeOmission,
 };
 const ToolErrorShape: Shape = { fields: [["code", "code", "string"], ["message", "message", "string"], ["retryable", "retryable", "boolean"], ["field", "field", "string"], ["allowed", "allowed", { array: "string" }], ["hint", "hint", "string"], ["resourceType", "resource_type", "string"], ["resourceId", "resource_id", "string"]] };
 export const ToolErrorJson = {
@@ -142,27 +142,32 @@ export const ToolResultJson = {
   toJson: (value: Model.ToolResult): Json.ToolResult => convert(value, ToolResultShape, true) as Json.ToolResult,
   fromJson: (value: Json.ToolResult): Model.ToolResult => convert(value, ToolResultShape, false) as Model.ToolResult,
 };
-const ResourceShape: Shape = { fields: [["serviceName", "service_name", "string"], ["attributes", "attributes", { array: () => AttributeShape }], ["schemaUrl", "schema_url", "string"], ["droppedAttributesCount", "dropped_attributes_count", "number"], ["entityRefs", "entity_refs", { array: () => EntityRefShape }]] };
+const ResourceShape: Shape = { fields: [["resourceId", "resource_id", "string"], ["serviceName", "service_name", "string"], ["attributes", "attributes", { record: () => AttributeValueShape }], ["attributesOnEverySpan", "attributes_on_every_span", { record: () => AttributeValueShape }], ["omitted", "omitted", () => ResourceOmissionShape], ["schemaUrl", "schema_url", "string"], ["droppedAttributesCount", "dropped_attributes_count", "number"], ["entityRefs", "entity_refs", { array: () => EntityRefShape }]] };
 export const ResourceJson = {
   toJson: (value: Model.Resource): Json.Resource => convert(value, ResourceShape, true) as Json.Resource,
   fromJson: (value: Json.Resource): Model.Resource => convert(value, ResourceShape, false) as Model.Resource,
 };
-const SpanShape: Shape = { fields: [["spanId", "span_id", "string"], ["traceId", "trace_id", "string"], ["parentSpanId", "parent_span_id", "string"], ["traceState", "trace_state", "string"], ["name", "name", "string"], ["kind", "kind", "unknown"], ["startTimeUnixNano", "start_time_unix_nano", { decimal: true, minimum: "0" }], ["endTimeUnixNano", "end_time_unix_nano", { decimal: true, minimum: "0" }], ["attributes", "attributes", { array: () => AttributeShape }], ["droppedAttributesCount", "dropped_attributes_count", "number"], ["events", "events", { array: () => SpanEventShape }], ["droppedEventsCount", "dropped_events_count", "number"], ["links", "links", { array: () => SpanLinkShape }], ["omitted", "omitted", () => SpanOmissionShape], ["droppedLinksCount", "dropped_links_count", "number"], ["status", "status", () => SpanStatusShape], ["flags", "flags", "number"], ["resource", "resource", () => ResourceShape], ["instrumentationScope", "instrumentation_scope", () => InstrumentationScopeShape]] };
+const ResourceOmissionShape: Shape = { fields: [["attributes", "attributes", "number"], ["attributesOnEverySpan", "attributes_on_every_span", "number"]] };
+export const ResourceOmissionJson = {
+  toJson: (value: Model.ResourceOmission): Json.ResourceOmission => convert(value, ResourceOmissionShape, true) as Json.ResourceOmission,
+  fromJson: (value: Json.ResourceOmission): Model.ResourceOmission => convert(value, ResourceOmissionShape, false) as Model.ResourceOmission,
+};
+const SpanShape: Shape = { fields: [["spanId", "span_id", "string"], ["resourceId", "resource_id", "string"], ["scopeId", "scope_id", "string"], ["parentSpanId", "parent_span_id", "string"], ["traceState", "trace_state", "string"], ["name", "name", "string"], ["kind", "kind", "unknown"], ["startTimeUnixNano", "start_time_unix_nano", { decimal: true, minimum: "0" }], ["endTimeUnixNano", "end_time_unix_nano", { decimal: true, minimum: "0" }], ["attributes", "attributes", { record: () => AttributeValueShape }], ["droppedAttributesCount", "dropped_attributes_count", "number"], ["events", "events", { array: () => SpanEventShape }], ["droppedEventsCount", "dropped_events_count", "number"], ["links", "links", { array: () => SpanLinkShape }], ["omitted", "omitted", () => SpanOmissionShape], ["droppedLinksCount", "dropped_links_count", "number"], ["status", "status", () => SpanStatusShape], ["flags", "flags", "number"]] };
 export const SpanJson = {
   toJson: (value: Model.Span): Json.Span => convert(value, SpanShape, true) as Json.Span,
   fromJson: (value: Json.Span): Model.Span => convert(value, SpanShape, false) as Model.Span,
 };
-const SpanEventShape: Shape = { fields: [["name", "name", "string"], ["timeUnixNano", "time_unix_nano", { decimal: true, minimum: "0" }], ["attributes", "attributes", { array: () => AttributeShape }], ["droppedAttributesCount", "dropped_attributes_count", "number"]] };
+const SpanEventShape: Shape = { fields: [["name", "name", "string"], ["timeUnixNano", "time_unix_nano", { decimal: true, minimum: "0" }], ["attributes", "attributes", { record: () => AttributeValueShape }], ["droppedAttributesCount", "dropped_attributes_count", "number"]] };
 export const SpanEventJson = {
   toJson: (value: Model.SpanEvent): Json.SpanEvent => convert(value, SpanEventShape, true) as Json.SpanEvent,
   fromJson: (value: Json.SpanEvent): Model.SpanEvent => convert(value, SpanEventShape, false) as Model.SpanEvent,
 };
-const SpanLinkShape: Shape = { fields: [["traceId", "trace_id", "string"], ["spanId", "span_id", "string"], ["traceState", "trace_state", "string"], ["attributes", "attributes", { array: () => AttributeShape }], ["droppedAttributesCount", "dropped_attributes_count", "number"], ["flags", "flags", "number"]] };
+const SpanLinkShape: Shape = { fields: [["traceId", "trace_id", "string"], ["spanId", "span_id", "string"], ["traceState", "trace_state", "string"], ["attributes", "attributes", { record: () => AttributeValueShape }], ["droppedAttributesCount", "dropped_attributes_count", "number"], ["flags", "flags", "number"]] };
 export const SpanLinkJson = {
   toJson: (value: Model.SpanLink): Json.SpanLink => convert(value, SpanLinkShape, true) as Json.SpanLink,
   fromJson: (value: Json.SpanLink): Model.SpanLink => convert(value, SpanLinkShape, false) as Model.SpanLink,
 };
-const SpanOmissionShape: Shape = { fields: [["attributes", "attributes", "number"], ["events", "events", "number"], ["links", "links", "number"], ["resourceAttributes", "resource_attributes", "number"], ["scopeAttributes", "scope_attributes", "number"]] };
+const SpanOmissionShape: Shape = { fields: [["attributes", "attributes", "number"], ["events", "events", "number"], ["links", "links", "number"]] };
 export const SpanOmissionJson = {
   toJson: (value: Model.SpanOmission): Json.SpanOmission => convert(value, SpanOmissionShape, true) as Json.SpanOmission,
   fromJson: (value: Json.SpanOmission): Model.SpanOmission => convert(value, SpanOmissionShape, false) as Model.SpanOmission,
@@ -172,20 +177,35 @@ export const SpanStatusJson = {
   toJson: (value: Model.SpanStatus): Json.SpanStatus => convert(value, SpanStatusShape, true) as Json.SpanStatus,
   fromJson: (value: Json.SpanStatus): Model.SpanStatus => convert(value, SpanStatusShape, false) as Model.SpanStatus,
 };
-const TraceSummaryShape: Shape = { fields: [["traceId", "trace_id", "string"], ["rootSpan", "root_span", () => SpanShape], ["spanCount", "span_count", "number"], ["durationNs", "duration_ns", { decimal: true, minimum: "0" }], ["startTime", "start_time", "string"], ["endTime", "end_time", "string"], ["services", "services", { array: "string" }], ["hasError", "has_error", "boolean"]] };
+const RootSpanShape: Shape = { fields: [["spanId", "span_id", "string"], ["name", "name", "string"], ["service", "service", "string"]] };
+export const RootSpanJson = {
+  toJson: (value: Model.RootSpan): Json.RootSpan => convert(value, RootSpanShape, true) as Json.RootSpan,
+  fromJson: (value: Json.RootSpan): Model.RootSpan => convert(value, RootSpanShape, false) as Model.RootSpan,
+};
+const OutdatedKeyShape: Shape = { fields: [["key", "key", "string"], ["replacedBy", "replaced_by", "string"]] };
+export const OutdatedKeyJson = {
+  toJson: (value: Model.OutdatedKey): Json.OutdatedKey => convert(value, OutdatedKeyShape, true) as Json.OutdatedKey,
+  fromJson: (value: Json.OutdatedKey): Model.OutdatedKey => convert(value, OutdatedKeyShape, false) as Model.OutdatedKey,
+};
+const ConventionStatusShape: Shape = { fields: [["deprecated", "deprecated", { array: () => OutdatedKeyShape }], ["removed", "removed", { array: () => OutdatedKeyShape }], ["unknown", "unknown", { array: "string" }], ["development", "development", { array: "string" }], ["alpha", "alpha", { array: "string" }], ["beta", "beta", { array: "string" }], ["releaseCandidate", "release_candidate", { array: "string" }], ["omitted", "omitted", () => ConventionStatusOmissionShape]] };
+export const ConventionStatusJson = {
+  toJson: (value: Model.ConventionStatus): Json.ConventionStatus => convert(value, ConventionStatusShape, true) as Json.ConventionStatus,
+  fromJson: (value: Json.ConventionStatus): Model.ConventionStatus => convert(value, ConventionStatusShape, false) as Model.ConventionStatus,
+};
+const ConventionStatusOmissionShape: Shape = { fields: [["deprecated", "deprecated", "number"], ["removed", "removed", "number"], ["unknown", "unknown", "number"], ["development", "development", "number"], ["alpha", "alpha", "number"], ["beta", "beta", "number"], ["releaseCandidate", "release_candidate", "number"]] };
+export const ConventionStatusOmissionJson = {
+  toJson: (value: Model.ConventionStatusOmission): Json.ConventionStatusOmission => convert(value, ConventionStatusOmissionShape, true) as Json.ConventionStatusOmission,
+  fromJson: (value: Json.ConventionStatusOmission): Model.ConventionStatusOmission => convert(value, ConventionStatusOmissionShape, false) as Model.ConventionStatusOmission,
+};
+const TraceSummaryShape: Shape = { fields: [["traceId", "trace_id", "string"], ["rootSpan", "root_span", () => RootSpanShape], ["spanCount", "span_count", "number"], ["durationNs", "duration_ns", { decimal: true, minimum: "0" }], ["startTime", "start_time", "string"], ["endTime", "end_time", "string"], ["services", "services", { array: "string" }], ["hasError", "has_error", "boolean"]] };
 export const TraceSummaryJson = {
   toJson: (value: Model.TraceSummary): Json.TraceSummary => convert(value, TraceSummaryShape, true) as Json.TraceSummary,
   fromJson: (value: Json.TraceSummary): Model.TraceSummary => convert(value, TraceSummaryShape, false) as Model.TraceSummary,
 };
-const TraceShape: Shape = { fields: [["spans", "spans", { array: () => SpanShape }], ["rootMissing", "root_missing", "boolean"], ["rootCount", "root_count", "number"], ["traceId", "trace_id", "string"], ["rootSpan", "root_span", () => SpanShape], ["spanCount", "span_count", "number"], ["durationNs", "duration_ns", { decimal: true, minimum: "0" }], ["startTime", "start_time", "string"], ["endTime", "end_time", "string"], ["services", "services", { array: "string" }], ["hasError", "has_error", "boolean"]] };
+const TraceShape: Shape = { fields: [["conventionStatus", "convention_status", () => ConventionStatusShape], ["resources", "resources", { array: () => ResourceShape }], ["scopes", "scopes", { array: () => InstrumentationScopeShape }], ["spans", "spans", { array: () => SpanShape }], ["rootMissing", "root_missing", "boolean"], ["rootCount", "root_count", "number"], ["traceId", "trace_id", "string"], ["rootSpan", "root_span", () => RootSpanShape], ["spanCount", "span_count", "number"], ["durationNs", "duration_ns", { decimal: true, minimum: "0" }], ["startTime", "start_time", "string"], ["endTime", "end_time", "string"], ["services", "services", { array: "string" }], ["hasError", "has_error", "boolean"]] };
 export const TraceJson = {
   toJson: (value: Model.Trace): Json.Trace => convert(value, TraceShape, true) as Json.Trace,
   fromJson: (value: Json.Trace): Model.Trace => convert(value, TraceShape, false) as Model.Trace,
-};
-const LogRecordShape: Shape = { fields: [["timeUnixNano", "time_unix_nano", { decimal: true, minimum: "0" }], ["observedTimeUnixNano", "observed_time_unix_nano", { decimal: true, minimum: "0" }], ["severityNumber", "severity_number", "unknown"], ["severityText", "severity_text", "string"], ["body", "body", () => AttributeValueShape], ["attributes", "attributes", { array: () => AttributeShape }], ["droppedAttributesCount", "dropped_attributes_count", "number"], ["flags", "flags", "number"], ["traceId", "trace_id", "string"], ["spanId", "span_id", "string"], ["eventName", "event_name", "string"], ["resource", "resource", () => ResourceShape], ["instrumentationScope", "instrumentation_scope", () => InstrumentationScopeShape]] };
-export const LogRecordJson = {
-  toJson: (value: Model.LogRecord): Json.LogRecord => convert(value, LogRecordShape, true) as Json.LogRecord,
-  fromJson: (value: Json.LogRecord): Model.LogRecord => convert(value, LogRecordShape, false) as Model.LogRecord,
 };
 const MetricExemplarShape: Shape = { fields: [["timeUnixNano", "time_unix_nano", { decimal: true, minimum: "0" }], ["value", "value", () => MetricNumberValueShape], ["filteredAttributes", "filtered_attributes", { array: () => AttributeShape }], ["traceId", "trace_id", "string"], ["spanId", "span_id", "string"]] };
 export const MetricExemplarJson = {
@@ -297,7 +317,7 @@ export const TracesGetResultJson = {
   toJson: (value: Model.TracesGetResult): Json.TracesGetResult => convert(value, TracesGetResultShape, true) as Json.TracesGetResult,
   fromJson: (value: Json.TracesGetResult): Model.TracesGetResult => convert(value, TracesGetResultShape, false) as Model.TracesGetResult,
 };
-const ProjectedTraceShape: Shape = { fields: [["spans", "spans", { array: () => SpanShape }], ["rootMissing", "root_missing", "boolean"], ["rootCount", "root_count", "number"], ["traceId", "trace_id", "string"], ["rootSpan", "root_span", () => SpanShape], ["spanCount", "span_count", "number"], ["durationNs", "duration_ns", { decimal: true, minimum: "0" }], ["startTime", "start_time", "string"], ["endTime", "end_time", "string"], ["services", "services", { array: "string" }], ["hasError", "has_error", "boolean"]] };
+const ProjectedTraceShape: Shape = { fields: [["conventionStatus", "convention_status", () => ConventionStatusShape], ["resources", "resources", { array: () => ResourceShape }], ["scopes", "scopes", { array: () => InstrumentationScopeShape }], ["spans", "spans", { array: () => SpanShape }], ["rootMissing", "root_missing", "boolean"], ["rootCount", "root_count", "number"], ["traceId", "trace_id", "string"], ["rootSpan", "root_span", () => RootSpanShape], ["spanCount", "span_count", "number"], ["durationNs", "duration_ns", { decimal: true, minimum: "0" }], ["startTime", "start_time", "string"], ["endTime", "end_time", "string"], ["services", "services", { array: "string" }], ["hasError", "has_error", "boolean"]] };
 export const ProjectedTraceJson = {
   toJson: (value: Model.ProjectedTrace): Json.ProjectedTrace => convert(value, ProjectedTraceShape, true) as Json.ProjectedTrace,
   fromJson: (value: Json.ProjectedTrace): Model.ProjectedTrace => convert(value, ProjectedTraceShape, false) as Model.ProjectedTrace,
@@ -472,20 +492,15 @@ export const SessionsGetResultJson = {
   toJson: (value: Model.SessionsGetResult): Json.SessionsGetResult => convert(value, SessionsGetResultShape, true) as Json.SessionsGetResult,
   fromJson: (value: Json.SessionsGetResult): Model.SessionsGetResult => convert(value, SessionsGetResultShape, false) as Model.SessionsGetResult,
 };
-const ProjectedSessionDetailShape: Shape = { fields: [["toolCalls", "tool_calls", { array: () => SessionToolCallShape }], ["commands", "commands", { array: () => SessionCommandShape }], ["commits", "commits", { array: () => SessionCommitShape }], ["testClaims", "test_claims", { array: () => TestClaimShape }], ["sessionId", "session_id", "string"], ["telemetrySource", "telemetry_source", "unknown"], ["unobservedFields", "unobserved_fields", { array: "unknown" }], ["agentName", "agent_name", "string"], ["model", "model", "string"], ["models", "models", { array: "string" }], ["effort", "effort", "string"], ["efforts", "efforts", { array: "string" }], ["inputTokens", "input_tokens", "number"], ["outputTokens", "output_tokens", "number"], ["cacheReadTokens", "cache_read_tokens", "number"], ["cacheCreationTokens", "cache_creation_tokens", "number"], ["costUsdMicros", "cost_usd_micros", "number"], ["toolCallCount", "tool_call_count", "number"], ["toolFailureCount", "tool_failure_count", "number"], ["durationMs", "duration_ms", "number"], ["firstSeen", "first_seen", "string"], ["lastSeen", "last_seen", "string"]] };
+const ProjectedSessionDetailShape: Shape = { fields: [["toolCalls", "tool_calls", { array: () => SessionToolCallShape }], ["commits", "commits", { array: () => SessionCommitShape }], ["testClaims", "test_claims", { array: () => TestClaimShape }], ["sessionId", "session_id", "string"], ["telemetrySource", "telemetry_source", "unknown"], ["unobservedFields", "unobserved_fields", { array: "unknown" }], ["agentName", "agent_name", "string"], ["model", "model", "string"], ["models", "models", { array: "string" }], ["effort", "effort", "string"], ["efforts", "efforts", { array: "string" }], ["inputTokens", "input_tokens", "number"], ["outputTokens", "output_tokens", "number"], ["cacheReadTokens", "cache_read_tokens", "number"], ["cacheCreationTokens", "cache_creation_tokens", "number"], ["costUsdMicros", "cost_usd_micros", "number"], ["toolCallCount", "tool_call_count", "number"], ["toolFailureCount", "tool_failure_count", "number"], ["durationMs", "duration_ms", "number"], ["firstSeen", "first_seen", "string"], ["lastSeen", "last_seen", "string"]] };
 export const ProjectedSessionDetailJson = {
   toJson: (value: Model.ProjectedSessionDetail): Json.ProjectedSessionDetail => convert(value, ProjectedSessionDetailShape, true) as Json.ProjectedSessionDetail,
   fromJson: (value: Json.ProjectedSessionDetail): Model.ProjectedSessionDetail => convert(value, ProjectedSessionDetailShape, false) as Model.ProjectedSessionDetail,
 };
-const SessionToolCallShape: Shape = { fields: [["toolUseId", "tool_use_id", "string"], ["toolName", "tool_name", "string"], ["command", "command", "string"], ["success", "success", "boolean"], ["errorType", "error_type", "string"], ["durationMs", "duration_ms", "number"], ["finishedAt", "finished_at", "string"], ["subagentId", "subagent_id", "string"], ["traceId", "trace_id", "string"], ["spanId", "span_id", "string"]] };
+const SessionToolCallShape: Shape = { fields: [["toolUseId", "tool_use_id", "string"], ["toolName", "tool_name", "string"], ["command", "command", "string"], ["runInBackground", "run_in_background", "boolean"], ["success", "success", "boolean"], ["errorType", "error_type", "string"], ["durationMs", "duration_ms", "number"], ["finishedAt", "finished_at", "string"], ["subagentId", "subagent_id", "string"], ["traceId", "trace_id", "string"], ["spanId", "span_id", "string"]] };
 export const SessionToolCallJson = {
   toJson: (value: Model.SessionToolCall): Json.SessionToolCall => convert(value, SessionToolCallShape, true) as Json.SessionToolCall,
   fromJson: (value: Json.SessionToolCall): Model.SessionToolCall => convert(value, SessionToolCallShape, false) as Model.SessionToolCall,
-};
-const SessionCommandShape: Shape = { fields: [["command", "command", "string"], ["success", "success", "boolean"], ["toolUseId", "tool_use_id", "string"], ["errorType", "error_type", "string"], ["durationMs", "duration_ms", "number"], ["finishedAt", "finished_at", "string"], ["runInBackground", "run_in_background", "boolean"], ["subagentId", "subagent_id", "string"], ["traceId", "trace_id", "string"], ["spanId", "span_id", "string"]] };
-export const SessionCommandJson = {
-  toJson: (value: Model.SessionCommand): Json.SessionCommand => convert(value, SessionCommandShape, true) as Json.SessionCommand,
-  fromJson: (value: Json.SessionCommand): Model.SessionCommand => convert(value, SessionCommandShape, false) as Model.SessionCommand,
 };
 const SessionCommitShape: Shape = { fields: [["revision", "revision", "string"], ["branch", "branch", "string"], ["toolUseId", "tool_use_id", "string"], ["committedAt", "committed_at", "string"], ["spanId", "span_id", "string"]] };
 export const SessionCommitJson = {
@@ -502,7 +517,7 @@ export const GateRunJson = {
   toJson: (value: Model.GateRun): Json.GateRun => convert(value, GateRunShape, true) as Json.GateRun,
   fromJson: (value: Json.GateRun): Model.GateRun => convert(value, GateRunShape, false) as Model.GateRun,
 };
-const SessionDetailShape: Shape = { fields: [["toolCalls", "tool_calls", { array: () => SessionToolCallShape }], ["commands", "commands", { array: () => SessionCommandShape }], ["commits", "commits", { array: () => SessionCommitShape }], ["testClaims", "test_claims", { array: () => TestClaimShape }], ["sessionId", "session_id", "string"], ["telemetrySource", "telemetry_source", "unknown"], ["unobservedFields", "unobserved_fields", { array: "unknown" }], ["agentName", "agent_name", "string"], ["model", "model", "string"], ["models", "models", { array: "string" }], ["effort", "effort", "string"], ["efforts", "efforts", { array: "string" }], ["inputTokens", "input_tokens", "number"], ["outputTokens", "output_tokens", "number"], ["cacheReadTokens", "cache_read_tokens", "number"], ["cacheCreationTokens", "cache_creation_tokens", "number"], ["costUsdMicros", "cost_usd_micros", "number"], ["toolCallCount", "tool_call_count", "number"], ["toolFailureCount", "tool_failure_count", "number"], ["durationMs", "duration_ms", "number"], ["firstSeen", "first_seen", "string"], ["lastSeen", "last_seen", "string"]] };
+const SessionDetailShape: Shape = { fields: [["toolCalls", "tool_calls", { array: () => SessionToolCallShape }], ["commits", "commits", { array: () => SessionCommitShape }], ["testClaims", "test_claims", { array: () => TestClaimShape }], ["sessionId", "session_id", "string"], ["telemetrySource", "telemetry_source", "unknown"], ["unobservedFields", "unobserved_fields", { array: "unknown" }], ["agentName", "agent_name", "string"], ["model", "model", "string"], ["models", "models", { array: "string" }], ["effort", "effort", "string"], ["efforts", "efforts", { array: "string" }], ["inputTokens", "input_tokens", "number"], ["outputTokens", "output_tokens", "number"], ["cacheReadTokens", "cache_read_tokens", "number"], ["cacheCreationTokens", "cache_creation_tokens", "number"], ["costUsdMicros", "cost_usd_micros", "number"], ["toolCallCount", "tool_call_count", "number"], ["toolFailureCount", "tool_failure_count", "number"], ["durationMs", "duration_ms", "number"], ["firstSeen", "first_seen", "string"], ["lastSeen", "last_seen", "string"]] };
 export const SessionDetailJson = {
   toJson: (value: Model.SessionDetail): Json.SessionDetail => convert(value, SessionDetailShape, true) as Json.SessionDetail,
   fromJson: (value: Json.SessionDetail): Model.SessionDetail => convert(value, SessionDetailShape, false) as Model.SessionDetail,

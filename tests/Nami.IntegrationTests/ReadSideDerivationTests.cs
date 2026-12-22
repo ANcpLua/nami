@@ -88,9 +88,7 @@ public sealed class ReadSideDerivationTests(TestContext context)
 
         Assert.IsLessThanOrEqualTo(maxBytes, Encoding.UTF8.GetByteCount(trace.GetRawText()));
         var span = Assert.ContainsSingle(trace.GetProperty("trace").GetProperty("spans").EnumerateArray().ToArray());
-        var value = Assert.ContainsSingle(span.GetProperty("attributes").EnumerateArray()
-            .Where(static attribute => attribute.GetProperty("key").GetString() == "acme.large").ToArray())
-            .GetProperty("value").GetString()!;
+        var value = TraceAnswer.Attributes(trace.GetProperty("trace"), span)["acme.large"].GetString()!;
         Assert.AreEqual(ToolDispatcher.MaxAnswerValueUtf8Bytes, Encoding.UTF8.GetByteCount(value));
         Assert.StartsWith(new string('a', 1024), value);
         Assert.EndsWith("...[shortened in this answer: 262144 bytes stored]", value);

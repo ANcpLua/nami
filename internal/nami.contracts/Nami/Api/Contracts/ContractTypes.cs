@@ -33,11 +33,11 @@ public static class ContractTypes
         _ when type == typeof(global::Nami.Api.Contracts.Common.AttributeIntValue) => "Common.AttributeIntValue",
         _ when type == typeof(global::Nami.Api.Contracts.Common.AttributeKeyValueListValue) => "Common.AttributeKeyValueListValue",
         _ when type == typeof(global::Nami.Api.Contracts.Common.AttributeObjectValue) => "Common.AttributeObjectValue",
-        _ when type == typeof(global::Nami.Api.Contracts.Common.Attributes) => "Common.Attributes",
         _ when type == typeof(global::Nami.Api.Contracts.Common.AttributeValue) => "Common.AttributeValue",
         _ when type == typeof(global::Nami.Api.Contracts.Common.EntityRef) => "Common.EntityRef",
         _ when type == typeof(global::Nami.Api.Contracts.Common.Freshness) => "Common.Freshness",
         _ when type == typeof(global::Nami.Api.Contracts.Common.InstrumentationScope) => "Common.InstrumentationScope",
+        _ when type == typeof(global::Nami.Api.Contracts.Common.ScopeOmission) => "Common.ScopeOmission",
         _ when type == typeof(global::Nami.Api.Contracts.Common.ToolError) => "Common.ToolError",
         _ when type == typeof(global::Nami.Api.Contracts.Common.ToolReadInput) => "Common.ToolReadInput",
         _ when type == typeof(global::Nami.Api.Contracts.Common.ToolResult) => "Common.ToolResult",
@@ -50,10 +50,8 @@ public static class ContractTypes
         _ when type == typeof(global::Nami.Api.Contracts.Health.HealthCheckEntry) => "Health.HealthCheckEntry",
         _ when type == typeof(global::Nami.Api.Contracts.Health.HealthReport) => "Health.HealthReport",
         _ when type == typeof(global::Nami.Api.Contracts.Health.HealthStatus) => "Health.HealthStatus",
-        _ when type == typeof(global::Nami.Api.Contracts.OTel.Enums.SeverityNumber) => "OTel.Enums.SeverityNumber",
         _ when type == typeof(global::Nami.Api.Contracts.OTel.Enums.SpanKind) => "OTel.Enums.SpanKind",
         _ when type == typeof(global::Nami.Api.Contracts.OTel.Enums.SpanStatusCode) => "OTel.Enums.SpanStatusCode",
-        _ when type == typeof(global::Nami.Api.Contracts.OTel.Logs.LogRecord) => "OTel.Logs.LogRecord",
         _ when type == typeof(global::Nami.Api.Contracts.OTel.Metrics.MetricExemplar) => "OTel.Metrics.MetricExemplar",
         _ when type == typeof(global::Nami.Api.Contracts.OTel.Metrics.MetricExponentialBuckets) => "OTel.Metrics.MetricExponentialBuckets",
         _ when type == typeof(global::Nami.Api.Contracts.OTel.Metrics.MetricExponentialHistogramPointData) => "OTel.Metrics.MetricExponentialHistogramPointData",
@@ -64,6 +62,11 @@ public static class ContractTypes
         _ when type == typeof(global::Nami.Api.Contracts.OTel.Metrics.MetricQuantileValue) => "OTel.Metrics.MetricQuantileValue",
         _ when type == typeof(global::Nami.Api.Contracts.OTel.Metrics.MetricSummaryPointData) => "OTel.Metrics.MetricSummaryPointData",
         _ when type == typeof(global::Nami.Api.Contracts.OTel.Resource.Resource) => "OTel.Resource.Resource",
+        _ when type == typeof(global::Nami.Api.Contracts.OTel.Resource.ResourceOmission) => "OTel.Resource.ResourceOmission",
+        _ when type == typeof(global::Nami.Api.Contracts.OTel.Traces.ConventionStatus) => "OTel.Traces.ConventionStatus",
+        _ when type == typeof(global::Nami.Api.Contracts.OTel.Traces.ConventionStatusOmission) => "OTel.Traces.ConventionStatusOmission",
+        _ when type == typeof(global::Nami.Api.Contracts.OTel.Traces.OutdatedKey) => "OTel.Traces.OutdatedKey",
+        _ when type == typeof(global::Nami.Api.Contracts.OTel.Traces.RootSpan) => "OTel.Traces.RootSpan",
         _ when type == typeof(global::Nami.Api.Contracts.OTel.Traces.Span) => "OTel.Traces.Span",
         _ when type == typeof(global::Nami.Api.Contracts.OTel.Traces.SpanEvent) => "OTel.Traces.SpanEvent",
         _ when type == typeof(global::Nami.Api.Contracts.OTel.Traces.SpanLink) => "OTel.Traces.SpanLink",
@@ -106,7 +109,6 @@ public static class ContractTypes
         _ when type == typeof(global::Nami.Api.Contracts.Tools.ProjectedSourceStatus) => "Tools.ProjectedSourceStatus",
         _ when type == typeof(global::Nami.Api.Contracts.Tools.ProjectedTrace) => "Tools.ProjectedTrace",
         _ when type == typeof(global::Nami.Api.Contracts.Tools.ServiceCoverage) => "Tools.ServiceCoverage",
-        _ when type == typeof(global::Nami.Api.Contracts.Tools.SessionCommand) => "Tools.SessionCommand",
         _ when type == typeof(global::Nami.Api.Contracts.Tools.SessionCommit) => "Tools.SessionCommit",
         _ when type == typeof(global::Nami.Api.Contracts.Tools.SessionDetail) => "Tools.SessionDetail",
         _ when type == typeof(global::Nami.Api.Contracts.Tools.SessionsGetInput) => "Tools.SessionsGetInput",
@@ -140,11 +142,11 @@ public static class ContractTypes
         "Common.AttributeIntValue" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Common.AttributeIntValue))!,
         "Common.AttributeKeyValueListValue" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Common.AttributeKeyValueListValue))!,
         "Common.AttributeObjectValue" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Common.AttributeObjectValue))!,
-        "Common.Attributes" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Common.Attributes))!,
         "Common.AttributeValue" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Common.AttributeValue))!,
         "Common.EntityRef" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Common.EntityRef))!,
         "Common.Freshness" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Common.Freshness))!,
         "Common.InstrumentationScope" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Common.InstrumentationScope))!,
+        "Common.ScopeOmission" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Common.ScopeOmission))!,
         "Common.ToolError" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Common.ToolError))!,
         "Common.ToolReadInput" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Common.ToolReadInput))!,
         "Common.ToolResult" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Common.ToolResult))!,
@@ -157,10 +159,8 @@ public static class ContractTypes
         "Health.HealthCheckEntry" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Health.HealthCheckEntry))!,
         "Health.HealthReport" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Health.HealthReport))!,
         "Health.HealthStatus" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Health.HealthStatus))!,
-        "OTel.Enums.SeverityNumber" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.OTel.Enums.SeverityNumber))!,
         "OTel.Enums.SpanKind" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.OTel.Enums.SpanKind))!,
         "OTel.Enums.SpanStatusCode" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.OTel.Enums.SpanStatusCode))!,
-        "OTel.Logs.LogRecord" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.OTel.Logs.LogRecord))!,
         "OTel.Metrics.MetricExemplar" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.OTel.Metrics.MetricExemplar))!,
         "OTel.Metrics.MetricExponentialBuckets" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.OTel.Metrics.MetricExponentialBuckets))!,
         "OTel.Metrics.MetricExponentialHistogramPointData" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.OTel.Metrics.MetricExponentialHistogramPointData))!,
@@ -171,6 +171,11 @@ public static class ContractTypes
         "OTel.Metrics.MetricQuantileValue" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.OTel.Metrics.MetricQuantileValue))!,
         "OTel.Metrics.MetricSummaryPointData" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.OTel.Metrics.MetricSummaryPointData))!,
         "OTel.Resource.Resource" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.OTel.Resource.Resource))!,
+        "OTel.Resource.ResourceOmission" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.OTel.Resource.ResourceOmission))!,
+        "OTel.Traces.ConventionStatus" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.OTel.Traces.ConventionStatus))!,
+        "OTel.Traces.ConventionStatusOmission" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.OTel.Traces.ConventionStatusOmission))!,
+        "OTel.Traces.OutdatedKey" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.OTel.Traces.OutdatedKey))!,
+        "OTel.Traces.RootSpan" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.OTel.Traces.RootSpan))!,
         "OTel.Traces.Span" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.OTel.Traces.Span))!,
         "OTel.Traces.SpanEvent" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.OTel.Traces.SpanEvent))!,
         "OTel.Traces.SpanLink" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.OTel.Traces.SpanLink))!,
@@ -213,7 +218,6 @@ public static class ContractTypes
         "Tools.ProjectedSourceStatus" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.ProjectedSourceStatus))!,
         "Tools.ProjectedTrace" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.ProjectedTrace))!,
         "Tools.ServiceCoverage" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.ServiceCoverage))!,
-        "Tools.SessionCommand" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.SessionCommand))!,
         "Tools.SessionCommit" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.SessionCommit))!,
         "Tools.SessionDetail" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.SessionDetail))!,
         "Tools.SessionsGetInput" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.SessionsGetInput))!,
@@ -249,11 +253,11 @@ public static class ContractTypes
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Common.AttributeIntValue))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Common.AttributeKeyValueListValue))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Common.AttributeObjectValue))]
-[JsonSerializable(typeof(global::Nami.Api.Contracts.Common.Attributes))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Common.AttributeValue))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Common.EntityRef))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Common.Freshness))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Common.InstrumentationScope))]
+[JsonSerializable(typeof(global::Nami.Api.Contracts.Common.ScopeOmission))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Common.ToolError))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Common.ToolReadInput))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Common.ToolResult))]
@@ -266,10 +270,8 @@ public static class ContractTypes
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Health.HealthCheckEntry))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Health.HealthReport))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Health.HealthStatus))]
-[JsonSerializable(typeof(global::Nami.Api.Contracts.OTel.Enums.SeverityNumber))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.OTel.Enums.SpanKind))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.OTel.Enums.SpanStatusCode))]
-[JsonSerializable(typeof(global::Nami.Api.Contracts.OTel.Logs.LogRecord))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.OTel.Metrics.MetricExemplar))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.OTel.Metrics.MetricExponentialBuckets))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.OTel.Metrics.MetricExponentialHistogramPointData))]
@@ -280,6 +282,11 @@ public static class ContractTypes
 [JsonSerializable(typeof(global::Nami.Api.Contracts.OTel.Metrics.MetricQuantileValue))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.OTel.Metrics.MetricSummaryPointData))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.OTel.Resource.Resource))]
+[JsonSerializable(typeof(global::Nami.Api.Contracts.OTel.Resource.ResourceOmission))]
+[JsonSerializable(typeof(global::Nami.Api.Contracts.OTel.Traces.ConventionStatus))]
+[JsonSerializable(typeof(global::Nami.Api.Contracts.OTel.Traces.ConventionStatusOmission))]
+[JsonSerializable(typeof(global::Nami.Api.Contracts.OTel.Traces.OutdatedKey))]
+[JsonSerializable(typeof(global::Nami.Api.Contracts.OTel.Traces.RootSpan))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.OTel.Traces.Span))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.OTel.Traces.SpanEvent))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.OTel.Traces.SpanLink))]
@@ -322,7 +329,6 @@ public static class ContractTypes
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.ProjectedSourceStatus))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.ProjectedTrace))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.ServiceCoverage))]
-[JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.SessionCommand))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.SessionCommit))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.SessionDetail))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.SessionsGetInput))]
