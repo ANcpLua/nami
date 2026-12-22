@@ -30,6 +30,11 @@ const page = (title: string, body: string) => html(200, title, `${body}
 <nav><a href="/">Start</a> <a href="/project">Your project</a> <a href="/privacy">Privacy</a> <a href="/support">Support</a> ${link(SOURCE, "Source code")}</nav>
 `, { "Cache-Control": "public, max-age=300" });
 
+/** When nami deletes a project by itself: the rule of HostedRules.IsExpired in words, the same on every page. */
+export const whenAProjectGoes = ({ idleDays, unusedDays, sendingDays }: HostedLimits) =>
+  `nami deletes a project ${idleDays} days after the day it was last used. Asking with the read key is use, and so is sending with the other key, also when nami refuses what is sent.
+But sending alone keeps a project for at most ${sendingDays} days after the day somebody last asked, or after its creation if nobody ever did. A project that was never used goes ${unusedDays} days after its creation.`;
+
 /** The three questions the sample project answers; the directory's form names the same (docs/directory-submission.md). */
 export const QUESTIONS = [
   "Which errors did the shop have in the last 24 hours, and what caused them?",
@@ -125,8 +130,8 @@ ID, your email address, the ID of your organization, session IDs, models, tokens
 ${kept("The names of your programs", "Which programs sent something, when each last did, and the last description each sent of itself.", "to tell you what arrived and what did not.", "you delete the project, or nami does.")}
 ${kept("The time of a question", "When Claude looked something up, and which programs had sent something by then. Not the question and not the answer.", "so that the next page of a long answer fits the first.",
     "30 minutes later. It is removed with the next question, or when nami looks for expired records.")}
-${kept("Your project", "A random ID, a fingerprint (SHA-256) of each of its two keys, when it was created and last used, how much it sent this month, and when and why nami last refused its telemetry.", "to open the project for whoever has the key, and to hold its limits.",
-    `you delete the project. nami deletes it by itself after ${limits.idleDays} days without use, or after ${limits.unusedDays} days if it was never used.`)}
+${kept("Your project", "A random ID, a fingerprint (SHA-256) of each of its two keys, when it was created, the day somebody last asked about it, the day something was last sent to it, how much it sent this month, and when and why nami last refused its telemetry.", "to open the project for whoever has the key, to hold its limits, and to see when nobody uses it any more.",
+    `you delete the project, or nobody uses it any more. ${whenAProjectGoes(limits)}`)}
 ${kept("Claude’s connection to your project", "Which project it may read, the name of the program and the address it is sent back to after the sign-in, fingerprints of its sign-in code and tokens, one encrypted answer that is given again if it got lost on the way, and when the connection ends.", "so that Claude does not have to ask you for the key each time.",
     `30 days without use, or until you sign out in Claude Code or delete the project. When nami or ${who} deletes the project, the connection opens nothing from then on, and what is left of it goes when Claude next calls nami, or 30 days after its last use.`)}
 ${kept("Your IP address, for a short time and only in memory", "nami remembers it when you create a project, open the sample or type a wrong key, and never writes it to disk. Of an IPv6 address it remembers the first half. The company that runs the server keeps records of its own, <a href='#server'>below</a>.", "to stop people who create projects in bulk or guess keys.",
@@ -157,7 +162,7 @@ the IDs of projects when the storage is full. nami writes no key, no telemetry, 
 <h2>How to delete</h2>
 <ul>
 <li><b>Everything at once:</b> open <a href="/project">Your project</a>, type the read key and press “Delete the project and everything in it”. The telemetry, the keys and Claude’s access are gone.</li>
-<li><b>By waiting:</b> records go after ${limits.days} days, a project nobody uses after ${limits.idleDays} days.</li>
+<li><b>By waiting:</b> records go after ${limits.days} days, and a project that nobody uses goes by itself too (“Your project” above says when).</li>
 <li><b>Only Claude’s access:</b> in Claude Code, sign out of nami (<code>claude mcp logout nami</code>). In the Claude app, remove the connector; nami forgets the connection at the latest 30 days after its last use.</li>
 </ul>
 <p>Two things a deletion does not reach at once. The database marks what was deleted as free space and writes over it later; until then somebody who has the disk itself could find remains.
@@ -205,7 +210,7 @@ function support(site: Site): Response {
 <p>A project takes ${number(limits.records)} records or ${number(limits.megabytes)} MB a month, and it can ask only so much in an hour. The message says when it goes on. If you need more, ${link(`${SOURCE}#readme`, "run your own copy")}: it is free and has none of these limits.</p>
 
 <h2>I lost my read key</h2>
-<p>Nobody can give it back, because nami does not have it. Create a new project and use its keys. The old project is deleted by itself ${limits.idleDays} days after it was last used, or after ${limits.unusedDays} if it never was.</p>
+<p>Nobody can give it back, because nami does not have it. Create a new project and use its keys. The old one goes by itself, sooner if you stop the programs that send to it. ${whenAProjectGoes(limits)}</p>
 
 <h2>Somebody else has my read key</h2>
 <p>Open <a href="/project">Your project</a> and delete the project; that ends every access at once. Then create a new one. A project cannot get a new key.</p>

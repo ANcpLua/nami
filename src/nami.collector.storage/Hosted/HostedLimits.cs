@@ -29,4 +29,7 @@ internal static class HostedLimits
 
     /// <summary>A project nobody ever used is deleted after this many days.</summary>
     internal const int UnusedDays = 7;
+
+    /// <summary>Sending alone keeps a project for this many days after somebody last asked: a forgotten program sends for ever.</summary>
+    internal const int SendingDays = 90;
 }

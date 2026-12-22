@@ -81,7 +81,8 @@ those first three 38,930, below the 40,000 a project may send; a copy with a low
 the first day, and after a copy was off, it names the moment nami filled the gap; the requests carry the right times.
 
 Nobody is shown a key of the project, so nobody can delete it or send to it; nami derives both from the secret of the
-sign-ins and makes the project again if it is gone. It may have 10,000 sign-ins at once, about 10 MB, the least recently used go first,
+sign-ins and makes the project again if it is gone. It looks for it once a minute with the read key, so the sample counts as
+[used](#when-a-project-goes) on every day the copy runs. It may have 10,000 sign-ins at once, about 10 MB, the least recently used go first,
 and one caller opens it 30 times a day. All who look at it share the calls of one project (below): 200 units at once, then 60 an hour.
 
 ## Limits
@@ -102,7 +103,7 @@ defaults come from [what was measured](#what-it-costs).
 | Time of one call | 10 seconds | `NAMI_HOSTED_CALL_SECONDS` | `limit_reached`: ask for less |
 | Projects one caller creates in a day | 5 | none | the page says so, `429` |
 | Projects the copy creates in a day; holds in all | 100; 5,000 | `NAMI_HOSTED_PROJECTS_PER_DAY`, `NAMI_HOSTED_PROJECTS` | the page says so, `503` |
-| A project nobody uses | deleted after 30 days, after 7 if it was never used | `NAMI_HOSTED_IDLE_DAYS` | its keys are unknown |
+| A project nobody uses ([when it goes](#when-a-project-goes)) | deleted after 30 days; after 7 if it was never used; after 90 without the read key if a program still sends | `NAMI_HOSTED_IDLE_DAYS` (30; a value below 7 lowers the 7, one above 90 raises the 90) | its keys are unknown |
 | The store of the copy | 4,000 MB in use, or less than 256 MiB free on the volume | `NAMI_HOSTED_STORE_MB` | `403`: the copy is full |
 | Processor time of the copy | 15 % of one core on average, an hour saved up | `NAMI_HOSTED_CPU_PERCENT` | `429`, `limit_reached` |
 | Tool answers of the copy in a day | 500 MB | `NAMI_HOSTED_ANSWER_MB_PER_DAY` | `limit_reached` |
@@ -139,6 +140,32 @@ is promised is that nothing is kept past its time, and a stranger could make a t
 **The operator sees a full copy in the log**, with the ids of the five projects that sent most, and deletes projects with
 `NAMI_HOSTED_REMOVE=<ids>` at the next start. A project's id is on the page that shows its keys and opens nothing.
 
+## When a project goes
+
+Alexander's sentence of 2026-12-22: "nie etwas löschen das benutzt ist", never delete anything that is in use. A deleted project does
+not come back, so the rule leans towards keeping. Its numbers are a proposal of the agents, 30 and 7 days from before that sentence and
+90 days since; Alexander may still change them.
+
+| Last use | nami deletes the project |
+| --- | --- |
+| Somebody came with the read key: a question, a sign-in, any other request to `/mcp` | 30 days after the end of that day (`NAMI_HOSTED_IDLE_DAYS`) |
+| A program came with the sending key, whether nami took the export or refused it | 30 days after the end of that day as well, but at most 90 days after the end of the day on which the read key last came, or after the creation if it never did (`HostedLimits.SendingDays`) |
+| None | 7 days after its creation (`HostedLimits.UnusedDays`) |
+
+The later of the first two counts. The key decides which it is, not the address: a program that sends with the read key by mistake is
+refused, and counts as somebody who asks. So a project whose month is spent stays while its program goes on sending into the refusals, and a
+forgotten program does not keep one for ever. With `NAMI_HOSTED_IDLE_DAYS` below 7 the 7 days become as short as it, and above 90 the 90
+days as long.
+
+**Days, not seconds.** nami stores for each project the day (UTC) on which each of its keys last came, and counts from the end of
+that day. The first use of a day is written before it is answered; another one on that day changes nothing. So a stop, also a
+hard one, does not forget a use, and each key costs a project one write a day, not one for each request. The price is that a project
+stays up to a day longer than 30 times 24 hours. If that write fails, nami logs it, answers all the same, and the hourly round stores it.
+
+**A use and the round cannot both win.** Each takes the project's count and replaces it whole, and the slower of two decides again on what
+the faster one left. The round decides about a project when its turn comes, not once for all at its start. After a use of the read
+key it leaves the project alone; once the deletion has begun, both keys open nothing. Deleting by the read key is not bound by any of this.
+
 ## What nami keeps about a person
 
 This is the whole list; the privacy page (`src/nami.mcp/src/hosted/site.ts`) is written from it, and a change here changes the page and its date. "Kept" means on the volume unless it says otherwise.
@@ -148,7 +175,7 @@ This is the whole list; the privacy page (`src/nami.mcp/src/hosted/site.ts`) is 
 | **The telemetry a person's programs send**: log records, spans, metrics, and the resource that describes the sender, as sent. With Claude Code that includes an account id, an email address, the organization's id, session ids, models, tokens, cost and tool names, and prompts (`OTEL_LOG_USER_PROMPTS`) or commands and file names (`OTEL_LOG_TOOL_DETAILS`) if its user switched those on. Credentials nami recognizes are replaced before they are stored | To answer the person's questions through Claude | 14 days after the time it carries (`NAMI_RETENTION_DAYS`), a log record at the latest 14 days after it arrived; checked every hour. nami takes nothing that is dated more than 5 minutes ahead (`NAMI_INGEST_MAX_FUTURE_CLOCK_SKEW_SECONDS`), so with the defaults nothing stays longer than 14 days, 5 minutes and the hour. Or the project's deletion |
 | The names of the services that sent, when each last did, and the last resource of each | To say what arrived and what did not | The project's deletion |
 | For each question, a note of when it was asked and which services had sent by then; not the question and not the answer | So that later pages answer from the same state | 30 minutes, then with the next question or the hourly round |
-| The project: an id made at random, the SHA-256 of its two keys, when it was created and last used, records and bytes of the month, and the start, the end and the reason of the latest time nami refused its telemetry | To open the project and to hold its limits | Its deletion: at once by its read key; by itself after 30 days without use, 7 if it was never used, checked every hour; or by the operator at a start |
+| The project: an id made at random, the SHA-256 of its two keys, when it was created, the days (UTC) on which somebody last came with each key, records and bytes of the month, and the start, the end and the reason of the latest time nami refused its telemetry | To open the project and to hold its limits | Its deletion: at once by its read key; by itself when nobody uses it any more ([when a project goes](#when-a-project-goes)), checked every hour; or by the operator at a start |
 | Each connection of Claude, to the sample too: which project (by the key's hash), which program (Claude's document, or the name and return address a program registered), the return address, SHA-256 of its code and tokens, one answer encrypted with a token nami does not have, and when it ends | To let Claude in without the key | 30 days without use, `claude mcp logout`, or the project's deletion with its read key; at most 20 for a project, 10,000 for the sample. When nami or the operator deletes the project, its connections open nothing from then on, and their rows go when Claude next calls `/mcp`, or 30 days after it last renewed its tokens |
 | **In memory only:** the caller's IP address (of IPv6 the first half), with a count, when somebody types a wrong key, creates a project or opens the sample | To stop guessing and bulk creation | 15 minutes after the first wrong key; 24 hours after the first project or look at the sample; removed within the hour after that, or with a restart |
 | nami's own log: an export nami could not read or store, or that was too large, and a failed question, each by the type of the error and its place in the code (an export over a limit of the project is not logged); a sign-in ended because its code or token came twice; a full store with project ids; and faults of nami itself (the database, the hourly round, the store of the sign-ins, the sample, the engine, the transport) with the message of the error | To run the copy | The host's rule. nami writes no address, key, telemetry or question into it; the message of a fault comes from the database or the runtime |
@@ -260,10 +287,11 @@ many calls of the same project run.
 - `SampleShopTests` tells forty days of the sample: its records below the month's limit, the whole story in any 24 hours, and every
   piece told once, also after nami refused it or was off.
 - `HostedRulesTests` holds each limit as the pure function it is in `HostedRules.cs`, without a store and without a clock: the last
-  tick of a month, which refusal comes first, when a gap begins and ends, the units of calls and exports, when a project expires,
-  when the store is full. `Allowance` and `Turns` are tested there too.
-- `HostedProjectsTests` turns the clock over a real store: the month, unused projects, a deletion that a stop interrupted, every table empty
-  after a deletion, the month's bytes, the services, the ceiling of the store, the share of processor time.
+  tick of a month, which refusal comes first, when a gap begins and ends, the units of calls and exports, when a project expires, one second before and at each deadline,
+  that the first one holds when a use and a deletion of a project fall into each other, when the store is full. `Allowance` and `Turns` are tested there too.
+- `HostedProjectsTests` turns the clock over a real store: the month, unused projects, a project that is refused every day for a month, a
+  forgotten program for 90 days, a use while the round deletes another project, a use right before a stop, the writes of a day, a deletion that
+  a stop interrupted, every table empty after a deletion, the month's bytes, the services, the ceiling of the store, the share of processor time.
 - Without a test of their own: the 10 seconds of a call, the 8 MiB of an export in this mode (the bound itself is tested in
   `StoredSizeBoundTests`), and the limit of the heap, which `hosted_cost.py` met five times without the engine ending.
 - `SignInClockTests` covers the 20 sign-ins of a project and that addresses are forgotten.

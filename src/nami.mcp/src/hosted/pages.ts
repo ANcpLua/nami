@@ -1,6 +1,6 @@
 import { escaped, html } from "../sign-in/page.js";
 import type { NewProject } from "./projects.js";
-import type { Site } from "./site.js";
+import { whenAProjectGoes, type Site } from "./site.js";
 
 const number = (value: number) => value.toLocaleString("en-US");
 
@@ -44,7 +44,7 @@ export function keysPage(site: Site, project: NewProject, goOn: string): Respons
 OTEL_EXPORTER_OTLP_ENDPOINT=${site.origin}
 OTEL_EXPORTER_OTLP_HEADERS=x-otlp-api-key=${project.ingestKey}`)}</pre>
 ${goOn}
-<p class="hint">nami deletes a project that nobody uses after ${site.limits.idleDays} days, and one that was never used after ${site.limits.unusedDays} days. To delete it yourself, with everything in it, open ${escaped(site.origin)}/project and type the read key.</p>
+<p class="hint">${whenAProjectGoes(site.limits)} To delete it yourself, with everything in it, open ${escaped(site.origin)}/project and type the read key.</p>
 `);
 }
 

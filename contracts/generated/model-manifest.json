@@ -2846,12 +2846,22 @@
         }
       },
       {
-        "code": "lastUsedUnixNano",
-        "json": "lastUsedUnixNano",
+        "code": "lastAskedDay",
+        "json": "lastAskedDay",
         "optional": false,
         "nullable": false,
         "column": {
           "order": 4,
+          "merge": "replace"
+        }
+      },
+      {
+        "code": "lastSentDay",
+        "json": "lastSentDay",
+        "optional": false,
+        "nullable": false,
+        "column": {
+          "order": 5,
           "merge": "replace"
         }
       },
@@ -2861,7 +2871,7 @@
         "optional": false,
         "nullable": false,
         "column": {
-          "order": 5,
+          "order": 6,
           "merge": "replace"
         }
       },
@@ -2871,7 +2881,7 @@
         "optional": false,
         "nullable": false,
         "column": {
-          "order": 6,
+          "order": 7,
           "merge": "replace"
         }
       },
@@ -2881,7 +2891,7 @@
         "optional": false,
         "nullable": false,
         "column": {
-          "order": 7,
+          "order": 8,
           "merge": "replace"
         }
       },
@@ -2891,7 +2901,7 @@
         "optional": false,
         "nullable": false,
         "column": {
-          "order": 8,
+          "order": 9,
           "merge": "replace"
         }
       },
@@ -2901,7 +2911,7 @@
         "optional": false,
         "nullable": false,
         "column": {
-          "order": 9,
+          "order": 10,
           "merge": "replace"
         }
       },
@@ -2911,7 +2921,7 @@
         "optional": false,
         "nullable": false,
         "column": {
-          "order": 10,
+          "order": 11,
           "merge": "replace"
         }
       },
@@ -2921,7 +2931,7 @@
         "optional": false,
         "nullable": false,
         "column": {
-          "order": 11,
+          "order": 12,
           "merge": "replace"
         }
       }

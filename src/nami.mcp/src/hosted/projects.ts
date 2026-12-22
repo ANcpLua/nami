@@ -5,8 +5,8 @@ import { EngineError, type Engine } from "../engine.js";
 /** What nami holds a project to, as the engine reported it at its start; the pages say it before anybody agrees. */
 export interface HostedLimits {
   readonly records: number; readonly megabytes: number; readonly days: number; readonly requestBytes: number;
-  /** Days without use after which a project is deleted, and the same for one that was never used. */
-  readonly idleDays: number; readonly unusedDays: number;
+  /** Days without use after which a project is deleted, the same for one that was never used, and the most that sending alone keeps one. */
+  readonly idleDays: number; readonly unusedDays: number; readonly sendingDays: number;
   /** Minutes between two rounds in which nami deletes what is over. */
   readonly roundMinutes: number;
 }

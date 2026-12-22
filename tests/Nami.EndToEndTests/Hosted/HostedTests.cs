@@ -242,7 +242,7 @@ public sealed partial class HostedTests(TestContext context)
         Assert.Contains(Public + "/mcp", pages["/"]);
         Assert.Contains("12,345 records", pages["/"]);
         // The policy states the settings of this copy, not the defaults, and who answers for it.
-        foreach (var said in (string[])["9 days", "after 21 days without use", "7 days if it was never used", Operator, "mailto:" + Contact, "Amsterdam", "Datenschutzbehörde", "Last changed on"])
+        foreach (var said in (string[])["9 days", "a project 21 days after the day it was last used", "at most 90 days after the day somebody last asked", "goes 7 days after its creation", Operator, "mailto:" + Contact, "Amsterdam", "Datenschutzbehörde", "Last changed on"])
             Assert.Contains(said, pages["/privacy"]);
         Assert.Contains("github.com/ANcpLua/nami/issues", pages["/support"]);
         Assert.Contains("mailto:" + Contact, pages["/support"]);

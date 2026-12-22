@@ -84,7 +84,8 @@ internal sealed partial class DuckDbStore
             ReadKeyHash = readKeyHash,
             IngestKeyHash = ingestKeyHash,
             CreatedUnixNano = now.UnixNano,
-            LastUsedUnixNano = now.UnixNano,
+            LastAskedDay = 0,
+            LastSentDay = 0,
             UsageMonth = 0,
             MonthRecords = 0,
             MonthBytes = 0,
@@ -100,6 +101,33 @@ internal sealed partial class DuckDbStore
         }, ct: ct).ConfigureAwait(false);
         projects.Add(project);
         return (project, null);
+    }
+
+    /// <summary>
+    ///     The project a key opens, by the key's hash; null for an unknown key and for a project that is being deleted. This is
+    ///     a use of the project. The first of a day is stored before it is answered, so that a stop does not forget it, and is
+    ///     not the caller's to cancel: they came.
+    /// </summary>
+    public async ValueTask<ProjectKey?> OpenProjectAsync(string keyHash)
+    {
+        if (Projects is not { } projects || projects.Open(keyHash, out var isNews) is not { } key) return null;
+        if (!isNews) return key;
+        try
+        {
+            await ExecutePriorityWriteAsync<int>((connection, _) =>
+            {
+                // A deletion that began meanwhile stores the row itself, and one that is over must not get it back.
+                if (key.Project.Row is { Deleting: 0 } row) StoreProject(connection, null, row);
+                return new ValueTask<int>(0);
+            }).ConfigureAwait(false);
+        }
+        catch (Exception error) when (error is not (OperationCanceledException or ObjectDisposedException))
+        {
+            // Memory knows of the use, and the hourly round stores it. What they came for may still work, as reads do without a writer.
+            DuckDbStoreLog.ProjectUseNotStored(_logger, error);
+        }
+
+        return key;
     }
 
     /// <summary>
@@ -131,9 +159,16 @@ internal sealed partial class DuckDbStore
     public async Task<int> SweepProjectsAsync(CancellationToken ct = default)
     {
         if (Projects is not { } projects) return 0;
-        var expired = projects.Expired();
-        foreach (var project in expired) await DeleteProjectAsync(project, ct).ConfigureAwait(false);
-        if (expired.Count > 0) await CheckpointAsync(ct).ConfigureAwait(false);
+        var deleted = 0;
+        foreach (var project in projects.All)
+        {
+            // Decided when its turn comes: somebody may have come back while the round deleted another one.
+            if (!projects.Ends(project)) continue;
+            await DeleteProjectAsync(project, ct).ConfigureAwait(false);
+            deleted++;
+        }
+
+        if (deleted > 0) await CheckpointAsync(ct).ConfigureAwait(false);
         await ExecuteMaintenanceWriteAsync((connection, _) =>
         {
             foreach (var project in projects.All)
@@ -141,7 +176,7 @@ internal sealed partial class DuckDbStore
             LookAtTheStore(connection, null, projects);
             return new ValueTask<int>(0);
         }, ct).ConfigureAwait(false);
-        return expired.Count;
+        return deleted;
     }
 
     /// <summary>

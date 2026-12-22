@@ -625,31 +625,38 @@ model ProjectRow {
   @duckDbColumn(#{ order: 3 })
   createdUnixNano: uint64;
 
-  /** The last export nami took or tool call it answered; written with an export and by the hourly sweep. */
+  /**
+   * The day (UTC, counted from 1970-01-01) on which somebody last came with the read key; 0 when nobody ever did.
+   * A day and not a time: one write a day is then enough, and a stop forgets no use.
+   */
   @duckDbColumn(#{ order: 4, merge: "replace" })
-  lastUsedUnixNano: uint64;
+  lastAskedDay: int32;
+
+  /** The same for the sending key, whether nami took what was sent or refused it. */
+  @duckDbColumn(#{ order: 5, merge: "replace" })
+  lastSentDay: int32;
 
   /** The calendar month the two counts below belong to, as year times 12 plus month. */
-  @duckDbColumn(#{ order: 5, merge: "replace" })
+  @duckDbColumn(#{ order: 6, merge: "replace" })
   usageMonth: int32;
 
-  @duckDbColumn(#{ order: 6, merge: "replace" })
+  @duckDbColumn(#{ order: 7, merge: "replace" })
   monthRecords: int64;
 
-  @duckDbColumn(#{ order: 7, merge: "replace" })
+  @duckDbColumn(#{ order: 8, merge: "replace" })
   monthBytes: int64;
 
   /** The latest stretch of refused exports: its start, its end (0 while it lasts) and the reason. */
-  @duckDbColumn(#{ order: 8, merge: "replace" })
+  @duckDbColumn(#{ order: 9, merge: "replace" })
   refusedFromUnixNano: uint64;
 
-  @duckDbColumn(#{ order: 9, merge: "replace" })
+  @duckDbColumn(#{ order: 10, merge: "replace" })
   refusedUntilUnixNano: uint64;
 
-  @duckDbColumn(#{ order: 10, merge: "replace" })
+  @duckDbColumn(#{ order: 11, merge: "replace" })
   refusedReason: string;
 
   /** 1 from the moment its deletion was asked for: its keys open nothing, and a restart goes on deleting. */
-  @duckDbColumn(#{ order: 11, merge: "replace" })
+  @duckDbColumn(#{ order: 12, merge: "replace" })
   deleting: uint8;
 }

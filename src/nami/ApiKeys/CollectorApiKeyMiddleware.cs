@@ -31,7 +31,7 @@ internal sealed class CollectorApiKeyMiddleware(
         }
 
         var supplied = context.Request.Headers[OtlpConstants.ApiKeyHeaderName].FirstOrDefault();
-        var credential = OtlpApiKeyValidator.Resolve(supplied, options, store.Projects);
+        var credential = await OtlpApiKeyValidator.ResolveAsync(supplied, options, store).ConfigureAwait(false);
         if (credential is null && context.Connection.RemoteIpAddress is { } remote &&
             IPAddress.IsLoopback(remote) && selfTelemetry.Matches(supplied))
             credential = new ProjectApiKey(NamiTelemetry.ServiceName, supplied!, ApiKeyRoles.Ingest);

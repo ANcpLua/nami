@@ -400,7 +400,7 @@
   "model": "Engine.accept .req _ _ true (add; a repeated id is refused: Engine.refuse)"
  },
  "src/nami/Hosting/EngineProtocol.cs|Execute|pending|1": {
-  "memberHash": "704f16eea4b9c440",
+  "memberHash": "f6191d920c25bae9",
   "line": 298,
   "model": "Engine.step .drop (a call cancelled through _lifetime); no effect after Reply or a cancel frame removed the entry"
  },
@@ -420,12 +420,12 @@
   "model": "Engine.cancelAll (finally)"
  },
  "src/nami/Hosting/EngineProtocol.cs|Execute|worker|1": {
-  "memberHash": "704f16eea4b9c440",
+  "memberHash": "f6191d920c25bae9",
   "line": 209,
   "model": "Engine.step .enter and .unwindEnter"
  },
  "src/nami/Hosting/EngineProtocol.cs|Execute|worker|2": {
-  "memberHash": "704f16eea4b9c440",
+  "memberHash": "f6191d920c25bae9",
   "line": 295,
   "model": "Engine.step .drop and .unwind true (busy - 1)"
  },
@@ -485,22 +485,22 @@
   "model": "Engine.step .respond"
  },
  "src/nami/Hosting/EngineProtocol.cs|Execute|reply|1": {
-  "memberHash": "704f16eea4b9c440",
+  "memberHash": "f6191d920c25bae9",
   "line": 220,
   "model": "Engine.step .respond"
  },
  "src/nami/Hosting/EngineProtocol.cs|Execute|reply|2": {
-  "memberHash": "704f16eea4b9c440",
+  "memberHash": "f6191d920c25bae9",
   "line": 227,
   "model": "Engine.step .respond"
  },
  "src/nami/Hosting/EngineProtocol.cs|Execute|reply|3": {
-  "memberHash": "704f16eea4b9c440",
+  "memberHash": "f6191d920c25bae9",
   "line": 233,
   "model": "Engine.step .respond"
  },
  "src/nami/Hosting/EngineProtocol.cs|Execute|reply|4": {
-  "memberHash": "704f16eea4b9c440",
+  "memberHash": "f6191d920c25bae9",
   "line": 266,
   "model": "Engine.step .respond"
  },
@@ -560,7 +560,7 @@
   "model": "Engine.step .stop"
  },
  "src/nami/Hosting/EngineProtocol.cs|Execute|catchCancel|1": {
-  "memberHash": "704f16eea4b9c440",
+  "memberHash": "f6191d920c25bae9",
   "line": 268,
   "model": "Engine.step .drop, and .unwind for a task whose entry a cancel frame removed"
  },
@@ -590,17 +590,17 @@
   "model": "after Host.step .data has settled the entry: the caller of a project command gets a result outside its shape, no protocol state"
  },
  "src/nami/Hosting/EngineProtocol.cs|Execute|reply|5": {
-  "memberHash": "704f16eea4b9c440",
+  "memberHash": "f6191d920c25bae9",
   "line": 270,
   "model": "Engine.step .respond"
  },
  "src/nami/Hosting/EngineProtocol.cs|Execute|reply|6": {
-  "memberHash": "704f16eea4b9c440",
+  "memberHash": "f6191d920c25bae9",
   "line": 289,
   "model": "Engine.step .respond"
  },
  "src/nami/Hosting/EngineProtocol.cs|Execute|catchCancel|2": {
-  "memberHash": "704f16eea4b9c440",
+  "memberHash": "f6191d920c25bae9",
   "line": 281,
   "model": "Engine.step .respond: the deadline of a hosted call ended its tool, and the call is answered like any other; a cancel of the call itself goes on to the catch below"
  }

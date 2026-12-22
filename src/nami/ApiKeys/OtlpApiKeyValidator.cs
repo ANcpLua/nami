@@ -13,15 +13,15 @@ internal static class OtlpApiKeyValidator
     /// <summary>The longest key anybody has: a longer one is not worth its hash.</summary>
     private const int LongestKey = 256;
 
-    public static ProjectApiKey? Resolve(string? candidate, OtlpApiKeyOptions options, HostedProjects? hosted) =>
+    public static async ValueTask<ProjectApiKey?> ResolveAsync(string? candidate, OtlpApiKeyOptions options, INamiStore store) =>
         Resolve(candidate, options) ??
-        (hosted is not null && candidate is { Length: > 0 and <= LongestKey }
-            ? ResolveHash(HostedProjects.Hash(candidate), hosted)
+        (store.Projects is not null && candidate is { Length: > 0 and <= LongestKey }
+            ? await ResolveHashAsync(HostedProjects.Hash(candidate), store).ConfigureAwait(false)
             : null);
 
     /// <summary>The project a key's hash opens. Only the supervising host can present a hash; no request can.</summary>
-    public static ProjectApiKey? ResolveHash(string keyHash, HostedProjects hosted) =>
-        hosted.Open(keyHash) is { } opened
+    public static async ValueTask<ProjectApiKey?> ResolveHashAsync(string keyHash, INamiStore store) =>
+        await store.OpenProjectAsync(keyHash).ConfigureAwait(false) is { } opened
             ? new ProjectApiKey(opened.Project.Id, "", opened.Reads ? ApiKeyRoles.Read : ApiKeyRoles.Ingest)
             : null;
 

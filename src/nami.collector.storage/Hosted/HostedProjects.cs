@@ -56,9 +56,23 @@ internal sealed class HostedProjects
 
     internal HostedProject? Find(string projectId) => _projects.GetValueOrDefault(projectId);
 
-    /// <summary>The project a key opens, by the key's hash; null for an unknown key and for a project that is being deleted.</summary>
-    internal ProjectKey? Open(string keyHash) =>
-        _keys.TryGetValue(keyHash, out var key) && !key.Project.IsDeleting ? key : null;
+    /// <summary>
+    ///     The project a key opens, by the key's hash; null for an unknown key and for a project that is being deleted. Whoever
+    ///     comes with a key uses the project, and <see cref="Ends" /> decides on what this left.
+    /// </summary>
+    /// <param name="keyHash">The SHA-256 of the key in hex.</param>
+    /// <param name="isNews">Whether the store does not know of this use yet: <see cref="DuckDbStore.OpenProjectAsync" /> tells it.</param>
+    internal ProjectKey? Open(string keyHash, out bool isNews)
+    {
+        var now = Now;
+        var used = _keys.TryGetValue(keyHash, out var key) ? key.Project.TryChange(count => HostedRules.Used(count, key.Reads, now)) : null;
+        isNews = used is true;
+        return used is null ? null : key;
+    }
+
+    /// <summary>The project of a read key that is there to be deleted, which is no use of it.</summary>
+    internal HostedProject? FindByReadKey(string keyHash) =>
+        _keys.TryGetValue(keyHash, out var key) && key is { Reads: true, Project.IsDeleting: false } ? key.Project : null;
 
     internal void Add(HostedProject project)
     {
@@ -141,14 +155,17 @@ internal sealed class HostedProjects
         project.Change(count => HostedRules.Exported(count, bytes, now));
     }
 
-    /// <summary>The projects nobody used for as long as nami keeps one, and those whose deletion a stop interrupted.</summary>
-    internal List<HostedProject> Expired()
+    /// <summary>
+    ///     Begins the deletion of a project that nobody used for as long as nami keeps one, or whose deletion a stop
+    ///     interrupted; false when it stays.
+    /// </summary>
+    internal bool Ends(HostedProject project)
     {
         var now = Now;
-        return [.. _projects.Values.Where(project => HostedRules.IsExpired(Options, project.Row, now))];
+        return project.TryChange(count => HostedRules.Ended(Options, count, now)) is not null;
     }
 
-    // The hourly sweep stores the gap, as it stores when a project was last used.
+    // The hourly sweep stores the gap.
     private static void Note(HostedProject project, Refusal refusal, Moment now) =>
         project.Change(count => HostedRules.Refused(count, refusal, now));
 
