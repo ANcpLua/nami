@@ -250,7 +250,8 @@ geschrieben hat. Seit 2026-12-22 gilt das auch für die Projekte, die die Anwend
 
 - Jedes Projekt, in dem namis Analyzer läuft, `NamiExport` nicht `false` ist und das kein Testprojekt ohne
   `NamiExport=true` ist, bittet den Compiler um ein Fehlerprotokoll (`ErrorLog`, SARIF
-  2.1; nennt das Projekt selbst eines in seinem `obj`-Ordner, gilt dessen, auch im Standardformat SARIF 1.0). Es behält
+  2.1; nennt das Projekt selbst eines in seinem `obj`-Ordner, gilt dessen, auch im Standardformat SARIF 1.0; mit
+  einem außerhalb davon ist das Projekt `unknown`). Es behält
   das Protokoll zweimal in `obj`: eines zur Assembly dort, geschrieben nach jedem gelungenen Kompilieren, und eines zur
   Assembly im Ausgabeordner, geschrieben nach deren Kopie. Ein Kompilieren ohne den Analyzer entfernt beide.
 - Der Build der Anwendung fragt die referenzierten Projekte nach dem zweiten, und jedes antwortet auch für die, die es
