@@ -591,7 +591,7 @@ On 22 December 2026 against the published native binary in hosted mode on loopba
 | --- | --- | --- | --- |
 | Find out what broke | 10 | 25 s | Two separate problems. Six checkouts, 15:10 to 16:37 UTC, by order number: the call to the card gateway timed out after 4 s, `shop-payments` threw `System.TimeoutException` and answered 504, `shop-web` 502; why the gateway was silent, it said, is not in the data. And 31 price refreshes that miss product 118, still going on. |
 | Find out why something is slow | 14 | 33 s | 12 queries of 190 to 310 ms, 99 % of 3.3 s, against one of 33 ms; the switch to release `2026.12.21-1` between 06:49:52 and 07:02:14, the end with `-2`, whose commit it matched to the Claude Code session that made it. |
-| Look back at a Claude Code session | 2 | 8 s | 14 tool calls in 4 min 41 s, the full `dotnet test` that passed before the commit, 0.0112 USD with the tokens, and both failed commands with what followed each. It said that the output of the commands is not recorded. Asked again the same day, after the session got its run of every test and a claim said only what nami saw. |
+| Look back at a Claude Code session | 2 | 9 s | 14 tool calls in 4 min 41 s, the full `dotnet test` that passed before the commit, 0.0112 USD with the tokens, and both failed commands with what followed each. It said that the output of the commands is not recorded. This row is from a second try the same day, after the session got its run of every test. |
 
 Claude Haiku 5.5 answered all three rightly too, on an earlier state of the sample. All ten tools return something without a
 time being named except `sessions_search`, whose last hour is empty for most of the day; Claude asks it for days by itself.
