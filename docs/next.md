@@ -21,7 +21,7 @@ Every step below serves one of them. A change that serves none is not needed.
 Alexander calls all five impossible. One to four are work. Five is the hard one, and how an agent extends a hosted nami
 is not designed.
 
-## What nami is for, in Alexander's words (2026-12-16)
+## What nami is for, in Alexander's words (2026-12-16 and 2026-12-22)
 
 - "es gint nur ein ziel mach das es für agenten ein nützliches tool ist"
 - "Nami soll Agenten verlässliche, zusammenhängende und semantisch korrekte Beobachtungsdaten liefern – ohne dass die
@@ -30,6 +30,8 @@ is not designed.
   zugrunde liegende Spezifikation inzwischen geändert haben könnte."
 - nami should "instrument the correct tools when asked for information by given agent". Nothing is instrumented
   unasked; the request "kommt per tool über mcp".
+- "yup die message ist so einfach einfach das was euch am besten tut nicht 1000, 10 oder 100, oder?" (typed on
+  2026-12-22, about the number of tools), and right after: "wird sich auch auf lebenszeit nicht ändern"
 - The question that stood open for a year: automatic .NET instrumentation "without a CLR profiler, without runtime IL
   rewriting, and without depending on JIT-based interception, while still supporting NativeAOT".
 
@@ -283,7 +285,21 @@ Keep the three distribution paths separate so documentation, templates, and prod
    coverage gaps and names the minimal change while the agent or developer edits locally. Slice 1 shipped in PR #56
    (see "What works" above and [specs/agent-tools.md](specs/agent-tools.md)). Fork 4, Option B, the build's diagnostics
    over OTLP, shipped on 2026-12-21, and on 2026-12-22 the referenced projects and the trial on `ANcpLua/Paperless`
-   (under "What works"). Both items this step named as open are done.
+   (under "What works"). Both items this step had named as open until then are done.
+
+   Still open: Alexander's idea of a tool with small tools nested in it. Alexander named Datadog as the one product
+   that does this right (2026-12-16), and Datadog's documentation bears that out: one tool, `execute_code`, runs a
+   script that calls many small functions, and more than 40 toolsets keep the menu short (read 2026-12-22). An agent's
+   answer that denied it had been filed as Alexander's words and the idea as retired (corrected on 2026-12-22, see
+   [specs/agent-tools.md](specs/agent-tools.md#what-an-agent-wrote-about-datadogs-tools)).
+
+   How many tools nami has and what shape they take follows from what serves an agent best (Alexander's sentence of
+   2026-12-22 above), so measure before you design. Candidates are a tool that runs a script over small functions,
+   toolsets (planned past about 12 tools in [specs/agent-tools.md](specs/agent-tools.md), Fork 3A), both, or neither.
+   The model Claude Fable 5.2 suggested the measure in a chat with Alexander, who said "yup" to it the same day: wrong
+   picks, repeated calls and refusals per task. For a Claude Code session, `sessions_get` lists the tool calls in
+   order with their outcome, so repeated and failed calls can be counted today. Which pick was wrong and where one
+   task ends it doesn't say.
 2. ~~**A package, with a version between generator and library.**~~ Done on 2026-12-16 (local pack, not published to
    nuget.org yet): `Nami.Instrumentation` packs library, generator, `buildTransitive/Nami.Instrumentation.targets` and
    `README.md`; `samples/Nami.Uninstrumented` and the instrumentation tests consume the `.nupkg`; mismatched generator
