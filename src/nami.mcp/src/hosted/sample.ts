@@ -10,6 +10,8 @@ import { keyHash, type Projects } from "./projects.js";
  *   10:39  Somebody repairs that with Claude Code: a session of a few minutes, with a test that fails first, and a commit.
  *   12:00  That commit is deployed, and the order page is fast.
  *   15:00  For two hours the card gateway does not answer in time, and most checkouts fail.
+ *   Every 45 minutes one product has no price at the supplier: an error that is always there and harms nobody, as most shops
+ *   have one. So the last hour, which is what a tool looks at when nobody names a time, has an error in it as well.
  *
  * What happens at a moment follows from the moment alone, so nothing has to be kept but how far the story is told.
  */
@@ -101,7 +103,7 @@ function checkout(at: number): Told {
   const end = at + gateway + 40;
   return { spans: request.told, metrics: [], logs: [{ service: "shop-payments", version: version("shop-payments", at), scope: "Shop.Payments.ChargeEndpoint", record: {
     timeUnixNano: nanos(end), observedTimeUnixNano: nanos(end), severityNumber: fails ? 17 : 9, severityText: fails ? "Error" : "Information", traceId: request.trace, spanId: payments,
-    body: { stringValue: fails ? `Order ${order}: the card was not charged, the gateway timed out after 4 s` : `Order ${order}: the card was charged` }, attributes: attributes({ "order.id": order }) } }] };
+    body: { stringValue: fails ? `Order ${order}: the card was not charged, gateway timeout after 4 s` : `Order ${order}: the card was charged, the gateway answered in ${Math.round(gateway)} ms` }, attributes: attributes({ "order.id": order }) } }] };
 }
 
 function viewProducts(at: number): Told {
@@ -109,6 +111,16 @@ function viewProducts(at: number): Told {
   const web = request.span("shop-web", WEB, SERVER, undefined, "GET /products", 0, took + 9, answered("GET", "/products", 200));
   request.span("shop-web", DATABASE, CLIENT, web, "SELECT products", 4, took, { ...query("SELECT id, name, price FROM products WHERE listed ORDER BY name LIMIT 40", "products"), "server.address": "catalog-db" });
   return { spans: request.told, logs: [], metrics: [] };
+}
+
+/** The job that asks the supplier for prices and never gets the one of product 118. */
+function refreshPrices(at: number): Told {
+  const request = new Request(at, `prices ${at}`), took = between(700, 1500, "prices", at), message = "The supplier sent no price for product 118.", scope = "Shop.Catalog.PriceRefresh";
+  const job = request.span("shop-web", scope, 1, undefined, "refresh prices", 0, took, { "prices.updated": 213, "prices.missing": 1 }, { status: "1 of 214 prices is missing.", events: [{
+    timeUnixNano: nanos(at + took - 5), name: "exception", attributes: attributes({ "exception.type": "Shop.Catalog.PriceMissingException", "exception.message": message,
+      "exception.stacktrace": `Shop.Catalog.PriceMissingException: ${message}\n   at Shop.Catalog.PriceRefresh.ApplyAsync(PriceList prices) in PriceRefresh.cs:line 41` }) }] });
+  return { spans: request.told, metrics: [], logs: [{ service: "shop-web", version: version("shop-web", at), scope, record: { timeUnixNano: nanos(at + took), observedTimeUnixNano: nanos(at + took), severityNumber: 13, severityText: "Warning",
+    traceId: request.trace, spanId: job, body: { stringValue: "Price refresh: 213 of 214 prices updated, product 118 keeps its old price" }, attributes: attributes({ "product.id": 118 }) } }] };
 }
 
 /** The connections each service holds to its database, once an hour: the shop sends metrics as well. */
@@ -167,6 +179,7 @@ export function tell(slot: number): Told {
   const since = slot - midnight(slot), told = [viewOrder(slot + between(1, 6, "a", slot) * MINUTE), checkout(slot + between(6, 11, "b", slot) * MINUTE)];
   if (slot / SLOT % 2 === 0) told.push(viewProducts(slot + between(11, 14, "c", slot) * MINUTE));
   if (since % HOUR === 0) told.push(connections(slot + MINUTE));
+  if (slot / SLOT % 3 === 0) told.push(refreshPrices(slot + between(1, 4, "d", slot) * MINUTE));
   if (since === 10 * HOUR + 30 * MINUTE) told.push(session(slot + 9 * MINUTE));
   return { spans: told.flatMap(part => part.spans), logs: told.flatMap(part => part.logs), metrics: told.flatMap(part => part.metrics) };
 }

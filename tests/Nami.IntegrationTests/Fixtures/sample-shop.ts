@@ -36,7 +36,9 @@ Object.assign(seen, { slow, failed, sessions, versions });
 const day = spans.filter(span => span.slot < first + DAY), slowest = day.filter(span => span.name === "GET /orders/{id}" && span.end - span.start > 2000);
 seen.queriesOfASlowOrder = day.filter(span => span.trace === slowest[0]!.trace && span.name === "SELECT order_lines").length;
 seen.slowOutsideTheMorning = slowest.filter(span => span.slot < first + 7 * HOUR || span.slot >= first + 12 * HOUR).length;
-seen.failedOutsideTheAfternoon = day.filter(span => span.status === 2 && (span.slot < first + 15 * HOUR || span.slot >= first + 17 * HOUR)).length;
+seen.failedOutsideTheAfternoon = day.filter(span => span.status === 2 && span.name !== "refresh prices" && (span.slot < first + 15 * HOUR || span.slot >= first + 17 * HOUR)).length;
+// The last hour of whoever asks holds the three pieces that were told last, and a part of the one that is still going on.
+seen.lastHoursWithoutAnError = slots.slice(3, DAY / SLOT).filter(asked => !day.some(span => span.status === 2 && span.slot >= asked - 3 * SLOT && span.slot < asked)).length;
 const commit = JSON.stringify(told.slice(0, DAY / SLOT).flatMap(({ part }) => part.logs)).match(/git_commit_id\\\\?":\\\\?"([0-9a-f]{40})/)?.[1];
 
 // The teller: a new project, a while, a time in which nami refuses, and a restart. The engine counts what arrives.

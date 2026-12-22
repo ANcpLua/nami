@@ -25,7 +25,7 @@ public sealed class SampleShopTests(TestContext context)
         int Number(string name) => seen.GetProperty(name).GetInt32();
 
         Assert.IsLessThan(40_000, Number("recordsOfTheFullestMonth"), "NAMI_HOSTED_PROJECT_RECORDS, with the past a new sample begins with.");
-        foreach (var none in (string[])["emptyPieces", "idsTwice", "outsideTheirPiece", "slowOutsideTheMorning", "failedOutsideTheAfternoon", "toldWithinTheSamePiece", "toldTwice"])
+        foreach (var none in (string[])["emptyPieces", "idsTwice", "outsideTheirPiece", "slowOutsideTheMorning", "failedOutsideTheAfternoon", "lastHoursWithoutAnError", "toldWithinTheSamePiece", "toldTwice"])
             Assert.AreEqual(0, Number(none), none);
         Assert.IsTrue(seen.GetProperty("sameTwice").GetBoolean(), "What happens at a moment follows from the moment.");
 
