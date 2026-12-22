@@ -4,7 +4,7 @@ Status: built, 2026-12-22, off by default, not deployed anywhere. It carries out
 [decision 0006](../decisions/0006-a-hosted-project-is-its-two-keys.md). The choices below were made by the agent that built
 it; each names its reason.
 
-For whom: whoever runs a copy of nami for strangers, whoever writes its privacy policy
+For whom: whoever runs a copy of nami for strangers, whoever changes a sentence of its privacy page
 ([What nami keeps](#what-nami-keeps-about-a-person)), and whoever changes `src/nami.collector.storage/Hosted/`,
 `src/nami/Hosting/Hosted*.cs` or `src/nami.mcp/src/hosted/`.
 
@@ -17,14 +17,19 @@ address, no payment.
 
 | Address | What answers |
 | --- | --- |
-| `/authorize` | The consent page of [the sign-in](sign-in.md), with "Create a project" beside the field for a read key |
-| `/project` | The same without Claude in between: create a project, or delete one by typing its read key. `/` leads here |
+| `/` | What nami is and how to start, for somebody who has never heard of telemetry; the documentation the directory links |
+| `/privacy`, `/support` | [What nami keeps](#what-nami-keeps-about-a-person) in plain words, and where to ask |
+| `/favicon.ico`, `/favicon.svg` | nami's icon, which Claude and its directory show for the address; on every copy with the sign-in |
+| `/authorize` | The consent page of [the sign-in](sign-in.md), with "Try it with sample data" and "Create a project" beside the field for a read key |
+| `/project` | The same without Claude in between: create a project, or delete one by typing its read key |
 | `/v1/traces`, `/v1/logs`, `/v1/metrics` | OTLP over HTTP, protobuf or JSON, gzip or not, with the sending key in `x-otlp-api-key` |
 | `/mcp` | As on every copy with the sign-in, or with the read key in `x-otlp-api-key` |
 
-nami starts in this mode only with `NAMI_SIGN_IN=on`, `NAMI_OTLP_AUTH_MODE=ApiKey`, a retention above 0 days, and
-`NAMI_PRIVACY_URL`, the https address of the page that says what the copy keeps; the pages link it before anybody creates
-anything. `NAMI_OTLP_PROJECT_KEYS` may be empty; a project named there is the operator's own and has no monthly limit.
+nami starts in this mode only with `NAMI_SIGN_IN=on`, `NAMI_OTLP_AUTH_MODE=ApiKey`, a retention above 0 days,
+`NAMI_HOSTED_OPERATOR`, the name of who runs the copy, and `NAMI_HOSTED_CONTACT`, their email address. The privacy page
+names both, and the consent page links it before anybody creates anything. The page is part of nami, so that what it says and
+what nami does change together: its numbers are the settings of the copy, and its place is Railway's
+`RAILWAY_REPLICA_REGION`. `NAMI_OTLP_PROJECT_KEYS` may be empty; a project named there is the operator's own and has no monthly limit.
 With the mode off none of this exists, and a copy that somebody runs for themselves is as it was.
 
 ## Sending to it
@@ -52,6 +57,30 @@ the page and passed with `--settings`, brought one prompt with one shell command
 listed the session with its model, tokens, cost and tool call. The same block in a project's own `.claude/settings.json`
 sent nothing. Metrics are left out on purpose: every data point is a record, and nami's session tools read the logs.
 
+## The sample project
+
+The button "Try it with sample data" lets somebody ask before they send anything, a reviewer of the directory among them. It
+opens a project like any other, with every limit of one, that nami fills by itself: a made-up web shop with four services
+(`shop-web`, `shop-orders`, `shop-payments`, `claude-code`). Every day of the shop is the same story, by UTC, so the last 24
+hours always hold the whole of it:
+
+| Time | What happens |
+| --- | --- |
+| 07:00 | A release of `shop-orders` reads the lines of an order one by one: the order page takes 2.5 to 3.5 seconds |
+| 10:39 | Somebody repairs it with Claude Code, in a session of about four minutes with a failed test run, a commit and a failed push |
+| 12:00 | That commit is released: under 0.1 seconds |
+| 15:00 to 17:00 | The card gateway does not answer in time: most checkouts fail |
+
+**It stays fresh by itself.** nami tells the story in pieces of 15 minutes, each once it is over, over the same way as every
+export, so nothing outside nami has to run. A new sample begins with the three days before it, and a copy that was off fills its
+gap up to three days back. Older telemetry goes after 14 days as everywhere. A day has 1,078 records, a month of 31 days with
+those first three 36,652, below the 40,000 a project may send. `changes_recent` dates a release by its arrival, so for
+the first day, and after a copy was off, it names the moment nami filled the gap; the requests carry the right times.
+
+Nobody is shown a key of the project, so nobody can delete it or send to it; nami derives both from the secret of the
+sign-ins and makes the project again if it is gone. It may have 1,000 sign-ins at once, the oldest unused go first, and one caller
+opens it 30 times a day. All who look at it share the calls of one project (below): 200 units at once, then 60 an hour.
+
 ## Limits
 
 Above a limit nami refuses and says which one it is. It never stores more and never costs more. Each has a setting; the
@@ -66,7 +95,7 @@ defaults come from [what was measured](#what-it-costs).
 | Exports of a project | 1,200 at once, then 2 a second; an export counts one more for each 64 KiB it unpacks to | none | `429` with `Retry-After`; gRPC `UNAVAILABLE` |
 | Bytes of one export; what it comes to in the store | 4 MiB; 8 MiB | `NAMI_INGEST_MAX_REQUEST_BYTES`, `NAMI_INGEST_MAX_STORED_BYTES` | `413` |
 | Tool calls of a project | 200 units at once, then 60 an hour; a call counts 0.2, a second of work 1, a megabyte sent 4 | none | `limit_reached`, with the wait |
-| Calls of a project that run or wait | 8, one runs | none | `limit_reached` |
+| Calls of a project that run or wait | 8, one runs; the host passes 12 on at once, so that the refusals of one project do not hold the places of all | none | `limit_reached`, `collector_unavailable` |
 | Time of one call | 10 seconds | `NAMI_HOSTED_CALL_SECONDS` | `limit_reached`: ask for less |
 | Projects one caller creates in a day | 5 | none | the page says so, `429` |
 | Projects the copy creates in a day; holds in all | 100; 5,000 | `NAMI_HOSTED_PROJECTS_PER_DAY`, `NAMI_HOSTED_PROJECTS` | the page says so, `503` |
@@ -101,7 +130,7 @@ is promised is that nothing is kept past its time, and a stranger could make a t
 
 ## What nami keeps about a person
 
-This is the whole list; the privacy policy is written from it. "Kept" means on the volume unless it says otherwise.
+This is the whole list; the privacy page (`src/nami.mcp/src/hosted/site.ts`) is written from it, and a change here changes the page and its date. "Kept" means on the volume unless it says otherwise.
 
 | What | Why | Until |
 | --- | --- | --- |
@@ -109,12 +138,12 @@ This is the whole list; the privacy policy is written from it. "Kept" means on t
 | The names of the services that sent, when each last did, and the last resource of each | To say what arrived and what did not | The project's deletion |
 | For each question, a note of when it was asked and which services had sent by then; not the question and not the answer | So that later pages answer from the same state | 30 minutes, then with the next question or the hourly round |
 | The project: an id made at random, the SHA-256 of its two keys, when it was created and last used, records and bytes of the month, and the start, the end and the reason of the latest time nami refused its telemetry | To open the project and to hold its limits | Its deletion: at once by its read key; by itself after 30 days without use, 7 if it was never used, checked every hour; or by the operator at a start |
-| Each connection of Claude: which project (by the key's hash), which program (Claude's document, or the name and return address a program registered), the return address, SHA-256 of its tokens, one answer encrypted with a token nami does not have, and when it ends | To let Claude in without the key | 30 days without use, `claude mcp logout`, or the project's deletion with its read key; at most 20 for a project. When nami or the operator deletes the project, its connections open nothing from then on, and their rows go when Claude next calls `/mcp`, or 30 days after it last renewed its tokens |
-| **In memory only:** the caller's IP address (of IPv6 the first half), with a count, when somebody types a wrong key or creates a project | To stop guessing and bulk creation | 15 minutes after the first wrong key; 24 hours after the first project; removed within the hour after that, or with a restart |
+| Each connection of Claude, to the sample too: which project (by the key's hash), which program (Claude's document, or the name and return address a program registered), the return address, SHA-256 of its tokens, one answer encrypted with a token nami does not have, and when it ends | To let Claude in without the key | 30 days without use, `claude mcp logout`, or the project's deletion with its read key; at most 20 for a project, 1,000 for the sample. When nami or the operator deletes the project, its connections open nothing from then on, and their rows go when Claude next calls `/mcp`, or 30 days after it last renewed its tokens |
+| **In memory only:** the caller's IP address (of IPv6 the first half), with a count, when somebody types a wrong key, creates a project or opens the sample | To stop guessing and bulk creation | 15 minutes after the first wrong key; 24 hours after the first project or look at the sample; removed within the hour after that, or with a restart |
 | nami's own log: an export nami could not read or store, or that was too large, and a failed question, each by the type of the error and its place in the code (an export over a limit of the project is not logged); a sign-in ended because its token came twice; a full store with project ids; and faults of nami itself (the database, the hourly round, the store of the sign-ins) with the message of the error | To run the copy | The host's rule. nami writes no address, key, telemetry or question into it; the message of a fault comes from the database or the runtime |
 
 Not kept: the keys themselves, tokens, cookies (none are set), names, passwords, payment data, anything Claude does not
-send in a tool call. nami records no telemetry about its own calls in this mode, loads nothing into its pages, and asks one other
+send in a tool call. nami records no telemetry about its own calls in this mode, loads nothing into its pages but its own icon, and asks one other
 site, claude.ai, for Claude's two public client documents; that request says nothing about the person.
 
 Where it goes: an answer goes to Claude, and so to Anthropic, for the person who asked. Nowhere else.
@@ -139,8 +168,9 @@ Read on 2026-12-22. Where a page states a preference, nami is built to it.
 | "Rotate refresh tokens for public-client connections." | the same | Each works once |
 | "Software must only collect data from the user's context that is necessary to perform their function." | [Software Directory Policy](https://support.claude.com/en/articles/13145358-anthropic-software-directory-policy), 1.E | Of a tool call nothing is kept but the note above |
 | "must not collect extraneous conversation data, even for logging purposes" | the same, 1.E | Neither question nor answer is stored or logged |
-| "must provide a clear, accessible privacy policy link explaining data collection, usage, and retention" | the same, 3.A | nami does not start in this mode without the link |
-| "must provide verified contact information and support channels" | the same, 3.B | On the page behind the link: the operator's |
+| "must provide a clear, accessible privacy policy link explaining data collection, usage, and retention" | the same, 3.A | `/privacy`, linked on the consent page |
+| "must provide verified contact information and support channels" | the same, 3.B | `/support` and `/privacy`; nami does not start in this mode without a contact |
+| "must provide a standard testing account with sample data" | the same, 3.D | [The sample project](#the-sample-project), one button and no account |
 
 The pages name no retention period and no rule about deletion on request. 14 days and deletion by the person themselves are
 nami's choice.
@@ -195,6 +225,8 @@ The limits hold the bill and keep projects apart. They do not make strangers beh
   answer. A thousand of them a second for a whole month would be about a terabyte sent, some 50 USD, before the processor's
   time; nothing in nami can prevent that. The host's hard limit ends it, and with it every other service of the
   workspace. A workspace of its own, a proxy in front that drops floods, or a host with a fixed price would.
+- **Use up the sample.** All who try it share the calls of one project, about 300 small ones an hour after the first 1,000. Whoever asks
+  without end takes them from the others, a reviewer among them; nami names the wait.
 - **Lose their project.** Whoever loses the read key has lost it. Whoever finds one can read and delete the project.
 - **Send what they should not.** nami replaces credentials it recognizes and nothing else; personal data in telemetry is stored
   as sent.
@@ -210,6 +242,10 @@ many calls of the same project run.
   by one caller and by all, also many at once; exports counted by what they unpack to; slow senders; the answers of a day;
   many questions at once; two projects that ask for each other's traces, sessions and snapshots with every tool; and that
   neither store holds a key or a token.
+- The same tests open the sample with one button, find the answers to the three example questions in it, start the copy again and go on
+  with the same sign-in; and they read the pages: the settings of the copy in the policy, no script, nothing from elsewhere.
+- `SampleShopTests` tells forty days of the sample: its records below the month's limit, the whole story in any 24 hours, and every
+  piece told once, also after nami refused it or was off.
 - `HostedProjectsTests` turns the clock: the month, unused projects, a deletion that a stop interrupted, every table empty
   after a deletion, the month's bytes, the services, the ceiling of the store, the share of processor time.
 - Without a test of their own: the 10 seconds of a call, the 8 MiB of an export in this mode (the bound itself is tested in

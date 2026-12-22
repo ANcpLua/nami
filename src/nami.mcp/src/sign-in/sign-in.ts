@@ -1,8 +1,11 @@
 import { bearerAuthChallengeResponse, getOAuthProtectedResourceMetadataUrl, OAuthError, OAuthErrorCode, oauthMetadataResponse,
   verifyBearerToken, type AuthMetadataOptions, type OAuthMetadata } from "@modelcontextprotocol/server";
 import { EngineError, type Credential } from "../engine.js";
-import { keysPage, deletedPage, newcomerText, projectPage, type Site } from "../hosted/pages.js";
+import { keysPage, deletedPage, newcomerText, projectPage } from "../hosted/pages.js";
 import { keyHash, NoProject, type NewProject, type Projects } from "../hosted/projects.js";
+import { Sample, SAMPLE_SIGN_INS } from "../hosted/sample.js";
+import { siteAnswer, type Site } from "../hosted/site.js";
+import { iconAnswer } from "../icon.js";
 import { allowsRedirect, boundedText, ClientRefusal, Clients, DocumentUnavailable, redirectTarget, type Client } from "./clients.js";
 import { caller, SHORTEST_KEY, Tries, typedKey } from "./key-check.js";
 import { consentPage, escaped, refusalPage, type ConsentPage } from "./page.js";
@@ -65,7 +68,7 @@ export interface SignInOptions {
   /** Whether Railway's proxy is in front, which names the caller in its own way (key-check.ts). */
   readonly onRailway: boolean;
   /** On a hosted copy: the projects people create here, and what its pages say. */
-  readonly hosted?: { readonly projects: Projects; readonly privacyUrl: string };
+  readonly hosted?: { readonly projects: Projects; readonly site: Omit<Site, "origin" | "limits">; readonly listener: string };
   /** Takes one line for the operator; never a key or a token. */
   report(message: string): void;
 }
@@ -78,11 +81,19 @@ export function openSignIn({ origin, path, keys, onRailway, hosted, report }: Si
   const wrongKeys = new Tries(10, 15 * 60_000);
   // A person needs one project, and a few more to try things out. Who asks is known here for a day and nowhere else.
   const created = new Tries(5, 24 * 60 * 60_000);
+  // A look at the sample takes the place of the oldest one when there are too many, so one caller gets a few dozen a day.
+  const looked = new Tries(30, 24 * 60 * 60_000);
   // What is over is forgotten within the hour, also when nobody signs in: the addresses above and the sign-ins.
   setInterval(() => {
-    try { wrongKeys.forget(); created.forget(); signIns.forget(); } catch (error) { report(`Sign-in: ${error instanceof Error ? error.message : "expired sign-ins could not be removed"}`); }
+    try { wrongKeys.forget(); created.forget(); looked.forget(); signIns.forget(); } catch (error) { report(`Sign-in: ${error instanceof Error ? error.message : "expired sign-ins could not be removed"}`); }
   }, 60 * 60_000).unref();
-  const site: Site | undefined = hosted && { origin, limits: hosted.projects.limits, privacyUrl: hosted.privacyUrl };
+  const site: Site | undefined = hosted && { origin, limits: hosted.projects.limits, ...hosted.site };
+  // The keys of the sample follow from this store's secret: the same after a restart, in no store, and shown to nobody.
+  const sample = hosted && new Sample(hosted.projects, hosted.listener, signIns, `nami_read_${signIns.mac("sample", "read")}`, `nami_send_${signIns.mac("sample", "send")}`, report);
+  if (sample) {
+    void sample.goOn();
+    setInterval(() => { void sample.goOn(); }, 60_000).unref();
+  }
   const metadata: OAuthMetadata = {
     issuer: origin,
     authorization_endpoint: `${origin}/authorize`,
@@ -119,9 +130,9 @@ export function openSignIn({ origin, path, keys, onRailway, hosted, report }: Si
     target.searchParams.append("iss", origin);
     return new Response(null, { status: 303, headers: { ...NO_STORE, Location: target.href, "Referrer-Policy": "no-referrer" } });
   }
-  const pageOf = (asked: Asked, request: string): ConsentPage =>
+  const pageOf = async (asked: Asked, request: string): Promise<ConsentPage> =>
     ({ origin, name: asked.client.name, host: asked.client.host, target: redirectTarget(asked.redirectUri), request,
-      ...(site ? { newcomer: newcomerText(site) } : {}) });
+      ...(site ? { newcomer: newcomerText(site), sample: await sample!.exists() } : {}) });
 
   /** The read key somebody typed: the operator's, or one of a project created here. */
   async function typed(text: string): Promise<ReadKey | undefined> {
@@ -168,7 +179,7 @@ export function openSignIn({ origin, path, keys, onRailway, hosted, report }: Si
       if (!/^[\w-]{43}$/.test(challenge)) throw new Refusal("invalid_request", "code_challenge is no SHA-256 in base64url.");
       checkResource(query);
       const asked: Asked = { ...target, client: { id: client.id, name: client.name, host: client.host }, challenge, until: Date.now() + PAGE_LIFE };
-      return consentPage(pageOf(asked, signIns.seal("consent", JSON.stringify(asked))));
+      return consentPage(await pageOf(asked, signIns.seal("consent", JSON.stringify(asked))));
     } catch (error) {
       if (error instanceof Refusal) return back(target, { error: error.code, error_description: error.message });
       throw error;
@@ -193,20 +204,27 @@ export function openSignIn({ origin, path, keys, onRailway, hosted, report }: Si
     const who = caller(peer, request.headers, onRailway);
     if (hosted && site && answer === "create") {
       const project = await create(hosted.projects, who);
-      if ("status" in project) return consentPage(pageOf(asked, sealed), project);
+      if ("status" in project) return consentPage(await pageOf(asked, sealed), project);
       // The way back to Claude, with the new read key already typed. The page gets its ten minutes anew: keys take time to save.
       const renewed = signIns.seal("consent", JSON.stringify({ ...asked, until: Date.now() + PAGE_LIFE }));
       return keysPage(site, project, `<form method="post" action="/authorize"><input type="hidden" name="request" value="${escaped(renewed)}">
 <input type="hidden" name="key" value="${escaped(project.readKey)}"><p>When both keys are saved:</p>
 <button name="answer" value="allow">Connect ${escaped(asked.client.name)} to this project</button></form>`);
     }
+    if (sample && answer === "sample") {
+      const wait = looked.wait(who);
+      if (wait > 0) return consentPage(await pageOf(asked, sealed), { status: 429, wait, text: `You have opened the sample as often as nami lets one person in a day. Try again in ${Math.ceil(wait / 3600)} hours.` });
+      if (!await sample.exists()) return consentPage(await pageOf(asked, sealed), { status: 503, text: "There is no sample to look at right now." });
+      looked.count(who);
+      return back(asked, { code: signIns.start({ key: { project: "", key: "", hash: sample.hash }, most: SAMPLE_SIGN_INS, client: asked.client.id, redirectUri: asked.redirectUri, challenge: asked.challenge }) });
+    }
     if (answer !== "allow") return back(asked, { error: "access_denied", error_description: "The person said no." });
     const wait = wrongKeys.wait(who);
-    if (wait > 0) return consentPage(pageOf(asked, sealed), { status: 429, wait, text: `Too many wrong keys. Try again in ${Math.ceil(wait / 60)} minutes.` });
+    if (wait > 0) return consentPage(await pageOf(asked, sealed), { status: 429, wait, text: `Too many wrong keys. Try again in ${Math.ceil(wait / 60)} minutes.` });
     const key = await typed((fields.get("key") ?? "").trim());
     if (!key) {
       wrongKeys.count(who);
-      return consentPage(pageOf(asked, sealed), { status: 403, text: "That is not a read key of this nami." });
+      return consentPage(await pageOf(asked, sealed), { status: 403, text: "That is not a read key of this nami." });
     }
     return back(asked, { code: signIns.start({ key, client: asked.client.id, redirectUri: asked.redirectUri, challenge: asked.challenge }) });
   }
@@ -291,11 +309,12 @@ export function openSignIn({ origin, path, keys, onRailway, hosted, report }: Si
 
   return {
     async answer(request, url, peer) {
+      const shown = iconAnswer(url.pathname) ?? (site && siteAnswer(request, url.pathname, site));
+      if (shown) return shown;
       switch (url.pathname) {
         case "/authorize":
-          return request.method === "GET" ? ask(url) : request.method === "POST" ? page(decide(request, peer)) : only("GET, POST");
+          return request.method === "GET" ? page(ask(url)) : request.method === "POST" ? page(decide(request, peer)) : only("GET, POST");
         case "/project": return page(project(request, peer));
-        case "/": return site && request.method === "GET" ? new Response(null, { status: 303, headers: { Location: "/project" } }) : undefined;
         case "/token": return endpoint(request, token);
         case "/register": return endpoint(request, register);
         case "/revoke": return endpoint(request, async sent => {

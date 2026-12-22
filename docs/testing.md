@@ -60,7 +60,7 @@ aggregating parallel `registry-and-contracts`, `warnings`, `tests-unit-integrati
 `tests-e2e` jobs) and the Lean `proofs` job, both required by the ruleset `ci-required-checks`,
 and merges a pull request onto `main` automatically when they are green. Path filtering
 runs in `changes`: the four code jobs are skipped only when every changed path matches `docs/*`
-(excluding `docs/semconv/*`, which still runs them), `README.md`, `CLAUDE.md`, `GEMINI.md`,
+(excluding `docs/semconv/*`, and `docs/assets/*`, the icon that `nami-mcp` compiles into itself, which still run them), `README.md`, `CLAUDE.md`, `GEMINI.md`,
 `LICENSE`, `.agents/*`, `.claude/*`, or `.github/workflows/container.yml`, while
 `workflow_dispatch`, empty diffs, and pushes with an empty or zero `before` SHA always run them.
 `skills/*` was on that list until 2026-12-21; since then `nami-mcp` compiles `skills/nami-debug/SKILL.md` into

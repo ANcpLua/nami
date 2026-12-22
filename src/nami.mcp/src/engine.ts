@@ -4,6 +4,7 @@ import { TOOLS } from "./contracts/generated/manifest.js";
 import type { ToolName, ToolReply, ValidatedToolCall } from "./contracts/generated/tool-contracts.js";
 const replySchemas = Object.fromEntries(TOOLS.map(tool => [tool.name, fromJsonSchema(schemas[tool.output] as JsonSchemaType)]));
 const errorSchema = fromJsonSchema(schemas["Common.ToolError"] as JsonSchemaType);
+import { createHash } from "node:crypto";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { once } from "node:events";
 import type { EngineCommand, EngineProject, EngineResponse } from "./contracts/generated/api.js";
@@ -19,6 +20,11 @@ import { readListeners, type EngineListeners } from "./ready.js";
 export type Credential = string | null | { readonly signedIn: string };
 /** A command without what the pipe adds to it. */
 type Ask = EngineCommand extends infer C ? C extends EngineCommand ? Omit<C, "id" | "revision"> : never : never;
+/**
+ * The most calls of one project that wait here at once on a hosted copy. The engine answers eight and refuses the rest in
+ * words, so an honest burst reaches it; but a refusal takes a moment, and until then one project would hold every place.
+ */
+const CALLS_OF_ONE = 12;
 type ProjectAsk = Extract<Ask, { method: "create_project" | "find_project" | "delete_project" }>;
 
 /** One supervised native engine, with bounded complete JSONL frames and request correlation. */
@@ -30,6 +36,8 @@ export class Engine {
   private readonly exited: Promise<void>;
   private readonly writesClosed = new AbortController();
   private readonly pending = new Map<string, { resolve: (reply: EngineResponse) => void; reject: (error: Error) => void; cleanup: () => void }>();
+  /** On a hosted copy: how many places the calls of each caller's project hold. */
+  private readonly asking = new Map<string, number>();
   private sequence = 0;
   private stopped = false;
   private hasExited = false;
@@ -110,18 +118,28 @@ export class Engine {
     // the abort frees the place and writes the cancel frame before this call's frame, as for a caller that left.
     if (ask.method !== "health" && this.pending.size >= ENGINE_LIMITS.max_pending) this.sharedHealth?.withdraw.abort();
     if (this.pending.size >= ENGINE_LIMITS.max_pending - (ask.method === "call" ? this.keptForProjects : 0)) throw new EngineError("collector_unavailable", "Engine request queue is full.");
+    const who = ask.method === "call" && this.keptForProjects > 0 ? ask.signedIn ?? createHash("sha256").update(ask.credential ?? "").digest("hex") : undefined;
+    const others = who === undefined ? 0 : this.asking.get(who) ?? 0;
+    if (others >= CALLS_OF_ONE) throw new EngineError("collector_unavailable", "Engine request queue is full.");
     const id = String(++this.sequence);
     const request = { ...ask, id, revision: CONTRACT_REVISION } as EngineCommand;
     // Refuse this request before it owns pending state or can affect the shared child.
     const frame = encode(request);
+    if (who !== undefined) this.asking.set(who, others + 1);
     const result = new Promise<EngineResponse>((resolve, reject) => {
+      const leave = () => {
+        signal?.removeEventListener("abort", abort);
+        if (who === undefined) return;
+        const left = this.asking.get(who)! - 1;
+        if (left > 0) this.asking.set(who, left); else this.asking.delete(who);
+      };
       const abort = () => {
         this.pending.delete(id);
-        signal?.removeEventListener("abort", abort);
+        leave();
         reject(new Error("Engine request cancelled."));
         void this.write(encode({ id, revision: CONTRACT_REVISION, method: "cancel" })).catch((error: unknown) => this.fail(asError(error)));
       };
-      this.pending.set(id, { resolve, reject, cleanup: () => signal?.removeEventListener("abort", abort) });
+      this.pending.set(id, { resolve, reject, cleanup: leave });
       signal?.addEventListener("abort", abort, { once: true });
     });
     // The response promise must be observed even while the pipe is waiting for drain.

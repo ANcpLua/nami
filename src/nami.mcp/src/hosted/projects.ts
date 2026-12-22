@@ -3,7 +3,11 @@ import type { EngineProject } from "../contracts/generated/api.js";
 import { EngineError, type Engine } from "../engine.js";
 
 /** What nami holds a project to, as the engine reported it at its start; the pages say it before anybody agrees. */
-export interface HostedLimits { readonly records: number; readonly megabytes: number; readonly days: number; readonly requestBytes: number }
+export interface HostedLimits {
+  readonly records: number; readonly megabytes: number; readonly days: number; readonly requestBytes: number;
+  /** Days without use after which a project is deleted, and the same for one that was never used. */
+  readonly idleDays: number; readonly unusedDays: number;
+}
 
 /** Both keys of a new project. They exist here and on the page that shows them, once; the engine gets their hashes. */
 export interface NewProject { readonly id: string; readonly readKey: string; readonly ingestKey: string }
@@ -30,8 +34,7 @@ export class Projects {
   }
 
   /** Makes a project. Its keys say what they are for, so that a person can tell them apart, and carry 256 random bits. */
-  async create(): Promise<NewProject> {
-    const readKey = `nami_read_${randomBytes(32).toString("base64url")}`, ingestKey = `nami_send_${randomBytes(32).toString("base64url")}`;
+  async create(readKey = `nami_read_${randomBytes(32).toString("base64url")}`, ingestKey = `nami_send_${randomBytes(32).toString("base64url")}`): Promise<NewProject> {
     const project = await this.ask({ method: "create_project", readKeyHash: keyHash(readKey), ingestKeyHash: keyHash(ingestKey) });
     return { id: project!.projectId, readKey, ingestKey };
   }

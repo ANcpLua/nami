@@ -15,7 +15,8 @@ internal static class CollectorConfigurationKeys
     public const string PublicUrl = "NAMI_PUBLIC_URL";
     public const string SignIn = "NAMI_SIGN_IN";
     public const string Hosted = "NAMI_HOSTED";
-    public const string PrivacyUrl = "NAMI_PRIVACY_URL";
+    public const string HostedOperator = "NAMI_HOSTED_OPERATOR";
+    public const string HostedContact = "NAMI_HOSTED_CONTACT";
     public const string HostedProjectRecords = "NAMI_HOSTED_PROJECT_RECORDS";
     public const string HostedProjectMegabytes = "NAMI_HOSTED_PROJECT_MB";
     public const string HostedProjects = "NAMI_HOSTED_PROJECTS";
@@ -27,6 +28,7 @@ internal static class CollectorConfigurationKeys
     public const string HostedIdleDays = "NAMI_HOSTED_IDLE_DAYS";
     public const string HostedRemove = "NAMI_HOSTED_REMOVE";
     public const string RailwayPublicDomain = "RAILWAY_PUBLIC_DOMAIN";
+    public const string RailwayReplicaRegion = "RAILWAY_REPLICA_REGION";
     public const string ReadyFile = "NAMI_READY_FILE";
     public const string StopBudgetSeconds = "NAMI_STOP_BUDGET_SECONDS";
     public const string OtlpPort = "NAMI_OTLP_PORT";

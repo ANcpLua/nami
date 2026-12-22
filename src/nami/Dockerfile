@@ -1,11 +1,13 @@
 # Base images are pinned by the digest of their multi-architecture index: the same Dockerfile builds linux/amd64 and
 # linux/arm64 natively (NativeAOT does not cross-compile here). Move a tag and its digest together.
 FROM oven/bun:1.5.0@sha256:01967713f1169462f5d7a800801b3371a1061262bb44b9425a9049cee5d8eed8 AS mcp
-# The repository's layout: nami-mcp compiles skills/nami-debug/SKILL.md into itself (src/nami.mcp/src/skills.ts).
+# The repository's layout: nami-mcp compiles skills/nami-debug/SKILL.md (src/nami.mcp/src/skills.ts) and its icon
+# (src/nami.mcp/src/icon.ts) into itself.
 WORKDIR /source/src/nami.mcp
 COPY src/nami.mcp/package.json src/nami.mcp/bun.lock ./
 RUN bun install --frozen-lockfile
 COPY skills/ /source/skills/
+COPY docs/assets/ /source/docs/assets/
 COPY src/nami.mcp/ ./
 RUN bun run build
 

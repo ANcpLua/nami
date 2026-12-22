@@ -84,7 +84,7 @@ same kind of seal, for ten minutes. A row in the store begins with a consent and
 
 **The form is taken from nami's own page.** The browser's `Origin` has to be this copy's address. No cookie is involved:
 there is no session that a foreign page could use, because each consent carries the key. The page has no script, loads
-nothing and refuses to be framed. Its policy leaves out `form-action`, because Chrome applies that to every address the
+nothing but nami's own icon and refuses to be framed. Its policy leaves out `form-action`, because Chrome applies that to every address the
 answer is redirected to, and where Claude's callback goes next is not nami's to list.
 
 **Tokens are random, and the store keeps their hashes.** Whoever reads the store finds no token, code or key in it. They do

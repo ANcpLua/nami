@@ -134,12 +134,15 @@ Not tried yet (2026-12-22): this path on Railway, and from Claude on the web or 
 
 `NAMI_HOSTED=on` lets people without a key create a project of their own on your copy: [specs/hosted.md](specs/hosted.md)
 has the settings, the limits and what is kept. It also needs `NAMI_OTLP_AUTH_MODE=ApiKey`,
-`NAMI_SIGN_IN=on`, `NAMI_PRIVACY_URL`, and a volume; OTLP/HTTP then arrives at `/v1/traces`, `/v1/logs` and `/v1/metrics` of
+`NAMI_SIGN_IN=on`, `NAMI_HOSTED_OPERATOR` (your name) and `NAMI_HOSTED_CONTACT` (your email address), which its privacy page shows, and a volume; OTLP/HTTP then arrives at `/v1/traces`, `/v1/logs` and `/v1/metrics` of
 `https://<your-nami-domain>`, on the one port the domain leads to. Before you open such a copy:
 
+- Read `/privacy` of the copy as the person who answers for it. nami fills in the settings and the region; that the volume has no
+  backups, that you open the store only to keep nami running, and the section about the law are your word, not the code's.
 - Give it a replica limit of 1 GB of memory and 1 vCPU (service settings, Deploy, Replica Limits). nami keeps below them by
   itself; they are the second line.
-- Switch on Serverless if a first request after a quiet time may wait: Railway stops a service 5 to 10 minutes after it last
+- Leave Serverless off for a copy that the directory lists: the sample project is filled while nami runs, and a copy that slept dates
+  the sample's releases by the moment it woke. Elsewhere switch it on if a first request after a quiet time may wait: Railway stops a service 5 to 10 minutes after it last
   sent anything, and the docs say the first request afterwards may be answered `502`
   ([Serverless](https://docs.railway.com/deployments/serverless), read 2026-12-22). They do not say what a sleeping
   service with a volume costs.

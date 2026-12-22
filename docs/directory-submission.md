@@ -2,13 +2,15 @@
 
 The map of nami's submission to the Claude Directory: what the developer portal (claude.ai/directory/manage) asks, what
 Anthropic's pages demand beyond it, and where nami stands. [Section 8](#8-nami-against-the-forms) is the table to work
-from, [section 10](#10-what-only-alexander-can-do) lists what waits for Alexander.
+from, [section 9](#9-the-texts-for-the-connector-form) holds the texts to paste, [section 11](#11-what-only-alexander-can-do) lists what
+waits for Alexander.
 
 - **The forms** (sections 1 to 5) were captured on 26 and 27 November 2026 from screenshots of the portal, in an account on
   a paid plan. They have not been captured again since.
 - **The documentation** (sections 6 and 7) was read on 26 November 2026 and the pages that decide something again on
   22 December 2026; [the list](#pages-read) says which.
-- **nami's state** (section 8) is that of 22 December 2026, with nami's own sign-in and the changes to the tools of that day.
+- **nami's state** (section 8) is that of 22 December 2026, with nami's own sign-in, the changes to the tools, the hosted mode
+  and its pages of that day.
 
 **How to read this.** Treat the portal like a compiler. The last step of each form lists every unmet requirement, and a
 submission is ready when that list is empty. Field names, options and error texts are the portal's own wording. Where the
@@ -417,7 +419,7 @@ State of 22 December 2026.
 
 | Way to run nami | Form | Works in | Who pays for the server | What it needs that nami lacks |
 | --- | --- | --- | --- | --- |
-| One hosted address for everyone | MCP connector, "Everyone uses the same URL" | chat, Cowork, Claude Code | Alexander | a host, a privacy policy, a contact. Sign-in and the mode for strangers exist ([specs/hosted.md](specs/hosted.md)). No Verified of either kind; it lists as Community. |
+| One hosted address for everyone | MCP connector, "Everyone uses the same URL" | chat, Cowork, Claude Code | Alexander | a host. The sign-in, the mode for strangers, the pages and the sample project exist ([specs/hosted.md](specs/hosted.md)). No Verified of either kind; it lists as Community. |
 | Each user's own copy at their own address | MCP connector, URL pattern or Per-customer URL | chat, Cowork, Claude Code | each user | the Verified label on the listing, which Anthropic sets and nobody can request. The organization's status does not count for it (section 2). |
 | Local server inside a bundle | Plugin bundle | Claude Code, and Cowork on the user's computer; chat ignores it | nobody | a Verified organization, because the bundle runs code on the user's machine (section 2): the request is open since 14 December 2026. After that: the native engine and the DuckDB library beside it are compiled binaries, which are held for a reviewer, and are expected to exceed the 5 MiB file limit (not measured); a pinned launcher would have to fetch them, and every version then waits for a reviewer. |
 | Skills and commands only, no server in the bundle | Plugin bundle | chat, Cowork and Claude Code for the skills; the tools only where a user has connected their own nami | each user, for their own copy | by the panel's wording no Verified organization, since nothing in the bundle runs on the user's machine. Not confirmed until the portal validates such a folder (open question 2). No plugin folder exists in the repository; the skill does (`skills/nami-debug`), and the server serves it by itself. |
@@ -429,27 +431,27 @@ If a plugin bundle is submitted from nami's repository: the plugin path names it
 
 | Portal field | nami on 22 December 2026 | Whose |
 | --- | --- | --- |
-| Server URL | Missing. No hosted address exists. The mode for it is built (`NAMI_HOSTED=on`, [specs/hosted.md](specs/hosted.md)); the address is to be `nami.otel.cc`. "The MCP server domain should match your service": an address under `otel.cc`, the proven domain, would. | Alexander pays, agents build |
+| Server URL | Missing. No hosted address exists. The mode for it is built (`NAMI_HOSTED=on`, [specs/hosted.md](specs/hosted.md)); the address will be `https://nami.otel.cc` (decided 22 December 2026). "The MCP server domain should match your service": an address under `otel.cc`, the proven domain, would. | Alexander pays, agents build |
 | Captured tool list | Ready. Ten tools, each with a `title` (also in its annotations), `readOnlyHint: true`, `idempotentHint: true`, `destructiveHint: false` and `openWorldHint: false`, generated from `contracts/models/tools.tsp` and `sessions.tsp`. | fact |
 | Authentication | Built, off by default (`NAMI_SIGN_IN=on`, [specs/sign-in.md](specs/sign-in.md)). For the form: "Always required", method OAuth sign-in with "Client ID Metadata Document"; dynamic registration works as well. The checkable parts of section 7 are covered by `SignInTests` and one sign-in from Claude Code 2.1.354; Claude on the web and in the desktop app have not been tried, because no copy has a public address. On a hosted copy (`NAMI_HOSTED=on`, deployed nowhere yet) the consent page also has "Create a project", for a stranger from the directory who holds no key. The key in `x-otlp-api-key` is for self-run copies and stays out of the form. | agents |
-| Name, Slug | To decide. The slug is permanent. | Alexander |
-| One-liner, Description | To write: 200 and 2000 characters. | agents draft, Alexander approves |
-| Categories | To choose, one to five from the list in section 3. "Development tools" fits what nami is; "Data & Analytics" is the other candidate. | Alexander |
-| Author, Company name, Company website | There is no company. The form needs a name and an `https://` website; `https://otel.cc` is a proven domain. | Alexander |
-| Icon | Optional. `docs/assets/nami-icon.svg` is in the repository; the portal shows the favicon of the server's address, and `nami-mcp` serves none. A custom icon needs the Verified label on the listing. | agents |
-| Documentation | README and docs are public in the repository. The page for users, "Ways to run nami" in [distribution.md](distribution.md), is not published. | agents |
-| Support | None stated. | Alexander |
-| Privacy policy | Missing. What it has to say is listed in [specs/hosted.md](specs/hosted.md#what-nami-keeps-about-a-person). "Missing or incomplete privacy policies result in immediate rejection" (Submit a connector, said there of local connectors). | agents draft, Alexander stands behind it |
-| Use cases | To write: three, each with a prompt that works against the reviewers' test project. | agents |
-| Prerequisites | To write: what a user needs before connecting. No account: a project is made on the consent page. For nami that includes an application or agent that sends OpenTelemetry data to it: without one, every answer is that nothing arrived. | agents |
+| Name, Slug | `nami` and `nami`, decided on 22 December 2026. The slug is permanent. | Alexander |
+| One-liner, Description | Written ([section 9](#9-the-texts-for-the-connector-form)). | Alexander approves |
+| Categories | Development tools; Data & Analytics (section 9). | Alexander approves |
+| Author, Company name, Company website | Alexander Nachtmann, `https://otel.cc`, as in the request for Verified (decided 22 December 2026). There is no company. | fact |
+| Icon | Ready: `nami-mcp` serves nami's icon as `/favicon.ico` (16, 32 and 48 pixels) and `/favicon.svg`, and its pages name both. Leave the field empty. What the portal shows is seen only once the address exists. | agents |
+| Documentation | Written: `/` of the hosted copy says what nami is, how to start, its limits, and what an administrator asks. | agents |
+| Support | Written: `/support` leads to the GitHub issues and shows the contact. The address is the setting `NAMI_HOSTED_CONTACT`; nami does not start in hosted mode while it is no email address, so the placeholder CONTACT_EMAIL cannot go live. | Alexander gives the address |
+| Privacy policy | Drafted: `/privacy`, from the list in [specs/hosted.md](specs/hosted.md#what-nami-keeps-about-a-person). "Missing or incomplete privacy policies result in immediate rejection" (Submit a connector, said there of local connectors). | agents draft, Alexander stands behind it |
+| Use cases | Written and tried: three, each with a prompt that the sample project answers (section 9). | agents |
+| Prerequisites | Written (section 9): nothing for the sample; a program that sends OpenTelemetry data for a project of one's own. | agents |
 | Read/write capabilities | Read only. | fact |
 | Self-tested | All ten tools ran through MCP Inspector on 22 December 2026 (below). As a custom connector in Claude: not yet, for want of a public address. | agents run, Alexander confirms |
 | API ownership | We own the API. | fact |
-| Personal health data | nami stores whatever telemetry a user's application sends and is not built for health data. "No" or "Other / depends on configuration". | Alexander |
+| Personal health data | nami stores whatever telemetry a user's application sends and is not built for health data; its privacy page asks people not to send any. "No" is prepared in section 9; "Other / depends on configuration" is the other honest answer. | Alexander |
 | Sponsored or promoted content | No. | fact |
-| Acknowledgements | 2 and 3 hold by design. 4 holds since 22 December 2026 in the reading of section 7. 5: of a call nami keeps the tool's name, the duration, the error code and the caller's trace context, where one is sent, but no argument (`src/nami/Hosting/EngineProtocol.cs`). 1 and 6 need Alexander to read the guidelines and the documentation to be public. | agents check, Alexander ticks |
+| Acknowledgements | 2 and 3 hold by design. 4 holds since 22 December 2026 in the reading of section 7. 5: in hosted mode nami keeps of a call only when it was made and which services had sent by then, for 30 minutes ([specs/hosted.md](specs/hosted.md#what-nami-keeps-about-a-person)); no argument, no answer. 1 and 6 need Alexander to read the guidelines and the documentation to be public. | agents check, Alexander ticks |
 | Result size | Not a form field. Settled on 22 December 2026: `max_bytes` is 49,152 at most, and both copies of the largest result fit chat and Claude Code (section 7). | fact |
-| Test account | Not a form field, and never entered in the portal. A populated project with steps a reviewer can follow is missing. | agents |
+| Test account | Not a form field, and never entered in the portal. None is needed: "Try it with sample data" on the consent page opens a populated project ([specs/hosted.md](specs/hosted.md#the-sample-project)). If a reviewer asks by email, that is the answer. | agents |
 
 ### The tools in MCP Inspector
 
@@ -493,7 +495,110 @@ Corrected on 22 December 2026:
   [Decision 0003](decisions/0003-the-listing-is-a-capped-hosted-service.md) knew one Verified where there are two. An accepted
   record is not rewritten, so each has a dated note at its end. Neither decision changes.
 
-## 9. Open questions
+## 9. The texts for the connector form
+
+Written on 22 December 2026 for the hosted copy at `https://nami.otel.cc`. Characters are counted as the form does, line
+breaks included; only the one-liner and the description have a limit there (section 3).
+
+| Field | Enter |
+| --- | --- |
+| MCP server URL | `https://nami.otel.cc/mcp` |
+| URL configuration | Everyone uses the same URL |
+| Authentication requirement | Always required |
+| Method | OAuth sign-in, with **Client ID Metadata Document**; no additional header, no static headers |
+| Name, Slug | `nami`, `nami` |
+| Categories | Development tools; Data & Analytics |
+| Author name, Author URL | Alexander Nachtmann, `https://otel.cc` |
+| Icon | leave empty: the favicon of the server's address is nami's icon |
+| Documentation | `https://nami.otel.cc/` |
+| Support | `https://nami.otel.cc/support` (it leads to the GitHub issues and to CONTACT_EMAIL) |
+| Privacy policy | `https://nami.otel.cc/privacy` |
+| Read/write capabilities | Read only |
+| Company name, Company website | Alexander Nachtmann, `https://otel.cc` |
+
+**One-liner** (154 of 200 characters)
+
+```text
+Ask Claude what your programs and your Claude Code sessions did: errors, slow requests, changes, cost. Answers come from the OpenTelemetry data they sent.
+```
+
+**Description** (1,616 of 2,000 characters)
+
+```text
+nami lets Claude read the telemetry of your programs: the traces, metrics and logs they record while they run. You ask in plain words, and Claude answers from what was recorded instead of guessing.
+
+What you can ask
+• Which errors happened, how often, and in which step of which request
+• Which requests were slow, and where the time went
+• What changed before it began: a new version, commit or environment
+• What a Claude Code session did, how long it took, what it cost and which commands failed
+• Whether a service still uses outdated OpenTelemetry names
+• Whether anything arrived at all: an answer says when something is missing
+
+How it starts
+Connect nami and choose on its page:
+• "Try it with sample data": a made-up web shop, nothing to set up
+• "Create a project": nami shows two keys, once. One lets Claude read, one lets your programs send. The settings for Claude Code are ready to copy, and any other program with OpenTelemetry can send too (OTLP over HTTP).
+
+Good to know
+• All ten tools only read. Claude cannot change, delete or send anything with them.
+• Free, without an account or an email address. A project takes up to 40,000 records or 100 MB a month; above that nami refuses new records and its answers say so. There is no paid plan.
+• Telemetry is stored in the EU and deleted after 14 days. You can delete your project with everything in it at any time.
+• nami sees only what your programs send. It replaces the passwords and tokens it recognizes before it stores anything, but it does not recognize all of them.
+• Open source (MIT). You can also run your own copy: github.com/ANcpLua/nami
+```
+
+**Use cases**, each with its example prompt. All three are for the sample project.
+
+| Use case | Example prompt | A good answer says |
+| --- | --- | --- |
+| Find out what broke | Which errors did the shop have in the last 24 hours, and what caused them? | A handful of checkouts failed between 15:00 and 17:00 UTC, because the card gateway did not answer within 4 seconds; the three error groups are the same requests seen in three places. |
+| Find out why something is slow | The order page was slow in the last 24 hours. Where did the time go, and what changed before it began? | From 07:00 to 12:00 UTC `shop-orders` read the 12 lines of an order with 12 queries, one after the other; it began with the day's first release and ended with the second. |
+| Look back at a Claude Code session | What did the last Claude Code session do, what did it cost, and which commands failed? | It repaired that query in about four minutes for about a cent; a test run and a `git push` failed and were repeated. |
+
+**Prerequisites** (517 characters)
+
+```text
+To try nami: nothing. Connect it, press "Try it with sample data" on the page that opens, and ask the example prompts. No account, no key and no payment are needed; the sample is a made-up web shop.
+
+To use it for your own programs: press "Create a project" on the same page and save the two keys it shows. Then let a program send OpenTelemetry data (OTLP over HTTP) with the sending key. Claude Code can do that itself with the settings shown there. Until something has arrived, every answer is that nothing arrived.
+```
+
+**Data handling**
+
+| Question | Answer | Reason |
+| --- | --- | --- |
+| API ownership | We own the API | The tools read nami's own store. |
+| Personal health data | No | nami is not made for it, looks for none, and its privacy page asks people not to send any. What a user's program sends is stored as sent, so nobody can rule it out; the notes below say what nami stores. |
+| Sponsored or promoted content | No | There is none. |
+
+**Additional notes** (796 characters)
+
+```text
+How to test without credentials: connect, press "Try it with sample data" on nami's sign-in page, and ask the three prompts. The page also has "Create a project" for a project of your own; no account or email address is asked for.
+
+The sample is a made-up web shop. nami writes its telemetry itself every 15 minutes, so the last 24 hours always hold a slow release, its repair, a payment outage and one Claude Code session. Everybody who tries nami shares it, and it answers a limited number of questions an hour; if it says so, create a project or wait as long as it says.
+
+All ten tools are read-only. Creating and deleting a project happens on nami's web page, never through a tool. nami stores the telemetry its users send for 14 days, and neither the arguments of a tool call nor its answer.
+```
+
+### The three prompts, tried
+
+On 22 December 2026 against the published native binary in hosted mode on loopback, signed in with the button, by
+`claude -p` (Claude Code 2.1.354, `--model sonnet`, nami's tools and no others, without the user's own settings):
+
+| Prompt | Tool calls | Time | What the answer said |
+| --- | --- | --- | --- |
+| Find out what broke | 13 | 23 s | Six checkouts, 15:10 to 16:37 UTC, each with its order number: the call to the card gateway timed out after 4 s, `shop-payments` threw `System.TimeoutException` and answered 504, `shop-web` 502. It saw that the three groups of six are the same six requests, and said that why the gateway was silent is not in the data. |
+| Find out why something is slow | 15 | 36 s | 12 queries of 210 to 310 ms, 99 % of 3.3 s, against one of 33 ms; begun with release `2026.12.21-1`, ended with `-2`, whose commit it matched to the Claude Code session that made it. It also noticed that the same happens every morning. |
+| Look back at a Claude Code session | 2 | 9 s | 13 tool calls in 3 min 48 s, the commit, 0.0102 USD with the tokens, and both failed commands with what followed each. It said that the output of the commands is not recorded. |
+
+Two things a reviewer may notice. The shop has the same day every day, and a question over several days shows it. And
+`changes_recent` dates a release by its arrival: on a copy that began to run less than a day ago all releases carry the moment nami
+filled the past, which the second answer said and worked around. So the copy should run for a day before the submission, and
+without Serverless: a copy that sleeps fills its gap when it wakes.
+
+## 10. Open questions
 
 Answered by the panel "What Verified gives you" on 27 November 2026:
 
@@ -513,12 +618,11 @@ Still open:
 4. Does Claude's chat show `nami-debug` from a connector? The page says so for paid plans in the unified Claude experience,
    and that "Anthropic keeps skills off for some connectors".
 
-## 10. What only Alexander can do
+## 11. What only Alexander can do
 
-- Choose the name and the permanent slug.
-- Give a company or author name and an `https://` website.
 - Pay for a host.
-- Stand behind the privacy policy and the support contact.
+- Read `/privacy` and stand behind it, the section "Your rights" above all, and give the contact address.
+- Approve the texts of section 9.
 - Read the Software Directory Terms and Policy, tick the acknowledgements and press Submit for review.
 
 ## Pages read
