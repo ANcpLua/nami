@@ -35,6 +35,10 @@
   `nami.collector.records.rejected` for records rejected at ingest via `partialSuccess` due to
   timestamps exceeding the future clock-skew bound (`NAMI_INGEST_MAX_FUTURE_CLOCK_SKEW_SECONDS`);
   inventory counts moved to `1032` attributes (`6` in `nami`) and `598` metrics (`5` in `nami`).
+- 2026-12-21 and 2026-12-22 (`nami.*` additions): added `nami.build.diagnostic.count` and
+  `nami.build.diagnostics`, then `nami.build.project.count` and `nami.build.projects`, what the build of
+  an application reports about its instrumentation; inventory counts moved to `1036` attributes (`10` in
+  `nami`).
 - 2026-12-23 (`nami.*` wording; no name, type or count changes): `nami.attribute.namespace` is the key
   up to its first dot. The definition said the last dot, but the collector has cut at the first since
   2026-10-24, and that is right for a tag: each value is one more time series of the counter. It,
