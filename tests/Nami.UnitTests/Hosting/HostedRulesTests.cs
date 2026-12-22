@@ -11,6 +11,8 @@ namespace Nami.UnitTests.Hosting;
 [TestCategory("Fast")]
 public class HostedRulesTests(TestContext context)
 {
+    private const long CheckpointReserveBytes = 256L * 1024 * 1024;
+
     private static readonly HostedOptions s_options = new() { Mode = "on", ProjectRecords = 10 };
     private static readonly Moment s_now = At(new DateTimeOffset(2026, 12, 10, 12, 0, 0, TimeSpan.Zero));
     private static readonly CopyCount s_copy = CopyCount.Of(s_options, [], TimeSpan.Zero, s_now);
@@ -166,22 +168,27 @@ public class HostedRulesTests(TestContext context)
     }
 
     [TestMethod]
-    [DataRow(30, false, 6.99, false)]
-    [DataRow(30, false, 7.0, true)]
-    [DataRow(3, false, 3.0, true, DisplayName = "A shorter time for all holds for an unused one too")]
-    [DataRow(30, true, 29.99, false)]
-    [DataRow(30, true, 31.0, true)]
-    public void Project_ExpiresUnused(int idleDays, bool wasUsed, double days, bool expired)
+    [DataRow(30, false, 7, -1, false, ArgumentsDisplayName = "Unused, one second before 7 days")]
+    [DataRow(30, false, 7, 0, true, ArgumentsDisplayName = "Unused, at 7 days")]
+    [DataRow(3, false, 3, 0, true, ArgumentsDisplayName = "Unused, shorter IdleDays applies")]
+    [DataRow(30, true, 30, -1, false, ArgumentsDisplayName = "Used, one second before IdleDays")]
+    [DataRow(30, true, 30, 0, true, ArgumentsDisplayName = "Used, at IdleDays")]
+    public void Project_ExpiresUnused(int idleDays, bool wasUsed, int elapsedDays, int offsetSeconds, bool expired)
     {
-        var project = wasUsed ? HostedRules.Used(Project(), After(TimeSpan.FromSeconds(1))) : Project();
-        Assert.AreEqual(expired, HostedRules.IsExpired(new HostedOptions { IdleDays = idleDays }, project.Row, After(TimeSpan.FromDays(days))));
-        Assert.IsTrue(HostedRules.IsExpired(new HostedOptions(), Project(static row => row with { Deleting = 1 }).Row, s_now), "A deletion goes on.");
+        var lastUsed = wasUsed ? After(TimeSpan.FromSeconds(1)) : s_now;
+        var project = wasUsed ? HostedRules.Used(Project(), lastUsed) : Project();
+        var now = At(lastUsed.Utc + TimeSpan.FromDays(elapsedDays) + TimeSpan.FromSeconds(offsetSeconds));
+        Assert.AreEqual(expired, HostedRules.IsExpired(new HostedOptions { IdleDays = idleDays }, project.Row, now));
     }
 
     [TestMethod]
-    [DataRow(2_999_999L, 256L * 1024 * 1024, false)]
-    [DataRow(3_000_000L, 256L * 1024 * 1024, true, DisplayName = "The ceiling")]
-    [DataRow(0L, 256L * 1024 * 1024 - 1, true, DisplayName = "DuckDB needs room on the volume for its checkpoints")]
+    public void Project_BeingDeleted_IsExpiredImmediately() =>
+        Assert.IsTrue(HostedRules.IsExpired(new HostedOptions(), Project(static row => row with { Deleting = 1 }).Row, s_now));
+
+    [TestMethod]
+    [DataRow(2_999_999L, CheckpointReserveBytes, false, ArgumentsDisplayName = "One byte below the ceiling, at reserve")]
+    [DataRow(3_000_000L, CheckpointReserveBytes, true, ArgumentsDisplayName = "The ceiling")]
+    [DataRow(0L, CheckpointReserveBytes - 1, true, ArgumentsDisplayName = "DuckDB needs room on the volume for its checkpoints")]
     public void Store_IsFullAtItsCeiling_OrWithTooLittleLeftOnItsVolume(long usedBytes, long freeBytes, bool full) =>
         Assert.AreEqual(full, HostedRules.IsFull(new HostedOptions { StoreMegabytes = 3 }, usedBytes, freeBytes));
 
