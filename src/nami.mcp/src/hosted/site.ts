@@ -44,9 +44,10 @@ function start(site: Site): Response {
 <p>Programs can keep a diary while they run: what they did, how long each step took and what went wrong. The diary is called
 telemetry. You send it to nami, and nami lets Claude look things up in it. Then you ask in your own words, and Claude answers from
 what was recorded instead of guessing.</p>
-<p>nami is free and needs no account. Claude can only read with it: it cannot change, delete or send anything.</p>
+<p>nami is free, and it asks for no account and no email address. Claude can only read with it: it cannot change, delete or send anything.</p>
 
 <h2>Try it, without sending anything</h2>
+<p>Did you find nami in Claude’s directory? Press <b>Connect</b> there and go on with step 2.</p>
 <ol>
 <li>In Claude, open <b>Customize</b>, then <b>Connectors</b>. Press <b>Add</b>, then <b>Add custom connector</b>, and enter this address:
 <p class="key">${escaped(address)}</p></li>
@@ -55,17 +56,17 @@ what was recorded instead of guessing.</p>
 <ul>${QUESTIONS.map(question => `<li>${escaped(question)}</li>`).join("\n")}</ul></li>
 </ol>
 <p>The sample is a made-up web shop. nami writes its telemetry itself, all day long, so there is always something from the last hours.
-Everybody who tries nami looks at the same shop.</p>
-<p class="hint">In Claude Code, type <code>claude mcp add --transport http nami ${escaped(address)}</code> in a terminal, start Claude Code, type <code>/mcp</code>
+Everybody who tries nami looks at the same shop. They do not see what you ask, and nami does not store it.</p>
+<p class="hint">In Claude Code (Claude’s tool for programmers), type <code>claude mcp add --transport http nami ${escaped(address)}</code> in a terminal, start Claude Code, type <code>/mcp</code>
 and choose nami to sign in.</p>
 
 <h2>Use it for your own programs</h2>
 <ol>
 <li>Disconnect nami in Claude and connect it again. This time press <b>Create a project</b>. nami shows you two keys, once: one lets Claude
 read, one lets your programs send. Save both.</li>
-<li>Let a program send. The page with the keys has the settings ready to copy, with your key in them. The easiest program to begin with is Claude Code itself: it
-can send what it does, how long that takes and what it costs. Any other program can send too if it uses OpenTelemetry, the open standard for telemetry,
-which exists for most programming languages.</li>
+<li>Let a program send. The page with the keys has the settings ready to copy, with your key in them. If you use Claude Code, begin with that: it
+can send what it does, how long that takes and what it costs. Any other program, a web shop for example, can send if it uses OpenTelemetry, the open standard for telemetry.
+Whoever built it knows whether it does, and can add it in most programming languages. Send them the settings.</li>
 <li>Ask Claude about it.</li>
 </ol>
 
@@ -75,7 +76,7 @@ which exists for most programming languages.</li>
 <li>errors, grouped by cause, with the step in which they happened</li>
 <li>the slowest requests, and one request step by step</li>
 <li>log lines by their text</li>
-<li>what changed: new versions, settings, places a program runs</li>
+<li>what changed: a new version, commit or environment of a program</li>
 <li>sessions of Claude Code and other AI agents: what they did, how long it took, what it cost, what failed</li>
 <li>whether a program uses outdated names in its telemetry, and which of its parts send any</li>
 </ul>
@@ -83,9 +84,11 @@ which exists for most programming languages.</li>
 <h2>What to know before you rely on it</h2>
 <ul>
 <li>nami sees only what was sent. It can tell you that nothing arrived, not that nothing happened.</li>
-<li>A project takes up to ${number(limits.records)} records or ${number(limits.megabytes)} MB a month. Above that nami refuses new records until the next month, and its answers
+<li>A project takes up to ${number(limits.records)} records or ${number(limits.megabytes)} MB a month. A record is one line of the diary: one step of a request, one log line or one measurement. One request to
+a web shop often makes five or more, one task for Claude Code twenty or more. Above that nami refuses new records until the next month, and its answers
 say what is missing. There is no paid plan.</li>
 <li>Telemetry is deleted after ${limits.days} days.</li>
+<li>What is in the diary was decided by whoever built the program. It can hold names or orders of your customers. Ask before you let it send.</li>
 <li>A lost read key is a lost project. nami keeps no copy and does not know whose project it is.</li>
 </ul>
 
@@ -93,7 +96,11 @@ say what is missing. There is no paid plan.</li>
 <ul>
 <li>Address: ${escaped(address)}, a remote MCP server (Streamable HTTP over HTTPS).</li>
 <li>Sign-in: OAuth with PKCE, on nami’s own page. Claude names itself by its client ID metadata document; dynamic client registration works too. There is one scope, <code>read</code>.</li>
-<li>Access: ten tools, all of them read-only, each limited to the one project the person chose. A connection ends after 30 days without use.</li>
+<li>Access: ten tools, all of them read-only, each limited to the one project the person chose: <code>sources_status</code>, <code>errors_recent</code>, <code>traces_slowest</code>, <code>traces_get</code>, <code>logs_search</code>,
+<code>changes_recent</code>, <code>conventions_check</code>, <code>instrumentation_status</code>, <code>sessions_search</code> and <code>sessions_get</code>. A connection ends after 30 days without use.</li>
+<li>Text from outside: a log line can hold words a stranger typed into your program. Claude reads them with the rest, so treat an answer like one about any other text from outside.</li>
+<li>Not offered here: a list of users, single sign-on, a log of who read what, a new key for an old project, encryption of the storage by nami itself, a data processing agreement, or a promise about availability. Whoever has the read key
+has the project. With your own copy you choose the server, the keys and who gets them.</li>
 <li>Data: <a href="/privacy">what is stored, where, for how long, and how to delete it</a>.</li>
 <li>Your own copy: nami is open source (MIT licence). ${link(`${SOURCE}#readme`, "Run it yourself")} and the telemetry stays with you.</li>
 </ul>`);
@@ -106,23 +113,23 @@ function privacy(site: Site): Response {
   return page("Privacy", `
 <p>This page is about nami at ${escaped(site.origin)}. Last changed on ${PRIVACY_DATE}.</p>
 <p><strong>In short:</strong> nami stores the telemetry your programs send, so that Claude can answer your questions about it, and deletes it after ${limits.days} days.
-There is no account, no cookie, no tracking and no advertising. You can delete everything yourself, at once.</p>
+The names of your programs stay until the project is deleted. There is no account, no cookie, no tracking and no advertising. You can delete everything yourself, at once.</p>
 
 <h2>Who runs it</h2>
 <p>${who} runs this nami and is responsible for the data on this page. Write to ${mail(site)}.</p>
 
 <h2>What nami keeps</h2>
-${kept("The telemetry your programs send", `Log records, traces, metrics and the description of the program that sent them, as they were sent. Claude Code’s telemetry holds your account
+${kept("The telemetry your programs send", `Log records, traces, metrics and the description of the program that sent them, as they were sent. What is in them was decided by whoever built the program. The telemetry of Claude Code holds your account
 ID, your email address, the ID of your organization, session IDs, models, tokens, cost and the names of the tools it used. It holds your prompts and commands only if you switched that on in Claude Code.`,
-    "to answer your questions through Claude.", `${limits.days} days after the date a record carries. nami looks for expired records once an hour. Or until you delete the project.`)}
+    "to answer your questions through Claude.", `${limits.days} days after the record’s own date. nami looks for expired records once an hour. Or until you delete the project.`)}
 ${kept("The names of your programs", "Which programs sent something, when each last did, and the last description each sent of itself.", "to tell you what arrived and what did not.", "you delete the project, or nami does.")}
 ${kept("The time of a question", "When Claude looked something up, and which programs had sent something by then. Not the question and not the answer.", "so that the next page of a long answer fits the first.",
     "30 minutes later. It is removed with the next question or the next hourly round.")}
 ${kept("Your project", "A random ID, a fingerprint (SHA-256) of each of its two keys, when it was created and last used, how much it sent this month, and when and why nami last refused its telemetry.", "to open the project for whoever has the key, and to hold its limits.",
     `you delete the project. nami deletes it by itself after ${limits.idleDays} days without use, or after ${limits.unusedDays} days if it was never used.`)}
-${kept("Claude’s connection to your project", "Which project it may read, the name of the program and the address it is sent back to after the sign-in, fingerprints of its access tokens, the last answer of the sign-in in encrypted form, and when the connection ends.", "so that Claude does not have to ask you for the key each time.",
+${kept("Claude’s connection to your project", "Which project it may read, the name of the program and the address it is sent back to after the sign-in, fingerprints of its access tokens, one encrypted answer that is given again if it got lost on the way, and when the connection ends.", "so that Claude does not have to ask you for the key each time.",
     "30 days without use, or until you sign out in Claude Code or delete the project.")}
-${kept("Your IP address, for a short time and only in memory", "nami remembers it when you create a project, open the sample or type a wrong key, and never writes it to disk. Of an IPv6 address it remembers the first half.", "to stop people who create projects in bulk or guess keys.",
+${kept("Your IP address, for a short time and only in memory", "nami remembers it when you create a project, open the sample or type a wrong key, and never writes it to disk. Of an IPv6 address it remembers the first half. The company that runs the server keeps records of its own, <a href='#server'>below</a>.", "to stop people who create projects in bulk or guess keys.",
     "24 hours after your first project or your first look at the sample; 15 minutes after the first wrong key. It is removed within an hour after that.")}
 
 <h2>What nami does not keep</h2>
@@ -141,7 +148,7 @@ and works on behalf of ${who}: ${link("https://railway.com/legal/dpa", "data pro
 </ul>
 <p>nami gives your telemetry to nobody else, and it is not sold or used for anything but your questions.</p>
 
-<h2>Records of the server</h2>
+<h2 id="server">Records of the server</h2>
 ${region === undefined ? "<p>The company that runs the server may record requests by itself, with your IP address in them.</p>" : `<p>Railway records every request to nami by itself: the time, your IP address, the path, the method, the status, the size and duration, and the name your program gives itself (its user agent). It also records the network connections of the server. The fields its
 documentation lists hold no key and no content of a request. Railway keeps these records for 7 to 30 days, depending on the plan ${who} pays for, and may keep them in the USA.</p>`}
 <p>nami’s own log holds errors: their kind and their place in the program, and the IDs of projects when the storage is full. nami writes no key, no telemetry, no question and no IP address into it.</p>
@@ -186,7 +193,7 @@ function support(site: Site): Response {
 <li>The program was not started again after you added the settings.</li>
 <li>For Claude Code, the settings belong into <code>~/.claude/settings.json</code>, in your home folder. In the settings of a single project they do nothing.</li>
 <li>The program sends with the wrong key. The key that sends begins with <code>nami_send_</code>.</li>
-<li>The address has a path too many. It is <code>${escaped(site.origin)}</code>, without <code>/mcp</code>; programs add the rest themselves.</li>
+<li>The address is wrong. Programs send to <code>${escaped(site.origin)}</code>, without <code>/mcp</code> at the end.</li>
 <li>The program sends over gRPC. This address takes OTLP over HTTP: set <code>OTEL_EXPORTER_OTLP_PROTOCOL</code> to <code>http/protobuf</code>.</li>
 </ul>
 
@@ -198,6 +205,9 @@ function support(site: Site): Response {
 
 <h2>I lost my read key</h2>
 <p>Nobody can give it back, because nami does not have it. Create a new project and use its keys. The old project is deleted by itself ${limits.idleDays} days after the last program stopped sending to it.</p>
+
+<h2>Somebody else has my read key</h2>
+<p>Open <a href="/project">Your project</a> and delete the project; that ends every access at once. Then create a new one. A project cannot get a new key.</p>
 
 <h2>I want to see my own telemetry instead of the sample</h2>
 <p>Disconnect nami in Claude, connect it again and choose “Create a project”, or type the read key of the one you have.</p>

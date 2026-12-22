@@ -6,7 +6,7 @@ const number = (value: number) => value.toLocaleString("en-US");
 
 /** What a person learns before they create a project: what it is for, what it costs, how long it lasts, what is kept. */
 export function newcomerText({ origin, limits }: Site): string {
-  return `<p>A project holds the telemetry your own programs send, so that Claude can answer questions about it. It is free and needs no
+  return `<p>A project holds the telemetry your own programs send, so that Claude can answer questions about it. It is free, and nami asks for no
 account and no email address: two keys are all there is. nami takes up to ${number(limits.records)} records or ${number(limits.megabytes)} MB a month and
 refuses what is above that; it keeps them for ${limits.days} days. You can delete the project with everything in it at any time.</p>
 <p>Telemetry can hold personal data and secrets. <a href="${escaped(origin)}/privacy" target="_blank">What nami keeps and for how long</a></p>`;
@@ -24,23 +24,27 @@ export function keysPage(site: Site, project: NewProject, goOn: string): Respons
   }
 }`;
   return html(200, "Your project is ready", `
-<p role="alert">Save both keys now. nami keeps only their fingerprints and cannot show them again. A lost read key means a lost project.</p>
-<h2>The key that reads and deletes</h2>
-<p class="hint">Claude gets access with it. Whoever holds it can read everything in the project and delete it.</p>
+<p role="alert">Save both keys and the project’s ID now. nami keeps only fingerprints of the keys and cannot show this page again. A lost read key means a lost project.</p>
+<h2>The key that reads</h2>
+<p class="hint">You type it when you connect Claude, which can then read the project and nothing else. On nami’s own page the same key deletes the project, so keep it to yourself.</p>
 <p class="key">${escaped(project.readKey)}</p>
 <h2>The key that sends</h2>
 <p class="hint">Your programs send telemetry with it. It cannot read anything.</p>
 <p class="key">${escaped(project.ingestKey)}</p>
-${goOn}
-<h2>Send Claude Code’s telemetry</h2>
-<p class="hint">Add this to ~/.claude/settings.json and start Claude Code again:</p>
+<h2>The project’s ID</h2>
+<p class="hint">It opens nothing. Name it when you ask for help.</p>
+<p class="key">${escaped(project.id)}</p>
+<h2>Let Claude Code send</h2>
+<p class="hint">Claude Code is Claude’s tool for programmers. If you use it, add this to the file ~/.claude/settings.json and start it again:</p>
 <pre>${escaped(settings)}</pre>
-<p class="hint">It sends no prompts and no commands. To see in nami which commands ran and failed, add "OTEL_LOG_TOOL_DETAILS": "1"; nami then stores them too.</p>
-<h2>Send from any program with OpenTelemetry</h2>
+<p class="hint">What it sends holds your email address and account ID, but no prompts and no commands. To see in nami which commands ran and failed, add "OTEL_LOG_TOOL_DETAILS": "1"; nami then stores them too.</p>
+<h2>Let any other program send</h2>
+<p class="hint">For a program that uses OpenTelemetry, set these environment variables where it runs. Somebody else built it? Send them this block. It holds the key that sends, not the one that reads.</p>
 <pre>${escaped(`OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
 OTEL_EXPORTER_OTLP_ENDPOINT=${site.origin}
 OTEL_EXPORTER_OTLP_HEADERS=x-otlp-api-key=${project.ingestKey}`)}</pre>
-<p class="hint">Project ${escaped(project.id)}. To delete it with everything in it, open ${escaped(site.origin)}/project and type the read key.</p>
+${goOn}
+<p class="hint">nami deletes a project that nobody uses after ${site.limits.idleDays} days, and one that was never used after ${site.limits.unusedDays}. To delete it yourself, with everything in it, open ${escaped(site.origin)}/project and type the read key.</p>
 `);
 }
 
@@ -53,7 +57,7 @@ ${problem ? `<p role="alert">${escaped(problem.text)}</p>` : ""}
 <form method="post" action="/project">${newcomerText(site)}<button name="answer" value="create">Create a project</button></form>
 <h2>Delete a project</h2>
 <form method="post" action="/project">
-<p>Everything in the project is deleted at once and for good, and Claude loses its access.</p>
+<p>Everything in the project is deleted at once, nobody can bring it back, and Claude loses its access.</p>
 <label for="key">The project’s read key</label>
 <input id="key" name="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" required>
 <button name="answer" value="delete">Delete the project and everything in it</button></form>
