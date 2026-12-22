@@ -152,6 +152,21 @@ public sealed class StoredSizeBoundTests(TestContext context)
         Assert.AreEqual(HttpStatusCode.OK, stored.StatusCode, await stored.Content.ReadAsStringAsync(context.CancellationToken));
     }
 
+    /// <summary>DuckDB does not hold a value to its declared length, and every row of an export carries the project id.</summary>
+    [TestMethod]
+    [Timeout(60000, CooperativeCancellation = true)]
+    public async Task AProjectIdLongerThanTheSchemaDeclares_IsRefused()
+    {
+        var directory = context.TestTempDirectory ?? throw new InvalidOperationException("Missing test temp directory");
+        await using var host = await CollectorHost.StartAsync(Path.Combine(directory, "project.duckdb"), context.CancellationToken);
+        foreach (var (length, status) in ((int, HttpStatusCode)[])[(128, HttpStatusCode.OK), (129, HttpStatusCode.BadRequest)])
+        {
+            var export = Export(Signals.Logs, 1, 1, new Resource { Attributes = { Attribute("nami.project.id", new string('p', length)) } });
+            using var answer = await host.PostProtobufAsync(Signals.Logs, export.ToByteArray(), context.CancellationToken);
+            Assert.AreEqual(status, answer.StatusCode);
+        }
+    }
+
     [TestMethod]
     [Timeout(120000, CooperativeCancellation = true)]
     [DataRow(CollectorHost.ProtobufTransport)]

@@ -80,7 +80,7 @@ public sealed partial class RegistryGateTests(TestContext context)
         var catalog = source.RootElement.GetProperty("attribute_catalog");
         var differences = new List<string>();
 
-        // Attributes: an answer names stored keys with this stability and rewrites deprecated keys to this successor.
+        // Attributes: the stability of every key and the successor of every deprecated one.
         var attributes = 0;
         var successors = 0;
         foreach (var index in registry.GetProperty("attributes").EnumerateArray())
