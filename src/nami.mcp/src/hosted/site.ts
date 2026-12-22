@@ -149,7 +149,7 @@ and works on behalf of ${who}: ${link("https://railway.com/legal/dpa", "data pro
 <p>Nobody else gets your telemetry, unless a law obliges ${who} to hand it over. It is not sold and not used for anything but your questions.</p>
 
 <h2 id="server">Records of the server</h2>
-${region === undefined ? "<p>The company that runs the server may record requests by itself, with your IP address in them.</p>" : `<p>Railway records every request to nami by itself: the time, your IP address, the path, the method, the status, the size and duration, and the name your program gives itself (its user agent). It also records the network connections of the server. The fields its
+${region === undefined ? "<p>The company that runs the server may record requests by itself, with your IP address in them.</p>" : `<p>Railway records every request to nami by itself: the time, your IP address, the path, the method, the status, the size and duration, and the name your program gives itself (its user agent). It also records the network connections and name look-ups of the server. The fields its
 documentation lists hold no key and no content of a request. Railway keeps these records for 7 to 30 days, depending on the plan ${who} pays for, and may keep them in the USA.</p>`}
 <p>nami’s own log holds errors: the kind of an error and its place in the program, or the message of the database or of the runtime when nami itself fails. It also says that a connection was ended because its code or token came twice, without naming it, and
 the IDs of projects when the storage is full. nami writes no key, no telemetry, no question and no IP address into it.</p>
@@ -205,7 +205,7 @@ function support(site: Site): Response {
 <p>A project takes ${number(limits.records)} records or ${number(limits.megabytes)} MB a month, and it can ask only so much in an hour. The message says when it goes on. If you need more, ${link(`${SOURCE}#readme`, "run your own copy")}: it is free and has none of these limits.</p>
 
 <h2>I lost my read key</h2>
-<p>Nobody can give it back, because nami does not have it. Create a new project and use its keys. The old project is deleted by itself ${limits.idleDays} days after it was last used.</p>
+<p>Nobody can give it back, because nami does not have it. Create a new project and use its keys. The old project is deleted by itself ${limits.idleDays} days after it was last used, or after ${limits.unusedDays} if it never was.</p>
 
 <h2>Somebody else has my read key</h2>
 <p>Open <a href="/project">Your project</a> and delete the project; that ends every access at once. Then create a new one. A project cannot get a new key.</p>
