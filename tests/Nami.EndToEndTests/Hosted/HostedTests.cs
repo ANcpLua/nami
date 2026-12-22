@@ -188,12 +188,14 @@ public sealed partial class HostedTests(TestContext context)
             var page = await SamplePageAsync(steps, client);
             var tokens = (await steps.ExchangeAsync(client, (await steps.DecideAsync(page.SealedRequest, "", "sample")).Redirected["code"]!)).Json;
             (access, refresh) = (tokens.GetProperty("access_token").GetString()!, tokens.GetProperty("refresh_token").GetString()!);
-            JsonElement sessions;
-            // The last thing nami sends of the past.
-            do sessions = await ToolAsync(steps, access, null, "sessions_search", """{"since":"-24h"}""");
-            while (sessions.GetProperty("sessions").GetArrayLength() == 0);
+            // nami tells the past a day at a time, the traces of a day before its logs, and every piece of 15 minutes has a log about a
+            // card. So one of the last half hour comes with the last day, whatever the time is.
+            while ((await ToolAsync(steps, access, null, "logs_search", """{"query":"the card was","since":"-30m"}""")).GetProperty("records").GetArrayLength() == 0)
+                await Task.Delay(50, context.CancellationToken);
 
-            // The three questions of the start page and of the directory's form have their answers in the last 24 hours.
+            // The three questions of the start page and of the directory's form have their answers in it. Until the session of a day is told,
+            // up to 16 minutes after it began at 10:39, the one before is more than 24 hours old.
+            var sessions = await ToolAsync(steps, access, null, "sessions_search", """{"since":"-25h"}""");
             var session = (await ToolAsync(steps, access, null, "sessions_get",
                 $$"""{"session_id":"{{sessions.GetProperty("sessions")[0].GetProperty("session_id").GetString()}}"}""")).GetProperty("session");
             Assert.Contains("git push", session.GetProperty("tool_calls").GetRawText());
