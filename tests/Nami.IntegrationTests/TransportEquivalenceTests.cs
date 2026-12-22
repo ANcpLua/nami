@@ -20,9 +20,9 @@ public sealed class TransportEquivalenceTests(TestContext context)
 
     [TestMethod]
     [Timeout(90000, CooperativeCancellation = true)]
-    [DataRow(Signals.Traces, "spans", 2, DisplayName = "Traces over three transports")]
-    [DataRow(Signals.Logs, "logs", 2, DisplayName = "Logs over three transports")]
-    [DataRow(Signals.Metrics, "metric_observations", 3, DisplayName = "Metrics over three transports")]
+    [DataRow(Signals.Traces, "spans", 2, ArgumentsDisplayName = "Traces")]
+    [DataRow(Signals.Logs, "logs", 2, ArgumentsDisplayName = "Logs")]
+    [DataRow(Signals.Metrics, "metric_observations", 3, ArgumentsDisplayName = "Metrics")]
     public async Task Ingest_ThreeTransports_ProduceEquivalentRows(string signal, string table, int rows)
     {
         var directory = context.TestTempDirectory ?? throw new InvalidOperationException("Missing test temp directory");

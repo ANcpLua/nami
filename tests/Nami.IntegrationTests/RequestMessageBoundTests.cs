@@ -36,12 +36,12 @@ public sealed class RequestMessageBoundTests(TestContext context)
 
     [TestMethod]
     [Timeout(180000, CooperativeCancellation = true)]
-    [DataRow(CollectorHost.ProtobufTransport, false, DisplayName = "messages, OTLP/HTTP protobuf")]
-    [DataRow(CollectorHost.JsonTransport, false, DisplayName = "messages, OTLP/HTTP JSON")]
-    [DataRow(CollectorHost.GrpcTransport, false, DisplayName = "messages, OTLP/gRPC")]
-    [DataRow(CollectorHost.ProtobufTransport, true, DisplayName = "records, OTLP/HTTP protobuf")]
-    [DataRow(CollectorHost.JsonTransport, true, DisplayName = "records, OTLP/HTTP JSON")]
-    [DataRow(CollectorHost.GrpcTransport, true, DisplayName = "records, OTLP/gRPC")]
+    [DataRow(CollectorHost.ProtobufTransport, false, ArgumentsDisplayName = "messages, OTLP/HTTP protobuf")]
+    [DataRow(CollectorHost.JsonTransport, false, ArgumentsDisplayName = "messages, OTLP/HTTP JSON")]
+    [DataRow(CollectorHost.GrpcTransport, false, ArgumentsDisplayName = "messages, OTLP/gRPC")]
+    [DataRow(CollectorHost.ProtobufTransport, true, ArgumentsDisplayName = "records, OTLP/HTTP protobuf")]
+    [DataRow(CollectorHost.JsonTransport, true, ArgumentsDisplayName = "records, OTLP/HTTP JSON")]
+    [DataRow(CollectorHost.GrpcTransport, true, ArgumentsDisplayName = "records, OTLP/gRPC")]
     public async Task ARequestOfOneOverTheBound_IsRefusedWhole_AndOneOfExactlyTheBoundIsAccepted(string transport,
         bool records)
     {

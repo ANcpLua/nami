@@ -119,14 +119,14 @@ public sealed class ToolContractTests(TestContext context)
     }
 
     [TestMethod]
-    [DataRow("sources_status", DisplayName = "Sources same snapshot")]
-    [DataRow("errors_recent", DisplayName = "Errors same snapshot")]
-    [DataRow("traces_get", DisplayName = "Trace same snapshot")]
-    [DataRow("traces_slowest", DisplayName = "Tail same snapshot")]
-    [DataRow("logs_search", DisplayName = "Logs same snapshot")]
-    [DataRow("changes_recent", DisplayName = "Changes same snapshot")]
-    [DataRow("conventions_check", DisplayName = "Conventions same snapshot")]
-    [DataRow("instrumentation_status", DisplayName = "Instrumentation same snapshot")]
+    [DataRow("sources_status")]
+    [DataRow("errors_recent")]
+    [DataRow("traces_get")]
+    [DataRow("traces_slowest")]
+    [DataRow("logs_search")]
+    [DataRow("changes_recent")]
+    [DataRow("conventions_check")]
+    [DataRow("instrumentation_status")]
     public async Task AnyTool_SameSnapshot_ByteIdentical(string name)
     {
         var clock = new FakeTimeProvider(TestData.s_now);
@@ -146,14 +146,14 @@ public sealed class ToolContractTests(TestContext context)
     }
 
     [TestMethod]
-    [DataRow("sources_status", DisplayName = "Restart sources")]
-    [DataRow("errors_recent", DisplayName = "Restart errors")]
-    [DataRow("traces_get", DisplayName = "Restart trace")]
-    [DataRow("traces_slowest", DisplayName = "Restart tail")]
-    [DataRow("logs_search", DisplayName = "Restart logs")]
-    [DataRow("changes_recent", DisplayName = "Restart changes")]
-    [DataRow("conventions_check", DisplayName = "Restart conventions")]
-    [DataRow("instrumentation_status", DisplayName = "Restart instrumentation")]
+    [DataRow("sources_status")]
+    [DataRow("errors_recent")]
+    [DataRow("traces_get")]
+    [DataRow("traces_slowest")]
+    [DataRow("logs_search")]
+    [DataRow("changes_recent")]
+    [DataRow("conventions_check")]
+    [DataRow("instrumentation_status")]
     public async Task AnyTool_AfterRestart_SameAnswer(string name)
     {
         var path = Path.Combine(
@@ -185,11 +185,11 @@ public sealed class ToolContractTests(TestContext context)
     }
 
     [TestMethod]
-    [DataRow("sources_status", "service", "services", DisplayName = "Project sources")]
-    [DataRow("errors_recent", "error_type", "groups", DisplayName = "Project errors")]
-    [DataRow("traces_slowest", "trace_id", "traces", DisplayName = "Project tail")]
-    [DataRow("logs_search", "body", "records", DisplayName = "Project logs")]
-    [DataRow("changes_recent", "to", "changes", DisplayName = "Project changes")]
+    [DataRow("sources_status", "service", "services")]
+    [DataRow("errors_recent", "error_type", "groups")]
+    [DataRow("traces_slowest", "trace_id", "traces")]
+    [DataRow("logs_search", "body", "records")]
+    [DataRow("changes_recent", "to", "changes")]
     public async Task Fields_EachTool_ProjectsDeclaredMembers(string name, string field, string member)
     {
         var clock = new FakeTimeProvider(TestData.s_now);
@@ -217,8 +217,8 @@ public sealed class ToolContractTests(TestContext context)
     }
 
     [TestMethod]
-    [DataRow("profiles", DisplayName = "Profiles unavailable")]
-    [DataRow("baggage", DisplayName = "Baggage unavailable")]
+    [DataRow("profiles")]
+    [DataRow("baggage")]
     public async Task ProfilesOrBaggage_ReturnsDataUnavailable(string field)
     {
         await using var store = new DuckDbStore(":memory:", timeProvider: new FakeTimeProvider(TestData.s_now));
@@ -229,13 +229,14 @@ public sealed class ToolContractTests(TestContext context)
     }
 
     [TestMethod]
-    [DataRow("quote", DisplayName = "Literal quote")]
-    [DataRow("backslash", DisplayName = "Literal backslash")]
-    [DataRow("unicode", DisplayName = "Literal Unicode")]
-    [DataRow("regex", DisplayName = "Regex characters are literal")]
+    [DataRow("quote")]
+    [DataRow("backslash")]
+    [DataRow("unicode")]
+    [DataRow("regex")]
     public async Task LogsSearch_QuotesBackslashesNonAscii_MatchLiterally(string scenario)
     {
-        var query = scenario switch { "quote" => "\"", "backslash" => "\\", "unicode" => "ü", _ => ".*" };
+        // As a regular expression, ".*1+1" needs "11" in the text, so it does not match itself; ".*" alone would.
+        var query = scenario switch { "quote" => "\"", "backslash" => "\\", "unicode" => "ü", _ => ".*1+1" };
         var clock = new FakeTimeProvider(TestData.s_now);
         await using var store = new DuckDbStore(":memory:", timeProvider: clock);
         await StorageTestData.SeedLogs(store,
@@ -383,8 +384,8 @@ public sealed class ToolContractTests(TestContext context)
     }
 
     [TestMethod]
-    [DataRow(1023, DisplayName = "Below minimum budget")]
-    [DataRow(49153, DisplayName = "Above maximum budget")]
+    [DataRow(1023, ArgumentsDisplayName = "Below minimum budget")]
+    [DataRow(49153, ArgumentsDisplayName = "Above maximum budget")]
     public async Task ToolError_EachRefusalClass_HasOneShape(int budget)
     {
         await using var store = new DuckDbStore(":memory:", timeProvider: new FakeTimeProvider(TestData.s_now));

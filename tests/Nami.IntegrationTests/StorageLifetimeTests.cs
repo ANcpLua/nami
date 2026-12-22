@@ -17,9 +17,9 @@ namespace Nami.IntegrationTests;
 public sealed class StorageLifetimeTests(TestContext context)
 {
     [TestMethod]
-    [DataRow(0, 1, 1, "jobQueueCapacity", DisplayName = "Invalid writer capacity")]
-    [DataRow(1, 0, 1, "maxConcurrentReads", DisplayName = "Invalid reader count")]
-    [DataRow(1, 1, 0, "readQueueCapacity", DisplayName = "Invalid reader capacity")]
+    [DataRow(0, 1, 1, "jobQueueCapacity", ArgumentsDisplayName = "Invalid writer capacity")]
+    [DataRow(1, 0, 1, "maxConcurrentReads", ArgumentsDisplayName = "Invalid reader count")]
+    [DataRow(1, 1, 0, "readQueueCapacity", ArgumentsDisplayName = "Invalid reader capacity")]
     public void Open_InvalidCapacity_DoesNotAcquireConnections(
         int writes, int readers, int reads, string parameter)
     {
@@ -37,10 +37,10 @@ public sealed class StorageLifetimeTests(TestContext context)
     ///     separate or quote the parts of a connection string are part of the path.
     /// </summary>
     [TestMethod]
-    [DataRow("semi;colon", DisplayName = "Semicolon")]
-    [DataRow("equals=sign", DisplayName = "Equals sign")]
-    [DataRow("single'quote", DisplayName = "Single quote")]
-    [DataRow("all;of='them'", DisplayName = "Semicolon, equals sign and quotes")]
+    [DataRow("semi;colon", ArgumentsDisplayName = "Semicolon")]
+    [DataRow("equals=sign", ArgumentsDisplayName = "Equals sign")]
+    [DataRow("single'quote", ArgumentsDisplayName = "Single quote")]
+    [DataRow("all;of='them'", ArgumentsDisplayName = "Semicolon, equals sign and quotes")]
     public async Task Open_PathWithConnectionStringCharacters_StoresInThatFile(string directory)
     {
         var path = Path.Combine(DatabasePath(directory), "nami.duckdb");
@@ -421,8 +421,8 @@ public sealed class StorageLifetimeTests(TestContext context)
     ///     <see cref="InterruptedRollback_StopsTheWriterAndIsReported" />.
     /// </summary>
     [TestMethod]
-    [DataRow(true, DisplayName = "The job was cancelled: the writer goes on")]
-    [DataRow(false, DisplayName = "Left until shutdown: the CHECKPOINT still runs")]
+    [DataRow(true, ArgumentsDisplayName = "The job was cancelled: the writer goes on")]
+    [DataRow(false, ArgumentsDisplayName = "Left until shutdown: the CHECKPOINT still runs")]
     public async Task WriterLeftInAnAbortedTransaction_IsRolledBack(bool cancelled)
     {
         var connections = new Connections();
@@ -606,9 +606,9 @@ public sealed class StorageLifetimeTests(TestContext context)
     ///     before it.
     /// </summary>
     [TestMethod]
-    [DataRow(3, true, DisplayName = "Three interrupted attempts: given up, with the last failure")]
-    [DataRow(2, false, DisplayName = "The third attempt ends the transaction")]
-    [DataRow(0, false, DisplayName = "The first attempt ends the transaction")]
+    [DataRow(3, true, ArgumentsDisplayName = "Three interrupted attempts: given up, with the last failure")]
+    [DataRow(2, false, ArgumentsDisplayName = "The third attempt ends the transaction")]
+    [DataRow(0, false, ArgumentsDisplayName = "The first attempt ends the transaction")]
     public void RollBackLeftTransaction_ThreeInterruptedAttempts_AreReported(int interrupted, bool givenUp)
     {
         var attempts = 0;
@@ -712,8 +712,8 @@ public sealed class StorageLifetimeTests(TestContext context)
     ///     capacity, and a maintenance write got the channel's own ChannelClosedException.
     /// </summary>
     [TestMethod]
-    [DataRow(false, DisplayName = "A write")]
-    [DataRow(true, DisplayName = "A maintenance write")]
+    [DataRow(false, ArgumentsDisplayName = "A write")]
+    [DataRow(true, ArgumentsDisplayName = "A maintenance write")]
     public async Task Dispose_ClosesTheQueueUnderACall_TheCallEndsAsDisposed(bool maintenance)
     {
         DuckDbStore? created = null;

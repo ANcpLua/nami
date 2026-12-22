@@ -33,9 +33,9 @@ public sealed class ValueRoundTripTests(TestContext context)
 
     [TestMethod]
     [Timeout(60000, CooperativeCancellation = true)]
-    [DataRow(CollectorHost.JsonTransport, DisplayName = "OTLP/HTTP JSON")]
-    [DataRow(CollectorHost.ProtobufTransport, DisplayName = "OTLP/HTTP protobuf")]
-    [DataRow(CollectorHost.GrpcTransport, DisplayName = "OTLP/gRPC")]
+    [DataRow(CollectorHost.JsonTransport, ArgumentsDisplayName = "OTLP/HTTP JSON")]
+    [DataRow(CollectorHost.ProtobufTransport, ArgumentsDisplayName = "OTLP/HTTP protobuf")]
+    [DataRow(CollectorHost.GrpcTransport, ArgumentsDisplayName = "OTLP/gRPC")]
     public async Task EveryKindOfValue_ThroughIngestStoreAndToolAnswer_KeepsItsTypeAndValue(string transport)
     {
         var clock = new FakeTimeProvider(TestData.s_now);
@@ -195,8 +195,8 @@ public sealed class ValueRoundTripTests(TestContext context)
     /// </summary>
     [TestMethod]
     [Timeout(60000, CooperativeCancellation = true)]
-    [DataRow("9007199254740991", DisplayName = "A number a double holds exactly")]
-    [DataRow("9007199254740993", DisplayName = "A number above 2^53")]
+    [DataRow("9007199254740991", ArgumentsDisplayName = "A number a double holds exactly")]
+    [DataRow("9007199254740993", ArgumentsDisplayName = "A number above 2^53")]
     public async Task OtlpJson_UnknownFieldsAreIgnored_AndA64BitIntegerIsTakenAsNumberOrString(string number)
     {
         var clock = new FakeTimeProvider(TestData.s_now);
@@ -224,9 +224,9 @@ public sealed class ValueRoundTripTests(TestContext context)
 
     [TestMethod]
     [Timeout(60000, CooperativeCancellation = true)]
-    [DataRow("unparseable", HttpStatusCode.BadRequest, DisplayName = "JSON that does not parse")]
-    [DataRow("accepted", HttpStatusCode.OK, DisplayName = "A span that is accepted")]
-    [DataRow("refused", HttpStatusCode.OK, DisplayName = "A span that is refused through partial success")]
+    [DataRow("unparseable", HttpStatusCode.BadRequest, ArgumentsDisplayName = "JSON that does not parse")]
+    [DataRow("accepted", HttpStatusCode.OK, ArgumentsDisplayName = "A span that is accepted")]
+    [DataRow("refused", HttpStatusCode.OK, ArgumentsDisplayName = "A span that is refused through partial success")]
     public async Task OtlpJson_EveryResponse_IsApplicationJson_AnErrorIncluded(string kind, HttpStatusCode expected)
     {
         // Refused: five priority attributes of 256 KiB do not fit one record, so the span goes and the request stays.

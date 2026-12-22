@@ -22,10 +22,10 @@ public sealed class ContractTests
     }
 
     [TestMethod]
-    [DataRow("AttributeIntValue", DisplayName = "Signed integer tag")]
-    [DataRow("AttributeDoubleValue", DisplayName = "Double tag")]
-    [DataRow("AttributeBytesValue", DisplayName = "Bytes tag")]
-    [DataRow("AttributeKeyValueListValue", DisplayName = "Key value list tag")]
+    [DataRow("AttributeIntValue", ArgumentsDisplayName = "Signed integer tag")]
+    [DataRow("AttributeDoubleValue", ArgumentsDisplayName = "Double tag")]
+    [DataRow("AttributeBytesValue", ArgumentsDisplayName = "Bytes tag")]
+    [DataRow("AttributeKeyValueListValue", ArgumentsDisplayName = "Key value list tag")]
     public void Serialize_EachCase_EmitsKindTopLevel(string name)
     {
         AttributeObjectValue value = name switch
@@ -49,9 +49,9 @@ public sealed class ContractTests
     }
 
     [TestMethod]
-    [DataRow("0", DisplayName = "Zero")]
-    [DataRow("9007199254740993", DisplayName = "Beyond JavaScript exact range")]
-    [DataRow("-9223372036854775808", DisplayName = "Signed minimum")]
+    [DataRow("0", ArgumentsDisplayName = "Zero")]
+    [DataRow("9007199254740993", ArgumentsDisplayName = "Beyond JavaScript exact range")]
+    [DataRow("-9223372036854775808", ArgumentsDisplayName = "Signed minimum")]
     public void RoundTrip_EachCase_IsByteIdentical(string value)
     {
         var json = "{\"kind\":\"int\",\"value\":\"" + value + "\"}";
@@ -75,8 +75,8 @@ public sealed class ContractTests
     }
 
     [TestMethod]
-    [DataRow("2026-10-24t12:00:00.123456789z", DisplayName = "Lowercase and nanosecond text")]
-    [DataRow("2026-10-24T14:00:00+02:00", DisplayName = "Positive offset")]
+    [DataRow("2026-10-24t12:00:00.123456789z", ArgumentsDisplayName = "Lowercase and nanosecond text")]
+    [DataRow("2026-10-24T14:00:00+02:00", ArgumentsDisplayName = "Positive offset")]
     public void Timestamp_Spellings_PreservedAndRelativeResolved(string stamp)
     {
         var json = new JsonObject
@@ -304,10 +304,10 @@ public sealed class ContractTests
     }
 
     [TestMethod]
-    [DataRow("9007199254740992", DisplayName = "Too large integer")]
-    [DataRow("9007199254740990.5", DisplayName = "Rounded fractional integer")]
-    [DataRow("1e-1000", DisplayName = "Underflowed fraction")]
-    [DataRow("-1e-1000", DisplayName = "Negative underflowed fraction")]
+    [DataRow("9007199254740992", ArgumentsDisplayName = "Too large integer")]
+    [DataRow("9007199254740990.5", ArgumentsDisplayName = "Rounded fractional integer")]
+    [DataRow("1e-1000", ArgumentsDisplayName = "Underflowed fraction")]
+    [DataRow("-1e-1000", ArgumentsDisplayName = "Negative underflowed fraction")]
     public void Integers_BeyondSafeRange_RefusedOrString(string token)
     {
         using var json = JsonDocument.Parse(token);
@@ -317,10 +317,10 @@ public sealed class ContractTests
     }
 
     [TestMethod]
-    [DataRow("9007199254740991", DisplayName = "Safe maximum")]
-    [DataRow("-9007199254740991", DisplayName = "Safe minimum")]
-    [DataRow("100.00", DisplayName = "Integral decimal")]
-    [DataRow("1e3", DisplayName = "Integral exponent")]
+    [DataRow("9007199254740991", ArgumentsDisplayName = "Safe maximum")]
+    [DataRow("-9007199254740991", ArgumentsDisplayName = "Safe minimum")]
+    [DataRow("100.00", ArgumentsDisplayName = "Integral decimal")]
+    [DataRow("1e3", ArgumentsDisplayName = "Integral exponent")]
     public void Integers_ExactValues_Accepted(string token)
     {
         using var doc = JsonDocument.Parse(token);
@@ -351,8 +351,8 @@ public sealed class ContractTests
     }
 
     [TestMethod]
-    [DataRow("1024.0", 1024, DisplayName = "Integral decimal budget")]
-    [DataRow("1e4", 10000, DisplayName = "Integral exponent budget")]
+    [DataRow("1024.0", 1024, ArgumentsDisplayName = "Integral decimal budget")]
+    [DataRow("1e4", 10000, ArgumentsDisplayName = "Integral exponent budget")]
     public void IntegerInput_MathematicallyIntegral_Deserializes(string literal, int expected)
     {
         var json = "{\"max_bytes\":" + literal + "}";
@@ -364,10 +364,10 @@ public sealed class ContractTests
     }
 
     [TestMethod]
-    [DataRow("number", DisplayName = "Numeric point union")]
-    [DataRow("histogram", DisplayName = "Histogram point union")]
-    [DataRow("exponential", DisplayName = "Exponential histogram union")]
-    [DataRow("summary", DisplayName = "Summary point union")]
+    [DataRow("number", ArgumentsDisplayName = "Numeric point union")]
+    [DataRow("histogram", ArgumentsDisplayName = "Histogram point union")]
+    [DataRow("exponential", ArgumentsDisplayName = "Exponential histogram union")]
+    [DataRow("summary", ArgumentsDisplayName = "Summary point union")]
     public void MetricPoint_UnionVariants_RoundTripWithKindTag(string kind)
     {
         var json = kind switch

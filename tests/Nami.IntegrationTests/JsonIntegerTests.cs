@@ -26,12 +26,12 @@ public sealed class JsonIntegerTests(TestContext context)
     /// <summary>Through ingest over OTLP/HTTP JSON, storage and the answer of a tool.</summary>
     [TestMethod]
     [Timeout(120000, CooperativeCancellation = true)]
-    [DataRow("9007199254740993", false, DisplayName = "2^53+1 as a number")]
-    [DataRow("9007199254740993", true, DisplayName = "2^53+1 as a string")]
-    [DataRow("9223372036854775807", false, DisplayName = "2^63-1 as a number")]
-    [DataRow("9223372036854775807", true, DisplayName = "2^63-1 as a string")]
-    [DataRow("-9223372036854775808", false, DisplayName = "-2^63 as a number")]
-    [DataRow("-9223372036854775808", true, DisplayName = "-2^63 as a string")]
+    [DataRow("9007199254740993", false, ArgumentsDisplayName = "2^53+1 as a number")]
+    [DataRow("9007199254740993", true, ArgumentsDisplayName = "2^53+1 as a string")]
+    [DataRow("9223372036854775807", false, ArgumentsDisplayName = "2^63-1 as a number")]
+    [DataRow("9223372036854775807", true, ArgumentsDisplayName = "2^63-1 as a string")]
+    [DataRow("-9223372036854775808", false, ArgumentsDisplayName = "-2^63 as a number")]
+    [DataRow("-9223372036854775808", true, ArgumentsDisplayName = "-2^63 as a string")]
     public async Task AnIntValue_ArrivesExactly_ThroughIngestStorageAndATool(string sent, bool asString)
     {
         var directory = context.TestTempDirectory ?? throw new InvalidOperationException("Missing test temp directory");

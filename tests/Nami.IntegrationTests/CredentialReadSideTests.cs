@@ -68,17 +68,17 @@ public sealed class CredentialReadSideTests(TestContext context)
     /// </summary>
     [TestMethod]
     [Timeout(60000, CooperativeCancellation = true)]
-    [DataRow("https://hooks.example.test/services/T000/B000/{0}", DisplayName = "Slack webhook path")]
-    [DataRow("https://api.example.test/bot123456:{0}/sendMessage", DisplayName = "Telegram bot path")]
-    [DataRow("GET /app/home;jsessionid={0} 200", DisplayName = "jsessionid path parameter")]
-    [DataRow("<add key='ApiKey' value='{0}' />", DisplayName = ".NET configuration entry")]
-    [DataRow("db.example.test:5432:orders:svc:{0}", DisplayName = "pgpass line")]
-    [DataRow("DbPwd={0}", DisplayName = "camel-case DbPwd=")]
-    [DataRow("requirepass {0}", DisplayName = "redis requirepass")]
-    [DataRow("X-Auth: {0}", DisplayName = "X-Auth header")]
-    [DataRow("echo -n 'svc:{0}' | base64", DisplayName = "echo user:password piped to base64")]
-    [DataRow("{{\\\"kty\\\":\\\"RSA\\\",\\\"d\\\":\\\"{0}\\\",\\\"e\\\":\\\"AQAB\\\"}}", DisplayName = "JWK private exponent")]
-    [DataRow("sent Bearer {0} and failed", DisplayName = "Bearer with a lower-case value")]
+    [DataRow("https://hooks.example.test/services/T000/B000/{0}", ArgumentsDisplayName = "Slack webhook path")]
+    [DataRow("https://api.example.test/bot123456:{0}/sendMessage", ArgumentsDisplayName = "Telegram bot path")]
+    [DataRow("GET /app/home;jsessionid={0} 200", ArgumentsDisplayName = "jsessionid path parameter")]
+    [DataRow("<add key='ApiKey' value='{0}' />", ArgumentsDisplayName = ".NET configuration entry")]
+    [DataRow("db.example.test:5432:orders:svc:{0}", ArgumentsDisplayName = "pgpass line")]
+    [DataRow("DbPwd={0}", ArgumentsDisplayName = "camel-case DbPwd=")]
+    [DataRow("requirepass {0}", ArgumentsDisplayName = "redis requirepass")]
+    [DataRow("X-Auth: {0}", ArgumentsDisplayName = "X-Auth header")]
+    [DataRow("echo -n 'svc:{0}' | base64", ArgumentsDisplayName = "echo user:password piped to base64")]
+    [DataRow("{{\\\"kty\\\":\\\"RSA\\\",\\\"d\\\":\\\"{0}\\\",\\\"e\\\":\\\"AQAB\\\"}}", ArgumentsDisplayName = "JWK private exponent")]
+    [DataRow("sent Bearer {0} and failed", ArgumentsDisplayName = "Bearer with a lower-case value")]
     public async Task Tools_RowsStoredBeforeARuleOfTheFourthRound_ShowNoSecret(string shape)
     {
         // After a scheme only a value of lower-case letters needed a new rule.

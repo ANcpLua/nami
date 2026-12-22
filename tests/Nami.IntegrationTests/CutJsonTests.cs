@@ -53,10 +53,10 @@ public sealed class CutJsonTests(TestContext context)
     }
 
     [TestMethod]
-    [DataRow("object", DisplayName = "Cut inside an object")]
-    [DataRow("string", DisplayName = "Cut inside a string")]
-    [DataRow("escape", DisplayName = "Cut inside an escape")]
-    [DataRow("member", DisplayName = "Cut after a member named like a credential")]
+    [DataRow("object", ArgumentsDisplayName = "Cut inside an object")]
+    [DataRow("string", ArgumentsDisplayName = "Cut inside a string")]
+    [DataRow("escape", ArgumentsDisplayName = "Cut inside an escape")]
+    [DataRow("member", ArgumentsDisplayName = "Cut after a member named like a credential")]
     public async Task AJsonValueOverTheCap_IsStoredAsItsCutText_AndReadWithoutAnErrorAsThatText(string shape)
     {
         var sent = Json(shape);

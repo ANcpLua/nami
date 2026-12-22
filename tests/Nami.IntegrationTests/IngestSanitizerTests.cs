@@ -24,9 +24,9 @@ public sealed class IngestSanitizerTests(TestContext context)
 
     [TestMethod]
     [Timeout(60000, CooperativeCancellation = true)]
-    [DataRow(CollectorHost.JsonTransport, DisplayName = "Exception text over HTTP JSON")]
-    [DataRow(CollectorHost.ProtobufTransport, DisplayName = "Exception text over HTTP protobuf")]
-    [DataRow(CollectorHost.GrpcTransport, DisplayName = "Exception text over gRPC")]
+    [DataRow(CollectorHost.JsonTransport, ArgumentsDisplayName = "OTLP/HTTP JSON")]
+    [DataRow(CollectorHost.ProtobufTransport, ArgumentsDisplayName = "OTLP/HTTP protobuf")]
+    [DataRow(CollectorHost.GrpcTransport, ArgumentsDisplayName = "OTLP/gRPC")]
     public async Task Ingest_ExceptionText_IsSanitizedOnEveryTransport(string transport)
     {
         var path = Path.Combine(

@@ -19,8 +19,8 @@ public sealed class OtlpIdentifierTests
         """;
 
     [TestMethod]
-    [DataRow(",\"traceId\":\"AQID\"", "trace_id", "16-byte", DisplayName = "Three-byte trace id")]
-    [DataRow(",\"spanId\":\"AAAAAAAAAAA=\"", "span_id", "8-byte", DisplayName = "All-zero span id")]
+    [DataRow(",\"traceId\":\"AQID\"", "trace_id", "16-byte", ArgumentsDisplayName = "Three-byte trace id")]
+    [DataRow(",\"spanId\":\"AAAAAAAAAAA=\"", "span_id", "8-byte", ArgumentsDisplayName = "All-zero span id")]
     public void ConvertMetrics_ExemplarIdWrongLengthOrZero_RejectsItsPoint(string ids, string field, string length)
     {
         var batch = ConvertGauge(ids);

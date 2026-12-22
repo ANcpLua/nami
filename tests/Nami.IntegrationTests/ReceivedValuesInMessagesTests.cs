@@ -27,9 +27,9 @@ public sealed class ReceivedValuesInMessagesTests(TestContext context)
     private const ulong Time = 1_794_745_800_000_000_000;
 
     [TestMethod]
-    [DataRow("unknown id key", DisplayName = "an entity id key that names no resource attribute")]
-    [DataRow("unknown description key", DisplayName = "an entity description key that names no resource attribute")]
-    [DataRow("duplicate id key", DisplayName = "an entity id key sent twice")]
+    [DataRow("unknown id key", ArgumentsDisplayName = "an entity id key that names no resource attribute")]
+    [DataRow("unknown description key", ArgumentsDisplayName = "an entity description key that names no resource attribute")]
+    [DataRow("duplicate id key", ArgumentsDisplayName = "an entity id key sent twice")]
     public void ARefusedResourceEntity_IsNamedByItsField_NotByTheKeyThatWasSent(string shape)
     {
         var entity = new EntityRef { Type = "service" };
@@ -56,10 +56,10 @@ public sealed class ReceivedValuesInMessagesTests(TestContext context)
     }
 
     [TestMethod]
-    [DataRow("no time", DisplayName = "a data point without a time")]
-    [DataRow("bucket counts", DisplayName = "a histogram with as many counts as bounds")]
-    [DataRow("bounds", DisplayName = "a histogram whose bounds do not ascend")]
-    [DataRow("no data", DisplayName = "a metric without a data point set")]
+    [DataRow("no time", ArgumentsDisplayName = "a data point without a time")]
+    [DataRow("bucket counts", ArgumentsDisplayName = "a histogram with as many counts as bounds")]
+    [DataRow("bounds", ArgumentsDisplayName = "a histogram whose bounds do not ascend")]
+    [DataRow("no data", ArgumentsDisplayName = "a metric without a data point set")]
     public void ARefusedMetric_IsNotNamedByTheNameThatWasSent(string shape)
     {
         var metric = new Metric { Name = Received };
@@ -129,14 +129,14 @@ public sealed class ReceivedValuesInMessagesTests(TestContext context)
     /// </summary>
     [TestMethod]
     [Timeout(120000, CooperativeCancellation = true)]
-    [DataRow("content type", DisplayName = "a Content-Type nami does not read")]
-    [DataRow("content encoding", DisplayName = "a Content-Encoding nami does not read")]
-    [DataRow("number", DisplayName = "an integer out of range, which the parser repeats in its message")]
-    [DataRow("request line", DisplayName = "a request line that is no HTTP, which Kestrel repeats when it says why")]
-    [DataRow("path", DisplayName = "a path nami does not serve, which routing repeats")]
-    [DataRow("grpc content type", DisplayName = "gRPC: a content type that is no gRPC, which the gRPC server repeats")]
-    [DataRow("grpc service", DisplayName = "gRPC: a service nami does not have, which the gRPC server repeats")]
-    [DataRow("grpc encoding", DisplayName = "gRPC: a grpc-encoding nami does not read, which the gRPC server repeats")]
+    [DataRow("content type", ArgumentsDisplayName = "a Content-Type nami does not read")]
+    [DataRow("content encoding", ArgumentsDisplayName = "a Content-Encoding nami does not read")]
+    [DataRow("number", ArgumentsDisplayName = "an integer out of range, which the parser repeats in its message")]
+    [DataRow("request line", ArgumentsDisplayName = "a request line that is no HTTP, which Kestrel repeats when it says why")]
+    [DataRow("path", ArgumentsDisplayName = "a path nami does not serve, which routing repeats")]
+    [DataRow("grpc content type", ArgumentsDisplayName = "gRPC: a content type that is no gRPC, which the gRPC server repeats")]
+    [DataRow("grpc service", ArgumentsDisplayName = "gRPC: a service nami does not have, which the gRPC server repeats")]
+    [DataRow("grpc encoding", ArgumentsDisplayName = "gRPC: a grpc-encoding nami does not read, which the gRPC server repeats")]
     public async Task NamisLog_HoldsNoValueThatWasSent(string shape)
     {
         var directory = context.TestTempDirectory ?? throw new InvalidOperationException("Missing test temp directory");

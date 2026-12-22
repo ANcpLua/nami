@@ -29,12 +29,12 @@ public sealed class PreScanBypassTests(TestContext context)
     private static byte[] EmptyResourceSpans => Repeat([0x0A, 0x00], Hidden);
 
     [TestMethod]
-    [DataRow("group", false, DisplayName = "an unknown empty group first, HTTP")]
-    [DataRow("group", true, DisplayName = "an unknown empty group first, gRPC")]
-    [DataRow("five-byte tag", false, DisplayName = "every tag in five bytes with bit 32 set, HTTP")]
-    [DataRow("five-byte tag", true, DisplayName = "every tag in five bytes with bit 32 set, gRPC")]
-    [DataRow("six-byte tag", false, DisplayName = "a six-byte tag first, HTTP")]
-    [DataRow("six-byte tag", true, DisplayName = "a six-byte tag first, gRPC")]
+    [DataRow("group", false, ArgumentsDisplayName = "an unknown empty group first, HTTP")]
+    [DataRow("group", true, ArgumentsDisplayName = "an unknown empty group first, gRPC")]
+    [DataRow("five-byte tag", false, ArgumentsDisplayName = "every tag in five bytes with bit 32 set, HTTP")]
+    [DataRow("five-byte tag", true, ArgumentsDisplayName = "every tag in five bytes with bit 32 set, gRPC")]
+    [DataRow("six-byte tag", false, ArgumentsDisplayName = "a six-byte tag first, HTTP")]
+    [DataRow("six-byte tag", true, ArgumentsDisplayName = "a six-byte tag first, gRPC")]
     public async Task MessagesBehindBytesNoExporterWrites_AreNotParsed(string shape, bool grpc)
     {
         byte[] payload = shape switch
@@ -59,10 +59,10 @@ public sealed class PreScanBypassTests(TestContext context)
     }
 
     [TestMethod]
-    [DataRow("length-delimited", false, DisplayName = "unknown one-byte fields, HTTP")]
-    [DataRow("length-delimited", true, DisplayName = "unknown one-byte fields, gRPC")]
-    [DataRow("varint", false, DisplayName = "unknown varint fields, HTTP")]
-    [DataRow("varint", true, DisplayName = "unknown varint fields, gRPC")]
+    [DataRow("length-delimited", false, ArgumentsDisplayName = "unknown one-byte fields, HTTP")]
+    [DataRow("length-delimited", true, ArgumentsDisplayName = "unknown one-byte fields, gRPC")]
+    [DataRow("varint", false, ArgumentsDisplayName = "unknown varint fields, HTTP")]
+    [DataRow("varint", true, ArgumentsDisplayName = "unknown varint fields, gRPC")]
     public async Task FieldsOtlpDoesNotDefine_AreReadPastAndNotKept(string shape, bool grpc)
     {
         // Field 2 of the request, which only defines field 1: 1 MiB of them.
@@ -81,8 +81,8 @@ public sealed class PreScanBypassTests(TestContext context)
     ///     each once parsed: inside the message and record bounds, bounded by the element count.
     /// </summary>
     [TestMethod]
-    [DataRow(false, DisplayName = "HTTP")]
-    [DataRow(true, DisplayName = "gRPC")]
+    [DataRow(false, ArgumentsDisplayName = "HTTP")]
+    [DataRow(true, ArgumentsDisplayName = "gRPC")]
     public async Task PackedScalars_AreCountedAsElements_AndRefusedOverTheBound(bool grpc)
     {
         // The name of the metric is the one element besides the counts.
@@ -121,10 +121,10 @@ public sealed class PreScanBypassTests(TestContext context)
     ///     the default JSON encoder escapes (every one outside ASCII, and &lt; &gt; &amp; ' +) six bytes for each.
     /// </summary>
     [TestMethod]
-    [DataRow("s", DisplayName = "ASCII letters")]
-    [DataRow("<", DisplayName = "a character HTML escapes")]
-    [DataRow("\u00e4", DisplayName = "two-byte characters")]
-    [DataRow("\ud83c\udf0a", DisplayName = "four-byte characters")]
+    [DataRow("s", ArgumentsDisplayName = "ASCII letters")]
+    [DataRow("<", ArgumentsDisplayName = "a character HTML escapes")]
+    [DataRow("\u00e4", ArgumentsDisplayName = "two-byte characters")]
+    [DataRow("\ud83c\udf0a", ArgumentsDisplayName = "four-byte characters")]
     public async Task Json_OneLargeStringAttribute_CostsAFewCopiesOfItself(string character)
     {
         var text = string.Concat(Enumerable.Repeat(character, 4 * 1024 * 1024 / Encoding.UTF8.GetByteCount(character)));
@@ -164,16 +164,16 @@ public sealed class PreScanBypassTests(TestContext context)
     ///     value whose string is.
     /// </summary>
     [TestMethod]
-    [DataRow("span name", false, DisplayName = "a span name, HTTP")]
-    [DataRow("span name", true, DisplayName = "a span name, gRPC")]
-    [DataRow("string value", false, DisplayName = "the string of an attribute value, HTTP")]
-    [DataRow("string value", true, DisplayName = "the string of an attribute value, gRPC")]
-    [DataRow("nested key", false, DisplayName = "the key of a member in a key-value list, HTTP")]
-    [DataRow("nested key", true, DisplayName = "the key of a member in a key-value list, gRPC")]
-    [DataRow("nested string", false, DisplayName = "the string of a value in an array, HTTP")]
-    [DataRow("nested string", true, DisplayName = "the string of a value in an array, gRPC")]
-    [DataRow("nested bytes", false, DisplayName = "the bytes of a value in an array, HTTP")]
-    [DataRow("nested bytes", true, DisplayName = "the bytes of a value in an array, gRPC")]
+    [DataRow("span name", false, ArgumentsDisplayName = "a span name, HTTP")]
+    [DataRow("span name", true, ArgumentsDisplayName = "a span name, gRPC")]
+    [DataRow("string value", false, ArgumentsDisplayName = "the string of an attribute value, HTTP")]
+    [DataRow("string value", true, ArgumentsDisplayName = "the string of an attribute value, gRPC")]
+    [DataRow("nested key", false, ArgumentsDisplayName = "the key of a member in a key-value list, HTTP")]
+    [DataRow("nested key", true, ArgumentsDisplayName = "the key of a member in a key-value list, gRPC")]
+    [DataRow("nested string", false, ArgumentsDisplayName = "the string of a value in an array, HTTP")]
+    [DataRow("nested string", true, ArgumentsDisplayName = "the string of a value in an array, gRPC")]
+    [DataRow("nested bytes", false, ArgumentsDisplayName = "the bytes of a value in an array, HTTP")]
+    [DataRow("nested bytes", true, ArgumentsDisplayName = "the bytes of a value in an array, gRPC")]
     public async Task AStringFieldSentMoreOftenThanTheBound_IsRefused(string shape, bool grpc)
     {
         // Span.name = 5; KeyValue { key = 1, value = 2 }; AnyValue { string_value = 1, array_value = 5 { values = 1 },
@@ -208,8 +208,8 @@ public sealed class PreScanBypassTests(TestContext context)
     ///     the second is refused.
     /// </summary>
     [TestMethod]
-    [DataRow(false, DisplayName = "OTLP/HTTP")]
-    [DataRow(true, DisplayName = "OTLP/gRPC")]
+    [DataRow(false, ArgumentsDisplayName = "OTLP/HTTP")]
+    [DataRow(true, ArgumentsDisplayName = "OTLP/gRPC")]
     public async Task AStructureReplacedByTheSentinel_GivesBackTheElementsCountedInsideIt(bool grpc)
     {
         var limits = new IngestLimits { MaxValueUtf8Bytes = 1024, MaxRequestElements = 200 };
@@ -239,12 +239,12 @@ public sealed class PreScanBypassTests(TestContext context)
     /// </summary>
     [TestMethod]
     [Timeout(120000, CooperativeCancellation = true)]
-    [DataRow("group", false, DisplayName = "a group, OTLP/HTTP")]
-    [DataRow("group", true, DisplayName = "a group, OTLP/gRPC")]
-    [DataRow("six-byte tag", false, DisplayName = "a six-byte tag, OTLP/HTTP")]
-    [DataRow("six-byte tag", true, DisplayName = "a six-byte tag, OTLP/gRPC")]
-    [DataRow("elements", false, DisplayName = "over the element bound, OTLP/HTTP")]
-    [DataRow("elements", true, DisplayName = "over the element bound, OTLP/gRPC")]
+    [DataRow("group", false, ArgumentsDisplayName = "a group, OTLP/HTTP")]
+    [DataRow("group", true, ArgumentsDisplayName = "a group, OTLP/gRPC")]
+    [DataRow("six-byte tag", false, ArgumentsDisplayName = "a six-byte tag, OTLP/HTTP")]
+    [DataRow("six-byte tag", true, ArgumentsDisplayName = "a six-byte tag, OTLP/gRPC")]
+    [DataRow("elements", false, ArgumentsDisplayName = "over the element bound, OTLP/HTTP")]
+    [DataRow("elements", true, ArgumentsDisplayName = "over the element bound, OTLP/gRPC")]
     public async Task TheServerAnswers_MalformedProtobufAsTheClientsError_AndTooManyElementsAsTooLarge(string shape, bool grpc)
     {
         var directory = context.TestTempDirectory ?? throw new InvalidOperationException("Missing test temp directory");

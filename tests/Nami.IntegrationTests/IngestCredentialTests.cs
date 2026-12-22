@@ -30,12 +30,12 @@ public sealed class IngestCredentialTests
     };
 
     [TestMethod]
-    [DataRow("beta", 400, DisplayName = "Another project")]
-    [DataRow("alpha,beta", 400, DisplayName = "Two projects in one value")]
-    [DataRow("alpha", 200, DisplayName = "The key's project")]
-    [DataRow(" alpha ", 200, DisplayName = "The key's project with spaces")]
-    [DataRow("", 200, DisplayName = "Blank")]
-    [DataRow(null, 200, DisplayName = "Absent")]
+    [DataRow("beta", 400, ArgumentsDisplayName = "Another project")]
+    [DataRow("alpha,beta", 400, ArgumentsDisplayName = "Two projects in one value")]
+    [DataRow("alpha", 200, ArgumentsDisplayName = "The key's project")]
+    [DataRow(" alpha ", 200, ArgumentsDisplayName = "The key's project with spaces")]
+    [DataRow("", 200, ArgumentsDisplayName = "Blank")]
+    [DataRow(null, 200, ArgumentsDisplayName = "Absent")]
     public async Task Http_ProjectHeader_MustNameTheKeysProject(string? requested, int status)
     {
         var export = await ExportAsync("application/json", IngestKey, requested);
@@ -50,9 +50,9 @@ public sealed class IngestCredentialTests
     ///     sent protobuf can read why it was refused.
     /// </summary>
     [TestMethod]
-    [DataRow(null, null, 401, "Missing or insufficient project credential.", DisplayName = "No key")]
-    [DataRow(ReadKey, null, 403, "Missing or insufficient project credential.", DisplayName = "Key without the ingest role")]
-    [DataRow(IngestKey, "beta", 400, "Project does not match the API key.", DisplayName = "Another project")]
+    [DataRow(null, null, 401, "Missing or insufficient project credential.", ArgumentsDisplayName = "No key")]
+    [DataRow(ReadKey, null, 403, "Missing or insufficient project credential.", ArgumentsDisplayName = "Key without the ingest role")]
+    [DataRow(IngestKey, "beta", 400, "Project does not match the API key.", ArgumentsDisplayName = "Another project")]
     public async Task Http_RefusedExport_AnswersInTheEncodingOfTheRequest(string? key, string? project, int status,
         string message)
     {

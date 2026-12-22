@@ -71,11 +71,11 @@ public sealed class ValueBoundsTests(TestContext context)
     ///     the attributes around it and the rest of the export parse as they were sent.
     /// </summary>
     [TestMethod]
-    [DataRow("count", false, DisplayName = "an array of one value more than fit")]
-    [DataRow("count", true, DisplayName = "a key-value list of one member more than fit")]
-    [DataRow("nested-count", false, DisplayName = "arrays in arrays, one value more than fit together")]
-    [DataRow("bytes", false, DisplayName = "an array one byte longer than the cap")]
-    [DataRow("bytes", true, DisplayName = "a key-value list one byte longer than the cap")]
+    [DataRow("count", false, ArgumentsDisplayName = "an array of one value more than fit")]
+    [DataRow("count", true, ArgumentsDisplayName = "a key-value list of one member more than fit")]
+    [DataRow("nested-count", false, ArgumentsDisplayName = "arrays in arrays, one value more than fit together")]
+    [DataRow("bytes", false, ArgumentsDisplayName = "an array one byte longer than the cap")]
+    [DataRow("bytes", true, ArgumentsDisplayName = "a key-value list one byte longer than the cap")]
     public void AStructureOneOverABound_BecomesTheSentinelInPlace_AndNothingElseChanges(string bound, bool keyed)
     {
         var over = bound switch
@@ -112,12 +112,12 @@ public sealed class ValueBoundsTests(TestContext context)
     ///     text of such a value is far longer than its protobuf encoding, and the scan counts the latter.
     /// </summary>
     [TestMethod]
-    [DataRow("strings")]
-    [DataRow("escapes")]
-    [DataRow("integers")]
-    [DataRow("doubles and booleans")]
-    [DataRow("bytes")]
-    [DataRow("members")]
+    [DataRow("strings", ArgumentsDisplayName = "Arrays of strings: one byte under, at, and one byte over the cap")]
+    [DataRow("escapes", ArgumentsDisplayName = "Arrays of escaped strings: one byte under, at, and one byte over the cap")]
+    [DataRow("integers", ArgumentsDisplayName = "Arrays of integers: one byte under, at, and one byte over the cap")]
+    [DataRow("doubles and booleans", ArgumentsDisplayName = "Arrays of doubles and booleans: one byte under, at, and one byte over the cap")]
+    [DataRow("bytes", ArgumentsDisplayName = "Arrays of bytes: one byte under, at, and one byte over the cap")]
+    [DataRow("members", ArgumentsDisplayName = "Key-value lists: one byte under, at, and one byte over the cap")]
     public void AStructureAtTheCapAndOneByteOver_IsJudgedAlike_OnTheWireInJsonAndParsed(string content)
     {
         foreach (var size in new[] { s_cap - 1, s_cap, s_cap + 1 })
@@ -144,10 +144,10 @@ public sealed class ValueBoundsTests(TestContext context)
     ///     was refused.
     /// </summary>
     [TestMethod]
-    [DataRow(17, false, DisplayName = "arrays, one level too deep")]
-    [DataRow(17, true, DisplayName = "key-value lists, one level too deep")]
-    [DataRow(200, false, DisplayName = "arrays, 200 levels")]
-    [DataRow(200, true, DisplayName = "key-value lists, 200 levels")]
+    [DataRow(17, false, ArgumentsDisplayName = "arrays, one level too deep")]
+    [DataRow(17, true, ArgumentsDisplayName = "key-value lists, one level too deep")]
+    [DataRow(200, false, ArgumentsDisplayName = "arrays, 200 levels")]
+    [DataRow(200, true, ArgumentsDisplayName = "key-value lists, 200 levels")]
     public void AStructureNestedPastTheBound_BecomesAnEmptyValue_AndTheExportParses(int levels, bool keyed)
     {
         // Written by hand as bytes and as text: Google.Protobuf does not serialize what it could not parse back.
@@ -171,8 +171,8 @@ public sealed class ValueBoundsTests(TestContext context)
 
     /// <summary>At the bound itself nothing changes: sixteen levels of structures, a value at the bottom.</summary>
     [TestMethod]
-    [DataRow(false, DisplayName = "arrays")]
-    [DataRow(true, DisplayName = "key-value lists")]
+    [DataRow(false, ArgumentsDisplayName = "arrays")]
+    [DataRow(true, ArgumentsDisplayName = "key-value lists")]
     public void AStructureNestedToTheBound_IsLeftByteForByte(bool keyed)
     {
         var protobuf = ExportWire(Text("before").ToByteArray(), NestedWire(s_limits.MaxValueNesting, keyed),
@@ -258,9 +258,9 @@ public sealed class ValueBoundsTests(TestContext context)
     ///     export costs a few copies of its own bytes. Over OTLP/HTTP protobuf, OTLP/HTTP JSON and OTLP/gRPC.
     /// </summary>
     [TestMethod]
-    [DataRow("protobuf")]
-    [DataRow("json")]
-    [DataRow("grpc")]
+    [DataRow("protobuf", ArgumentsDisplayName = "OTLP/HTTP protobuf: never built")]
+    [DataRow("json", ArgumentsDisplayName = "OTLP/HTTP JSON: never built")]
+    [DataRow("grpc", ArgumentsDisplayName = "OTLP/gRPC: never built")]
     public async Task AnAttributeOfAMillionEmptyValues_IsNeverBuilt(string transport)
     {
         const int Values = 1_000_000;

@@ -26,9 +26,9 @@ public sealed class DepthReplacementCounterTests(TestContext context)
 {
     [TestMethod]
     [Timeout(120000, CooperativeCancellation = true)]
-    [DataRow(CollectorHost.ProtobufTransport, DisplayName = "OTLP/HTTP protobuf")]
-    [DataRow(CollectorHost.JsonTransport, DisplayName = "OTLP/HTTP JSON")]
-    [DataRow(CollectorHost.GrpcTransport, DisplayName = "OTLP/gRPC")]
+    [DataRow(CollectorHost.ProtobufTransport, ArgumentsDisplayName = "OTLP/HTTP protobuf")]
+    [DataRow(CollectorHost.JsonTransport, ArgumentsDisplayName = "OTLP/HTTP JSON")]
+    [DataRow(CollectorHost.GrpcTransport, ArgumentsDisplayName = "OTLP/gRPC")]
     public async Task Export_AValueNestedPastTheBound_CountsOneReplacementWithTheReasonDepth(string transport)
     {
         var counted = new ConcurrentQueue<(long Count, string? Reason)>();
@@ -59,8 +59,8 @@ public sealed class DepthReplacementCounterTests(TestContext context)
     /// </summary>
     [TestMethod]
     [Timeout(120000, CooperativeCancellation = true)]
-    [DataRow(false, DisplayName = "OTLP/HTTP JSON, a span kind that is an object")]
-    [DataRow(true, DisplayName = "OTLP/HTTP protobuf, packed bucket counts cut short")]
+    [DataRow(false, ArgumentsDisplayName = "OTLP/HTTP JSON, a span kind that is an object")]
+    [DataRow(true, ArgumentsDisplayName = "OTLP/HTTP protobuf, packed bucket counts cut short")]
     public async Task ARequestTheParserRefuses_CountsNoReplacement_ThoughItsDeepValueWasReplaced(bool protobuf)
     {
         var limits = new IngestLimits();

@@ -119,9 +119,9 @@ public sealed partial class CredentialGateTests(TestContext context)
     /// </summary>
     [TestMethod]
     [Timeout(120000, CooperativeCancellation = true)]
-    [DataRow(CollectorHost.JsonTransport, 'J', DisplayName = "OTLP/HTTP JSON")]
-    [DataRow(CollectorHost.ProtobufTransport, 'P', DisplayName = "OTLP/HTTP protobuf")]
-    [DataRow(CollectorHost.GrpcTransport, 'G', DisplayName = "OTLP/gRPC")]
+    [DataRow(CollectorHost.JsonTransport, 'J', ArgumentsDisplayName = "OTLP/HTTP JSON")]
+    [DataRow(CollectorHost.ProtobufTransport, 'P', ArgumentsDisplayName = "OTLP/HTTP protobuf")]
+    [DataRow(CollectorHost.GrpcTransport, 'G', ArgumentsDisplayName = "OTLP/gRPC")]
     public async Task Credentials_InEveryCarrierAndTextField_ReachNoColumnAndNoToolAnswer(string transport, char letter)
     {
         var corpus = new Corpus(letter);
@@ -173,9 +173,9 @@ public sealed partial class CredentialGateTests(TestContext context)
     /// </summary>
     [TestMethod]
     [Timeout(120000, CooperativeCancellation = true)]
-    [DataRow(CollectorHost.JsonTransport, DisplayName = "OTLP/HTTP JSON")]
-    [DataRow(CollectorHost.ProtobufTransport, DisplayName = "OTLP/HTTP protobuf")]
-    [DataRow(CollectorHost.GrpcTransport, DisplayName = "OTLP/gRPC")]
+    [DataRow(CollectorHost.JsonTransport, ArgumentsDisplayName = "OTLP/HTTP JSON")]
+    [DataRow(CollectorHost.ProtobufTransport, ArgumentsDisplayName = "OTLP/HTTP protobuf")]
+    [DataRow(CollectorHost.GrpcTransport, ArgumentsDisplayName = "OTLP/gRPC")]
     public async Task OrdinaryTelemetry_InEveryCarrierAndTextField_IsStoredByteIdentical(string transport)
     {
         var planted = new List<string>();

@@ -24,10 +24,10 @@ public sealed class ToolEdgeTests(TestContext context)
         ToolOracle.AnswerAsync(store, name, snapshot, json, context.CancellationToken);
 
     [TestMethod]
-    [DataRow("-1q", DisplayName = "Unsupported relative unit")]
-    [DataRow("tomorrow", DisplayName = "Invalid timestamp")]
-    [DataRow("2030-01-01T00:00:00Z", DisplayName = "Future timestamp")]
-    [DataRow("2026-02-30T00:00:00Z", DisplayName = "Invalid calendar date")]
+    [DataRow("-1q", ArgumentsDisplayName = "Unsupported relative unit")]
+    [DataRow("tomorrow", ArgumentsDisplayName = "Invalid timestamp")]
+    [DataRow("2030-01-01T00:00:00Z", ArgumentsDisplayName = "Future timestamp")]
+    [DataRow("2026-02-30T00:00:00Z", ArgumentsDisplayName = "Invalid calendar date")]
     public async Task Since_FutureMalformedAndOverflow_Refused(string since)
     {
         await using var store = new DuckDbStore(":memory:", timeProvider: new FakeTimeProvider(TestData.s_now));
@@ -39,14 +39,14 @@ public sealed class ToolEdgeTests(TestContext context)
     }
 
     [TestMethod]
-    [DataRow("sources_status", "{}", DisplayName = "sources_status")]
-    [DataRow("errors_recent", "{}", DisplayName = "errors_recent")]
-    [DataRow("traces_slowest", "{}", DisplayName = "traces_slowest")]
-    [DataRow("logs_search", "{\"query\":\"declined\"}", DisplayName = "logs_search")]
-    [DataRow("changes_recent", "{}", DisplayName = "changes_recent")]
-    [DataRow("conventions_check", "{}", DisplayName = "conventions_check")]
-    [DataRow("instrumentation_status", "{}", DisplayName = "instrumentation_status")]
-    [DataRow("traces_get", "{\"trace_id\":\"00000000000000000000000000000001\"}", DisplayName = "traces_get")]
+    [DataRow("sources_status", "{}", ArgumentsDisplayName = "sources_status")]
+    [DataRow("errors_recent", "{}", ArgumentsDisplayName = "errors_recent")]
+    [DataRow("traces_slowest", "{}", ArgumentsDisplayName = "traces_slowest")]
+    [DataRow("logs_search", "{\"query\":\"declined\"}", ArgumentsDisplayName = "logs_search")]
+    [DataRow("changes_recent", "{}", ArgumentsDisplayName = "changes_recent")]
+    [DataRow("conventions_check", "{}", ArgumentsDisplayName = "conventions_check")]
+    [DataRow("instrumentation_status", "{}", ArgumentsDisplayName = "instrumentation_status")]
+    [DataRow("traces_get", "{\"trace_id\":\"00000000000000000000000000000001\"}", ArgumentsDisplayName = "traces_get")]
     public async Task Service_ThatSentNothing_RefusedWithTheServicesThatExist(string tool, string arguments)
     {
         await using var store = new DuckDbStore(":memory:", timeProvider: new FakeTimeProvider(TestData.s_now));
@@ -106,8 +106,8 @@ public sealed class ToolEdgeTests(TestContext context)
     }
 
     [TestMethod]
-    [DataRow("sources_status", "{\"max_bytes\":1024.0}", DisplayName = "Decimal byte budget")]
-    [DataRow("traces_slowest", "{\"limit\":1e1}", DisplayName = "Exponent row limit")]
+    [DataRow("sources_status", "{\"max_bytes\":1024.0}", ArgumentsDisplayName = "Decimal byte budget")]
+    [DataRow("traces_slowest", "{\"limit\":1e1}", ArgumentsDisplayName = "Exponent row limit")]
     public async Task ToolArguments_IntegralJsonNumbers_Accepted(string tool, string input)
     {
         await using var store = new DuckDbStore(":memory:", timeProvider: new FakeTimeProvider(TestData.s_now));
@@ -117,8 +117,8 @@ public sealed class ToolEdgeTests(TestContext context)
     }
 
     [TestMethod]
-    [DataRow(false, DisplayName = "Oversized unknown field value")]
-    [DataRow(true, DisplayName = "Oversized unknown property name")]
+    [DataRow(false, ArgumentsDisplayName = "Oversized unknown field value")]
+    [DataRow(true, ArgumentsDisplayName = "Oversized unknown property name")]
     public async Task Refusal_LargeUnknownName_RespectsByteBudget(bool property)
     {
         await using var store = new DuckDbStore(":memory:", timeProvider: new FakeTimeProvider(TestData.s_now));
@@ -231,22 +231,22 @@ public sealed class ToolEdgeTests(TestContext context)
     }
 
     [TestMethod]
-    [DataRow("logs_search", "{}", "query", DisplayName = "Missing query")]
-    [DataRow("logs_search", "{\"query\":\"\"}", "query", DisplayName = "Empty query")]
-    [DataRow("logs_search", "{\"query\":17}", "query", DisplayName = "Wrong query type")]
-    [DataRow("traces_get", "{\"trace_id\":\"bad\"}", "trace_id", DisplayName = "Malformed trace identity")]
-    [DataRow("traces_slowest", "{\"limit\":0}", "limit", DisplayName = "Limit below minimum")]
-    [DataRow("traces_slowest", "{\"limit\":101}", "limit", DisplayName = "Limit above maximum")]
-    [DataRow("sources_status", "{\"fields\":{}}", "fields", DisplayName = "Wrong fields type")]
-    [DataRow("sources_status", "{\"session_id\":\"\"}", "session_id", DisplayName = "Empty session_id")]
-    [DataRow("sources_status", "{\"session_id\":\"...\"}", "session_id", DisplayName = "Dots-only session_id")]
-    [DataRow("sources_status", "{\"session_id\":\"bad space\"}", "session_id", DisplayName = "Non-URL-safe session_id")]
-    [DataRow("sources_status", "{\"attributes\":[{\"key\":\"\",\"value\":\"v\"}]}", "attributes[0].key", DisplayName = "Empty attribute filter key")]
-    [DataRow("sources_status", "{\"attributes\":[{\"key\":\"session.id\"}]}", "attributes[0].value", DisplayName = "Missing attribute filter value")]
-    [DataRow("sources_status", "{\"attributes\":[{\"key\":\"a\",\"value\":\"b\",\"extra\":1}]}", "attributes[0].extra", DisplayName = "Unknown property in attribute filter")]
-    [DataRow("instrumentation_status", "{}", "service", DisplayName = "Missing required service")]
-    [DataRow("instrumentation_status", "{\"service\":\"checkout\",\"signal\":\"profiles\"}", "signal", DisplayName = "Invalid signal enum")]
-    [DataRow("instrumentation_status", "{\"service\":\"checkout\",\"scope_prefix\":\"\"}", "scope_prefix", DisplayName = "Empty scope_prefix")]
+    [DataRow("logs_search", "{}", "query", ArgumentsDisplayName = "Missing query")]
+    [DataRow("logs_search", "{\"query\":\"\"}", "query", ArgumentsDisplayName = "Empty query")]
+    [DataRow("logs_search", "{\"query\":17}", "query", ArgumentsDisplayName = "Wrong query type")]
+    [DataRow("traces_get", "{\"trace_id\":\"bad\"}", "trace_id", ArgumentsDisplayName = "Malformed trace identity")]
+    [DataRow("traces_slowest", "{\"limit\":0}", "limit", ArgumentsDisplayName = "Limit below minimum")]
+    [DataRow("traces_slowest", "{\"limit\":101}", "limit", ArgumentsDisplayName = "Limit above maximum")]
+    [DataRow("sources_status", "{\"fields\":{}}", "fields", ArgumentsDisplayName = "Wrong fields type")]
+    [DataRow("sources_status", "{\"session_id\":\"\"}", "session_id", ArgumentsDisplayName = "Empty session_id")]
+    [DataRow("sources_status", "{\"session_id\":\"...\"}", "session_id", ArgumentsDisplayName = "Dots-only session_id")]
+    [DataRow("sources_status", "{\"session_id\":\"bad space\"}", "session_id", ArgumentsDisplayName = "Non-URL-safe session_id")]
+    [DataRow("sources_status", "{\"attributes\":[{\"key\":\"\",\"value\":\"v\"}]}", "attributes[0].key", ArgumentsDisplayName = "Empty attribute filter key")]
+    [DataRow("sources_status", "{\"attributes\":[{\"key\":\"session.id\"}]}", "attributes[0].value", ArgumentsDisplayName = "Missing attribute filter value")]
+    [DataRow("sources_status", "{\"attributes\":[{\"key\":\"a\",\"value\":\"b\",\"extra\":1}]}", "attributes[0].extra", ArgumentsDisplayName = "Unknown property in attribute filter")]
+    [DataRow("instrumentation_status", "{}", "service", ArgumentsDisplayName = "Missing required service")]
+    [DataRow("instrumentation_status", "{\"service\":\"checkout\",\"signal\":\"profiles\"}", "signal", ArgumentsDisplayName = "Invalid signal enum")]
+    [DataRow("instrumentation_status", "{\"service\":\"checkout\",\"scope_prefix\":\"\"}", "scope_prefix", ArgumentsDisplayName = "Empty scope_prefix")]
     public async Task InvalidInputs_IdentifyRepairableField(string tool, string input, string field)
     {
         await using var store = new DuckDbStore(":memory:", timeProvider: new FakeTimeProvider(TestData.s_now));

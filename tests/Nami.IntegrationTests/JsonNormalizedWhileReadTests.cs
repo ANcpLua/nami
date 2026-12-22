@@ -43,8 +43,8 @@ public sealed class JsonNormalizedWhileReadTests(TestContext context)
     ///     an unpaired surrogate and bytes that are not UTF-8 (each U+FFFD).
     /// </summary>
     [TestMethod]
-    [DataRow(false, DisplayName = "in a string value")]
-    [DataRow(true, DisplayName = "in a member name")]
+    [DataRow(false, ArgumentsDisplayName = "in a string value")]
+    [DataRow(true, ArgumentsDisplayName = "in a member name")]
     public void WhateverLiesAcrossTheEndOfABuffer_IsReadAsItWasSent(bool asName)
     {
         var head = asName ? "{\"" : "{\"k\":\"";
@@ -145,9 +145,9 @@ public sealed class JsonNormalizedWhileReadTests(TestContext context)
     ///     document was normalized before the parser read any of it.
     /// </summary>
     [TestMethod]
-    [DataRow("\"traceId\":\"zz\"}]}]}]}", typeof(InvalidDataException), DisplayName = "an id that is no hex, behind what the parser refuses")]
-    [DataRow("\"traceId\":\"\"}]}]}]}]", typeof(JsonException), DisplayName = "no JSON, behind what the parser refuses")]
-    [DataRow("\"traceId\":\"\"}]}]}]}", null, DisplayName = "nothing the normalizer refuses: the parser's refusal")]
+    [DataRow("\"traceId\":\"zz\"}]}]}]}", typeof(InvalidDataException), ArgumentsDisplayName = "an id that is no hex, behind what the parser refuses")]
+    [DataRow("\"traceId\":\"\"}]}]}]}]", typeof(JsonException), ArgumentsDisplayName = "no JSON, behind what the parser refuses")]
+    [DataRow("\"traceId\":\"\"}]}]}]}", null, ArgumentsDisplayName = "nothing the normalizer refuses: the parser's refusal")]
     public async Task WhatTheNormalizerRefuses_IsRefusedForThat_WhereverTheParserStopped(string end, Type? refusal)
     {
         // The parser refuses the time; the end of the document is several buffers further on.
@@ -172,11 +172,11 @@ public sealed class JsonNormalizedWhileReadTests(TestContext context)
     ///     sequence that is not UTF-8, two for a character of four bytes and for a pair of surrogate escapes.
     /// </summary>
     [TestMethod]
-    [DataRow("ascii", 1, DisplayName = "letters")]
-    [DataRow("two bytes", 1, DisplayName = "characters of two bytes")]
-    [DataRow("four bytes", 2, DisplayName = "characters of four bytes")]
-    [DataRow("not UTF-8", 11, DisplayName = "sequences that are not UTF-8")]
-    [DataRow("escapes", 10, DisplayName = "escapes, pairs of them, unpaired surrogates and text between them")]
+    [DataRow("ascii", 1, ArgumentsDisplayName = "letters")]
+    [DataRow("two bytes", 1, ArgumentsDisplayName = "characters of two bytes")]
+    [DataRow("four bytes", 2, ArgumentsDisplayName = "characters of four bytes")]
+    [DataRow("not UTF-8", 11, ArgumentsDisplayName = "sequences that are not UTF-8")]
+    [DataRow("escapes", 10, ArgumentsDisplayName = "escapes, pairs of them, unpaired surrogates and text between them")]
     public void AnIdLongerThanAnId_IsRefusedOnItsLength_AndNoStringOfItIsBuilt(string shape, int charactersEach)
     {
         const int Times = 512 * 1024;

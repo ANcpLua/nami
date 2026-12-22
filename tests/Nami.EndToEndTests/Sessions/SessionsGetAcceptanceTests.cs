@@ -24,9 +24,9 @@ public sealed partial class SessionsGetAcceptanceTests(TestContext context)
 
     [TestMethod]
     [Timeout(120000, CooperativeCancellation = true)]
-    [DataRow("s1", DisplayName = "s1: failing then passing test run, edit, commit")]
-    [DataRow("s2", DisplayName = "s2: background subagent, edits, commit")]
-    [DataRow("s3", DisplayName = "s3: piped test run, no commit")]
+    [DataRow("s1", ArgumentsDisplayName = "s1: failing then passing test run, edit, commit")]
+    [DataRow("s2", ArgumentsDisplayName = "s2: background subagent, edits, commit")]
+    [DataRow("s3", ArgumentsDisplayName = "s3: piped test run, no commit")]
     public async Task SessionsGet_SignedInSession_ListsToolCallsCommandsCommitsAndClaims(string label)
     {
         var expected = SignedInSessions.ByLabel(label);

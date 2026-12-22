@@ -58,8 +58,8 @@ public sealed class SessionsSearchAcceptanceTests(TestContext context)
 
     [TestMethod]
     [Timeout(120000, CooperativeCancellation = true)]
-    [DataRow("2026-12-16T03:22:40Z", "s3", DisplayName = "Window starting between s2 and s3")]
-    [DataRow("2026-12-16T03:23:00Z", "", DisplayName = "Window starting after the last record")]
+    [DataRow("2026-12-16T03:22:40Z", "s3", ArgumentsDisplayName = "Window starting between s2 and s3")]
+    [DataRow("2026-12-16T03:23:00Z", "", ArgumentsDisplayName = "Window starting after the last record")]
     public async Task SessionsSearch_Window_ListsOnlySessionsWithRecordsInIt(string since, string labels)
     {
         await using var host = await SessionTools.IngestAsync(Directory, ClaudeCodeCapture.SignedIn(), context.CancellationToken);
@@ -109,8 +109,8 @@ public sealed class SessionsSearchAcceptanceTests(TestContext context)
 
     [TestMethod]
     [Timeout(120000, CooperativeCancellation = true)]
-    [DataRow(1023, DisplayName = "Below the minimum budget")]
-    [DataRow(262145, DisplayName = "Above the maximum budget")]
+    [DataRow(Nami.Api.Contracts.Common.ToolReadInput.MaxBytesMinimum - 1, ArgumentsDisplayName = "Below the minimum budget")]
+    [DataRow(Nami.Api.Contracts.Common.ToolReadInput.MaxBytesMaximum + 1, ArgumentsDisplayName = "Above the maximum budget")]
     public async Task SessionsSearch_ByteBudgetOutsideItsRange_RefusedNamingMaxBytes(int budget)
     {
         await using var host = await SessionTools.StartAsync(Directory, context.CancellationToken);

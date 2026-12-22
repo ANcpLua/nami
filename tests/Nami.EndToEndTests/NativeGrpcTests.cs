@@ -11,9 +11,9 @@ public sealed class NativeGrpcTests(TestContext context)
 {
     [TestMethod]
     [Timeout(90000, CooperativeCancellation = true)]
-    [DataRow("trace", "TraceService")]
-    [DataRow("logs", "LogsService")]
-    [DataRow("metrics", "MetricsService")]
+    [DataRow("trace", "TraceService", ArgumentsDisplayName = "trace, TraceService: InvalidArgument")]
+    [DataRow("logs", "LogsService", ArgumentsDisplayName = "logs, LogsService: InvalidArgument")]
+    [DataRow("metrics", "MetricsService", ArgumentsDisplayName = "metrics, MetricsService: InvalidArgument")]
     public async Task Export_MalformedProtobuf_ReturnsInvalidArgumentAndKeepsTheChannelUsable(string signal, string service)
     {
         var directory = context.TestTempDirectory!;
@@ -39,8 +39,8 @@ public sealed class NativeGrpcTests(TestContext context)
 
     [TestMethod]
     [Timeout(90000, CooperativeCancellation = true)]
-    [DataRow(false, DisplayName = "Native gRPC identity limit")]
-    [DataRow(true, DisplayName = "Native gRPC decompressed limit")]
+    [DataRow(false, ArgumentsDisplayName = "identity encoding: limit on the wire bytes")]
+    [DataRow(true, ArgumentsDisplayName = "gzip encoding: limit on the decompressed bytes")]
     public async Task Export_ReceiveLimit_AcceptsBoundaryRejectsExcessAndRecovers(bool gzip)
     {
         // One request bound for both transports: IngestLimits.MaxRequestWireBytes, 16 MiB unless configured.

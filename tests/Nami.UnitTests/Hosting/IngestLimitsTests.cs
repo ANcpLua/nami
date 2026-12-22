@@ -88,21 +88,21 @@ public class IngestLimitsTests
     }
 
     [TestMethod]
-    [DataRow(IngestLimits.MaxValueUtf8BytesKey, "0")]
-    [DataRow(IngestLimits.MaxAttributesPerRecordKey, "0")]
-    [DataRow(IngestLimits.MaxRecordAttributeBytesKey, "-1")]
-    [DataRow(IngestLimits.MaxValueNestingKey, "0")]
-    [DataRow(IngestLimits.MaxValueNestingKey, "29")]
-    [DataRow(IngestLimits.MaxRequestWireBytesKey, "0")]
-    [DataRow(IngestLimits.MaxRequestDecompressedBytesKey, "1073741825")]
-    [DataRow(IngestLimits.MaxRequestMessagesKey, "0")]
-    [DataRow(IngestLimits.MaxRequestRecordsKey, "0")]
-    [DataRow(IngestLimits.MaxRequestElementsKey, "0")]
-    [DataRow(IngestLimits.MaxRequestStoredBytesKey, "0")]
-    [DataRow(IngestLimits.MaxConcurrentRequestsKey, "0")]
-    [DataRow(IngestLimits.MaxRequestWaitSecondsKey, "-1")]
-    [DataRow(IngestLimits.MaxInFlightBytesKey, "0")]
-    [DataRow(IngestLimits.MaxFutureClockSkewSecondsKey, "-1")]
+    [DataRow(IngestLimits.MaxValueUtf8BytesKey, "0", ArgumentsDisplayName = "MaxValueUtf8BytesKey = 0: refused")]
+    [DataRow(IngestLimits.MaxAttributesPerRecordKey, "0", ArgumentsDisplayName = "MaxAttributesPerRecordKey = 0: refused")]
+    [DataRow(IngestLimits.MaxRecordAttributeBytesKey, "-1", ArgumentsDisplayName = "MaxRecordAttributeBytesKey = -1: refused")]
+    [DataRow(IngestLimits.MaxValueNestingKey, "0", ArgumentsDisplayName = "MaxValueNestingKey = 0: refused")]
+    [DataRow(IngestLimits.MaxValueNestingKey, "29", ArgumentsDisplayName = "MaxValueNestingKey = 29: refused")]
+    [DataRow(IngestLimits.MaxRequestWireBytesKey, "0", ArgumentsDisplayName = "MaxRequestWireBytesKey = 0: refused")]
+    [DataRow(IngestLimits.MaxRequestDecompressedBytesKey, "1073741825", ArgumentsDisplayName = "MaxRequestDecompressedBytesKey = 1073741825: refused")]
+    [DataRow(IngestLimits.MaxRequestMessagesKey, "0", ArgumentsDisplayName = "MaxRequestMessagesKey = 0: refused")]
+    [DataRow(IngestLimits.MaxRequestRecordsKey, "0", ArgumentsDisplayName = "MaxRequestRecordsKey = 0: refused")]
+    [DataRow(IngestLimits.MaxRequestElementsKey, "0", ArgumentsDisplayName = "MaxRequestElementsKey = 0: refused")]
+    [DataRow(IngestLimits.MaxRequestStoredBytesKey, "0", ArgumentsDisplayName = "MaxRequestStoredBytesKey = 0: refused")]
+    [DataRow(IngestLimits.MaxConcurrentRequestsKey, "0", ArgumentsDisplayName = "MaxConcurrentRequestsKey = 0: refused")]
+    [DataRow(IngestLimits.MaxRequestWaitSecondsKey, "-1", ArgumentsDisplayName = "MaxRequestWaitSecondsKey = -1: refused")]
+    [DataRow(IngestLimits.MaxInFlightBytesKey, "0", ArgumentsDisplayName = "MaxInFlightBytesKey = 0: refused")]
+    [DataRow(IngestLimits.MaxFutureClockSkewSecondsKey, "-1", ArgumentsDisplayName = "MaxFutureClockSkewSecondsKey = -1: refused")]
     public async Task Should_RefuseTheBoundAndNameItsKey_When_ItIsOutOfRange(string key, string value)
     {
         await using var app = BuildCollectorHost(new Dictionary<string, string?> { [key] = value });
@@ -116,9 +116,9 @@ public class IngestLimitsTests
     }
 
     [TestMethod]
-    [DataRow(null, null, 16 * 1024 * 1024, DisplayName = "defaults")]
-    [DataRow("1024", "4096", 1024, DisplayName = "wire bound smaller")]
-    [DataRow("4096", "1024", 1024, DisplayName = "decompressed bound smaller")]
+    [DataRow(null, null, 16 * 1024 * 1024, ArgumentsDisplayName = "neither set: 16 MiB")]
+    [DataRow("1024", "4096", 1024, ArgumentsDisplayName = "wire 1024, decompressed 4096: 1024")]
+    [DataRow("4096", "1024", 1024, ArgumentsDisplayName = "wire 4096, decompressed 1024: 1024")]
     public async Task Should_GiveGrpcTheSmallerRequestBound_When_TheEngineIsComposed(string? wire, string? decompressed,
         int expected)
     {
@@ -132,8 +132,8 @@ public class IngestLimitsTests
     }
 
     [TestMethod]
-    [DataRow(null, 30_000_000L, DisplayName = "Kestrel's default stays above the default bound")]
-    [DataRow("67108864", 67108869L, DisplayName = "a bound above Kestrel's default raises it, gRPC prefix included")]
+    [DataRow(null, 30_000_000L, ArgumentsDisplayName = "wire bound not set: Kestrel's 30,000,000 stays above the default bound")]
+    [DataRow("67108864", 67108869L, ArgumentsDisplayName = "wire 67108864: Kestrel raised to 67108869, gRPC prefix included")]
     public async Task Should_KeepKestrelsBodyBoundAtOrAboveTheRequestBound_When_TheEngineIsComposed(string? wire,
         long expected)
     {

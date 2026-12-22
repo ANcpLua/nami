@@ -160,8 +160,8 @@ public sealed class StoredAsSentTests
     ///     source (Claude Code's OTEL_LOG_* switches), not by nami.
     /// </summary>
     [TestMethod]
-    [DataRow(ClaudeCodeEvents, DisplayName = "On Claude Code's events scope")]
-    [DataRow(Foreign, DisplayName = "On another scope")]
+    [DataRow(ClaudeCodeEvents, ArgumentsDisplayName = "On Claude Code's events scope")]
+    [DataRow(Foreign, ArgumentsDisplayName = "On another scope")]
     public void Content_PromptsBodiesAndIdentityKeys_AreStoredAsSent(string scope)
     {
         KeyValue[] sent =

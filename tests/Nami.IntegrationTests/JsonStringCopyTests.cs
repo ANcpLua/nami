@@ -26,9 +26,9 @@ public sealed class JsonStringCopyTests(TestContext context)
     ///     encoder also the punctuation and the é, and a pass through a string the third (the escapes are resolved).
     /// </summary>
     [TestMethod]
-    [DataRow("{\"k\":\"\\n\U0001F600<>&'+\u00E9\"}", DisplayName = "a string with an escape, a four-byte character and punctuation")]
-    [DataRow("{\"\\t\U0001F600<>&'+\u00E9\":[1,true,null]}", DisplayName = "a member name with the same")]
-    [DataRow("{\"na\\u006de\":\"\\uD83D\\uDE00\\/\\\"\\\\\\b\\f\\n\\r\\t\\u00e9\"}", DisplayName = "every escape stays the escape it was")]
+    [DataRow("{\"k\":\"\\n\U0001F600<>&'+\u00E9\"}", ArgumentsDisplayName = "a string with an escape, a four-byte character and punctuation")]
+    [DataRow("{\"\\t\U0001F600<>&'+\u00E9\":[1,true,null]}", ArgumentsDisplayName = "a member name with an escape, a four-byte character and punctuation")]
+    [DataRow("{\"na\\u006de\":\"\\uD83D\\uDE00\\/\\\"\\\\\\b\\f\\n\\r\\t\\u00e9\"}", ArgumentsDisplayName = "every escape stays the escape it was")]
     public void WhatNeedsNoReplacement_LeavesTheNormalizerByteForByte(string json)
     {
         var sent = Encoding.UTF8.GetBytes(json);
@@ -68,8 +68,8 @@ public sealed class JsonStringCopyTests(TestContext context)
     ///     UTF-16 units). Through the encoder the same requests cost over fifteen times their length.
     /// </summary>
     [TestMethod]
-    [DataRow(false, DisplayName = "one escape, then four-byte characters, in a string value")]
-    [DataRow(true, DisplayName = "four-byte characters as the name of an unknown member")]
+    [DataRow(false, ArgumentsDisplayName = "one escape, then four-byte characters, in a string value")]
+    [DataRow(true, ArgumentsDisplayName = "four-byte characters as the name of an unknown member")]
     public async Task FourByteCharactersBehindAnEscapeOrInAName_CostAFewCopies(bool asName)
     {
         var text = string.Concat(Enumerable.Repeat(FourBytes, Large / 4));

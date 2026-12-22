@@ -133,8 +133,8 @@ public sealed class ContainerPathTests(TestContext context)
 
     [TestMethod]
     [Timeout(90000, CooperativeCancellation = true)]
-    [DataRow("0.0.0.0", DisplayName = "Every interface, as the image binds")]
-    [DataRow("0", DisplayName = "Every interface, written short")]
+    [DataRow("0.0.0.0", ArgumentsDisplayName = "Every interface, as the image binds")]
+    [DataRow("0", ArgumentsDisplayName = "Every interface, written short")]
     public async Task WildcardBindAddress_IsNoHostAndNoOrigin(string bindAddress)
     {
         // A wildcard says where nami listens; it is not a name of this machine. A request that names it, as
@@ -195,14 +195,14 @@ public sealed class ContainerPathTests(TestContext context)
 
     [TestMethod]
     [Timeout(90000, CooperativeCancellation = true)]
-    [DataRow("https://nami.example", "https://nami.example", true, DisplayName = "The public origin itself")]
-    [DataRow("https://nami.example", "https://nami.example:443", true, DisplayName = "The public origin with its default port written out")]
-    [DataRow("https://nami.example", "http://nami.example", false, DisplayName = "The public host over plain HTTP")]
-    [DataRow("https://nami.example", "https://nami.example:8443", false, DisplayName = "The public host on another port")]
-    [DataRow("https://nami.example", "http://nami.example:443", false, DisplayName = "The public host and port over plain HTTP")]
-    [DataRow("https://nami.example:8443", "https://nami.example:8443", true, DisplayName = "A public origin with a port")]
-    [DataRow("https://nami.example:8443", "https://nami.example", false, DisplayName = "A public origin with a port, asked without it")]
-    [DataRow("https://nami.example", "http://localhost:9999", true, DisplayName = "A page of this machine, on any port")]
+    [DataRow("https://nami.example", "https://nami.example", true, ArgumentsDisplayName = "The public origin itself")]
+    [DataRow("https://nami.example", "https://nami.example:443", true, ArgumentsDisplayName = "The public origin with its default port written out")]
+    [DataRow("https://nami.example", "http://nami.example", false, ArgumentsDisplayName = "The public host over plain HTTP")]
+    [DataRow("https://nami.example", "https://nami.example:8443", false, ArgumentsDisplayName = "The public host on another port")]
+    [DataRow("https://nami.example", "http://nami.example:443", false, ArgumentsDisplayName = "The public host and port over plain HTTP")]
+    [DataRow("https://nami.example:8443", "https://nami.example:8443", true, ArgumentsDisplayName = "A public origin with a port")]
+    [DataRow("https://nami.example:8443", "https://nami.example", false, ArgumentsDisplayName = "A public origin with a port, asked without it")]
+    [DataRow("https://nami.example", "http://localhost:9999", true, ArgumentsDisplayName = "A page of this machine, on any port")]
     public async Task Origin_IsComparedBySchemeHostAndPort(string publicUrl, string origin, bool allowed)
     {
         await using var host = await StartAsTheImageDoesAsync(publicUrl);
@@ -248,8 +248,8 @@ public sealed class ContainerPathTests(TestContext context)
 
     [TestMethod]
     [Timeout(60000, CooperativeCancellation = true)]
-    [DataRow("http://nami.example", DisplayName = "Plain HTTP off this machine")]
-    [DataRow("http://127.0.0.1.nami.example:5100", DisplayName = "A name that only starts like loopback")]
+    [DataRow("http://nami.example", ArgumentsDisplayName = "Plain HTTP off this machine")]
+    [DataRow("http://127.0.0.1.nami.example:5100", ArgumentsDisplayName = "A name that only starts like loopback")]
     public async Task PublicUrl_PlainHttpThatIsNotLoopback_RefusedAtStart(string publicUrl)
     {
         var failure = await Assert.ThrowsExactlyAsync<InvalidOperationException>(async () =>
@@ -270,7 +270,7 @@ public sealed class ContainerPathTests(TestContext context)
     [TestMethod]
     [Timeout(60000, CooperativeCancellation = true)]
     [DataRow("0")]
-    [DataRow("00", DisplayName = "Zero written with two digits")]
+    [DataRow("00", ArgumentsDisplayName = "Zero written with two digits")]
     public async Task HealthProbe_PortOfTheSystemsChoice_IsReadFromTheReadyManifest(string port)
     {
         // The probe has the container's environment, so it sees the port as the host does: a system-chosen one,
@@ -333,8 +333,8 @@ public sealed class ContainerPathTests(TestContext context)
 
     [TestMethod]
     [Timeout(90000, CooperativeCancellation = true)]
-    [DataRow(2, DisplayName = "A budget below the old fixed 8 seconds")]
-    [DataRow(12, DisplayName = "A budget above the old fixed 8 seconds")]
+    [DataRow(2, ArgumentsDisplayName = "A budget below the old fixed 8 seconds")]
+    [DataRow(12, ArgumentsDisplayName = "A budget above the old fixed 8 seconds")]
     public async Task Stop_EngineThatDoesNotEnd_IsKilledAtTheEndOfTheStopBudget(int budgetSeconds)
     {
         // The engine is stopped, so it sees neither the end of its input nor SIGTERM: only the host's SIGKILL at
@@ -387,11 +387,11 @@ public sealed class ContainerPathTests(TestContext context)
     [DataRow("0")]
     [DataRow("3601")]
     [DataRow("2.5")]
-    [DataRow("0x10", DisplayName = "Hexadecimal, which only the host used to take")]
-    [DataRow("1e1", DisplayName = "An exponent, which only the host used to take")]
-    [DataRow("10.0", DisplayName = "A decimal point, which only the host used to take")]
-    [DataRow("+10", DisplayName = "A sign, which both used to take")]
-    [DataRow(" 10", DisplayName = "White space, which both used to take")]
+    [DataRow("0x10", ArgumentsDisplayName = "Hexadecimal, which only the host used to take")]
+    [DataRow("1e1", ArgumentsDisplayName = "An exponent, which only the host used to take")]
+    [DataRow("10.0", ArgumentsDisplayName = "A decimal point, which only the host used to take")]
+    [DataRow("+10", ArgumentsDisplayName = "A sign, which both used to take")]
+    [DataRow(" 10", ArgumentsDisplayName = "White space, which both used to take")]
     [DataRow("")]
     public async Task StopBudget_OutsideItsRange_RefusedAtStart(string budget)
     {
@@ -432,8 +432,8 @@ public sealed class ContainerPathTests(TestContext context)
     [TestMethod]
     [Timeout(60000, CooperativeCancellation = true)]
     [DataRow("Unsecured", "0.0.0.0", "Production", "NAMI_BIND_ADDRESS=127.0.0.1",
-        DisplayName = "Unsecured on every interface, as the image binds")]
-    [DataRow(null, null, "Development", "NAMI_OTLP_PROJECT_KEYS", DisplayName = "No mode, in the Development environment")]
+        ArgumentsDisplayName = "Unsecured on every interface, as the image binds")]
+    [DataRow(null, null, "Development", "NAMI_OTLP_PROJECT_KEYS", ArgumentsDisplayName = "No mode, in the Development environment")]
     public async Task Unsecured_EngineAlone_RefusedOffLoopbackAndNeverTurnedOnByTheEnvironmentName(string? mode,
         string? address, string environment, string reason)
     {
@@ -561,10 +561,10 @@ public sealed class ContainerPathTests(TestContext context)
 
     [TestMethod]
     [Timeout(60000, CooperativeCancellation = true)]
-    [DataRow(null, null, "DOTNET_GCgen0size=0x1000000", DisplayName = "The host's default gen0 budget")]
-    [DataRow("0x800000", null, "DOTNET_GCgen0size=0x800000", DisplayName = "A gen0 budget from the host's own environment")]
-    [DataRow(null, "0x800000", "COMPlus_GCgen0size=0x800000", DisplayName = "A gen0 budget in the older COMPlus_ spelling")]
-    [DataRow("", null, "DOTNET_GCgen0size=", DisplayName = "An empty gen0 budget: the runtime's own, without the host's default")]
+    [DataRow(null, null, "DOTNET_GCgen0size=0x1000000", ArgumentsDisplayName = "The host's default gen0 budget")]
+    [DataRow("0x800000", null, "DOTNET_GCgen0size=0x800000", ArgumentsDisplayName = "A gen0 budget from the host's own environment")]
+    [DataRow(null, "0x800000", "COMPlus_GCgen0size=0x800000", ArgumentsDisplayName = "A gen0 budget in the older COMPlus_ spelling")]
+    [DataRow("", null, "DOTNET_GCgen0size=", ArgumentsDisplayName = "An empty gen0 budget: the runtime's own, without the host's default")]
     public async Task Engine_Gen0Budget_IsTheHostsDefaultUnlessTheEnvironmentNamesOne(string? dotnet, string? complus,
         string expected)
     {

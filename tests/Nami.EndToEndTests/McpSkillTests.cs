@@ -20,8 +20,8 @@ public sealed class McpSkillTests(TestContext context)
 
     [TestMethod]
     [Timeout(90000, CooperativeCancellation = true)]
-    [DataRow(false, DisplayName = "HTTP MCP skill nami-debug")]
-    [DataRow(true, DisplayName = "stdio MCP skill nami-debug")]
+    [DataRow(false, ArgumentsDisplayName = "HTTP")]
+    [DataRow(true, ArgumentsDisplayName = "stdio")]
     public async Task SkillsList_OverHttpAndStdio_ServesNamiDebugAsTheRepositoryFile(bool stdio)
     {
         var file = await File.ReadAllBytesAsync(

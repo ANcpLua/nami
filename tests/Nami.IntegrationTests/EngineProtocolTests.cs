@@ -86,9 +86,9 @@ public sealed class EngineProtocolTests(TestContext context)
     }
 
     [TestMethod]
-    [DataRow(62, DisplayName = "Inside the reader's default depth")]
-    [DataRow(63, DisplayName = "One level past the default depth")]
-    [DataRow(4000, DisplayName = "Far past the default depth")]
+    [DataRow(62, ArgumentsDisplayName = "Inside the reader's default depth")]
+    [DataRow(63, ArgumentsDisplayName = "One level past the default depth")]
+    [DataRow(4000, ArgumentsDisplayName = "Far past the default depth")]
     public Task HostFrame_ArgumentsNestedPastTheReaderDepth_RefusedAloneAndTheEngineKeepsServing(int depth) =>
         WithEngineAsync(async exchange =>
         {
@@ -104,10 +104,10 @@ public sealed class EngineProtocolTests(TestContext context)
         });
 
     [TestMethod]
-    [DataRow("\"\\ud800\"", "null", true, DisplayName = "Traceparent with a lone high surrogate")]
-    [DataRow("\"00-\\udfff-01\"", "null", true, DisplayName = "Traceparent with a lone low surrogate")]
-    [DataRow("null", "\"a=\\ud800\"", true, DisplayName = "Tracestate with a lone surrogate")]
-    [DataRow("\"\\ud83d\\ude00\"", "null", false, DisplayName = "Traceparent with a surrogate pair")]
+    [DataRow("\"\\ud800\"", "null", true, ArgumentsDisplayName = "Traceparent with a lone high surrogate")]
+    [DataRow("\"00-\\udfff-01\"", "null", true, ArgumentsDisplayName = "Traceparent with a lone low surrogate")]
+    [DataRow("null", "\"a=\\ud800\"", true, ArgumentsDisplayName = "Tracestate with a lone surrogate")]
+    [DataRow("\"\\ud83d\\ude00\"", "null", false, ArgumentsDisplayName = "Traceparent with a surrogate pair")]
     public Task HostFrame_TraceContextWithAnUnpairedSurrogate_RefusedAloneAndTheEngineKeepsServing(string traceparent,
         string tracestate, bool refused) =>
         WithEngineAsync(async exchange =>
