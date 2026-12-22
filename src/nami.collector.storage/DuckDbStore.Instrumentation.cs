@@ -522,7 +522,7 @@ internal sealed partial class DuckDbStore
         {
             AttributeValue.ArrayValue array => [.. array.Value.OfType<AttributeValue.StringValue>().Select(static item => item.Value)],
             AttributeValue.StringValue single => [single.Value],
-            _ => []
+            AttributeValue.BoolValue or AttributeValue.ObjectValue or null => []
         };
         if (Count(NamiAttributes.BuildDiagnosticCount) is { } count)
             return new BuildReportCandidate(observedUnixNano, distroName, distroVersion, count, List(NamiAttributes.BuildDiagnostics),

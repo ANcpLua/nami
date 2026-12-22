@@ -106,6 +106,11 @@ check`, which rebuilds) lists all of them grouped by rule. A finding that is wro
 the rule: change or delete it in ANcpLua/Ward instead of suppressing it here. The local tool in
 `.config/dotnet-tools.json` stays at the package's version.
 
+WD7001 to WD7003 look after unions and closed classes, outside test projects. When a case is added, the build names
+each switch that has to deal with it, as long as no arm catches them all: WD7001 reports such an arm, `_ => throw`
+too, and gives the pattern to write, WD7002 a `switch` statement that forgets a case, WD7003 a union made without a
+case.
+
 The gate's `Warnings` target runs `dotnet tool run ref -- warnings nami.slnx --gate -c Release --rider-only`
 after `Compile` (RefTrace and jb are pinned in `.config/dotnet-tools.json`). RefTrace restores and builds the
 solution in place, which finds nothing to do after `Compile`, and runs `jb inspectcode` on the solution's own

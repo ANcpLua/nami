@@ -311,7 +311,7 @@ public sealed class ClaudeCodeIngestTests(TestContext context)
                 AttributeKeyValueListValue map => "{" + string.Join(",", map.Values
                     .OrderBy(static member => member.Key, StringComparer.Ordinal)
                     .Select(static member => member.Key + "=" + Stored(member.Value))) + "}",
-                _ => "other"
+                null => "other"
             }
         };
     }

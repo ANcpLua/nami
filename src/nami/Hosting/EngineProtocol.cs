@@ -213,7 +213,9 @@ internal sealed class EngineProtocol(
                 var (answer, refused) = command switch
                 {
                     EngineHealth => (await HealthAsync(services, cancellation.Token), false),
-                    _ => await HostedCommands.RunAsync(services.GetRequiredService<INamiStore>(), command, cancellation.Token)
+                    EngineCreateProject or EngineFindProject or EngineDeleteProject =>
+                        await HostedCommands.RunAsync(services.GetRequiredService<INamiStore>(), command, cancellation.Token),
+                    EngineCall or EngineCancel or null => throw new UnreachableException()
                 };
                 await Reply(id, cancellation, answer, refused);
                 return;
