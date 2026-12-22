@@ -32,7 +32,7 @@ export const escaped = (text: string) => text.replace(/[&<>"']/g, character => `
 export function html(status: number, title: string, body: string, headers: Record<string, string> = {}): Response {
   return new Response(`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${escaped(title)}</title><link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><style>${STYLE}</style></head><body><main><h1><img src="/favicon.svg" alt="" width="32" height="32">${escaped(title)}</h1>
+<title>${escaped(title)}</title><link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><style>${STYLE}</style></head><body><main><h1><img src="/favicon.svg" alt="" width="32" height="32">${escaped(title)}</h1>
 ${body}</main></body></html>
 `, { status, headers: { ...HEADERS, ...headers } });
 }
