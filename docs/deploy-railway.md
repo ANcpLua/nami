@@ -2,9 +2,9 @@
 
 Run your own isolated `nami` instance (NativeAOT OpenTelemetry collector + DuckDB storage + Bun Streamable HTTP MCP server) in one container on Railway, with a persistent volume, zero-egress private OTLP ingestion from sibling services, and read-key-protected HTTPS `/mcp`.
 
-[![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/new/template/nami?utm_medium=integration&utm_source=button&utm_campaign=nami)
+[![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/deploy/nami?referralCode=tvvO17&utm_medium=integration&utm_source=template&utm_campaign=generic)
 
-If you deploy with this button, Railway pays us a share of what you pay them. It costs you nothing extra and helps fund nami. Deploying the same container yourself, there or anywhere else, works exactly the same.
+If you deploy with this button, Railway pays us a share of what you pay them: up to 25% of what this template's usage costs, and, if you open your Railway account through the link, 15% of your invoices in the first 12 months. It costs you nothing extra and helps fund nami; a new account gets 20 USD in Railway credits. Deploying the same container yourself, there or anywhere else, works exactly the same.
 
 ## Self-hosting and privacy
 
