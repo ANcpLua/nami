@@ -27,8 +27,8 @@ public sealed class InstrumentationGenerator : IIncrementalGenerator
         var ownExport = context.SyntaxProvider.CreateSyntaxProvider(
                 static (node, _) => node is InvocationExpressionSyntax call && OpenTelemetrySetup.MayBe(NameOf(call)),
                 static (syntax, cancellationToken) =>
-                    syntax.SemanticModel.GetSymbolInfo(syntax.Node, cancellationToken).Symbol is IMethodSymbol method &&
-                    OpenTelemetrySetup.Is(method))
+                    OpenTelemetrySetup.Types.Any(type => Calls.Knows(syntax, type)) &&
+                    Calls.MethodOf(syntax, cancellationToken) is { } method && OpenTelemetrySetup.Is(method))
             .Where(static found => found)
             .Collect()
             .Select(static (found, _) => found.Length != 0);
@@ -75,7 +75,7 @@ public sealed class InstrumentationGenerator : IIncrementalGenerator
             static (production, input) => EmitChatClients(production, input.Left, input.Right));
     }
 
-    private static string? NameOf(InvocationExpressionSyntax call) => call.Expression switch
+    internal static string? NameOf(InvocationExpressionSyntax call) => call.Expression switch
     {
         MemberAccessExpressionSyntax access => access.Name.Identifier.ValueText,
         MemberBindingExpressionSyntax binding => binding.Name.Identifier.ValueText,
@@ -425,7 +425,7 @@ public sealed class InstrumentationGenerator : IIncrementalGenerator
         public static Build From(GeneratorSyntaxContext context, CancellationToken cancellationToken)
         {
             var invocation = (InvocationExpressionSyntax)context.Node;
-            return context.SemanticModel.GetSymbolInfo(invocation, cancellationToken).Symbol is IMethodSymbol method &&
+            return Calls.Knows(context, ChatClientShapes.Builder) && Calls.MethodOf(context, cancellationToken) is { } method &&
                    ChatClientShapes.IsBuild(method) &&
                    Interceptors.LocationOf(context.SemanticModel, invocation, cancellationToken) is { } location
                 ? new Build(location.Version, location.Data, location.GetDisplayLocation())
