@@ -14589,7 +14589,7 @@
         ]
       ],
       "key": "nami.build.projects",
-      "note": "Each entry reads `<project>: <count>`, or `<project>: unknown` for a project that was compiled without the analyzer or left no readable error log: the report says nothing about it. At most 20 entries, a project name cut at 128 characters: the application, then unknown projects, then those with diagnostics, then clean ones; `nami.build.project.count` gives the total.\n",
+      "note": "Each entry reads `<project>: <count>`, or `<project>: unknown` for a project without proof that the analyzer ran when it was compiled: the report says nothing about it. `NAMI005` is looked for in executables only. At most 20 entries, a project name cut at 128 characters: the application, then unknown projects, then those with diagnostics, then clean ones; `nami.build.project.count` gives the total.\n",
       "stability": "development",
       "type": "string[]"
     },

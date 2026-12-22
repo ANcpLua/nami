@@ -34,17 +34,26 @@ Where the application runs a `Microsoft.Agents.AI` agent (`RunAsync`, `RunStream
 
 What the build reports of `NAMI001`, `NAMI002` and `NAMI005` travels with nami's export, so an agent that reads nami remotely sees it without the build output. The report covers the application project and the projects it references.
 
-Reference the package in every project you want checked. A referenced project that is compiled without nami's analyzer is named as `unknown` in the report, never as clean. NuGet packages and prebuilt assemblies are not in the report.
+Reference the package in every project you want checked. A referenced project that is not checked is named as `unknown` in the report, never as clean. That is a project for which the build left no proof that nami's analyzer ran:
+
+- It does not use the package, or excludes its analyzers.
+- Analyzers were off, as Roslyn's `_ComputeSkipAnalyzers` decides it: `RunAnalyzers=false`, `RunAnalyzersDuringBuild=false` with `RunAnalyzers` unset, and Visual Studio's implicitly triggered builds unless `OptimizeImplicitlyTriggeredBuild` or `TreatWarningsAsErrors` keep the analyzers.
+- The compiler could not load the analyzer (`CS9057`), or the analyzer threw (`AD0001`).
+- It sets `ErrorLog` itself, outside its intermediate folder, or in the compiler's default SARIF 1.0 without a NAMI diagnostic in it. Set `ErrorLog` to a file in `$(IntermediateOutputPath)` with `,version=2.1`.
+- It sets `NamiExport` to `false`, or is a test project without `NamiExport=true`.
+
+`NAMI005` is looked for in executables only, so a library's `0` says nothing about a logger factory or host the library builds itself. NuGet packages, prebuilt assemblies, projects of the solution the application does not reference, and references with `ReferenceOutputAssembly="false"` are not in the report.
 
 How it works:
 
-- Every project compiled with the package keeps the compiler's error log of its last successful compile in its intermediate folder: `ErrorLog`, the project's own, or `$(IntermediateOutputPath)nami.sarif` that the targets ask for when the project names none.
-- The application's build reads those logs, leaves out suppressed diagnostics, and passes the result to the application as runtime settings: under the JIT they land in `runtimeconfig.json`, and under NativeAOT they are compiled into the binary.
+- Every project compiled with nami's analyzer keeps the compiler's error log in its intermediate folder, as `<project file>.nami.compiled.sarif` for the assembly there and `<project file>.nami.built.sarif` for the one in the output folder. The targets ask for the log (`ErrorLog`, SARIF 2.1) when the project names none.
+- The application's build reads its own log and those of the projects it references, leaves out suppressed diagnostics, and passes the result to the application as runtime settings: under the JIT they land in `runtimeconfig.json`, and under NativeAOT they are compiled into the binary.
 - The export puts them on its resource, beside `telemetry.distro.name` (`Nami.Instrumentation`) and `telemetry.distro.version`:
   - `nami.build.diagnostic.count`: the total over the checked projects, `0` when there are none.
   - `nami.build.diagnostics`: at most 10 entries of at most 512 characters, as the build prints them, such as `Program.cs(12,5): warning NAMI005: … [Shop.Api]`. The file is named as the project's `Compile` item names it, else relative to the project directory, or by its name alone outside the project.
-  - `nami.build.project.count` and `nami.build.projects`: at most 20 entries such as `Shop.Api: 1` or `Shop.Legacy: unknown`.
+  - `nami.build.project.count`: the number of projects, the application included.
+  - `nami.build.projects`: at most 20 of them, such as `Shop.Api: 1` or `Shop.Legacy: unknown`.
 
-The report is read where nami's export can start: in a build that is not a design-time build, of an executable, with `NamiExport` not `false`, and in a test project only with `NamiExport=true`. Where the export then does not start (`NAMI003`, or a build tool that loads the application), nothing is sent. A project does not count as checked when its analyzers were off, as Roslyn's `_ComputeSkipAnalyzers` decides it (`RunAnalyzers=false`, `RunAnalyzersDuringBuild=false` with `RunAnalyzers` unset, and Visual Studio's implicitly triggered builds unless `OptimizeImplicitlyTriggeredBuild` or `TreatWarningsAsErrors` keep the analyzers). When no project is checked, no report is sent rather than a `0` nobody checked. `dotnet publish --no-build` takes the report from the build's logs.
+The report is read where nami's export can start: in a build that compiles (no design-time build, no `SkipCompilerExecution`) or publishes, of an executable, with `NamiExport` not `false`, and in a test project only with `NamiExport=true`. Where the export then does not start (`NAMI003`, or a build tool that loads the application), nothing is sent. When no project is checked, no report is sent rather than a `0` nobody checked. `dotnet publish --no-build` takes the report from the build's logs.
 
 Design, measured library behavior and known limits: [docs/specs/instrumentation.md](https://github.com/ANcpLua/nami/blob/main/docs/specs/instrumentation.md).

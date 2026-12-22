@@ -347,10 +347,12 @@ function instrumentationHeadline(result: Record<string, unknown>, requestedSigna
     const unknown = projects.filter((project) => project.checked === false && typeof project.name === "string").map((project) => project.name as string);
     const projectCount = typeof build.project_count === "number" ? build.project_count : projects.length;
     const unknownNames = unknown.length > 5 ? `${unknown.slice(0, 5).join(", ")} and ${unknown.length - 5} more` : unknown.join(", ");
+    // The package lists unknown projects before the checked ones: a list that ends with one may leave more out.
+    const atLeast = projectCount > projects.length && projects.at(-1)?.checked === false ? "at least " : "";
     const scopeOfReport = projects.length === 0
       ? " in the application's own project"
       : unknown.length > 0
-        ? ` in the checked projects, nothing known about ${unknown.length} of ${projectCount} (${unknownNames})`
+        ? ` in the checked projects, nothing known about ${atLeast}${unknown.length} of ${projectCount} (${unknownNames})`
         : projectCount > 1 ? ` in ${projectCount} projects` : "";
     buildSummary = (buildCount === 0
       ? "build reported no NAMI diagnostics"

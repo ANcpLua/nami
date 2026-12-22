@@ -83,7 +83,7 @@ Alexander prefers a plain list of what works, what does not and what nobody has 
 - `instrumentation_status` (10th read-only MCP tool, Step 1 Slice 1 — PR #56 `fcec15c`, refined in PR #59 `d62515c`,
   PR #61 `5015a61`, and PR #63 `40746e1`, 2026-12-17): reports per-service observed scopes, versions, sample names,
   resource SDK metadata (ordered by recency before the 16-entry cap), active/silent signals, and explicit
-  `coverage_limits` (7 `kind` values, including `signal_never_seen`, `signal_no_matching_events_in_window`, and
+  `coverage_limits` (7 `kind` values then, 8 since `build_projects_unchecked` on 2026-12-22, including `signal_never_seen`, `signal_no_matching_events_in_window`, and
   `build_diagnostics_unavailable`), accompanied by [skills/nami-debug/SKILL.md](../skills/nami-debug/SKILL.md) and a
   compact 10-tool MCP `instructions` summary in `src/nami.mcp/src/server.ts`. Verified live on `nami-mac` (`0085ed1`,
   2026-12-17) against `agy` `1.5.32` (`antigravity.language_server`, traces + trace-linked logs,
@@ -177,11 +177,14 @@ Alexander prefers a plain list of what works, what does not and what nobody has 
   into the binary. `instrumentation_status` returns them as `coverage.build_diagnostics` from the service's latest
   resource: up to 10 entries of 512 characters and up to 20 projects, with the totals beside them. A remote agent reads
   the build's message and the minimal change it names without `dotnet build` (goal 1).
-  - A referenced project compiled without nami's analyzer is not counted as clean: it reads `checked: false`, and
+  - A referenced project without proof that nami's analyzer ran is not counted as clean: it reads `checked: false`, and
     `coverage_limits` names it (`build_projects_unchecked`). `build_diagnostics_unavailable` stands only where no report
     came, and says whether the resource names `Nami.Instrumentation`.
   - Not carried: `NAMI003` (nami does not export), `NAMI004` (no binary), projects of the solution the application does
     not reference, NuGet packages and prebuilt assemblies.
+  - `NAMI005` is looked for in executables only, because the generator adds nami's logger provider only there. A library's
+    `0` says nothing about a logger factory or host it builds itself; nobody has decided whether the build should name
+    those as well.
   - Proved under the JIT and native by `InstrumentationBuildReportTests`, incremental builds included.
   - Read from `ANcpLua/Paperless` `b27f71c` on 2026-12-22 (throwaway clone and loopback nami, `Nami.Instrumentation`
     `0.1.0` packed locally, SDK `11.0.101`, runtime `11.0.1`): its four applications each returned `count: 0` for 1

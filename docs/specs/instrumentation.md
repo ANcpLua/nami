@@ -248,19 +248,21 @@ stammen vom Analyzer, und ein Generator sieht dessen Ergebnis nicht; sie im Gene
 kostete früher 15 s (unten, „Offen"). Stattdessen liest das Paket nach dem Kompilieren, was der Compiler schon
 geschrieben hat. Seit 2026-12-22 gilt das auch für die Projekte, die die Anwendung referenziert:
 
-- Jedes Projekt, das mit namis Analyzer kompiliert wird, bittet den Compiler um ein Fehlerprotokoll (`ErrorLog`, SARIF
-  2.1 in `$(IntermediateOutputPath)nami.sarif`; nennt das Projekt selbst eines, gilt dessen, auch im Standardformat
-  SARIF 1.0) und behält nach jedem gelungenen Kompilieren eine Kopie neben seiner Assembly in `obj`
-  (`nami.build.sarif`). Ein Kompilieren ohne den Analyzer entfernt sie.
-- Der Build der Anwendung fragt die referenzierten Projekte nach dieser Kopie, und jedes antwortet auch für die, die es
+- Jedes Projekt, in dem namis Analyzer läuft, `NamiExport` nicht `false` ist und das kein Testprojekt ohne
+  `NamiExport=true` ist, bittet den Compiler um ein Fehlerprotokoll (`ErrorLog`, SARIF
+  2.1; nennt das Projekt selbst eines in seinem `obj`-Ordner, gilt dessen, auch im Standardformat SARIF 1.0). Es behält
+  das Protokoll zweimal in `obj`: eines zur Assembly dort, geschrieben nach jedem gelungenen Kompilieren, und eines zur
+  Assembly im Ausgabeordner, geschrieben nach deren Kopie. Ein Kompilieren ohne den Analyzer entfernt beide.
+- Der Build der Anwendung fragt die referenzierten Projekte nach dem zweiten, und jedes antwortet auch für die, die es
   selbst referenziert. Die Aufgabe `NamiBuildDiagnostics` (C# aus `NamiBuildDiagnostics.cs.txt`, zur Bauzeit von
   `RoslynCodeTaskFactory` übersetzt) nimmt daraus die NAMI-Meldungen ohne die unterdrückten (`#pragma`, `NoWarn`,
-  Schweregrad none). Ein Projekt ohne Protokoll heißt `unknown` und nie `0`: Eine 0 behauptete einen sauberen Build,
+  Schweregrad none). Ein Projekt ohne Protokoll, oder mit einem, das nicht zeigt, dass namis Analyzer lief, heißt
+  `unknown` und nie `0`: Eine 0 behauptete einen sauberen Build,
   den niemand geprüft hat. Ist kein Projekt geprüft, geht kein Bericht mit.
 - Das Ergebnis geht als Laufzeiteinstellungen (`RuntimeHostConfigurationOption`) an die Anwendung: unter dem JIT in die
   `runtimeconfig.json`, unter NativeAOT als Laufzeitknopf in das Programm selbst; beide liest `AppContext.GetData`.
-- `NamiInstrumentation.Start` setzt sie auf die Ressource: `nami.build.diagnostic.count` (die Gesamtzahl der geprüften
-  Projekte, `0` heißt keine), `nami.build.diagnostics` (höchstens 10 Einträge zu höchstens 512 Zeichen, wie der Build
+- `NamiInstrumentation.Start` setzt sie auf die Ressource: `nami.build.diagnostic.count` (wie viele Meldungen die
+  geprüften Projekte zusammen haben, `0` heißt keine), `nami.build.diagnostics` (höchstens 10 Einträge zu höchstens 512 Zeichen, wie der Build
   sie druckt, am Ende das Projekt in Klammern), `nami.build.project.count` und `nami.build.projects` (höchstens 20
   Einträge wie `Shop.Api: 1` oder `Shop.Legacy: unknown`), dazu `telemetry.distro.name` und `telemetry.distro.version`.
   Die Ressource liegt an jedem gespeicherten Datensatz, daher die Grenzen.
@@ -343,14 +345,15 @@ geteilten Bibliotheken stimmt, was es kostet und was der Bericht an `ANcpLua/Pap
   Eingabe 20 für zwei Aufrufe zu je 10), ein eigenes `OpenTelemetryAgent` der Anwendung behält seine Metriken.
 
 - `./eng/test.sh --suite Integration --filter 'FullyQualifiedName~InstrumentationBuildReportTests'` (2026-12-22,
-  macOS arm64, SDK 11.0.101, alle drei grün): Eine Anwendung mit zwei gemeldeten `NAMI005` (in `Program.cs` und in
+  macOS arm64, SDK 11.0.101, alle vier grün): Eine Anwendung mit zwei gemeldeten `NAMI005` (in `Program.cs` und in
   `Logging/Factory.cs`) und einem per `#pragma` unterdrückten schickt unter dem JIT und nativ veröffentlicht
-  `nami.build.diagnostic.count = 2` und genau die beiden Zeilen des Compilers, die im Ordner mit ihrem Ordner. Ein
+  `nami.build.diagnostic.count = 2` und genau die beiden Zeilen des Compilers, die im Ordner mit ihrem Ordner, jede mit dem Projekt dahinter (` [BuildReport]`). Ein
   sauberer Build schickt `0` und keine Liste, ein eigenes Fehlerprotokoll des Projekts im Format SARIF 1.0 wird
   gelesen, mit `RunAnalyzers=false` geht keine Zahl mit, und mit `NamiExport=false` steht nichts in der
   `runtimeconfig.json`. Eine Anwendung mit drei referenzierten Projekten, eines davon ohne das Paket und eines nur über
   ein anderes erreichbar, nennt unter dem JIT und nativ jede Meldung mit ihrem Projekt und das Projekt ohne Paket als
   `unknown`. Wird nur eine Bibliothek neu kompiliert, folgt der Bericht der Anwendung, ohne dass sie neu kompiliert wird.
+  Ein sauberes Protokoll im Format SARIF 1.0 und eines außerhalb des `obj`-Ordners beweisen nichts: `unknown`.
 
 ### Widerlegt
 
@@ -426,7 +429,9 @@ geteilten Bibliotheken stimmt, was es kostet und was der Bericht an `ANcpLua/Pap
   `chat`-Spans.
 - Was der Build meldet, reist seit 2026-12-21 mit (oben, „Was der Build meldet"), aber nicht alles: `NAMI003` heißt,
   dass nami gar nicht exportiert, und `NAMI004` hält den Build an. Referenzierte Projekte sind seit 2026-12-22 dabei;
-  eines ohne das Paket ist als unbekannt genannt. NuGet-Pakete, fertige Assemblies und Projekte der Lösung, die die
+  eines ohne das Paket ist als unbekannt genannt. `NAMI005` sucht der Analyzer nur in ausführbaren Projekten, weil der
+  Generator namis Protokollanbieter nur dort einsetzt: Die `0` einer Bibliothek sagt nichts über eine `LoggerFactory` oder
+  einen Host, den sie selbst baut. NuGet-Pakete, fertige Assemblies und Projekte der Lösung, die die
   Anwendung nicht referenziert, stehen nicht im Bericht. Ohne ein einziges lesbares Fehlerprotokoll geht keine Zahl mit,
   und `instrumentation_status` sagt dann, dass kein Bericht kam.
 - Die PRD-Kriterien I1 bis I18 sind am Durchstich nicht einzeln nachgewiesen (Sampling bei nicht gesampeltem
