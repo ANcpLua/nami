@@ -286,7 +286,8 @@ internal static class ClaudeCodeSessionAnalyzer
                 when long.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) => parsed,
             AttributeValue.ObjectValue { Value: AttributeDoubleValue { Value: var d } }
                 when double.IsFinite(d) => ClampDoubleToInt64(d),
-            _ => null
+            AttributeValue.ObjectValue { Value: AttributeDoubleValue or AttributeBytesValue or AttributeKeyValueListValue or null } => null,
+            AttributeValue.StringValue or AttributeValue.BoolValue or AttributeValue.ArrayValue => null
         };
     }
 
@@ -314,7 +315,8 @@ internal static class ClaudeCodeSessionAnalyzer
             AttributeValue.StringValue { Value: var text }
                 when double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed) &&
                      double.IsFinite(parsed) => parsed,
-            _ => null
+            AttributeValue.ObjectValue { Value: AttributeDoubleValue or AttributeBytesValue or AttributeKeyValueListValue or null } => null,
+            AttributeValue.StringValue or AttributeValue.BoolValue or AttributeValue.ArrayValue => null
         };
     }
 
@@ -326,7 +328,7 @@ internal static class ClaudeCodeSessionAnalyzer
             AttributeValue.BoolValue { Value: var b } => b,
             AttributeValue.StringValue { Value: var text } when string.Equals(text, "true", StringComparison.OrdinalIgnoreCase) => true,
             AttributeValue.StringValue { Value: var text } when string.Equals(text, "false", StringComparison.OrdinalIgnoreCase) => false,
-            _ => null
+            AttributeValue.StringValue or AttributeValue.ArrayValue or AttributeValue.ObjectValue => null
         };
     }
 

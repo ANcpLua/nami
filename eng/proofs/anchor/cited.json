@@ -400,13 +400,13 @@
   "model": "Engine.accept .req _ _ true (add; a repeated id is refused: Engine.refuse)"
  },
  "src/nami/Hosting/EngineProtocol.cs|Execute|pending|1": {
-  "memberHash": "73cb63598bdfa744",
-  "line": 296,
+  "memberHash": "704f16eea4b9c440",
+  "line": 298,
   "model": "Engine.step .drop (a call cancelled through _lifetime); no effect after Reply or a cancel frame removed the entry"
  },
  "src/nami/Hosting/EngineProtocol.cs|Reply|pending|1": {
   "memberHash": "17db659968a01e2b",
-  "line": 314,
+  "line": 316,
   "model": "Engine.step .respond (the entry leaves pending before the reply is written; Design.Fix.removeBeforeReply)"
  },
  "src/nami/Hosting/EngineProtocol.cs|Accept|cancelCall|1": {
@@ -420,13 +420,13 @@
   "model": "Engine.cancelAll (finally)"
  },
  "src/nami/Hosting/EngineProtocol.cs|Execute|worker|1": {
-  "memberHash": "73cb63598bdfa744",
+  "memberHash": "704f16eea4b9c440",
   "line": 209,
   "model": "Engine.step .enter and .unwindEnter"
  },
  "src/nami/Hosting/EngineProtocol.cs|Execute|worker|2": {
-  "memberHash": "73cb63598bdfa744",
-  "line": 293,
+  "memberHash": "704f16eea4b9c440",
+  "line": 295,
   "model": "Engine.step .drop and .unwind true (busy - 1)"
  },
  "src/nami/Hosting/EngineProtocol.cs|Accept|tasks|1": {
@@ -446,12 +446,12 @@
  },
  "src/nami/Hosting/EngineProtocol.cs|Decode|throw|1": {
   "memberHash": "bd04a79f2b435684",
-  "line": 353,
+  "line": 355,
   "model": "Engine.accept .undecodable and .garbage (caught in Decode)"
  },
  "src/nami/Hosting/EngineProtocol.cs|Decode|throw|2": {
   "memberHash": "bd04a79f2b435684",
-  "line": 356,
+  "line": 358,
   "model": "Engine.accept .undecodable and .garbage (caught in Decode)"
  },
  "src/nami/Hosting/EngineProtocol.cs|ProcessAsync|respond|1": {
@@ -481,27 +481,27 @@
  },
  "src/nami/Hosting/EngineProtocol.cs|Reply|respond|1": {
   "memberHash": "17db659968a01e2b",
-  "line": 314,
+  "line": 316,
   "model": "Engine.step .respond"
  },
  "src/nami/Hosting/EngineProtocol.cs|Execute|reply|1": {
-  "memberHash": "73cb63598bdfa744",
-  "line": 218,
+  "memberHash": "704f16eea4b9c440",
+  "line": 220,
   "model": "Engine.step .respond"
  },
  "src/nami/Hosting/EngineProtocol.cs|Execute|reply|2": {
-  "memberHash": "73cb63598bdfa744",
-  "line": 225,
+  "memberHash": "704f16eea4b9c440",
+  "line": 227,
   "model": "Engine.step .respond"
  },
  "src/nami/Hosting/EngineProtocol.cs|Execute|reply|3": {
-  "memberHash": "73cb63598bdfa744",
-  "line": 231,
+  "memberHash": "704f16eea4b9c440",
+  "line": 233,
   "model": "Engine.step .respond"
  },
  "src/nami/Hosting/EngineProtocol.cs|Execute|reply|4": {
-  "memberHash": "73cb63598bdfa744",
-  "line": 264,
+  "memberHash": "704f16eea4b9c440",
+  "line": 266,
   "model": "Engine.step .respond"
  },
  "src/nami/Hosting/EngineProtocol.cs|ProcessAsync|drop|1": {
@@ -560,18 +560,18 @@
   "model": "Engine.step .stop"
  },
  "src/nami/Hosting/EngineProtocol.cs|Execute|catchCancel|1": {
-  "memberHash": "73cb63598bdfa744",
-  "line": 266,
+  "memberHash": "704f16eea4b9c440",
+  "line": 268,
   "model": "Engine.step .drop, and .unwind for a task whose entry a cancel frame removed"
  },
  "src/nami/Hosting/EngineProtocol.cs|Dispose|disposed|1": {
   "memberHash": "82b9631ef5a9a6df",
-  "line": 426,
+  "line": 428,
   "model": "abstraction: PendingCall disposal has no model state (Cancel after Dispose does nothing)"
  },
  "src/nami/Hosting/EngineProtocol.cs|Cancel|sourceCancel|1": {
   "memberHash": "53c8097db84f73ef",
-  "line": 435,
+  "line": 437,
   "model": "Engine.accept .cancel _ true and Engine.cancelAll"
  },
  "src/nami/Program.cs|<top level>|run|1": {
@@ -590,18 +590,18 @@
   "model": "after Host.step .data has settled the entry: the caller of a project command gets a result outside its shape, no protocol state"
  },
  "src/nami/Hosting/EngineProtocol.cs|Execute|reply|5": {
-  "memberHash": "73cb63598bdfa744",
-  "line": 268,
+  "memberHash": "704f16eea4b9c440",
+  "line": 270,
   "model": "Engine.step .respond"
  },
  "src/nami/Hosting/EngineProtocol.cs|Execute|reply|6": {
-  "memberHash": "73cb63598bdfa744",
-  "line": 287,
+  "memberHash": "704f16eea4b9c440",
+  "line": 289,
   "model": "Engine.step .respond"
  },
  "src/nami/Hosting/EngineProtocol.cs|Execute|catchCancel|2": {
-  "memberHash": "73cb63598bdfa744",
-  "line": 279,
+  "memberHash": "704f16eea4b9c440",
+  "line": 281,
   "model": "Engine.step .respond: the deadline of a hosted call ended its tool, and the call is answered like any other; a cancel of the call itself goes on to the catch below"
  }
 }

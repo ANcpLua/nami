@@ -92,7 +92,7 @@ internal static class HostedCommands
                 // Not the caller's to stop once it has begun: a browser that goes away does not keep half a project.
                 await store.DeleteProjectAsync(owned.Project, CancellationToken.None).ConfigureAwait(false);
                 return Answer(owned.Project, true, null);
-            default:
+            case EngineCall or EngineHealth or EngineCancel or null:
                 throw new UnreachableException();
         }
     }
