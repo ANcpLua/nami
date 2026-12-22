@@ -80,10 +80,9 @@ The rules read the emitter decorators from the type graph by name and import no 
 Every rule reports the same diagnostics in the same order for the same sources.
 
 A finding is fixed or carried. To carry one, put `#suppress "<rule>" "<cleanup-ledger id or reason>"`
-on the declaration. The cleanup ledger is the list of findings of the cleanup audit
-(`.claude/workflows/nami-cleanup-audit.js` names where it is read from); it is kept outside this
-repository, so an id such as `C05` in a comment or a test here points into that list, and a
-sentence that gives the reason serves as well. `scripts/check-suppressions.mjs` then fails the gate as soon as the directive
+on the declaration. An id such as `C05`, here and in comments and tests, is a finding of the cleanup
+audit of December 2026, whose list was kept outside this repository; a new suppression gives its reason
+in a sentence. `scripts/check-suppressions.mjs` then fails the gate as soon as the directive
 no longer hides anything, so a suppression cannot outlive its cause. It compiles with the
 configured ruleset and with the emitters running against a host that discards their writes,
 because a suppression also reads as unused when its rule is off or its emitter is skipped.
