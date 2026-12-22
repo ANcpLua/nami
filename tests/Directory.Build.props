@@ -14,6 +14,9 @@
     <!-- MSTest.Analyzers raise their recommended rules (assertion choice, cancellation tokens) as warnings,
          which Release and CI builds treat as errors. -->
     <MSTestAnalysisMode>Recommended</MSTestAnalysisMode>
+    <!-- Each of these leaves a test class or fixture out of the generated run, which then passes without it
+         (measured 2026-12-22, MSTest 4.5.3). So they are errors in Debug too. -->
+    <WarningsAsErrors>$(WarningsAsErrors);AOTSG0001;AOTSG0002;AOTSG0003;AOTSG0004;AOTSG0005;MSTEST0069</WarningsAsErrors>
   </PropertyGroup>
   <PropertyGroup>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
