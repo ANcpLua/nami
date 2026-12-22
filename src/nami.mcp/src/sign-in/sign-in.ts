@@ -28,7 +28,7 @@ export function signInProblem(keys: readonly ReadKey[], secured: boolean, stdio:
   return short && `puts the read keys behind a page anyone can open, so each needs at least ${SHORTEST_KEY} characters; project '${short.project}' has a shorter one. "openssl rand -hex 32" makes one.`;
 }
 
-const FORM_BYTES = 32 * 1024, QUERY_CHARACTERS = 8 * 1024, REGISTRATION_BYTES = 4 * 1024, PAGE_LIFE = 10 * 60_000;
+const FORM_BYTES = 32 * 1024, QUERY_CHARACTERS = 8 * 1024, REGISTRATION_BYTES = 4 * 1024, PAGE_LIFE = 10 * 60_000, KEYS_PAGE_LIFE = 30 * 60_000;
 const NO_STORE = { "Cache-Control": "no-store" };
 
 /** An error answer of the token, registration or revocation endpoint (RFC 6749, section 5.2; RFC 7591, section 3.2.2). */
@@ -205,10 +205,10 @@ export function openSignIn({ origin, path, keys, onRailway, hosted, report }: Si
     if (hosted && site && answer === "create") {
       const project = await create(hosted.projects, who);
       if ("status" in project) return consentPage(await pageOf(asked, sealed), project);
-      // The way back to Claude, with the new read key already typed. The page gets its ten minutes anew: keys take time to save.
-      const renewed = signIns.seal("consent", JSON.stringify({ ...asked, until: Date.now() + PAGE_LIFE }));
+      // The way back to Claude, with the new read key already typed. Keys and settings take time to save, so the page lasts longer.
+      const renewed = signIns.seal("consent", JSON.stringify({ ...asked, until: Date.now() + KEYS_PAGE_LIFE }));
       return keysPage(site, project, `<form method="post" action="/authorize"><input type="hidden" name="request" value="${escaped(renewed)}">
-<input type="hidden" name="key" value="${escaped(project.readKey)}"><p>When both keys are saved:</p>
+<input type="hidden" name="key" value="${escaped(project.readKey)}"><h2>Go back to Claude</h2><p>When the keys are saved and the settings copied:</p>
 <button name="answer" value="allow">Connect ${escaped(asked.client.name)} to this project</button></form>`);
     }
     if (sample && answer === "sample") {

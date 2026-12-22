@@ -60,8 +60,9 @@ ${problem ? `<p role="alert">${escaped(problem.text)}</p>` : ""}
 <dt>Vouched for by</dt><dd>${page.host === null ? "nobody: the name above is the program’s own word" : escaped(page.host)}</dd>
 <dt>Answer goes to</dt><dd>${escaped(page.target)}</dd>
 <dt>This nami</dt><dd>${escaped(page.origin)}</dd>
-<dt>It may</dt><dd>read the traces, metrics, logs and sessions of the one project ${page.newcomer === undefined ? "whose key you type" : "you choose here"}. It cannot change, delete or send anything.</dd>
+<dt>It may</dt><dd>read the traces, metrics, logs and sessions of the one project ${page.newcomer === undefined ? "whose key you type" : "you choose here"}. The program cannot change, delete or send anything.</dd>
 <dt>Until</dt><dd>30 days pass without use, or the project ${page.newcomer === undefined ? "gets another read key" : "is deleted"}.</dd></dl>
+<p class="hint">Go on only if you started this yourself, in Claude, a moment ago.</p>
 ${page.sample ? `<h2>Only looking?</h2>
 <form method="post" action="/authorize"><input type="hidden" name="request" value="${escaped(page.request)}">
 <p>Ask about a made-up web shop first. nami writes its telemetry itself, and everybody who tries nami looks at the same shop. You send nothing.</p>
@@ -79,7 +80,6 @@ ${page.newcomer}
     : "It begins with nami_read_. nami showed it once, when the project was created."}</p>
 <button name="answer" value="allow">Connect</button><button name="answer" value="deny" formnovalidate>Cancel</button>
 </form>
-<p class="hint">Go on only if you started this yourself, in Claude, a moment ago.</p>
 `, problem?.wait ? { "Retry-After": String(problem.wait) } : {});
 }
 

@@ -111,7 +111,7 @@ nami writes it. Opened under another address, a cloned volume for example, none 
 
 | Thing | Life | Reason |
 | --- | --- | --- |
-| Consent page | 10 minutes | Time to find the key |
+| Consent page | 10 minutes; 30 for the page of a hosted copy that shows new keys | Time to find the key, or to save the keys and copy the settings |
 | Code | 5 minutes, one use | `claude mcp login --no-browser` has a person paste the address back |
 | Access token | 60 minutes | Short, and Claude refreshes by itself; after a refresh the earlier one lasts out its hour, for calls under way |
 | Refresh token | one use | Rotation, required for public clients |
