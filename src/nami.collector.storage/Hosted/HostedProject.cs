@@ -18,6 +18,12 @@ internal sealed class HostedProject(ProjectCount count)
 
     internal bool IsDeleting => Row.Deleting is not 0;
 
+    /// <summary>
+    ///     What the store holds of it; null when it holds nothing, before the creation and after the deletion. The writer alone
+    ///     reads and sets it, once a write is committed: what differs from <see cref="Count" /> is still to be stored.
+    /// </summary>
+    internal ProjectCount? Stored { get; set; }
+
     /// <summary>Its calls wait for each other, not in front of everybody else's.</summary>
     internal Turns Turns { get; } = new(HostedLimits.CallsAtOnce);
 

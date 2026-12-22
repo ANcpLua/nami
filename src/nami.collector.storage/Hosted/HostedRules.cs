@@ -9,7 +9,7 @@ internal static class HostedRules
 {
     private const ulong Day = 24UL * 3600 * 1_000_000_000;
 
-    private static readonly Refusal s_deleted = new("This project was deleted.", null);
+    internal static readonly Refusal Deleted = new("This project was deleted.", null);
     private static readonly Refusal s_full = new("This nami is full and takes no telemetry until older records expire.", null);
 
     /// <summary>What stands in the way of one more project. The copy counts the project when nothing does.</summary>
@@ -28,7 +28,7 @@ internal static class HostedRules
     internal static Refusal? Export(HostedOptions options, CopyCount copy, ProjectCount project, Moment now)
     {
         var row = project.Row;
-        if (row.Deleting is not 0) return s_deleted;
+        if (row.Deleting is not 0) return Deleted;
         if (copy.IsFull) return s_full;
         if (row.UsageMonth == now.Month && (row.MonthRecords >= options.ProjectRecords || row.MonthBytes >= MonthBytes(options)))
             return MonthIsSpent(options, now);
@@ -44,7 +44,7 @@ internal static class HostedRules
         if (copy.IsFull) return s_full;
         if (project is null) return null;
         var row = project.Row;
-        if (row.Deleting is not 0) return s_deleted;
+        if (row.Deleting is not 0) return Deleted;
         var known = project.Services.Count;
         foreach (var service in services)
         {
@@ -60,50 +60,62 @@ internal static class HostedRules
             LastSentDay = Math.Max(now.Day, row.LastSentDay),
             UsageMonth = now.Month,
             MonthRecords = (sameMonth ? row.MonthRecords : 0) + records,
-            MonthBytes = (sameMonth ? row.MonthBytes : 0) + bytes,
-            RefusedUntilUnixNano = IsRefusing(row) ? now.UnixNano : row.RefusedUntilUnixNano
+            MonthBytes = (sameMonth ? row.MonthBytes : 0) + bytes
         };
-        return charged.MonthRecords > options.ProjectRecords || charged.MonthBytes > MonthBytes(options) ? MonthIsSpent(options, now) : charged;
+        if (charged.MonthRecords > options.ProjectRecords || charged.MonthBytes > MonthBytes(options)) return MonthIsSpent(options, now);
+        return new Charged(charged,
+            [.. project.Gaps.Where(static gap => gap.UntilUnixNano is 0).Select(gap => gap with { UntilUnixNano = Math.Max(now.UnixNano, gap.FromUnixNano) })]);
     }
 
     /// <summary>
-    ///     The project once a write of it is stored. A refusal that arrived meanwhile stands: only the counts and the end of
-    ///     the earlier gap are the write's.
+    ///     The project once a write of it is stored. A gap that began meanwhile stands: only the counts and the ends of
+    ///     the gaps that were open before are the write's.
     /// </summary>
-    internal static ProjectCount Stored(ProjectCount project, ProjectRow charged, IEnumerable<string> services)
+    internal static ProjectCount Stored(ProjectCount project, Charged charged, IEnumerable<string> services)
     {
         var row = project.Row;
         return project with
         {
             Services = project.Services.Union(services),
+            Gaps = [.. project.Gaps.Select(gap => charged.Closed.FirstOrDefault(closed => gap == closed with { UntilUnixNano = 0 }) ?? gap)],
             Row = row with
             {
-                LastSentDay = Math.Max(charged.LastSentDay, row.LastSentDay),
-                UsageMonth = charged.UsageMonth,
-                MonthRecords = charged.MonthRecords,
-                MonthBytes = charged.MonthBytes,
-                RefusedUntilUnixNano = row.RefusedFromUnixNano == charged.RefusedFromUnixNano ? charged.RefusedUntilUnixNano : row.RefusedUntilUnixNano
+                LastSentDay = Math.Max(charged.Row.LastSentDay, row.LastSentDay),
+                UsageMonth = charged.Row.UsageMonth,
+                MonthRecords = charged.Row.MonthRecords,
+                MonthBytes = charged.Row.MonthBytes
             }
         };
     }
 
-    /// <summary>The project after a refusal, which begins a gap when what was refused is lost: an answer over that time says so.</summary>
+    /// <summary>
+    ///     The project after a refusal. When what was refused is lost, a gap begins, one for each limit, and an answer over
+    ///     that time says so.
+    /// </summary>
     internal static ProjectCount Refused(ProjectCount project, Refusal refusal, Moment now)
     {
-        var row = project.Row;
-        if (!refusal.Loses || row.Deleting is not 0 || IsRefusing(row)) return project;
-        // A sender that is taken and refused in turns has one gap, not many, while the turns come this close.
-        var goesOn = row.RefusedFromUnixNano is not 0 && now.UnixNano - row.RefusedUntilUnixNano < Day;
+        if (!refusal.Loses || project.Row.Deleting is not 0) return project;
+        foreach (var gap in project.Gaps)
+        {
+            // One that begins later than now is from before the clock was set back, and no answer of today would show it.
+            if (gap.Reason != refusal.Limit || gap.FromUnixNano > now.UnixNano) continue;
+            if (gap.UntilUnixNano is 0) return project;
+            // A sender that is taken and refused in turns has one gap, not many, while the turns come this close.
+            if (now.UnixNano < gap.UntilUnixNano + Day) return project with { Gaps = project.Gaps.Replace(gap, gap with { UntilUnixNano = 0 }) };
+        }
+
         return project with
         {
-            Row = row with
+            Gaps = project.Gaps.Add(new RefusedTimeRow
             {
-                RefusedFromUnixNano = goesOn ? row.RefusedFromUnixNano : now.UnixNano,
-                RefusedUntilUnixNano = 0,
-                RefusedReason = refusal.Message
-            }
+                ProjectId = project.Row.ProjectId, FromUnixNano = now.UnixNano, Reason = refusal.Limit, UntilUnixNano = 0
+            }).Sort(static (one, other) => one.FromUnixNano.CompareTo(other.FromUnixNano))
         };
     }
+
+    /// <summary>The project without the gaps that ended before this time, once no telemetry from before it is kept.</summary>
+    internal static ProjectCount Forgotten(ProjectCount project, ulong beforeUnixNano) =>
+        project with { Gaps = project.Gaps.RemoveAll(gap => gap.UntilUnixNano is not 0 && gap.UntilUnixNano < beforeUnixNano) };
 
     /// <summary>What stands in the way of a tool call of this project.</summary>
     internal static Refusal? Call(CopyCount copy, ProjectCount project, Moment now)
@@ -152,7 +164,7 @@ internal static class HostedRules
         : copy with { Processor = copy.Processor.Take((processorTime - copy.ProcessorTime).TotalSeconds, now), ProcessorTime = processorTime };
 
     /// <summary>Whether nobody used a project for as long as nami keeps one, or a stop interrupted its deletion.</summary>
-    internal static bool IsExpired(HostedOptions options, ProjectRow row, Moment now) => row.Deleting is not 0 || KeptUntil(options, row) <= now.UnixNano;
+    internal static bool IsExpired(HostedOptions options, ProjectRow row, Moment now) => row.Deleting is not 0 || KeptUntil(options, row) <= now.RunningNano;
 
     /// <summary>The days nami keeps a project that nobody ever used.</summary>
     internal static int UnusedDays(HostedOptions options) => Math.Min(HostedLimits.UnusedDays, options.IdleDays);
@@ -165,25 +177,24 @@ internal static class HostedRules
         usedBytes >= options.StoreMegabytes * 1_000_000 || freeBytes < HostedLimits.FreeBytes;
 
     /// <summary>
-    ///     When a project goes if nobody comes any more. The days count from the end of the day of a use, so none is cut
-    ///     short; without a question the days of sending count from the creation.
+    ///     When a project goes if nobody comes any more, in the time the copy has been running: what nami could not see is not
+    ///     held against the project. The days count from the end of the day of a use, so none is cut short; without a
+    ///     question the days of sending count from the creation.
     /// </summary>
     private static ulong KeptUntil(HostedOptions options, ProjectRow row)
     {
         var idle = (ulong)options.IdleDays * Day;
-        var asked = row.LastAskedDay is 0 ? row.CreatedUnixNano : EndOf(row.LastAskedDay);
+        var asked = row.LastAskedDay is 0 ? row.CreatedRunningNano : EndOf(row.LastAskedDay);
         var bySending = Math.Min(EndOf(row.LastSentDay) + idle, asked + (ulong)SendingDays(options) * Day);
         return row switch
         {
-            { LastAskedDay: 0, LastSentDay: 0 } => row.CreatedUnixNano + (ulong)UnusedDays(options) * Day,
+            { LastAskedDay: 0, LastSentDay: 0 } => row.CreatedRunningNano + (ulong)UnusedDays(options) * Day,
             { LastAskedDay: 0 } => bySending,
             _ => Math.Max(asked + idle, bySending)
         };
     }
 
-    private static ulong EndOf(int day) => (ulong)(day + 1) * Day;
-
-    private static bool IsRefusing(ProjectRow row) => row is { RefusedFromUnixNano: not 0, RefusedUntilUnixNano: 0 };
+    private static ulong EndOf(int day) => (ulong)day * Day;
 
     private static long MonthBytes(HostedOptions options) => options.ProjectMegabytes * 1_000_000;
 
@@ -204,7 +215,8 @@ internal static class HostedRules
         < 120 => Text($"{seconds} seconds."),
         < 7200 => Text($"{(seconds + 59) / 60} minutes."),
         _ => Text($"{(seconds + 3599) / 3600} hours.")
-    }, seconds);
+    }, seconds)
+    { Limit = message };
 
     private static string Text(FormattableString text) => FormattableString.Invariant(text);
 }

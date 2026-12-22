@@ -17,13 +17,18 @@ internal sealed class HostedProjects
     private readonly ConcurrentDictionary<string, ProjectKey> _keys = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, HostedProject> _projects = new(StringComparer.Ordinal);
     private readonly Func<TimeSpan> _processorTime;
+    private readonly TimeSpan _ran;
+    private readonly long _started;
     private CopyCount _copy;
 
+    /// <param name="ran">How long the copy had been running before this start (<see cref="Moment.Running" />).</param>
     internal HostedProjects(HostedOptions options, IEnumerable<HostedProject> stored, TimeProvider clock,
-        Func<TimeSpan>? processorTime = null)
+        TimeSpan ran = default, Func<TimeSpan>? processorTime = null)
     {
         Options = options;
         _clock = clock;
+        _ran = ran;
+        _started = clock.GetTimestamp();
         _processorTime = processorTime ?? ProcessorTime.Now;
         // One that is being deleted goes first, so that a project made anew with the same keys has them.
         foreach (var project in stored.OrderBy(static project => !project.IsDeleting)) Add(project);
@@ -47,7 +52,7 @@ internal sealed class HostedProjects
         set => ImmutableInterlocked.Update(ref _copy, static (copy, full) => copy with { IsFull = full }, value);
     }
 
-    internal Moment Now => Moment.Of(_clock);
+    internal Moment Now => new(_clock.GetUtcNow(), _ran + _clock.GetElapsedTime(_started));
 
     private CopyCount Copy => Volatile.Read(ref _copy);
 
@@ -104,29 +109,30 @@ internal sealed class HostedProjects
     }
 
     /// <summary>What stands in the way of an export of this project before anything of it is read.</summary>
-    internal Refusal? RefusesExport(HostedProject project)
+    /// <param name="project">The project the export is for.</param>
+    /// <param name="isNews">Whether a gap begins that the store does not know of yet: <see cref="DuckDbStore.RefuseExportAsync" /> tells it.</param>
+    internal Refusal? RefusesExport(HostedProject project, out bool isNews)
     {
         var now = Now;
         var refusal = HostedRules.Export(Options, Measure(now), project.Count, now);
-        if (refusal is { } said) Note(project, said, now);
+        isNews = refusal is { } said && BeginsGap(project, said, now);
         return refusal;
     }
 
     /// <summary>
-    ///     On the writer, inside the write's transaction: the project's row after a write of so many records, or the
-    ///     refusal that ends the write. Null for a project of the operator, which has no monthly limit.
+    ///     On the writer, inside the write's transaction: what is counted for a write of so many records, or the refusal
+    ///     that ends the write. Null for a project of the operator, which has no monthly limit.
     /// </summary>
-    internal ProjectRow? Charge(string projectId, long records, long bytes, IEnumerable<string> services)
+    internal Charged? Charge(string projectId, long records, long bytes, IEnumerable<string> services)
     {
         var now = Now;
         var project = Find(projectId);
         switch (HostedRules.Write(Options, Copy, project?.Count, records, bytes, services, now))
         {
-            case ProjectRow charged:
+            case Charged charged:
                 return charged;
             case Refusal refusal:
-                if (project is not null) Note(project, refusal, now);
-                throw new ProjectLimitException(refusal);
+                throw new ProjectLimitException(refusal, project is not null && BeginsGap(project, refusal, now) ? project : null);
             case null:
                 return null;
         }
@@ -165,9 +171,8 @@ internal sealed class HostedProjects
         return project.TryChange(count => HostedRules.Ended(Options, count, now)) is not null;
     }
 
-    // The hourly sweep stores the gap.
-    private static void Note(HostedProject project, Refusal refusal, Moment now) =>
-        project.Change(count => HostedRules.Refused(count, refusal, now));
+    private static bool BeginsGap(HostedProject project, Refusal refusal, Moment now) =>
+        project.TryChange(count => HostedRules.Refused(count, refusal, now)) is true;
 
     private CopyCount Measure(Moment now)
     {

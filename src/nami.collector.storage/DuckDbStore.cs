@@ -360,6 +360,8 @@ internal sealed partial class DuckDbStore : INamiStore
                 // No job runs any more; a transaction one of them left open would refuse the checkpoint.
                 if (RollBackLeftTransaction(() => _rollBack(Connection)) is { } gaveUp)
                     DuckDbStoreLog.RollbackGaveUp(_logger, gaveUp);
+                if (Projects is { } projects && StoreLastCounts(Connection, projects) is { } lost)
+                    AddShutdownError(ref shutdownErrors, lost);
                 await using var checkpoint = Connection.CreateCommand();
                 checkpoint.CommandText = "CHECKPOINT";
                 checkpoint.ExecuteNonQuery();
@@ -554,7 +556,16 @@ internal sealed partial class DuckDbStore : INamiStore
             throw WriteRefused();
         SignalWriter();
         job.ArmCancellation();
-        await job.Task.ConfigureAwait(false);
+        try
+        {
+            await job.Task.ConfigureAwait(false);
+        }
+        catch (ProjectLimitException refused) when (refused.GapOf is { } project)
+        {
+            // The refusal rolled back the write it stood in, so the gap needs one of its own.
+            await StoreNewsAsync(project).ConfigureAwait(false);
+            throw;
+        }
     }
 
     private async Task<T> ExecuteMaintenanceWriteAsync<T>(

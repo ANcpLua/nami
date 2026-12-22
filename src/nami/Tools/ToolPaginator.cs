@@ -38,7 +38,7 @@ internal static class ToolPaginator
         int maxBytes,
         ToolWindow window,
         int? matched = null,
-        ProjectRow? project = null)
+        IReadOnlyList<RefusedTimeRow>? gaps = null)
     {
         // A tool with a row limit reports how many items matched before the limit; omitted matches mean every page is
         // truncated.
@@ -118,7 +118,7 @@ internal static class ToolPaginator
                 (lagging ??= []).Add(signal);
         }
 
-        var notRecorded = NotRecordedIn(window, project);
+        var notRecorded = NotRecordedIn(window, gaps);
         var freshness = ToolValues.Json(new Freshness
         {
             Watermark = observedWatermark is { } wm ? ToolDispatcher.Timestamp(wm) : null,
@@ -244,22 +244,27 @@ internal static class ToolPaginator
     }
 
     /// <summary>
-    ///     The time in which a hosted copy refused the project's telemetry, when it overlaps the window: an answer that
-    ///     finds nothing there would otherwise read as if nothing had happened. As the snapshot saw it, so that the
+    ///     The times in which a hosted copy refused the project's telemetry, those that overlap the window: an answer that
+    ///     finds nothing there would otherwise read as if nothing had happened. As the snapshot saw them, so that the
     ///     same snapshot goes on answering the same.
     /// </summary>
-    private static NotRecorded? NotRecordedIn(ToolWindow window, ProjectRow? project)
+    private static List<NotRecorded>? NotRecordedIn(ToolWindow window, IReadOnlyList<RefusedTimeRow>? gaps)
     {
-        if (project is not { RefusedFromUnixNano: not 0 and var from, RefusedUntilUnixNano: var until }) return null;
-        var end = NamiTimeConversions.ToUnixNanoUnsigned(window.End);
-        var ended = until is not 0 && until <= end;
-        if (from >= end || (ended && until <= NamiTimeConversions.ToUnixNanoUnsigned(window.Start))) return null;
-        return new NotRecorded
+        List<NotRecorded>? found = null;
+        var (start, end) = (NamiTimeConversions.ToUnixNanoUnsigned(window.Start), NamiTimeConversions.ToUnixNanoUnsigned(window.End));
+        foreach (var gap in gaps ?? [])
         {
-            Since = ToolDispatcher.Timestamp(from),
-            Until = ended ? ToolDispatcher.Timestamp(until) : null,
-            Reason = project.RefusedReason
-        };
+            var ended = gap.UntilUnixNano is not 0 && gap.UntilUnixNano <= end;
+            if (gap.FromUnixNano >= end || (ended && gap.UntilUnixNano <= start)) continue;
+            (found ??= []).Add(new NotRecorded
+            {
+                Since = ToolDispatcher.Timestamp(gap.FromUnixNano),
+                Until = ended ? ToolDispatcher.Timestamp(gap.UntilUnixNano) : null,
+                Reason = gap.Reason
+            });
+        }
+
+        return found;
     }
 
     private static int ParseCursorOffset(JsonElement input, string snapshotId, string tool, string queryHash,

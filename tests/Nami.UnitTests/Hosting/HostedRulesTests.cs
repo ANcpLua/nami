@@ -17,6 +17,7 @@ public class HostedRulesTests(TestContext context)
     private static readonly Moment s_now = At(new DateTimeOffset(2026, 12, 10, 12, 0, 0, TimeSpan.Zero));
     private static readonly CopyCount s_copy = CopyCount.Of(s_options, [], TimeSpan.Zero, s_now);
 
+    // A copy that has been running since 1970 without a break, so that its own days are those of the calendar.
     private static Moment At(DateTimeOffset utc) => new(utc, utc - DateTimeOffset.UnixEpoch);
 
     private static Moment After(TimeSpan time) => At(s_now.Utc + time);
@@ -25,17 +26,17 @@ public class HostedRulesTests(TestContext context)
     {
         var row = new ProjectRow
         {
-            ProjectId = "p", ReadKeyHash = "r", IngestKeyHash = "s", CreatedUnixNano = s_now.UnixNano, LastAskedDay = 0, LastSentDay = 0, UsageMonth = s_now.Month,
-            MonthRecords = 0, MonthBytes = 0, RefusedFromUnixNano = 0, RefusedUntilUnixNano = 0, RefusedReason = "", Deleting = 0
+            ProjectId = "p", ReadKeyHash = "r", IngestKeyHash = "s", CreatedUnixNano = s_now.UnixNano, CreatedRunningNano = s_now.RunningNano, LastAskedDay = 0, LastSentDay = 0, UsageMonth = s_now.Month,
+            MonthRecords = 0, MonthBytes = 0, Deleting = 0
         };
-        return ProjectCount.Of(change is null ? row : change(row), ["known"], s_now);
+        return ProjectCount.Of(change is null ? row : change(row), ["known"], [], s_now);
     }
 
     private static Charge? Write(ProjectCount? project, long records, Moment now, long bytes = 0, params string[] services) =>
         HostedRules.Write(s_options, s_copy, project, records, bytes, services, now);
 
-    private static ProjectRow Charged(Charge? charge) =>
-        charge is ProjectRow row ? row : throw new AssertFailedException("Not counted: " + (charge is Refusal refusal ? refusal.Message : "nothing"));
+    private static Charged Taken(Charge? charge) =>
+        charge is Charged charged ? charged : throw new AssertFailedException("Not counted: " + (charge is Refusal refusal ? refusal.Message : "nothing"));
 
     private static Refusal Refused(Charge? charge) =>
         charge is Refusal refusal ? refusal : throw new AssertFailedException("Not refused.");
@@ -45,12 +46,12 @@ public class HostedRulesTests(TestContext context)
     {
         var project = Project(static row => row with { MonthRecords = 9, MonthBytes = 99_999_999 });
         var last = At(new DateTimeOffset(2026, 12, 31, 23, 59, 59, TimeSpan.Zero).AddTicks(9_999_999));
-        Assert.AreEqual(10, Charged(Write(project, 1, last)).MonthRecords);
+        Assert.AreEqual(10, Taken(Write(project, 1, last)).Row.MonthRecords);
         Assert.AreEqual("This project reached its limit for the month, 10 records or 100 MB. nami takes its telemetry again on 2027-01-01 (UTC).",
             Refused(Write(project, 2, last)).Message);
         Assert.IsNull(Refused(Write(project, 0, last, bytes: 2)).RetryAfterSeconds, "Sending it again this month does not help.");
 
-        var next = Charged(Write(project, 2, At(last.Utc.AddTicks(1))));
+        var next = Taken(Write(project, 2, At(last.Utc.AddTicks(1)))).Row;
         Assert.AreEqual((2L, 0L, s_now.Month + 1), (next.MonthRecords, next.MonthBytes, next.UsageMonth), "A tick later the month is new.");
     }
 
@@ -82,9 +83,9 @@ public class HostedRulesTests(TestContext context)
     public void Services_AreCountedOnce_AndANameHas200Characters()
     {
         string[] most = [.. Enumerable.Range(0, HostedLimits.Services - 1).Select(static index => "s" + index)];
-        Charged(Write(Project(), 1, s_now, services: ["known", .. most]));
+        Taken(Write(Project(), 1, s_now, services: ["known", .. most]));
         Assert.Contains("at most 50 services", Refused(Write(Project(), 1, s_now, services: ["one more", .. most])).Message);
-        Charged(Write(Project(), 1, s_now, services: new string('s', 200)));
+        Taken(Write(Project(), 1, s_now, services: new string('s', 200)));
         Assert.Contains("at most 200 characters", Refused(Write(Project(), 1, s_now, services: new string('s', 201))).Message);
     }
 
@@ -95,33 +96,78 @@ public class HostedRulesTests(TestContext context)
         Assert.Contains("is full", Refused(HostedRules.Write(s_options, s_copy with { IsFull = true }, null, 1, 1, [], s_now)).Message);
     }
 
+    private static readonly Refusal s_spent = new("spent", null), s_storeFull = new("full", null);
+
+    private static ProjectCount Take(ProjectCount project, Moment now) => HostedRules.Stored(project, Taken(Write(project, 1, now)), []);
+
+    private static void AssertGaps(ProjectCount project, params (Moment From, Moment? Until, string Reason)[] gaps) =>
+        Assert.AreSequenceEqual(gaps.Select(static gap => (gap.From.UnixNano, gap.Until?.UnixNano ?? 0, gap.Reason)).ToArray(),
+            project.Gaps.Select(static gap => (gap.FromUnixNano, gap.UntilUnixNano, gap.Reason)).ToArray());
+
     [TestMethod]
     public void Gap_BeginsWithWhatIsLost_EndsWithTheNextWrite_AndGoesOnWithinADay()
     {
-        var short_ = HostedRules.Refused(Project(), new Refusal("later", 60), s_now);
-        Assert.AreEqual(0UL, short_.Row.RefusedFromUnixNano, "An exporter waits a minute: nothing is lost.");
+        AssertGaps(HostedRules.Refused(Project(), new Refusal("later", 60), s_now)); // An exporter waits a minute: nothing is lost.
 
-        var open = HostedRules.Refused(Project(), new Refusal("spent", null), s_now);
-        Assert.AreEqual((s_now.UnixNano, 0UL, "spent"), (open.Row.RefusedFromUnixNano, open.Row.RefusedUntilUnixNano, open.Row.RefusedReason));
-        Assert.AreEqual(open, HostedRules.Refused(open, new Refusal("again", null), After(TimeSpan.FromHours(1))), "One gap, with its first reason.");
+        var open = HostedRules.Refused(Project(), s_spent, s_now);
+        AssertGaps(open, (s_now, null, "spent"));
+        Assert.AreSame(open, HostedRules.Refused(open, s_spent, After(TimeSpan.FromHours(1))), "One gap, and nothing to store.");
 
         var taken = After(TimeSpan.FromHours(2));
-        var closed = HostedRules.Stored(open, Charged(Write(open, 1, taken)), []);
-        Assert.AreEqual(taken.UnixNano, closed.Row.RefusedUntilUnixNano);
-        var soon = HostedRules.Refused(closed, new Refusal("spent", null), After(TimeSpan.FromHours(25)));
-        Assert.AreEqual((s_now.UnixNano, 0UL), (soon.Row.RefusedFromUnixNano, soon.Row.RefusedUntilUnixNano), "The same gap goes on.");
+        var closed = Take(open, taken);
+        AssertGaps(closed, (s_now, taken, "spent"));
+        Assert.IsEmpty(Taken(Write(closed, 1, After(TimeSpan.FromHours(3)))).Closed, "A gap ends once.");
+        AssertGaps(HostedRules.Refused(closed, s_spent, After(TimeSpan.FromHours(25))), (s_now, null, "spent"));
         var late = After(TimeSpan.FromHours(26));
-        Assert.AreEqual(late.UnixNano, HostedRules.Refused(closed, new Refusal("spent", null), late).Row.RefusedFromUnixNano, "A day later it is another one.");
+        AssertGaps(HostedRules.Refused(closed, s_spent, late), (s_now, taken, "spent"), (late, null, "spent"));
+    }
+
+    [TestMethod]
+    public void Gap_NamesTheLimitThatRefused_AndNoOther()
+    {
+        var (hour, taken, again) = (After(TimeSpan.FromHours(1)), After(TimeSpan.FromHours(2)), After(TimeSpan.FromHours(3)));
+        var both = HostedRules.Refused(HostedRules.Refused(Project(), s_spent, s_now), s_storeFull, hour);
+        AssertGaps(both, (s_now, null, "spent"), (hour, null, "full"));
+        both = Take(both, taken);
+        AssertGaps(both, (s_now, taken, "spent"), (hour, taken, "full"));
+        AssertGaps(HostedRules.Refused(both, s_spent, again), (s_now, null, "spent"), (hour, taken, "full"));
+
+        // The wait of a refusal is over when somebody reads of it, and differs each time while the limit is the same.
+        var busy = HostedRules.Worked(s_copy, TimeSpan.FromHours(2), s_now);
+        var refusal = HostedRules.Export(s_options, busy, Project(), s_now)!.Value;
+        Assert.Contains("Try again in", refusal.Message);
+        AssertGaps(HostedRules.Refused(Project(), refusal, s_now), (s_now, null, "This nami has used the computing time it has for now."));
+    }
+
+    [TestMethod]
+    public void Gap_AfterTheClockWasSetBack_BeginsNow_WhereAnAnswerShowsIt()
+    {
+        var (ahead, aheadTaken, now) = (After(TimeSpan.FromHours(2)), After(TimeSpan.FromHours(3)), After(TimeSpan.FromMinutes(10)));
+        var closed = Take(HostedRules.Refused(Project(), s_spent, ahead), aheadTaken);
+        AssertGaps(HostedRules.Refused(closed, s_spent, now), (now, null, "spent"), (ahead, aheadTaken, "spent"));
+        var open = HostedRules.Refused(HostedRules.Refused(Project(), s_spent, ahead), s_spent, now);
+        AssertGaps(open, (now, null, "spent"), (ahead, null, "spent"));
+        AssertGaps(Take(open, After(TimeSpan.FromMinutes(20))), (now, After(TimeSpan.FromMinutes(20)), "spent"), (ahead, ahead, "spent"));
+    }
+
+    [TestMethod]
+    public void Gap_IsForgotten_WhenNoTelemetryOfItsTimeIsKept()
+    {
+        var (end, late) = (After(TimeSpan.FromHours(2)), After(TimeSpan.FromHours(26)));
+        var both = HostedRules.Refused(Take(HostedRules.Refused(Project(), s_spent, s_now), end), s_storeFull, late);
+        Assert.HasCount(2, HostedRules.Forgotten(both, end.UnixNano).Gaps, "Telemetry of its last moment is still there.");
+        AssertGaps(HostedRules.Forgotten(both, end.UnixNano + 1), (late, null, "full"));
+        AssertGaps(HostedRules.Forgotten(both, ulong.MaxValue), (late, null, "full")); // One that is open is not over.
     }
 
     [TestMethod]
     public void Stored_LeavesARefusalAndAQuestionThatArrivedMeanwhile()
     {
-        var charged = Charged(Write(Project(), 3, s_now, services: "new"));
+        var charged = Taken(Write(Project(), 3, s_now, services: "new"));
         var later = After(TimeSpan.FromSeconds(1));
         var meanwhile = HostedRules.Used(HostedRules.Refused(Project(), new Refusal("spent", null), later), asks: true, After(TimeSpan.FromDays(1)))!;
         var stored = HostedRules.Stored(meanwhile, charged, ["new"]);
-        Assert.AreEqual((3L, later.UnixNano, 0UL), (stored.Row.MonthRecords, stored.Row.RefusedFromUnixNano, stored.Row.RefusedUntilUnixNano));
+        Assert.AreEqual((3L, later.UnixNano, 0UL), (stored.Row.MonthRecords, Assert.ContainsSingle(stored.Gaps).FromUnixNano, stored.Gaps[0].UntilUnixNano));
         Assert.AreEqual((s_now.Day + 1, s_now.Day), (stored.Row.LastAskedDay, stored.Row.LastSentDay));
         Assert.IsTrue(stored.Services.SetEquals(["known", "new"]));
     }
@@ -200,6 +246,29 @@ public class HostedRulesTests(TestContext context)
         Assert.IsTrue(HostedRules.IsExpired(options, project.Row, After(TimeSpan.FromDays(goesAfterDays))), "At that time");
     }
 
+    // nami measures the days of a project in the time it has been running itself; the date is no part of the decision.
+    [TestMethod]
+    [DataRow(33, ArgumentsDisplayName = "nami was off for 33 days, or the clock jumped ahead by as much")]
+    [DataRow(4_000, ArgumentsDisplayName = "Eleven years")]
+    [DataRow(-400, ArgumentsDisplayName = "The clock was set back")]
+    public void Project_GoesByTheTimeNamiWasRunning_WhateverTheDateIs(int jumpDays)
+    {
+        (ProjectCount Project, TimeSpan KeptFor)[] projects =
+        [
+            (Project(), TimeSpan.FromDays(7)),
+            (HostedRules.Used(Project(), asks: false, s_now)!, TimeSpan.FromDays(30.5)),
+            (HostedRules.Used(Project(), asks: true, s_now)!, TimeSpan.FromDays(30.5))
+        ];
+        foreach (var (project, keptFor) in projects)
+        {
+            Assert.IsFalse(HostedRules.IsExpired(s_options, project.Row, Jumped(TimeSpan.Zero)), "The first look after it.");
+            Assert.IsFalse(HostedRules.IsExpired(s_options, project.Row, Jumped(keptFor - TimeSpan.FromSeconds(1))), "One second before");
+            Assert.IsTrue(HostedRules.IsExpired(s_options, project.Row, Jumped(keptFor)), "It is not kept for ever either.");
+        }
+
+        Moment Jumped(TimeSpan ran) => new(s_now.Utc + TimeSpan.FromDays(jumpDays) + ran, s_now.Running + ran);
+    }
+
     [TestMethod]
     [DataRow(true, ArgumentsDisplayName = "Asking")]
     [DataRow(false, ArgumentsDisplayName = "Sending")]
@@ -208,8 +277,8 @@ public class HostedRulesTests(TestContext context)
         var first = HostedRules.Used(Project(), asks, s_now)!;
         Assert.AreEqual(asks ? (s_now.Day, 0) : (0, s_now.Day), (first.Row.LastAskedDay, first.Row.LastSentDay));
         Assert.AreSame(first, HostedRules.Used(first, asks, After(TimeSpan.FromHours(12) - TimeSpan.FromTicks(1))), "The same day: nothing to store.");
-        Assert.AreNotSame(first, HostedRules.Used(first, asks, After(TimeSpan.FromHours(12))), "Midnight, UTC.");
-        Assert.AreSame(first, HostedRules.Used(first, asks, After(TimeSpan.FromDays(-3))), "A clock that was set back takes no day away.");
+        Assert.AreNotSame(first, HostedRules.Used(first, asks, After(TimeSpan.FromHours(12))), "The next day.");
+        Assert.AreSame(first, HostedRules.Used(first, asks, After(TimeSpan.FromDays(-3))), "Time that a hard stop forgot takes no day away.");
     }
 
     [TestMethod]

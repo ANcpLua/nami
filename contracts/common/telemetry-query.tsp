@@ -32,9 +32,10 @@ model Freshness {
   @minItems(1)
   laggingSignals?: TelemetrySignal[];
 
-  @doc("Telemetry this project sent and nami refused because a limit of this copy was reached, when it overlaps the window: it is missing from the answer. Omitted when nothing was refused.")
+  @doc("Each stretch of time that overlaps the window and in which nami refused telemetry of this project because a limit of this copy was reached, the earliest first: what was refused is missing from the answer. Omitted when nothing was refused.")
   @encodedName("application/json", "not_recorded")
-  notRecorded?: NotRecorded;
+  @minItems(1)
+  notRecorded?: NotRecorded[];
 
   @doc("Records examined, or null when unknown.")
   examined: Count | null;
@@ -49,7 +50,7 @@ model Freshness {
   truncated: boolean;
 }
 
-@doc("A stretch of time in which nami refused telemetry of the project.")
+@doc("A stretch of time in which nami refused telemetry of the project because of one limit. When the same limit refuses again less than a day after a stretch ended, the stretch goes on, so nami may have taken some within it.")
 model NotRecorded {
   @doc("When the first export was refused.")
   since: Timestamp;
@@ -57,7 +58,7 @@ model NotRecorded {
   @doc("When nami took an export again; null while it still refuses them.")
   until: Timestamp | null;
 
-  @doc("The limit that was reached and when it opens again.")
+  @doc("The limit that was reached, with the date from which nami takes telemetry again where there is one.")
   reason: string;
 }
 

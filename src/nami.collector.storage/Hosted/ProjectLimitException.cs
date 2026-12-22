@@ -7,12 +7,19 @@ namespace Nami.Collector.Storage;
 /// </summary>
 internal readonly record struct Refusal(string Message, int? RetryAfterSeconds)
 {
+    /// <summary>The message without the wait it names, which is over by the time somebody reads of the refusal.</summary>
+    internal string Limit { get => field ?? Message; init; }
+
     /// <summary>Whether what was refused is lost: an exporter keeps an export for about a minute at most.</summary>
     internal bool Loses => RetryAfterSeconds is null or > 60;
 }
 
 /// <summary>A write of a hosted project that a limit refused; nothing of it was stored.</summary>
-internal sealed class ProjectLimitException(Refusal refusal) : InvalidOperationException(refusal.Message)
+/// <param name="refusal">Why nami refused it.</param>
+/// <param name="gapOf">The project when a gap in its telemetry begins with this refusal, which is stored before anybody hears of it.</param>
+internal sealed class ProjectLimitException(Refusal refusal, HostedProject? gapOf = null) : InvalidOperationException(refusal.Message)
 {
     internal Refusal Refusal => refusal;
+
+    internal HostedProject? GapOf => gapOf;
 }

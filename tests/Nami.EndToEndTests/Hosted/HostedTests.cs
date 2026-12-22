@@ -322,8 +322,22 @@ public sealed partial class HostedTests(TestContext context)
     public async Task Month_WhenItIsUsedUp_ExportsAreRefusedOverEveryWay_AndEveryAnswerSaysWhatIsMissing()
     {
         var (host, steps) = await StartAsync(("NAMI_HOSTED_PROJECT_RECORDS", "10"));
-        await using var _ = host;
-        using var __ = steps;
+        Project full;
+        await using (host)
+        using (steps)
+            full = await RefusedAsync(host, steps);
+
+        // Nothing was sent since the start, and the answer still knows why nothing is there.
+        var (again, more) = await StartAsync(("NAMI_HOSTED_PROJECT_RECORDS", "10"));
+        await using var _ = again;
+        using var __ = more;
+        var missing = (await ToolAsync(more, null, full.Read, "errors_recent")).GetProperty("freshness").GetProperty("not_recorded");
+        Assert.AreEqual(JsonValueKind.Null, Assert.ContainsSingle(missing.EnumerateArray().ToArray()).GetProperty("until").ValueKind);
+    }
+
+    /// <summary>A project whose month is used up, once every way to send to it was refused and every answer said so.</summary>
+    private async Task<Project> RefusedAsync(McpHarness host, SignInSteps steps)
+    {
         var (full, other) = (await CreateAsync(steps), await CreateAsync(steps));
         Assert.AreEqual(HttpStatusCode.OK, (await SendAsync(steps, full.Send, Logs(10))).Status);
 
@@ -360,14 +374,16 @@ public sealed partial class HostedTests(TestContext context)
         {
             var freshness = (await ToolAsync(steps, null, full.Read, tool, tool == "logs_search" ? """{"query":"hello"}""" : "{}")).GetProperty("freshness");
             Assert.IsFalse(freshness.GetProperty("complete").GetBoolean(), tool);
-            Assert.Contains("limit for the month", freshness.GetProperty("not_recorded").GetProperty("reason").GetString()!, tool);
-            Assert.AreEqual(JsonValueKind.Null, freshness.GetProperty("not_recorded").GetProperty("until").ValueKind, tool);
+            var missing = Assert.ContainsSingle(freshness.GetProperty("not_recorded").EnumerateArray().ToArray(), tool);
+            Assert.Contains("limit for the month", missing.GetProperty("reason").GetString()!, tool);
+            Assert.AreEqual(JsonValueKind.Null, missing.GetProperty("until").ValueKind, tool);
         }
 
         foreach (var (tool, arguments) in ((string, string)[])[("errors_recent", "{}"), ("instrumentation_status", """{"service":"claude-code"}"""), ("conventions_check", "{}")])
             Assert.Contains("INCOMPLETE: nami refused this project", (await steps.McpAsync(null, Call(tool, arguments), full.Read)).Body, tool);
         Assert.AreEqual(HttpStatusCode.OK, (await SendAsync(steps, other.Send, Logs(1))).Status, "Another project goes on.");
         Assert.AreEqual(HttpStatusCode.OK, (await SendAsync(steps, OperatorSend, Logs(20))).Status, "The operator's own project has no monthly limit.");
+        return full;
     }
 
     [TestMethod]

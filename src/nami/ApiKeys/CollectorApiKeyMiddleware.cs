@@ -56,7 +56,7 @@ internal sealed class CollectorApiKeyMiddleware(
         // A hosted project that reached a limit is told so before a byte of its export is read.
         if (store.Projects is { } projects && projects.Find(credential.ProjectId) is { } project)
         {
-            if (projects.RefusesExport(project) is { } refusal)
+            if (await store.RefuseExportAsync(project).ConfigureAwait(false) is { } refusal)
             {
                 await RefuseAsync(context, refusal).ConfigureAwait(false);
                 return;

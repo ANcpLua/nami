@@ -398,7 +398,7 @@ public sealed class Freshness
     public IReadOnlyList<string>? LaggingSignals { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("not_recorded")]
-    public Nami.Api.Contracts.Common.NotRecorded? NotRecorded { get; init; }
+    public IReadOnlyList<Nami.Api.Contracts.Common.NotRecorded>? NotRecorded { get; init; }
     [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<long>))]
     [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
     [JsonPropertyName("examined")]

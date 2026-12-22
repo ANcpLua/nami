@@ -221,10 +221,25 @@ internal sealed partial class DuckDbStore
             command.CommandText = "DELETE FROM read_snapshots WHERE expires_unix_nano <= $1";
             AddParameters(command, now);
             deleted += await command.ExecuteNonQueryAsync(token).ConfigureAwait(false);
+            if (Projects is not null)
+            {
+                // A gap goes with the telemetry of its time: no answer reaches back to it any more.
+                command.Parameters.Clear();
+                command.CommandText = "DELETE FROM refused_times WHERE until_unix_nano <> 0 AND until_unix_nano < $1";
+                AddParameters(command, cutoffUnixNano);
+                deleted += await command.ExecuteNonQueryAsync(token).ConfigureAwait(false);
+            }
+
             // The history this sweep wrote stays: the snapshots it was kept for are live.
             var oldestHistory = PurgeUnreadableHistory(con, transaction, now);
             await transaction.CommitAsync(token).ConfigureAwait(false);
             _oldestHistorySequence = oldestHistory is 0 && kept > 0 ? version.Sequence : oldestHistory;
+            foreach (var project in Projects?.All ?? [])
+            {
+                project.Change(count => HostedRules.Forgotten(count, cutoffUnixNano));
+                if (project.Stored is { } stored) project.Stored = HostedRules.Forgotten(stored, cutoffUnixNano);
+            }
+
             return deleted;
         }, ct);
 

@@ -152,7 +152,7 @@ export interface Freshness {
   "complete": boolean;
   "unobservedSignals"?: ("traces" | "metrics" | "logs")[];
   "laggingSignals"?: ("traces" | "metrics" | "logs")[];
-  "notRecorded"?: NotRecorded;
+  "notRecorded"?: NotRecorded[];
   "examined": number | null;
   "matched": number | null;
   "returned": number | null;

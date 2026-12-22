@@ -55,6 +55,9 @@ internal interface INamiStore : IAsyncDisposable
     /// <summary>The hosted project a key opens, by the key's hash, or null. Whoever comes with a key uses the project.</summary>
     ValueTask<ProjectKey?> OpenProjectAsync(string keyHash) => new((ProjectKey?)null);
 
+    /// <summary>What stands in the way of an export of a hosted project; the start of a gap is stored before this answers.</summary>
+    ValueTask<Refusal?> RefuseExportAsync(HostedProject project) => new((Refusal?)null);
+
     /// <summary>Deletes a hosted project with everything in it; its keys open nothing from the first moment on.</summary>
     Task DeleteProjectAsync(HostedProject project, CancellationToken ct = default) => throw new NotSupportedException();
 

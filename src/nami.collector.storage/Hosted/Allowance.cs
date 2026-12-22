@@ -4,15 +4,15 @@ namespace Nami.Collector.Storage;
 ///     So much of something at once and so much an hour after that. What is used is taken afterwards, once it is known,
 ///     so the balance may fall below zero and has to grow back above it.
 /// </summary>
-/// <param name="Left">What was left at <paramref name="At" />, a <see cref="Moment.Steady" />.</param>
+/// <param name="Left">What was left at <paramref name="At" />, a <see cref="Moment.Running" />.</param>
 internal readonly record struct Allowance(double Most, double AnHour, double Left, TimeSpan At)
 {
-    internal static Allowance Full(double most, double anHour, Moment now) => new(most, anHour, most, now.Steady);
+    internal static Allowance Full(double most, double anHour, Moment now) => new(most, anHour, most, now.Running);
 
-    internal Allowance Take(double used, Moment now) => this with { Left = LeftAt(now) - used, At = now.Steady };
+    internal Allowance Take(double used, Moment now) => this with { Left = LeftAt(now) - used, At = now.Running };
 
     /// <summary>The whole seconds until something is left again; 0 when something is.</summary>
     internal int SecondsToWait(Moment now) => LeftAt(now) is var left and <= 0 ? (int)Math.Ceiling(-left / AnHour * 3600) + 1 : 0;
 
-    private double LeftAt(Moment now) => Math.Min(Most, Left + (now.Steady - At).TotalHours * AnHour);
+    private double LeftAt(Moment now) => Math.Min(Most, Left + (now.Running - At).TotalHours * AnHour);
 }
