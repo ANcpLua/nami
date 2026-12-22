@@ -31,7 +31,9 @@ is not designed.
 - nami should "instrument the correct tools when asked for information by given agent". Nothing is instrumented
   unasked; the request "kommt per tool über mcp".
 - "yup die message ist so einfach einfach das was euch am besten tut nicht 1000, 10 oder 100, oder?" (typed on
-  2026-12-22, about the number of tools), and right after: "wird sich auch auf lebenszeit nicht ändern"
+  2026-12-22, about the number of tools), and right after: "wird sich auch auf lebenszeit nicht ändern". The
+  limit Alexander set to it a few minutes later: "nicht das irgendwan es zu selbligitmierten superkraft wird denk an
+  caesar". An agent reads that as: agents measure and propose, and none widens its own tools or rights on that ground
 - The question that stood open for a year: automatic .NET instrumentation "without a CLR profiler, without runtime IL
   rewriting, and without depending on JIT-based interception, while still supporting NativeAOT".
 
