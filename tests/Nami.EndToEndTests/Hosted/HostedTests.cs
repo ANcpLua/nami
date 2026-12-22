@@ -23,7 +23,8 @@ namespace Nami.EndToEndTests.Hosted;
 public sealed partial class HostedTests(TestContext context)
 {
     private const string Public = "https://nami.example";
-    private const string Privacy = "https://nami.example/privacy";
+    private const string Operator = "Test Operator";
+    private const string Contact = "contact@nami.example";
 
     private string Directory => context.TestTempDirectory ?? throw new InvalidOperationException("Missing test temp directory");
 
@@ -33,7 +34,8 @@ public sealed partial class HostedTests(TestContext context)
     {
         var environment = new Dictionary<string, string?>
         {
-            ["NAMI_OTLP_AUTH_MODE"] = "ApiKey", ["NAMI_SIGN_IN"] = "on", ["NAMI_HOSTED"] = "on", ["NAMI_PRIVACY_URL"] = Privacy, ["NAMI_PUBLIC_URL"] = Public
+            ["NAMI_OTLP_AUTH_MODE"] = "ApiKey", ["NAMI_SIGN_IN"] = "on", ["NAMI_HOSTED"] = "on", ["NAMI_PUBLIC_URL"] = Public,
+            ["NAMI_HOSTED_OPERATOR"] = Operator, ["NAMI_HOSTED_CONTACT"] = Contact
         };
         foreach (var (name, value) in settings) environment[name] = value;
         var host = await McpHarness.StartAsync(TestData.HostBinary, false, Directory, context.CancellationToken, OperatorKeys, OperatorRead, environment);
@@ -126,7 +128,7 @@ public sealed partial class HostedTests(TestContext context)
         var client = await steps.RegisterAsync();
         var page = await steps.AskAsync(client);
         Assert.AreEqual(HttpStatusCode.OK, page.Status, page.Body);
-        foreach (var said in (string[])["Create a project", "40,000 records or 100 MB a month", "for 14 days", "no email address", Privacy])
+        foreach (var said in (string[])["Create a project", "40,000 records or 100 MB a month", "for 14 days", "no email address", Public + "/privacy"])
             Assert.Contains(said, page.Body);
 
         // "Create a project": both keys, once, and the settings with the right address and key in them.
@@ -161,6 +163,97 @@ public sealed partial class HostedTests(TestContext context)
         Assert.AreEqual(HttpStatusCode.Forbidden, (await FormAsync(steps, "delete", project.Read)).Status);
     }
 
+    /// <summary>The consent page once the sample project is there, which nami makes right after its start.</summary>
+    private async Task<Answered> SamplePageAsync(SignInSteps steps, string client)
+    {
+        while (true)
+        {
+            var page = await steps.AskAsync(client);
+            Assert.AreEqual(HttpStatusCode.OK, page.Status, page.Body);
+            if (page.Body.Contains("Try it with sample data", StringComparison.Ordinal)) return page;
+            await Task.Delay(50, context.CancellationToken);
+        }
+    }
+
+    [TestMethod]
+    [Timeout(90000, CooperativeCancellation = true)]
+    public async Task Sample_WithOneButton_AnswersBeforeAnybodySentAnything_AndOutlastsARestart()
+    {
+        string client, access, refresh, versions;
+        var (host, steps) = await StartAsync();
+        await using (host)
+        using (steps)
+        {
+            client = await steps.RegisterAsync();
+            var page = await SamplePageAsync(steps, client);
+            var tokens = (await steps.ExchangeAsync(client, (await steps.DecideAsync(page.SealedRequest, "", "sample")).Redirected["code"]!)).Json;
+            (access, refresh) = (tokens.GetProperty("access_token").GetString()!, tokens.GetProperty("refresh_token").GetString()!);
+            JsonElement sessions;
+            // The last thing nami sends of the past.
+            do sessions = await ToolAsync(steps, access, null, "sessions_search", """{"since":"-24h"}""");
+            while (sessions.GetProperty("sessions").GetArrayLength() == 0);
+
+            // The three questions of the start page and of the directory's form have their answers in the last 24 hours.
+            Assert.Contains("git push", (await ToolAsync(steps, access, null, "sessions_get",
+                $$"""{"session_id":"{{sessions.GetProperty("sessions")[0].GetProperty("session_id").GetString()}}"}""")).GetRawText());
+            Assert.Contains("System.TimeoutException", (await ToolAsync(steps, access, null, "errors_recent", """{"since":"-24h"}""")).GetRawText());
+            Assert.Contains("GET /orders/{id}", (await ToolAsync(steps, access, null, "traces_slowest", """{"since":"-24h","operation":"GET /orders/{id}","limit":1}""")).GetRawText());
+            versions = (await ToolAsync(steps, access, null, "changes_recent", """{"since":"-1h"}""")).GetProperty("changes").GetRawText();
+            Assert.Contains("service.version", versions);
+
+            // It is a project apart, and one caller opens it so often a day.
+            var own = await CreateAsync(steps);
+            Assert.DoesNotContain("shop-", (await ToolAsync(steps, null, own.Read, "sources_status")).GetRawText());
+            for (var looks = 0; looks < 30; looks++)
+                Assert.IsNotNull((await steps.DecideAsync(page.SealedRequest, "", "sample", headers: ("X-Forwarded-For", "203.0.113.7"))).Redirected["code"]);
+            Assert.AreEqual(HttpStatusCode.TooManyRequests, (await steps.DecideAsync(page.SealedRequest, "", "sample", headers: ("X-Forwarded-For", "203.0.113.7"))).Status);
+        }
+
+        var (again, more) = await StartAsync();
+        await using var _ = again;
+        using var __ = more;
+        await SamplePageAsync(more, client);
+        Assert.AreEqual(HttpStatusCode.OK, (await more.McpAsync(access)).Status, "The same project, so the same sign-in.");
+        Assert.AreEqual(HttpStatusCode.OK, (await more.RefreshAsync(client, refresh)).Status);
+    }
+
+    [TestMethod]
+    [Timeout(60000, CooperativeCancellation = true)]
+    public async Task Pages_SayWhatThisCopyDoes_AndLoadNothingFromElsewhere()
+    {
+        var (host, steps) = await StartAsync(("NAMI_RETENTION_DAYS", "9"), ("NAMI_HOSTED_PROJECT_RECORDS", "12345"), ("NAMI_HOSTED_IDLE_DAYS", "21"),
+            ("RAILWAY_PUBLIC_DOMAIN", "nami.example"), ("RAILWAY_REPLICA_REGION", "europe-west4-drams3a"));
+        await using var _ = host;
+        using var __ = steps;
+        var pages = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var path in (string[])["/", "/privacy", "/support", "/project"])
+        {
+            var page = await steps.GetAsync(path);
+            Assert.AreEqual(HttpStatusCode.OK, page.Status, path);
+            Assert.DoesNotContain("<script", page.Body, path);
+            Assert.StartsWith("default-src 'none'; img-src 'self'; style-src 'sha256-", page.Headers.GetValues("Content-Security-Policy").Single(), path);
+            foreach (Match loaded in Loads().Matches(page.Body)) Assert.StartsWith("/favicon.", loaded.Groups[1].Value, path);
+            pages[path] = WebUtility.HtmlDecode(page.Body);
+        }
+
+        Assert.Contains(Public + "/mcp", pages["/"]);
+        Assert.Contains("12,345 records", pages["/"]);
+        // The policy states the settings of this copy, not the defaults, and who answers for it.
+        foreach (var said in (string[])["9 days", "after 21 days without use", "7 days if it was never used", Operator, "mailto:" + Contact, "Amsterdam", "Datenschutzbehörde", "Last changed on"])
+            Assert.Contains(said, pages["/privacy"]);
+        Assert.Contains("github.com/ANcpLua/nami/issues", pages["/support"]);
+        Assert.Contains("mailto:" + Contact, pages["/support"]);
+
+        Assert.AreEqual(HttpStatusCode.OK, (await steps.SendAsync(HttpMethod.Head, "/privacy")).Status);
+        Assert.AreEqual(HttpStatusCode.MethodNotAllowed, (await steps.SendAsync(HttpMethod.Post, "/privacy")).Status);
+        Assert.Contains("<svg", (await steps.GetAsync("/favicon.svg")).Body);
+        Assert.IsGreaterThan(1000, (await steps.GetAsync("/favicon.ico")).Body.Length);
+    }
+
+    /// <summary>What a browser fetches with a page by itself.</summary>
+    [GeneratedRegex("<(?:img|link|iframe|source|video|audio|embed|object)[^>]*(?:src|href|data)=\"([^\"]*)\"")]
+    private static partial Regex Loads();
+
     [TestMethod]
     [Timeout(60000, CooperativeCancellation = true)]
     public async Task Stores_HoldNoKeyAndNoToken()
@@ -189,25 +282,28 @@ public sealed partial class HostedTests(TestContext context)
     [Timeout(60000, CooperativeCancellation = true)]
     public async Task Off_TheDefault_NobodyCreatesAProject_AndThePublicPortTakesNoTelemetry()
     {
-        var (host, steps) = await StartAsync(("NAMI_HOSTED", null), ("NAMI_PRIVACY_URL", null));
+        var (host, steps) = await StartAsync(("NAMI_HOSTED", null), ("NAMI_HOSTED_OPERATOR", null), ("NAMI_HOSTED_CONTACT", null));
         await using var _ = host;
         using var __ = steps;
         Assert.AreEqual(HttpStatusCode.NotFound, (await steps.GetAsync("/project")).Status);
         Assert.AreEqual(HttpStatusCode.NotFound, (await FormAsync(steps, "create")).Status);
-        Assert.AreEqual(HttpStatusCode.NotFound, (await steps.GetAsync("/")).Status);
+        foreach (var path in (string[])["/", "/privacy", "/support"]) Assert.AreEqual(HttpStatusCode.NotFound, (await steps.GetAsync(path)).Status, path);
+        Assert.AreEqual(HttpStatusCode.OK, (await steps.GetAsync("/favicon.ico")).Status, "Claude shows the icon of any connector.");
         Assert.AreEqual(HttpStatusCode.NotFound, (await SendAsync(steps, OperatorSend, Logs(1))).Status);
         var page = await steps.AskAsync(await steps.RegisterAsync());
         Assert.DoesNotContain("Create a project", page.Body);
-        var made = await steps.DecideAsync(page.SealedRequest, "", "create");
-        Assert.AreEqual("access_denied", made.Redirected["error"], "An answer this copy does not offer is no yes.");
+        Assert.DoesNotContain("sample", page.Body);
+        foreach (var answer in (string[])["create", "sample"])
+            Assert.AreEqual("access_denied", (await steps.DecideAsync(page.SealedRequest, "", answer)).Redirected["error"], "An answer this copy does not offer is no yes.");
     }
 
     [TestMethod]
     [Timeout(60000, CooperativeCancellation = true)]
     [DataRow("NAMI_HOSTED", "yes", "NAMI_HOSTED must be on or off")]
     [DataRow("NAMI_SIGN_IN", "off", "needs NAMI_SIGN_IN=on")]
-    [DataRow("NAMI_PRIVACY_URL", null, "needs NAMI_PRIVACY_URL")]
-    [DataRow("NAMI_PRIVACY_URL", "http://nami.example/privacy", "needs NAMI_PRIVACY_URL")]
+    [DataRow("NAMI_HOSTED_OPERATOR", null, "needs NAMI_HOSTED_OPERATOR")]
+    [DataRow("NAMI_HOSTED_CONTACT", null, "needs NAMI_HOSTED_CONTACT")]
+    [DataRow("NAMI_HOSTED_CONTACT", "CONTACT_EMAIL", "needs NAMI_HOSTED_CONTACT")]
     [DataRow("NAMI_OTLP_AUTH_MODE", "Unsecured", "NAMI_OTLP_AUTH_MODE")]
     [DataRow("NAMI_RETENTION_DAYS", "0", "needs NAMI_RETENTION_DAYS above 0")]
     public async Task Start_WithoutWhatTheModeNeeds_IsRefusedWithTheReason(string name, string? value, string reason)
@@ -338,7 +434,8 @@ public sealed partial class HostedTests(TestContext context)
     [Timeout(60000, CooperativeCancellation = true)]
     public async Task Creation_InBulk_EndsForOneCallerAndForEverybody()
     {
-        var (host, steps) = await StartAsync(("NAMI_HOSTED_PROJECTS_PER_DAY", "7"));
+        // Seven for the callers below and the sample, which is a project like any other.
+        var (host, steps) = await StartAsync(("NAMI_HOSTED_PROJECTS_PER_DAY", "8"));
         await using var _ = host;
         using var __ = steps;
         for (var made = 0; made < 5; made++) Keys(await FormAsync(steps, "create", caller: "203.0.113.7"));

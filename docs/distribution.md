@@ -126,10 +126,11 @@ project takes up to 40,000 records or 100 MB a month and keeps them for 14 days.
 the next month, and answers that cover this time say what is missing; there is nothing to pay. You can delete your project with everything in it at
 any time, with its read key. Lose that key and the project is lost: we cannot give it back.
 
-Your telemetry is stored by us, in `<region>`. `<link to the privacy policy>`
+Your telemetry is stored in Amsterdam, in the EU. What we keep and for how long: `https://nami.otel.cc/privacy`. To look around first, press "Try it with sample
+data": a made-up web shop, and you send nothing.
 
 *Before publishing:* the mode is built ([specs/hosted.md](specs/hosted.md), decision 0006), with its limits in the engine;
-missing are a host at the public address, a privacy policy written from the specification's list, and a contact.
+its pages and the sample project are part of it since 22 December 2026. Missing are a host at the public address and the contact address.
 
 ## The directory listing
 

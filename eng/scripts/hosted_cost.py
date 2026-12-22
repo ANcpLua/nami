@@ -37,7 +37,7 @@ class Copy:
         self.name = "nami-cost-" + secrets.token_hex(4)
         environment = {"NAMI_PUBLIC_URL": ORIGIN, "NAMI_BIND_ADDRESS": "0.0.0.0"}
         if hosted:
-            environment |= {"NAMI_HOSTED": "on", "NAMI_SIGN_IN": "on", "NAMI_PRIVACY_URL": ORIGIN + "/privacy",
+            environment |= {"NAMI_HOSTED": "on", "NAMI_SIGN_IN": "on", "NAMI_HOSTED_OPERATOR": "nobody", "NAMI_HOSTED_CONTACT": "nobody@nami.example",
                             "NAMI_HOSTED_PROJECTS_PER_DAY": "10000", "NAMI_HOSTED_CPU_PERCENT": "6400"}
         environment |= settings
         run("docker", "volume", "create", self.name)

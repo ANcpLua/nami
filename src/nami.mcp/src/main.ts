@@ -76,10 +76,11 @@ if (signInText !== "on" && signInText !== "off") refuse(`${CONFIG.SignIn} must b
 const hostedText = process.env[CONFIG.Hosted]?.trim().toLowerCase() || "off";
 if (hostedText !== "on" && hostedText !== "off") refuse(`${CONFIG.Hosted} must be on or off; leave it blank or unset it for off.`);
 const hosted = hostedText === "on";
-const privacyUrl = process.env[CONFIG.PrivacyUrl]?.trim() ?? "";
+const operator = process.env[CONFIG.HostedOperator]?.trim() ?? "", contact = process.env[CONFIG.HostedContact]?.trim() ?? "";
 if (hosted && signInText !== "on") refuse(`${CONFIG.Hosted}=on needs ${CONFIG.SignIn}=on: people create their projects where they sign in.`);
-if (hosted && !(URL.canParse(privacyUrl) && new URL(privacyUrl).protocol === "https:"))
-  refuse(`${CONFIG.Hosted}=on needs ${CONFIG.PrivacyUrl}, the https address of the page that says what this copy keeps about people: nami links it before anybody creates a project.`);
+if (hosted && operator === "") refuse(`${CONFIG.Hosted}=on needs ${CONFIG.HostedOperator}, the name of who runs this copy: its privacy page says who answers for people's data.`);
+if (hosted && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact))
+  refuse(`${CONFIG.Hosted}=on needs ${CONFIG.HostedContact}, the email address at which people reach who runs this copy: its privacy and support pages show it.`);
 if (signInText === "on") {
   const problem = signInProblem(readKeys, mode.toLowerCase() === "apikey", stdio, hosted);
   if (problem) refuse(`${CONFIG.SignIn}=on ${problem}`);
@@ -181,8 +182,8 @@ if (stdio) {
   const dataPath = bound?.data_path;
   let intake: Intake | undefined;
   if (hosted && bound?.hosted) {
-    const { records, megabytes, days, request_bytes: requestBytes } = bound.hosted;
-    projects = new Projects(engine, { records, megabytes, days, requestBytes });
+    const { records, megabytes, days, idle_days: idleDays, unused_days: unusedDays, request_bytes: requestBytes } = bound.hosted;
+    projects = new Projects(engine, { records, megabytes, days, idleDays, unusedDays, requestBytes });
     intake = new Intake(projects, bound.otlp_http, key => configured(key)?.ingest === true);
   }
   const server = Bun.serve({
@@ -219,7 +220,7 @@ if (stdio) {
     try {
       signIn = openSignIn({ origin: publicOrigin?.origin ?? new URL(mcpUrl).origin, path, keys: readKeys,
         onRailway: domain !== undefined, report: message => console.error(message),
-        ...(projects ? { hosted: { projects, privacyUrl } } : {}) });
+        ...(projects ? { hosted: { projects, listener: bound!.otlp_http, site: { operator, contact, region: process.env[CONFIG.RailwayReplicaRegion]?.trim() || undefined } } } : {}) });
     } catch (error) {
       refuse(`${path} cannot be opened (${error instanceof Error ? error.message : "unknown error"}). It holds the sign-ins only: `
         + "move it away and nami starts without them, and everybody signs in again.");

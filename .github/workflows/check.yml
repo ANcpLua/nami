@@ -56,7 +56,7 @@ jobs:
           proofs=false
           for f in "${files[@]}"; do
             case "$f" in
-              docs/semconv/*) code=true ;;
+              docs/semconv/*|docs/assets/*) code=true ;;
               docs/*|README.md|CLAUDE.md|GEMINI.md|LICENSE|.agents/*|.claude/*|.github/workflows/container.yml) ;;
               *) code=true ;;
             esac

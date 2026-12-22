@@ -127,3 +127,5 @@ TestResults
 **/.nyc_output
 # Not Collector build inputs.
 docs
+# nami-mcp compiles the icon into itself.
+!docs/assets

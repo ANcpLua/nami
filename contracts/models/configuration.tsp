@@ -9,7 +9,8 @@ model CollectorConfigurationKeys {
   @environment("NAMI_PUBLIC_URL") publicUrl?: string;
   @environment("NAMI_SIGN_IN") signIn?: string;
   @environment("NAMI_HOSTED") hosted?: string;
-  @environment("NAMI_PRIVACY_URL") privacyUrl?: string;
+  @environment("NAMI_HOSTED_OPERATOR") hostedOperator?: string;
+  @environment("NAMI_HOSTED_CONTACT") hostedContact?: string;
   @environment("NAMI_HOSTED_PROJECT_RECORDS") hostedProjectRecords?: string;
   @environment("NAMI_HOSTED_PROJECT_MB") hostedProjectMegabytes?: string;
   @environment("NAMI_HOSTED_PROJECTS") hostedProjects?: string;
@@ -24,6 +25,7 @@ model CollectorConfigurationKeys {
   @environment("NAMI_HOSTED_IDLE_DAYS") hostedIdleDays?: string;
   @environment("NAMI_HOSTED_REMOVE") hostedRemove?: string;
   @environment("RAILWAY_PUBLIC_DOMAIN") railwayPublicDomain?: string;
+  @environment("RAILWAY_REPLICA_REGION") railwayReplicaRegion?: string;
   @environment("NAMI_READY_FILE") readyFile?: string;
   @environment("NAMI_STOP_BUDGET_SECONDS") stopBudgetSeconds?: string;
   @environment("NAMI_OTLP_PORT") otlpPort?: string;

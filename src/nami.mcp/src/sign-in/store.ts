@@ -9,7 +9,11 @@ import { closeSync, openSync } from "node:fs";
 export interface ReadKey { readonly project: string; readonly key: string; readonly hash?: string }
 
 /** What a person agreed to on the consent page: which program reads which project, and where its code goes. */
-export interface Consent { readonly key: ReadKey; readonly client: string; readonly redirectUri: string; readonly challenge: string }
+export interface Consent {
+  readonly key: ReadKey; readonly client: string; readonly redirectUri: string; readonly challenge: string;
+  /** Sign-ins the project may have, for a project that many people share; MOST_OF_ONE when it is left out. */
+  readonly most?: number;
+}
 
 /** The answer of the token endpoint (RFC 6749, section 5.1). */
 export interface Tokens { access_token: string; token_type: "Bearer"; expires_in: number; refresh_token: string; scope: string }
@@ -46,8 +50,8 @@ const same = (stored: Uint8Array | null, given: Uint8Array) =>
 
 /**
  * The sign-ins of this copy, in one SQLite file beside the telemetry store. A sign-in is one row of fixed size
- * from the consent to its end, and a row is written only after somebody typed a project's read key, so nobody
- * without a key can make the file grow. It is bound to the program, to this copy's address and to one read key of
+ * from the consent to its end. A row is written only after somebody typed a project's read key or chose the sample
+ * project, whose rows have a fixed number, so nobody without a key can make the file grow. It is bound to the program, to this copy's address and to one read key of
  * one project: a key that is removed or replaced, or a store that is opened under another address, ends the access
  * of every sign-in made with it. A write is on the disk when it returns, so the file needs no closing.
  */
@@ -105,6 +109,15 @@ export class SignIns {
 
   private keyId(key: ReadKey): string { return key.hash !== undefined ? HOSTED + key.hash : this.mac("read key", JSON.stringify([key.project, key.key])); }
 
+  /** A few words this copy has to know after a restart, kept beside the sign-ins because the file is there anyway. */
+  recall(name: string): string | undefined {
+    const row = this.database.query("SELECT value FROM setting WHERE name = $name").get({ name: `note ${name}` }) as { value: Uint8Array } | null;
+    return row ? Buffer.from(row.value).toString("utf8") : undefined;
+  }
+  note(name: string, text: string): void {
+    this.database.query("INSERT OR REPLACE INTO setting VALUES ($name, $value)").run({ name: `note ${name}`, value: Buffer.from(text) });
+  }
+
   /** Removes the sign-ins whose time is over. */
   forget(): void { this.database.query("DELETE FROM sign_in WHERE until <= $now").run({ now: this.now() }); }
 
@@ -112,7 +125,7 @@ export class SignIns {
   start(consent: Consent): string {
     this.forget();
     if (consent.key.hash !== undefined) this.database.query(`DELETE FROM sign_in WHERE read_key = $key AND id NOT IN
-      (SELECT id FROM sign_in WHERE read_key = $key ORDER BY until DESC LIMIT $most)`).run({ key: this.keyId(consent.key), most: MOST_OF_ONE - 1 });
+      (SELECT id FROM sign_in WHERE read_key = $key ORDER BY until DESC LIMIT $most)`).run({ key: this.keyId(consent.key), most: (consent.most ?? MOST_OF_ONE) - 1 });
     const id = randomBytes(16).toString("base64url");
     const code = this.issue("code", id);
     this.database.query(`INSERT INTO sign_in (id, read_key, client, resource, redirect_uri, challenge, code, until)

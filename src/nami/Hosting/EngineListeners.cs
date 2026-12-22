@@ -61,6 +61,8 @@ internal static class EngineListenerReport
                 writer.WriteNumber("records", hosted.ProjectRecords);
                 writer.WriteNumber("megabytes", hosted.ProjectMegabytes);
                 writer.WriteNumber("days", application.Services.GetRequiredService<IOptions<RetentionOptions>>().Value.Days);
+                writer.WriteNumber("idle_days", hosted.IdleDays);
+                writer.WriteNumber("unused_days", Math.Min(HostedLimits.UnusedDays, hosted.IdleDays));
                 writer.WriteNumber("request_bytes", application.Services.GetRequiredService<IOptions<IngestLimits>>().Value.MaxRequestWireBytes);
                 writer.WriteEndObject();
             }

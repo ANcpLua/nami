@@ -5428,8 +5428,14 @@
         "nullable": false
       },
       {
-        "code": "privacyUrl",
-        "json": "privacyUrl",
+        "code": "hostedOperator",
+        "json": "hostedOperator",
+        "optional": true,
+        "nullable": false
+      },
+      {
+        "code": "hostedContact",
+        "json": "hostedContact",
         "optional": true,
         "nullable": false
       },
@@ -5496,6 +5502,12 @@
       {
         "code": "railwayPublicDomain",
         "json": "railwayPublicDomain",
+        "optional": true,
+        "nullable": false
+      },
+      {
+        "code": "railwayReplicaRegion",
+        "json": "railwayReplicaRegion",
         "optional": true,
         "nullable": false
       },
