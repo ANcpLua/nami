@@ -130,7 +130,7 @@ Your telemetry is stored in Amsterdam, in the EU. What we keep and for how long:
 data": a made-up web shop, and you send nothing.
 
 *Before publishing:* the mode is built ([specs/hosted.md](specs/hosted.md), decision 0006), with its limits in the engine;
-its pages and the sample project are part of it since 22 December 2026. Missing are a host at the public address and the contact address.
+its pages and the sample project are part of it since 22 December 2026. Missing are a host at the public address, the contact address, and Alexander's word on the privacy page.
 
 ## The directory listing
 

@@ -29,7 +29,8 @@ nami starts in this mode only with `NAMI_SIGN_IN=on`, `NAMI_OTLP_AUTH_MODE=ApiKe
 `NAMI_HOSTED_OPERATOR`, the name of who runs the copy, and `NAMI_HOSTED_CONTACT`, their email address. The privacy page
 names both, and the consent page links it before anybody creates anything. The page is part of nami, so that what it says and
 what nami does change together: its numbers are the settings of the copy, and its place is Railway's
-`RAILWAY_REPLICA_REGION`. `NAMI_OTLP_PROJECT_KEYS` may be empty; a project named there is the operator's own and has no monthly limit.
+`RAILWAY_REPLICA_REGION`. Its last section is about the law, is written for an operator in the EU and names Austria's authority as the
+example; no code bears it out, and an operator elsewhere has to change it ([deploy-railway.md](../deploy-railway.md#a-copy-for-strangers)). `NAMI_OTLP_PROJECT_KEYS` may be empty; a project named there is the operator's own and has no monthly limit.
 With the mode off none of this exists, and a copy that somebody runs for themselves is as it was.
 
 ## Sending to it
@@ -135,11 +136,11 @@ This is the whole list; the privacy page (`src/nami.mcp/src/hosted/site.ts`) is 
 
 | What | Why | Until |
 | --- | --- | --- |
-| **The telemetry a person's programs send**: log records, spans, metrics, and the resource that describes the sender, as sent. With Claude Code that includes an account id, an email address, the organization's id, session ids, models, tokens, cost and tool names, and prompts and commands if its user switched those on. Credentials nami recognizes are replaced before they are stored | To answer the person's questions through Claude | 14 days after the time it carries (`NAMI_RETENTION_DAYS`), a log record at the latest 14 days after it arrived; checked every hour. nami takes nothing that is dated more than 5 minutes ahead (`NAMI_INGEST_MAX_FUTURE_CLOCK_SKEW_SECONDS`), so with the defaults nothing stays longer than 14 days, 5 minutes and the hour. Or the project's deletion |
+| **The telemetry a person's programs send**: log records, spans, metrics, and the resource that describes the sender, as sent. With Claude Code that includes an account id, an email address, the organization's id, session ids, models, tokens, cost and tool names, and prompts (`OTEL_LOG_USER_PROMPTS`) or commands and file names (`OTEL_LOG_TOOL_DETAILS`) if its user switched those on. Credentials nami recognizes are replaced before they are stored | To answer the person's questions through Claude | 14 days after the time it carries (`NAMI_RETENTION_DAYS`), a log record at the latest 14 days after it arrived; checked every hour. nami takes nothing that is dated more than 5 minutes ahead (`NAMI_INGEST_MAX_FUTURE_CLOCK_SKEW_SECONDS`), so with the defaults nothing stays longer than 14 days, 5 minutes and the hour. Or the project's deletion |
 | The names of the services that sent, when each last did, and the last resource of each | To say what arrived and what did not | The project's deletion |
 | For each question, a note of when it was asked and which services had sent by then; not the question and not the answer | So that later pages answer from the same state | 30 minutes, then with the next question or the hourly round |
 | The project: an id made at random, the SHA-256 of its two keys, when it was created and last used, records and bytes of the month, and the start, the end and the reason of the latest time nami refused its telemetry | To open the project and to hold its limits | Its deletion: at once by its read key; by itself after 30 days without use, 7 if it was never used, checked every hour; or by the operator at a start |
-| Each connection of Claude, to the sample too: which project (by the key's hash), which program (Claude's document, or the name and return address a program registered), the return address, SHA-256 of its tokens, one answer encrypted with a token nami does not have, and when it ends | To let Claude in without the key | 30 days without use, `claude mcp logout`, or the project's deletion with its read key; at most 20 for a project, 10,000 for the sample. When nami or the operator deletes the project, its connections open nothing from then on, and their rows go when Claude next calls `/mcp`, or 30 days after it last renewed its tokens |
+| Each connection of Claude, to the sample too: which project (by the key's hash), which program (Claude's document, or the name and return address a program registered), the return address, SHA-256 of its code and tokens, one answer encrypted with a token nami does not have, and when it ends | To let Claude in without the key | 30 days without use, `claude mcp logout`, or the project's deletion with its read key; at most 20 for a project, 10,000 for the sample. When nami or the operator deletes the project, its connections open nothing from then on, and their rows go when Claude next calls `/mcp`, or 30 days after it last renewed its tokens |
 | **In memory only:** the caller's IP address (of IPv6 the first half), with a count, when somebody types a wrong key, creates a project or opens the sample | To stop guessing and bulk creation | 15 minutes after the first wrong key; 24 hours after the first project or look at the sample; removed within the hour after that, or with a restart |
 | nami's own log: an export nami could not read or store, or that was too large, and a failed question, each by the type of the error and its place in the code (an export over a limit of the project is not logged); a sign-in ended because its token came twice; a full store with project ids; and faults of nami itself (the database, the hourly round, the store of the sign-ins) with the message of the error | To run the copy | The host's rule. nami writes no address, key, telemetry or question into it; the message of a fault comes from the database or the runtime |
 
@@ -155,9 +156,11 @@ What deletion does not reach, and the policy should say so:
   file of the sign-ins overwrites what it deletes.
 - Backups of the volume, if the operator switches them on. Railway keeps daily ones 6 days, weekly 27 and monthly 89
   ([backups](https://docs.railway.com/volumes/backups), read 2026-12-22). Off, there is nothing to say.
-- The host's own records. Railway logs for each request the source address, path, method, status and user agent, and keeps
-  them 7 days on Hobby and 30 on Pro ([logs](https://docs.railway.com/observability/logs), read 2026-12-22). Its list of
-  fields names no query string and no body.
+- The host's own records. Railway logs for each request the time, source address, path, method, status, sizes, durations and
+  user agent, and beside it the network connections and DNS lookups of the service
+  ([fields](https://docs.railway.com/observability/railql/data-sources)). It keeps them 7 days on Hobby and 30 on Pro
+  ([logs](https://docs.railway.com/observability/logs); both read 2026-12-22). Its list of fields names no query string, no
+  header but the user agent, and no body.
 
 ## What Anthropic asks of it
 

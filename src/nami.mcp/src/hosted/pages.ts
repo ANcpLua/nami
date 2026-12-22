@@ -37,14 +37,14 @@ export function keysPage(site: Site, project: NewProject, goOn: string): Respons
 <h2>Let Claude Code send</h2>
 <p class="hint">Claude Code is Claude’s tool for programmers. If you use it, add this to the file ~/.claude/settings.json and start it again:</p>
 <pre>${escaped(settings)}</pre>
-<p class="hint">What it sends holds your email address and account ID, but no prompts and no commands. To see in nami which commands ran and failed, add "OTEL_LOG_TOOL_DETAILS": "1"; nami then stores them too.</p>
+<p class="hint">What it sends holds your email address and account ID, but no prompts and no commands. To see in nami which commands ran and failed, add "OTEL_LOG_TOOL_DETAILS": "1"; nami then stores commands and file names too.</p>
 <h2>Let any other program send</h2>
 <p class="hint">For a program that uses OpenTelemetry, set these environment variables where it runs. Somebody else built it? Send them this block. It holds the key that sends, not the one that reads.</p>
 <pre>${escaped(`OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
 OTEL_EXPORTER_OTLP_ENDPOINT=${site.origin}
 OTEL_EXPORTER_OTLP_HEADERS=x-otlp-api-key=${project.ingestKey}`)}</pre>
 ${goOn}
-<p class="hint">nami deletes a project that nobody uses after ${site.limits.idleDays} days, and one that was never used after ${site.limits.unusedDays}. To delete it yourself, with everything in it, open ${escaped(site.origin)}/project and type the read key.</p>
+<p class="hint">nami deletes a project that nobody uses after ${site.limits.idleDays} days, and one that was never used after ${site.limits.unusedDays} days. To delete it yourself, with everything in it, open ${escaped(site.origin)}/project and type the read key.</p>
 `);
 }
 
