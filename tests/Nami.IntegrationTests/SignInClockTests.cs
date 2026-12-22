@@ -1,0 +1,61 @@
+using System.Text.Json;
+using Nami.Tests.Infrastructure;
+
+namespace Nami.IntegrationTests;
+
+/// <summary>
+///     What the sign-in does that the published host cannot show from outside: when time passes (docs/specs/sign-in.md,
+///     "How long things last"), whom it counts wrong keys against, what becomes of Claude's document while claude.ai is
+///     out of order, and what a reader of the store can forge. A Bun fixture runs nami's own classes.
+/// </summary>
+[TestClass]
+[TestCategory("Integration")]
+public sealed class SignInClockTests(TestContext context)
+{
+    [TestMethod]
+    [Timeout(30000, CooperativeCancellation = true)]
+    public async Task SignIn_WhatCannotBeSeenFromOutside_HoldsToo()
+    {
+        var directory = context.TestTempDirectory ?? throw new InvalidOperationException("Missing test temp directory.");
+        var result = await ProcessRunner.RunAsync("bun",
+            [Path.Combine(ProcessRunner.RepositoryRoot, "tests/Nami.IntegrationTests/Fixtures/sign-in-clock.ts"), directory],
+            ProcessRunner.RepositoryRoot, context.CancellationToken);
+        Assert.AreEqual(0, result.ExitCode, result.Output + result.Error);
+        using var document = JsonDocument.Parse(result.Output);
+        var seen = document.RootElement;
+
+        foreach (var (name, expected) in ((string, bool)[])[
+                     ("codeInTime", true), ("codeTooLate", false),
+                     ("earlierAccessWithinItsHour", true), ("earlierAccessAfterItsHour", false),
+                     ("accessWithinItsHour", true), ("accessAfterItsHour", false),
+                     ("repeatWithinAMinuteIsTheSameAnswer", true), ("repeatAfterARestartIsTheSameAnswer", true),
+                     ("repeatAfterAMinute", false), ("keptAfterThatReplay", false),
+                     ("usedForMonths", true), ("idleForThirtyDays", false)])
+            Assert.AreEqual(expected, seen.GetProperty(name).GetBoolean(), name);
+        Assert.AreEqual(3570, seen.GetProperty("repeatCountsDown").GetInt32(), "A repeated answer says how long the token still lasts.");
+        Assert.Contains("A refresh token came back after its use", Assert.ContainsSingle(seen.GetProperty("reports").EnumerateArray()).GetString()!);
+
+        Assert.AreEqual(900, seen.GetProperty("waitAtOnce").GetInt32());
+        Assert.AreEqual(0, seen.GetProperty("waitOfAnother").GetInt32());
+        Assert.AreEqual(0, seen.GetProperty("waitAfterTheWindow").GetInt32());
+
+        var callers = seen.GetProperty("callers");
+        foreach (var (name, expected) in ((string, string)[])[
+                     ("direct", "203.0.113.7"), ("directThatClaimsAnother", "203.0.113.7"),
+                     ("directThatClaimsAnotherOnRailway", "203.0.113.7"), ("throughAProxyThatPassesRealIpOn", "198.51.100.1"),
+                     ("throughRailway", "198.51.100.1"), ("throughRailwayMapped", "198.51.100.1"),
+                     ("throughAProxyThatAppends", "198.51.100.1"), ("throughAProxyThatSaysNonsense", "127.0.0.1"),
+                     ("throughAProxyThatWritesHex", "198.51.100.1"),
+                     ("overIpv6", "2001:db8:0:0"), ("overIpv6Neighbour", "2001:db8:0:0"), ("overIpv6Elsewhere", "2001:db8:0:1"),
+                     ("unknown", "")])
+            Assert.AreEqual(expected, callers.GetProperty(name).GetString(), name);
+
+        Assert.AreEqual("Claude Code", seen.GetProperty("document").GetString());
+        Assert.AreEqual(1, seen.GetProperty("askedWhileFresh").GetInt32());
+        Assert.AreEqual("Claude Code", seen.GetProperty("documentWhileOutOfOrder").GetString(), "The last good document serves for a day.");
+        Assert.AreEqual(11, seen.GetProperty("askedWhileOutOfOrder").GetInt32(), "A hundred strangers cause ten requests a minute at most.");
+        Assert.AreEqual(JsonValueKind.Null, seen.GetProperty("documentAfterADayOutOfOrder").ValueKind);
+        Assert.AreEqual("Claude Code", seen.GetProperty("documentAfterwards").GetString());
+        Assert.AreEqual("http://localhost/callback", Assert.ContainsSingle(seen.GetProperty("forgedClientMaySendTo").EnumerateArray()).GetString());
+    }
+}

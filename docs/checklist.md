@@ -108,8 +108,11 @@ observation lifetime. The ten read-only tools gain no hidden start/stop/write op
 nami reaches Claude as a remote connector; an OpenAI plugin is not part of nami. The items follow
 the order of work in [decision 0001](decisions/0001-remote-connector-and-who-pays.md).
 
-- [ ] Sign-in on `/mcp` by nami's own authorization server, with project-bound access
-      ([decision 0002](decisions/0002-sign-in-is-built-into-nami.md)).
+- [x] Sign-in on `/mcp` by nami's own authorization server, with project-bound access
+      ([decision 0002](decisions/0002-sign-in-is-built-into-nami.md), [specs/sign-in.md](specs/sign-in.md)):
+      built on 2026-12-22, off by default (`NAMI_SIGN_IN=on`), proved end to end against the published native
+      binary and signed in to from Claude Code 2.1.354 on loopback. Claude on the web and in the desktop app is the
+      next item: both need a public HTTPS address.
 - [ ] Alexander's private custom connector at a public HTTPS address, signed in from Claude on
       the web, in the desktop app and in Claude Code.
 - [ ] The template for copies that other people run, with nothing of Alexander's in it.

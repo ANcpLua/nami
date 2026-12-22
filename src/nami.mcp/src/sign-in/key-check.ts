@@ -1,0 +1,69 @@
+import { createHash, timingSafeEqual } from "node:crypto";
+import { BlockList, isIP } from "node:net";
+import type { ReadKey } from "./store.js";
+
+/** The fewest characters of a read key that may be typed into a public page: what Railway's secret(32) makes. */
+export const SHORTEST_KEY = 32;
+
+const digest = (text: string) => createHash("sha256").update(text).digest();
+
+/** The read key that was typed, or undefined. Every key is compared, so the time taken names none of them. */
+export function typedKey(keys: readonly ReadKey[], typed: string): ReadKey | undefined {
+  const given = digest(typed);
+  let match: ReadKey | undefined;
+  for (const key of keys) if (timingSafeEqual(digest(key.key), given)) match = key;
+  return match;
+}
+
+// Addresses that are never a stranger's own on the Internet: a request from one came through a proxy or from here.
+const near = new BlockList();
+for (const [net, prefix] of [["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8], ["169.254.0.0", 16], ["172.16.0.0", 12], ["192.168.0.0", 16]] as const)
+  near.addSubnet(net, prefix, "ipv4");
+for (const [net, prefix] of [["::1", 128], ["fc00::", 7], ["fe80::", 10]] as const) near.addSubnet(net, prefix, "ipv6");
+
+const plain = (address: string) => address.trim().replace(/^::ffff:(?=\d+\.)/i, "");
+
+/**
+ * Who to count a wrong key against. A proxy adds the caller it saw as the last entry of X-Forwarded-For; Railway's
+ * says it in X-Real-IP instead (docs.railway.com, read 2026-12-22), a header other proxies may pass on as the caller
+ * wrote it, so it counts on Railway only; any other proxy has to set X-Forwarded-For. Either is believed only from a connection out of a private network, because
+ * a direct caller writes there what it likes. An IPv6 caller counts by its /64, the smallest network a customer gets.
+ */
+export function caller(peer: string | undefined, headers: Headers, onRailway: boolean): string {
+  const own = plain(peer ?? "");
+  const family = isIP(own);
+  const told = plain((onRailway ? headers.get("x-real-ip") : headers.get("x-forwarded-for")?.split(",").at(-1)) ?? "");
+  const address = family !== 0 && near.check(own, family === 4 ? "ipv4" : "ipv6") && isIP(told) !== 0 ? told : own;
+  if (isIP(address) !== 6) return address;
+  const [head = "", tail] = address.toLowerCase().split("::");
+  const first = head === "" ? [] : head.split(":"), last = tail ? tail.split(":") : [];
+  const all = tail === undefined ? first : [...first, ...Array<string>(Math.max(0, 8 - first.length - last.length)).fill("0"), ...last];
+  const groups = all.map(group => Number.parseInt(group, 16));
+  // An IPv4 address inside IPv6, written in hex: it counts as itself, not by a /64 that all of them share.
+  if (groups.slice(0, 5).every(group => group === 0) && groups[5] === 0xffff)
+    return [groups[6]! >> 8, groups[6]! & 255, groups[7]! >> 8, groups[7]! & 255].join(".");
+  return groups.slice(0, 4).map(group => group.toString(16)).join(":");
+}
+
+/** So many tries for each name in a window that starts with the first of them. */
+export class Tries {
+  private static readonly names = 10_000;
+  private readonly seen = new Map<string, { count: number; until: number }>();
+  constructor(private readonly most: number, private readonly window: number, private readonly now: () => number = Date.now) {}
+
+  /** The seconds this name has to wait; 0 when it may try. */
+  wait(who: string): number {
+    const entry = this.seen.get(who);
+    if (!entry) return 0;
+    if (entry.until <= this.now()) { this.seen.delete(who); return 0; }
+    return entry.count >= this.most ? Math.ceil((entry.until - this.now()) / 1000) : 0;
+  }
+  count(who: string): void {
+    const entry = this.seen.get(who);
+    if (entry && entry.until > this.now()) { entry.count++; return; }
+    // The oldest entry makes room, so that names without number take a fixed amount of memory.
+    if (this.seen.size >= Tries.names) this.seen.delete(this.seen.keys().next().value!);
+    this.seen.delete(who);
+    this.seen.set(who, { count: 1, until: this.now() + this.window });
+  }
+}

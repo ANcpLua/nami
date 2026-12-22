@@ -5,11 +5,11 @@ New here, agent or human? [docs/next.md](docs/next.md) says what nami is for, wh
 nami is an agent-operated application debugging stack: compile-time instrumentation,
 configured observation lifetimes, its own OpenTelemetry collector, DuckDB-backed analysis
 and read-only MCP tools. The product is a remote Claude connector
-([decision 0001](docs/decisions/0001-remote-connector-and-who-pays.md)). The sign-in that Claude on
-the web and in the desktop app needs
-([decision 0002](docs/decisions/0002-sign-in-is-built-into-nami.md)) is not built yet: today nami
-serves MCP clients, such as Claude Code, that start it over stdio or connect over Streamable HTTP,
-with a project key unless the local `Unsecured` mode is on. There is no dashboard or human-facing
+([decision 0001](docs/decisions/0001-remote-connector-and-who-pays.md)). nami serves MCP
+clients, such as Claude Code, that start it over stdio or connect over Streamable HTTP, with a project
+key unless the local `Unsecured` mode is on. The sign-in that Claude on the web and in the desktop app
+needs ([decision 0002](docs/decisions/0002-sign-in-is-built-into-nami.md)) is built since 2026-12-22 and
+off by default; from those two apps it has not been tried yet. There is no dashboard or human-facing
 analysis UI. Tomo is an example developer whose application an agent investigates, not the only
 supported application.
 
@@ -156,6 +156,12 @@ claude mcp add --transport http nami http://127.0.0.1:5100/mcp --header "x-otlp-
   sends the read key, both in the `x-otlp-api-key` header
   (`OTEL_EXPORTER_OTLP_HEADERS=x-otlp-api-key=<ingest key>` for an OpenTelemetry SDK). A request
   without a key is answered 401, one with a key that lacks the role 403.
+- **Sign-in.** Claude on the web and in the desktop app connects only through a sign-in (OAuth), not
+  with a key in a header. `NAMI_SIGN_IN=on` makes nami its own authorization server: add the address of
+  `/mcp` in Claude without any header, and Claude opens a page of nami that asks for the project's read
+  key. Each read key then needs at least 32 characters, and a proxy of your own in front of nami has to
+  set `X-Forwarded-For`, by which wrong keys are counted. It is off by default, the header keeps working
+  beside it, and [docs/specs/sign-in.md](docs/specs/sign-in.md) says how it works and what was tried.
 - **`NAMI_PUBLIC_URL`.** An HTTPS origin, or a plain HTTP origin on `localhost`, `127.0.0.1` or
   `[::1]` for a port published on this machine. nami answers MCP and `/health` only when the
   request's `Host`, and its `Origin` if a browser sent one, name this machine or that origin; a page

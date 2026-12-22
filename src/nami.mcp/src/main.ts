@@ -11,6 +11,7 @@ import { configuredPort } from "./port.js";
 import { removeReadyManifest, writeReadyManifest } from "./ready.js";
 import { refuse } from "./refuse.js";
 import { createServer } from "./server.js";
+import { openSignIn, signInProblem, type SignIn } from "./sign-in/sign-in.js";
 import { stdioTransport } from "./stdio.js";
 
 const args = process.argv.slice(2);
@@ -63,8 +64,16 @@ if (typeof keyDocument !== "object" || keyDocument === null || Array.isArray(key
       Array.isArray((entry as { roles?: unknown }).roles) &&
       (entry as { roles: unknown[] }).roles.every(role => typeof role === "string"))))
   refuse(`${CONFIG.ProjectKeys} must be a JSON object of project keys; leave it blank or unset it for none.`);
-const keys = Object.values(keyDocument as ProjectKeyDocument)
-  .flat().map((entry) => ({ bytes: Buffer.from(entry.key), read: entry.roles.includes("read") }));
+const keys = Object.entries(keyDocument as ProjectKeyDocument).flatMap(([project, entries]) => entries.map(entry =>
+  ({ project, key: entry.key, bytes: Buffer.from(entry.key), read: entry.roles.includes("read") })));
+const readKeys = keys.filter(key => key.read);
+// nami's own sign-in for Claude's connectors (docs/specs/sign-in.md), off unless it is asked for.
+const signInText = process.env[CONFIG.SignIn]?.trim().toLowerCase() || "off";
+if (signInText !== "on" && signInText !== "off") refuse(`${CONFIG.SignIn} must be on or off; leave it blank or unset it for off.`);
+if (signInText === "on") {
+  const problem = signInProblem(readKeys, mode.toLowerCase() === "apikey", stdio);
+  if (problem) refuse(`${CONFIG.SignIn}=on ${problem}`);
+}
 const engine = new Engine(resolve(enginePath), stopBudget * 1000);
 await engine.ready;
 
@@ -103,6 +112,7 @@ async function health(): Promise<Response> {
 
 // Ends the transport: at once, or (force false, HTTP only) after the requests being answered have their answers.
 let closeTransport: (force?: boolean) => Promise<void>;
+let signIn: SignIn | undefined;
 // The MCP URL of the ready manifest; stdio has none.
 let mcpUrl: string | null = null;
 if (stdio) {
@@ -144,6 +154,7 @@ if (stdio) {
   // failure is a JSON-RPC internal error.
   const failure = (status: number, code: number, message: string) =>
     Response.json({ jsonrpc: "2.0", error: { code, message }, id: null }, { status });
+  const dataPath = signInText === "on" ? (await engine.listeners).data_path : undefined;
   const server = Bun.serve({
     hostname, port, idleTimeout: 255, development: false,
     error(error) { report(error); return failure(500, -32603, "Internal error."); },
@@ -156,8 +167,10 @@ if (stdio) {
         url = new URL(request.url);
       } catch { return failure(400, -32600, "Invalid Host header or request target."); }
       if (url.pathname === "/health") return health();
-      if (url.pathname !== "/mcp") return new Response(null, { status: 404 });
-      const access = credential(request);
+      if (url.pathname !== "/mcp")
+        return await signIn?.answer(request, url, listener.requestIP(request)?.address) ?? new Response(null, { status: 404 });
+      // A request with a key is judged by its key, whether the sign-in is on or off.
+      const access = signIn && request.headers.get("x-otlp-api-key") === null ? await signIn.access(request) : credential(request);
       if (access instanceof Response) return access;
       listener.timeout(request, 0);
       // Stateless factory: both modern discovery and legacy initialize use the official SDK.
@@ -168,6 +181,19 @@ if (stdio) {
   // A wildcard listener is reached over loopback.
   const reachable = hostname === "0.0.0.0" ? "127.0.0.1" : hostname === "::" ? "::1" : hostname;
   mcpUrl = `http://${reachable.includes(":") ? `[${reachable}]` : reachable}:${server.port}/mcp`;
+  // The sign-ins lie beside the telemetry store, whose lock the engine holds by now: one nami writes both. Without a
+  // public address nami listens on loopback only, and people sign in at the address it is reached by. The listener
+  // answers nothing before this line: it was bound in the same task.
+  if (dataPath !== undefined) {
+    const path = `${dataPath}.sign-in`;
+    try {
+      signIn = openSignIn({ origin: publicOrigin?.origin ?? new URL(mcpUrl).origin, path, keys: readKeys,
+        onRailway: domain !== undefined, report: message => console.error(message) });
+    } catch (error) {
+      refuse(`${path} cannot be opened (${error instanceof Error ? error.message : "unknown error"}). It holds the sign-ins only: `
+        + "move it away and nami starts without them, and everybody signs in again.");
+    }
+  }
 }
 // Ready: the engine has reported the addresses it bound, and the MCP listener (if any) is bound.
 if (readyFile) writeReadyManifest(readyFile, mcpUrl, await engine.listeners);
