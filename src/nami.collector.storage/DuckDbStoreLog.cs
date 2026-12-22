@@ -35,4 +35,15 @@ internal static partial class DuckDbStoreLog
         string configured,
         string effective,
         long availableBytes);
+
+    [LoggerMessage(
+        EventId = 4109,
+        Level = LogLevel.Warning,
+        Message = "This hosted nami is full and refuses telemetry: {UsedBytes} bytes in use of {CeilingBytes}, {FreeBytes} free on the volume. The projects that sent most this month: {LargestProjects}. NAMI_HOSTED_REMOVE deletes projects at the next start")]
+    public static partial void HostedStoreFull(
+        ILogger logger,
+        long usedBytes,
+        long ceilingBytes,
+        long freeBytes,
+        string largestProjects);
 }

@@ -6,6 +6,10 @@ internal sealed class NamiStoreUnavailableException(string? message, Exception? 
     public NamiStoreUnavailableException(string? message) : this(message, null) { }
 }
 
+/// <summary>A question that needs more memory than the store may use for one.</summary>
+internal sealed class QuestionTooLargeException(Exception? innerException)
+    : InvalidOperationException("The question needs more memory than the database may use.", innerException);
+
 internal sealed class NamiSchemaMismatchException(string? message, Exception? innerException)
     : InvalidOperationException(message, innerException)
 {
@@ -30,7 +34,7 @@ internal interface INamiStore : IAsyncDisposable
     /// <summary>
     ///     Removes every record older than the cutoff, in the order and the number of passes the schema needs, and
     ///     reclaims the space when anything was removed, within a bounded time if shutdown cancels the sweep.
-    ///     Retention is the only path that deletes recorded telemetry.
+    ///     Beside it only the deletion of a hosted project removes recorded telemetry (<see cref="DeleteProjectAsync" />).
     /// </summary>
     Task<(long Logs, long Spans, long MetricPoints, long MetricSeries)> DeleteExpiredAsync(ulong cutoffUnixNano,
         CancellationToken ct = default);
@@ -40,6 +44,22 @@ internal interface INamiStore : IAsyncDisposable
     ///     their own connections, so a read that succeeds says nothing about writes.
     /// </summary>
     Exception? WriterFailure => null;
+
+    /// <summary>The projects strangers created on this copy, with their limits; null on every copy but a hosted one.</summary>
+    HostedProjects? Projects => null;
+
+    /// <summary>Creates a hosted project whose keys have these hashes, or says why nami takes no more.</summary>
+    Task<(HostedProject? Project, Refusal? Refusal)> CreateProjectAsync(string readKeyHash, string ingestKeyHash,
+        CancellationToken ct = default) => throw new NotSupportedException();
+
+    /// <summary>Deletes a hosted project with everything in it; its keys open nothing from the first moment on.</summary>
+    Task DeleteProjectAsync(HostedProject project, CancellationToken ct = default) => throw new NotSupportedException();
+
+    /// <summary>Gives the database's buffers back to the operating system; the next read fills them again.</summary>
+    Task ReleaseBuffersAsync(CancellationToken ct = default) => Task.CompletedTask;
+
+    /// <summary>The hourly round of a hosted copy; does nothing on every other one.</summary>
+    Task<int> SweepProjectsAsync(CancellationToken ct = default) => Task.FromResult(0);
 
     StorageFileMetrics GetStorageFileMetrics();
     Task<StorageStats> GetStorageStatsAsync(string projectId, CancellationToken ct = default);

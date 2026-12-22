@@ -1,4 +1,5 @@
 using Grpc.Core.Interceptors;
+using Nami.Collector.Storage;
 using Microsoft.Extensions.Options;
 using Nami.ApiKeys;
 using Nami.Collector.Ingestion.Primitives;
@@ -13,7 +14,7 @@ namespace Nami.Grpc;
 ///     400 when <c>x-nami-project</c> names another project.
 ///     All OTLP export methods are unary, so the unary handler is the whole boundary.
 /// </summary>
-internal sealed class OtlpApiKeyInterceptor(IOptions<OtlpApiKeyOptions> configured) : Interceptor
+internal sealed class OtlpApiKeyInterceptor(IOptions<OtlpApiKeyOptions> configured, INamiStore store) : Interceptor
 {
     private readonly OtlpApiKeyOptions _options = configured.Value;
 
@@ -25,7 +26,7 @@ internal sealed class OtlpApiKeyInterceptor(IOptions<OtlpApiKeyOptions> configur
         if (!_options.IsApiKeyMode)
             return continuation(request, context);
         if (OtlpApiKeyValidator.Resolve(
-                context.RequestHeaders.GetValue(OtlpConstants.ApiKeyHeaderName), _options) is not { } credential)
+                context.RequestHeaders.GetValue(OtlpConstants.ApiKeyHeaderName), _options, store.Projects) is not { } credential)
             throw new RpcException(new Status(StatusCode.Unauthenticated, "Missing or invalid API key."));
 
         if ((credential.Roles & ApiKeyRoles.Ingest) is ApiKeyRoles.None)
@@ -34,6 +35,12 @@ internal sealed class OtlpApiKeyInterceptor(IOptions<OtlpApiKeyOptions> configur
         if (ProjectIdentity.Conflicts(context.RequestHeaders.GetValue(ProjectIdentity.HeaderName),
                 credential.ProjectId))
             throw new RpcException(new Status(StatusCode.InvalidArgument, "Project does not match the API key."));
+
+        if (store.Projects is { } projects && projects.Find(credential.ProjectId) is { } project)
+        {
+            if (projects.RefusesExport(project) is { } refusal) throw GrpcExport.Refused(refusal);
+            project.Exports.Take(1 + (request is Google.Protobuf.IMessage message ? message.CalculateSize() : 0) / HostedLimits.ExportUnitBytes);
+        }
 
         AuthenticatedProject.Set(context, credential.ProjectId);
 

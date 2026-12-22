@@ -49,6 +49,9 @@ internal static class NamiSelfTelemetry
         services.AddSingleton(credential);
         var ports = new CollectorPortOptions();
         configuration.Bind(ports);
+        // A hosted copy records nothing of its own: nobody there holds a key to read it, and the calls it would describe
+        // are other people's.
+        if (configuration.IsHosted()) return;
         // The exporters need the port when the host is built, before any listener is bound: with a port the
         // operating system chooses (0), nami does not export its own telemetry.
         if (ports.OtlpHttp <= 0) return;

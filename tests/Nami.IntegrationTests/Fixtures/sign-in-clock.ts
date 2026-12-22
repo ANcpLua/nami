@@ -60,6 +60,18 @@ seen.waitAtOnce = wrong.wait("guesser");
 seen.waitOfAnother = wrong.wait("owner");
 now += 15 * MINUTE;
 seen.waitAfterTheWindow = wrong.wait("guesser");
+wrong.count("one"); now += 10 * MINUTE; wrong.count("two"); now += 5 * MINUTE; wrong.forget();
+seen.addressesKept = wrong.size;
+
+// A hosted project's key: at most twenty sign-ins, the oldest go first, all of them with the project, and none past its time.
+const strangers = { project: "p", key: "", hash: "ab".repeat(32) };
+const signInOfStranger = () => { now += 1; return exchange(signIns.start({ key: strangers, client: "client", redirectUri: "http://localhost/callback", challenge }))!; };
+const theirs = Array.from({ length: 21 }, signInOfStranger);
+seen.oldestOfTwentyOne = works(theirs[0]!);
+seen.secondOfTwentyOne = works(theirs[1]!);
+seen.keyOfAStranger = signIns.access(theirs[20]!.access_token)?.key.hash === strangers.hash;
+signIns.endAllOf(strangers.hash);
+seen.afterTheProjectIsGone = theirs.filter(works).length;
 
 const from = (peer: string | undefined, headers: Record<string, string> = {}, onRailway = false) => caller(peer, new Headers(headers), onRailway);
 seen.callers = {

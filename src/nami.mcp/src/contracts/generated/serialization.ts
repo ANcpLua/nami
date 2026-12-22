@@ -122,10 +122,15 @@ export const ToolErrorJson = {
   toJson: (value: Model.ToolError): Json.ToolError => convert(value, ToolErrorShape, true) as Json.ToolError,
   fromJson: (value: Json.ToolError): Model.ToolError => convert(value, ToolErrorShape, false) as Model.ToolError,
 };
-const FreshnessShape: Shape = { fields: [["watermark", "watermark", { union: ["string", { literal: null }] }], ["complete", "complete", "boolean"], ["unobservedSignals", "unobserved_signals", { array: { union: [{ literal: "traces" }, { literal: "metrics" }, { literal: "logs" }] } }], ["laggingSignals", "lagging_signals", { array: { union: [{ literal: "traces" }, { literal: "metrics" }, { literal: "logs" }] } }], ["examined", "examined", { union: ["number", { literal: null }] }], ["matched", "matched", { union: ["number", { literal: null }] }], ["returned", "returned", { union: ["number", { literal: null }] }], ["truncated", "truncated", "boolean"]] };
+const FreshnessShape: Shape = { fields: [["watermark", "watermark", { union: ["string", { literal: null }] }], ["complete", "complete", "boolean"], ["unobservedSignals", "unobserved_signals", { array: { union: [{ literal: "traces" }, { literal: "metrics" }, { literal: "logs" }] } }], ["laggingSignals", "lagging_signals", { array: { union: [{ literal: "traces" }, { literal: "metrics" }, { literal: "logs" }] } }], ["notRecorded", "not_recorded", () => NotRecordedShape], ["examined", "examined", { union: ["number", { literal: null }] }], ["matched", "matched", { union: ["number", { literal: null }] }], ["returned", "returned", { union: ["number", { literal: null }] }], ["truncated", "truncated", "boolean"]] };
 export const FreshnessJson = {
   toJson: (value: Model.Freshness): Json.Freshness => convert(value, FreshnessShape, true) as Json.Freshness,
   fromJson: (value: Json.Freshness): Model.Freshness => convert(value, FreshnessShape, false) as Model.Freshness,
+};
+const NotRecordedShape: Shape = { fields: [["since", "since", "string"], ["until", "until", { union: ["string", { literal: null }] }], ["reason", "reason", "string"]] };
+export const NotRecordedJson = {
+  toJson: (value: Model.NotRecorded): Json.NotRecorded => convert(value, NotRecordedShape, true) as Json.NotRecorded,
+  fromJson: (value: Json.NotRecorded): Model.NotRecorded => convert(value, NotRecordedShape, false) as Model.NotRecorded,
 };
 const AttributeFilterShape: Shape = { fields: [["key", "key", "string"], ["value", "value", "string"]] };
 export const AttributeFilterJson = {
@@ -532,7 +537,7 @@ export const EngineLimitsJson = {
   toJson: (value: Model.EngineLimits): Json.EngineLimits => convert(value, EngineLimitsShape, true) as Json.EngineLimits,
   fromJson: (value: Json.EngineLimits): Model.EngineLimits => convert(value, EngineLimitsShape, false) as Model.EngineLimits,
 };
-const EngineCallShape: Shape = { fields: [["id", "id", "string"], ["revision", "revision", "string"], ["method", "method", { literal: "call" }], ["name", "name", "string"], ["input", "input", "unknown"], ["credential", "credential", { union: ["string", { literal: null }] }], ["traceparent", "traceparent", { union: ["string", { literal: null }] }], ["tracestate", "tracestate", { union: ["string", { literal: null }] }]] };
+const EngineCallShape: Shape = { fields: [["id", "id", "string"], ["revision", "revision", "string"], ["method", "method", { literal: "call" }], ["name", "name", "string"], ["input", "input", "unknown"], ["credential", "credential", { union: ["string", { literal: null }] }], ["traceparent", "traceparent", { union: ["string", { literal: null }] }], ["tracestate", "tracestate", { union: ["string", { literal: null }] }], ["signedIn", "signed_in", "string"]] };
 export const EngineCallJson = {
   toJson: (value: Model.EngineCall): Json.EngineCall => convert(value, EngineCallShape, true) as Json.EngineCall,
   fromJson: (value: Json.EngineCall): Model.EngineCall => convert(value, EngineCallShape, false) as Model.EngineCall,
@@ -547,7 +552,27 @@ export const EngineCancelJson = {
   toJson: (value: Model.EngineCancel): Json.EngineCancel => convert(value, EngineCancelShape, true) as Json.EngineCancel,
   fromJson: (value: Json.EngineCancel): Model.EngineCancel => convert(value, EngineCancelShape, false) as Model.EngineCancel,
 };
-const EngineCommandShape: Shape = { tag: "method", cases: { "call": () => EngineCallShape, "health": () => EngineHealthShape, "cancel": () => EngineCancelShape } };
+const EngineCreateProjectShape: Shape = { fields: [["id", "id", "string"], ["revision", "revision", "string"], ["method", "method", { literal: "create_project" }], ["readKeyHash", "read_key_hash", "string"], ["ingestKeyHash", "ingest_key_hash", "string"]] };
+export const EngineCreateProjectJson = {
+  toJson: (value: Model.EngineCreateProject): Json.EngineCreateProject => convert(value, EngineCreateProjectShape, true) as Json.EngineCreateProject,
+  fromJson: (value: Json.EngineCreateProject): Model.EngineCreateProject => convert(value, EngineCreateProjectShape, false) as Model.EngineCreateProject,
+};
+const EngineFindProjectShape: Shape = { fields: [["id", "id", "string"], ["revision", "revision", "string"], ["method", "method", { literal: "find_project" }], ["keyHash", "key_hash", "string"]] };
+export const EngineFindProjectJson = {
+  toJson: (value: Model.EngineFindProject): Json.EngineFindProject => convert(value, EngineFindProjectShape, true) as Json.EngineFindProject,
+  fromJson: (value: Json.EngineFindProject): Model.EngineFindProject => convert(value, EngineFindProjectShape, false) as Model.EngineFindProject,
+};
+const EngineDeleteProjectShape: Shape = { fields: [["id", "id", "string"], ["revision", "revision", "string"], ["method", "method", { literal: "delete_project" }], ["readKeyHash", "read_key_hash", "string"]] };
+export const EngineDeleteProjectJson = {
+  toJson: (value: Model.EngineDeleteProject): Json.EngineDeleteProject => convert(value, EngineDeleteProjectShape, true) as Json.EngineDeleteProject,
+  fromJson: (value: Json.EngineDeleteProject): Model.EngineDeleteProject => convert(value, EngineDeleteProjectShape, false) as Model.EngineDeleteProject,
+};
+const EngineProjectShape: Shape = { fields: [["projectId", "project_id", "string"], ["role", "role", { union: [{ literal: "read" }, { literal: "ingest" }] }], ["refusal", "refusal", { union: ["string", { literal: null }] }], ["retryAfter", "retry_after", { union: ["number", { literal: null }] }]] };
+export const EngineProjectJson = {
+  toJson: (value: Model.EngineProject): Json.EngineProject => convert(value, EngineProjectShape, true) as Json.EngineProject,
+  fromJson: (value: Json.EngineProject): Model.EngineProject => convert(value, EngineProjectShape, false) as Model.EngineProject,
+};
+const EngineCommandShape: Shape = { tag: "method", cases: { "call": () => EngineCallShape, "health": () => EngineHealthShape, "cancel": () => EngineCancelShape, "create_project": () => EngineCreateProjectShape, "find_project": () => EngineFindProjectShape, "delete_project": () => EngineDeleteProjectShape } };
 export const EngineCommandJson = {
   toJson: (value: Model.EngineCommand): Json.EngineCommand => convert(value, EngineCommandShape, true) as Json.EngineCommand,
   fromJson: (value: Json.EngineCommand): Model.EngineCommand => convert(value, EngineCommandShape, false) as Model.EngineCommand,

@@ -1,23 +1,26 @@
 import { bearerAuthChallengeResponse, getOAuthProtectedResourceMetadataUrl, OAuthError, OAuthErrorCode, oauthMetadataResponse,
   verifyBearerToken, type AuthMetadataOptions, type OAuthMetadata } from "@modelcontextprotocol/server";
+import { EngineError, type Credential } from "../engine.js";
+import { keysPage, deletedPage, newcomerText, projectPage, type Site } from "../hosted/pages.js";
+import { keyHash, NoProject, type NewProject, type Projects } from "../hosted/projects.js";
 import { allowsRedirect, boundedText, ClientRefusal, Clients, DocumentUnavailable, redirectTarget, type Client } from "./clients.js";
 import { caller, SHORTEST_KEY, Tries, typedKey } from "./key-check.js";
-import { consentPage, refusalPage, type ConsentPage } from "./page.js";
+import { consentPage, escaped, refusalPage, type ConsentPage } from "./page.js";
 import { SCOPE, SignIns, type ReadKey } from "./store.js";
 
 /** nami's own authorization server for /mcp (docs/specs/sign-in.md, decision 0002). */
 export interface SignIn {
   /** The answer to a request for one of the sign-in's own addresses; undefined for any other path. */
   answer(request: Request, url: URL, peer: string | undefined): Promise<Response | undefined>;
-  /** The read key the request's access token stands for, or the 401 that tells Claude where to sign in. */
-  access(request: Request): Promise<string | Response>;
+  /** What the request's access token stands for, as the engine is told it, or the 401 that tells Claude where to sign in. */
+  access(request: Request): Promise<Credential | Response>;
 }
 
 /** What may have to be said to an operator who switches the sign-in on; undefined when nothing stands in its way. */
-export function signInProblem(keys: readonly ReadKey[], secured: boolean, stdio: boolean): string | undefined {
+export function signInProblem(keys: readonly ReadKey[], secured: boolean, stdio: boolean, hosted: boolean): string | undefined {
   if (stdio) return "serves Streamable HTTP only: stdio has no address to sign in at. Leave out --stdio or the sign-in.";
   if (!secured) return "needs NAMI_OTLP_AUTH_MODE=ApiKey: a sign-in stands for a project's read key, and Unsecured has none.";
-  if (keys.length === 0) return "needs a key with the role read in NAMI_OTLP_PROJECT_KEYS: it is what a person types to sign in.";
+  if (keys.length === 0 && !hosted) return "needs a key with the role read in NAMI_OTLP_PROJECT_KEYS: it is what a person types to sign in.";
   const short = keys.find(key => key.key.length < SHORTEST_KEY);
   return short && `puts the read keys behind a page anyone can open, so each needs at least ${SHORTEST_KEY} characters; project '${short.project}' has a shorter one. "openssl rand -hex 32" makes one.`;
 }
@@ -61,16 +64,25 @@ export interface SignInOptions {
   readonly keys: readonly ReadKey[];
   /** Whether Railway's proxy is in front, which names the caller in its own way (key-check.ts). */
   readonly onRailway: boolean;
+  /** On a hosted copy: the projects people create here, and what its pages say. */
+  readonly hosted?: { readonly projects: Projects; readonly privacyUrl: string };
   /** Takes one line for the operator; never a key or a token. */
   report(message: string): void;
 }
 
 /** Opens the store and serves the sign-in; throws when the file is no store of sign-ins. */
-export function openSignIn({ origin, path, keys, onRailway, report }: SignInOptions): SignIn {
+export function openSignIn({ origin, path, keys, onRailway, hosted, report }: SignInOptions): SignIn {
   const resource = new URL("/mcp", origin);
   const signIns = new SignIns(path, resource.href, keys, report);
   const clients = new Clients(signIns);
   const wrongKeys = new Tries(10, 15 * 60_000);
+  // A person needs one project, and a few more to try things out. Who asks is known here for a day and nowhere else.
+  const created = new Tries(5, 24 * 60 * 60_000);
+  // What is over is forgotten within the hour, also when nobody signs in: the addresses above and the sign-ins.
+  setInterval(() => {
+    try { wrongKeys.forget(); created.forget(); signIns.forget(); } catch (error) { report(`Sign-in: ${error instanceof Error ? error.message : "expired sign-ins could not be removed"}`); }
+  }, 60 * 60_000).unref();
+  const site: Site | undefined = hosted && { origin, limits: hosted.projects.limits, privacyUrl: hosted.privacyUrl };
   const metadata: OAuthMetadata = {
     issuer: origin,
     authorization_endpoint: `${origin}/authorize`,
@@ -108,7 +120,29 @@ export function openSignIn({ origin, path, keys, onRailway, report }: SignInOpti
     return new Response(null, { status: 303, headers: { ...NO_STORE, Location: target.href, "Referrer-Policy": "no-referrer" } });
   }
   const pageOf = (asked: Asked, request: string): ConsentPage =>
-    ({ origin, name: asked.client.name, host: asked.client.host, target: redirectTarget(asked.redirectUri), request });
+    ({ origin, name: asked.client.name, host: asked.client.host, target: redirectTarget(asked.redirectUri), request,
+      ...(site ? { newcomer: newcomerText(site) } : {}) });
+
+  /** The read key somebody typed: the operator's, or one of a project created here. */
+  async function typed(text: string): Promise<ReadKey | undefined> {
+    const own = typedKey(keys, text);
+    if (own || !hosted) return own;
+    const project = await hosted.projects.find(text);
+    return project?.role === "read" ? { project: project.projectId, key: "", hash: keyHash(text) } : undefined;
+  }
+
+  /** A new project for this caller, or the words and the wait for why there is none. */
+  async function create(projects: Projects, who: string): Promise<NewProject | { status: number; text: string; wait?: number }> {
+    const wait = created.wait(who);
+    if (wait > 0) return { status: 429, wait, text: `You have created as many projects as nami makes for one person in a day. Try again in ${Math.ceil(wait / 3600)} hours.` };
+    // Counted before the engine is asked: a hundred requests at once would otherwise all find the count at zero.
+    created.count(who);
+    try { return await projects.create(); } catch (error) {
+      created.uncount(who);
+      if (error instanceof NoProject) return { status: 503, text: error.message };
+      throw error;
+    }
+  }
 
   /** GET /authorize: checks what the program asks and shows the consent page. It writes nothing. */
   async function ask(url: URL): Promise<Response> {
@@ -156,16 +190,58 @@ export function openSignIn({ origin, path, keys, onRailway, report }: SignInOpti
     const text = signIns.unseal("consent", sealed);
     const asked = text === undefined ? undefined : JSON.parse(text) as Asked;
     if (!asked || asked.until <= Date.now()) return refusalPage(400, "This page is too old, or it was not made by this nami.");
-    if (answer !== "allow") return back(asked, { error: "access_denied", error_description: "The person said no." });
     const who = caller(peer, request.headers, onRailway);
+    if (hosted && site && answer === "create") {
+      const project = await create(hosted.projects, who);
+      if ("status" in project) return consentPage(pageOf(asked, sealed), project);
+      // The way back to Claude, with the new read key already typed. The page gets its ten minutes anew: keys take time to save.
+      const renewed = signIns.seal("consent", JSON.stringify({ ...asked, until: Date.now() + PAGE_LIFE }));
+      return keysPage(site, project, `<form method="post" action="/authorize"><input type="hidden" name="request" value="${escaped(renewed)}">
+<input type="hidden" name="key" value="${escaped(project.readKey)}"><p>When both keys are saved:</p>
+<button name="answer" value="allow">Connect ${escaped(asked.client.name)} to this project</button></form>`);
+    }
+    if (answer !== "allow") return back(asked, { error: "access_denied", error_description: "The person said no." });
     const wait = wrongKeys.wait(who);
     if (wait > 0) return consentPage(pageOf(asked, sealed), { status: 429, wait, text: `Too many wrong keys. Try again in ${Math.ceil(wait / 60)} minutes.` });
-    const key = typedKey(keys, (fields.get("key") ?? "").trim());
+    const key = await typed((fields.get("key") ?? "").trim());
     if (!key) {
       wrongKeys.count(who);
       return consentPage(pageOf(asked, sealed), { status: 403, text: "That is not a read key of this nami." });
     }
     return back(asked, { code: signIns.start({ key, client: asked.client.id, redirectUri: asked.redirectUri, challenge: asked.challenge }) });
+  }
+
+  /** /project on a hosted copy: a project without Claude in between, and the end of one. */
+  async function project(request: Request, peer: string | undefined): Promise<Response | undefined> {
+    if (!hosted || !site) return undefined;
+    if (request.method === "GET") return projectPage(site);
+    if (request.method !== "POST") return only("GET, POST");
+    if (request.headers.get("origin") !== origin) return refusalPage(403, `This form is taken from ${origin} only.`);
+    const fields = await form(request), answer = required(fields, "answer"), who = caller(peer, request.headers, onRailway);
+    if (answer === "create") {
+      const project = await create(hosted.projects, who);
+      return "status" in project ? projectPage(site, project) : keysPage(site, project, `<h2>Connect Claude</h2>
+<p>Add a custom connector with the address below, and type the read key on the page that opens.</p><p class="key">${escaped(resource.href)}</p>`);
+    }
+    if (answer !== "delete") return projectPage(site, { status: 400, text: "nami does not know this answer." });
+    const wait = wrongKeys.wait(who);
+    if (wait > 0) return projectPage(site, { status: 429, wait, text: `Too many wrong keys. Try again in ${Math.ceil(wait / 60)} minutes.` });
+    const hash = keyHash((fields.get("key") ?? "").trim());
+    if (!await hosted.projects.remove(hash)) {
+      wrongKeys.count(who);
+      return projectPage(site, { status: 403, text: "No project has this read key. The key that sends telemetry cannot delete." });
+    }
+    signIns.endAllOf(hash);
+    return deletedPage();
+  }
+
+  /** A page's answer, with words for what went wrong instead of an error's own. */
+  async function page(answer: Promise<Response | undefined>): Promise<Response | undefined> {
+    try { return await answer; } catch (error) {
+      if (error instanceof Refusal) return refusalPage(error.status, error.message);
+      if (error instanceof EngineError) return refusalPage(503, "nami cannot answer at the moment. Try again in a minute.");
+      throw error;
+    }
   }
 
   /** POST /token: a code or a refresh token for new tokens. */
@@ -217,7 +293,9 @@ export function openSignIn({ origin, path, keys, onRailway, report }: SignInOpti
     async answer(request, url, peer) {
       switch (url.pathname) {
         case "/authorize":
-          return request.method === "GET" ? ask(url) : request.method === "POST" ? decide(request, peer) : only("GET, POST");
+          return request.method === "GET" ? ask(url) : request.method === "POST" ? page(decide(request, peer)) : only("GET, POST");
+        case "/project": return page(project(request, peer));
+        case "/": return site && request.method === "GET" ? new Response(null, { status: 303, headers: { Location: "/project" } }) : undefined;
         case "/token": return endpoint(request, token);
         case "/register": return endpoint(request, register);
         case "/revoke": return endpoint(request, async sent => {
@@ -228,17 +306,23 @@ export function openSignIn({ origin, path, keys, onRailway, report }: SignInOpti
       }
     },
     async access(request) {
-      let key: string | undefined;
+      let key: ReadKey | undefined;
       try {
         await verifyBearerToken(request.headers.get("authorization"), { ...challenge, expectedResource: resource, verifier: {
           async verifyAccessToken(bearer) {
             const found = signIns.access(bearer);
-            if (!found) throw new OAuthError(OAuthErrorCode.InvalidToken, "The token is unknown, expired or ended.");
-            key = found.key.key;
+            const { hash } = found?.key ?? {};
+            // A project that was deleted, or that nobody used for too long, takes its sign-ins with it.
+            const gone = hash !== undefined && !(hosted && await hosted.projects.byHash(hash));
+            if (gone && hosted) signIns.endAllOf(hash);
+            if (!found || gone) throw new OAuthError(OAuthErrorCode.InvalidToken, "The token is unknown, expired or ended.");
+            key = found.key;
             return { token: bearer, clientId: found.client, scopes: [SCOPE], expiresAt: found.until / 1000, resource };
           } } });
-        return key!;
+        return key!.hash === undefined ? key!.key : { signedIn: key!.hash };
       } catch (error) {
+        // The engine could not say whether the project exists: no reason to send the person through the sign-in again.
+        if (error instanceof EngineError) return new Response(null, { status: 503, headers: { "Retry-After": "1" } });
         if (!(error instanceof OAuthError)) report(`Sign-in: ${error instanceof Error ? error.message : "a token could not be checked"}`);
         return bearerAuthChallengeResponse(error, challenge);
       }

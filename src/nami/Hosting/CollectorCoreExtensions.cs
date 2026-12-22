@@ -20,7 +20,14 @@ internal static class CollectorCoreExtensions
             .ValidateOnStart();
         services.AddSingleton<IValidateOptions<CollectorPortOptions>, CollectorPortOptionsValidator>();
         services.AddSingleton<IValidateOptions<CollectorPortOptions>, CollectorPortOptionsRules>();
+        var hosted = config.IsHosted();
         services.AddOptions<CollectorStorageOptions>()
+            .Configure(options =>
+            {
+                if (!hosted) return;
+                options.MemoryLimit = HostedDefaults.DatabaseMemory;
+                options.Threads = HostedDefaults.DatabaseThreads;
+            })
             .Bind(config)
             .ValidateOnStart();
         services.AddSingleton<IValidateOptions<CollectorStorageOptions>, CollectorStorageOptionsValidator>();
@@ -40,6 +47,13 @@ internal static class CollectorCoreExtensions
                 host.ShutdownTimeout = TimeSpan.FromSeconds(stop.Value.BudgetSeconds * 5 / 8.0));
         // The size bounds of ingest: one instance for the request readers, the bounded parse and the converter.
         services.AddOptions<IngestLimits>()
+            .Configure(options =>
+            {
+                if (!hosted) return;
+                options.MaxRequestWireBytes = HostedDefaults.RequestBytes;
+                options.MaxRequestDecompressedBytes = HostedDefaults.RequestBytes;
+                options.MaxRequestStoredBytes = HostedDefaults.RequestStoredBytes;
+            })
             .Bind(config)
             .ValidateOnStart();
         services.AddSingleton<IValidateOptions<IngestLimits>, IngestLimitsValidator>();

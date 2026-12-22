@@ -60,6 +60,73 @@ namespace Nami.Models.Configuration.Retention {
     storageMinimumFreeMegabytes: int64 = 2048;
   }
 }
+namespace Nami.Models.Configuration.Hosted {
+  /** The limits of the hosted mode (docs/specs/hosted.md), chosen from what projects at their cap were measured to cost. */
+  @csharpForm("internal sealed partial class")
+  model HostedOptions {
+    /** "on" lets strangers create projects of their own on this copy; anything else but "off" is refused. */
+    @configuredBy(CollectorConfigurationKeys.hosted)
+    mode: string = "off";
+
+    /** Records one project may send in a calendar month (UTC). */
+    @configuredBy(CollectorConfigurationKeys.hostedProjectRecords)
+    @minValue(1)
+    @maxValue(1000000000)
+    projectRecords: int64 = 40000;
+
+    /** Megabytes of stored text one project may send in a calendar month: each record with its resource and scope. */
+    @configuredBy(CollectorConfigurationKeys.hostedProjectMegabytes)
+    @minValue(1)
+    @maxValue(1000000)
+    projectMegabytes: int64 = 100;
+
+    /** Projects this copy holds at most. */
+    @configuredBy(CollectorConfigurationKeys.hostedProjects)
+    @minValue(1)
+    @maxValue(100000)
+    projects: int32 = 5000;
+
+    /** Projects this copy lets people create in a day, all callers together. */
+    @configuredBy(CollectorConfigurationKeys.hostedProjectsPerDay)
+    @minValue(1)
+    @maxValue(100000)
+    projectsPerDay: int32 = 100;
+
+    /** Megabytes of the store in use above which nami takes no more telemetry and no more projects. */
+    @configuredBy(CollectorConfigurationKeys.hostedStoreMegabytes)
+    @minValue(1)
+    @maxValue(1000000)
+    storeMegabytes: int64 = 4000;
+
+    /** The share of one processor core this copy may use on average; an hour of it can be saved up. */
+    @configuredBy(CollectorConfigurationKeys.hostedCpuPercent)
+    @minValue(1)
+    @maxValue(6400)
+    cpuPercent: int32 = 15;
+
+    /** Megabytes of tool answers this copy sends in a day, all projects together. */
+    @configuredBy(CollectorConfigurationKeys.hostedAnswerMegabytesPerDay)
+    @minValue(1)
+    @maxValue(1000000)
+    answerMegabytesPerDay: int32 = 500;
+
+    /** Seconds after which a tool call is ended. */
+    @configuredBy(CollectorConfigurationKeys.hostedCallSeconds)
+    @minValue(1)
+    @maxValue(300)
+    callSeconds: int32 = 10;
+
+    /** Days without an export or a tool call after which a project is deleted with everything in it. */
+    @configuredBy(CollectorConfigurationKeys.hostedIdleDays)
+    @minValue(1)
+    @maxValue(3650)
+    idleDays: int32 = 30;
+
+    /** Ids of projects the operator deletes at the next start, separated by commas. */
+    @configuredBy(CollectorConfigurationKeys.hostedRemove)
+    remove?: string;
+  }
+}
 namespace Nami.Models.Configuration.Cors {
   @csharpForm("internal sealed partial class")
   model OtlpCorsOptions {

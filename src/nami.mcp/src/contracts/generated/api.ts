@@ -75,7 +75,7 @@ export type MetricPointData = (MetricNumberPointData & { readonly "kind": "numbe
 
 export type SignalStatus = (ActiveSignalStatus & { readonly "kind": "active" }) | (SilentSignalStatus & { readonly "kind": "silent" });
 
-export type EngineCommand = (EngineCall & { readonly "method": "call" }) | (EngineHealth & { readonly "method": "health" }) | (EngineCancel & { readonly "method": "cancel" });
+export type EngineCommand = (EngineCall & { readonly "method": "call" }) | (EngineHealth & { readonly "method": "health" }) | (EngineCancel & { readonly "method": "cancel" }) | (EngineCreateProject & { readonly "method": "create_project" }) | (EngineFindProject & { readonly "method": "find_project" }) | (EngineDeleteProject & { readonly "method": "delete_project" });
 
 export interface HealthReport {
   "status": HealthStatus;
@@ -152,10 +152,17 @@ export interface Freshness {
   "complete": boolean;
   "unobservedSignals"?: ("traces" | "metrics" | "logs")[];
   "laggingSignals"?: ("traces" | "metrics" | "logs")[];
+  "notRecorded"?: NotRecorded;
   "examined": number | null;
   "matched": number | null;
   "returned": number | null;
   "truncated": boolean;
+}
+
+export interface NotRecorded {
+  "since": string;
+  "until": string | null;
+  "reason": string;
 }
 
 export interface AttributeFilter {
@@ -812,6 +819,7 @@ export interface EngineCall {
   "credential": string | null;
   "traceparent": string | null;
   "tracestate": string | null;
+  "signedIn"?: string;
 }
 
 export interface EngineHealth {
@@ -824,6 +832,35 @@ export interface EngineCancel {
   "id": string;
   "revision": string;
   "method": "cancel";
+}
+
+export interface EngineCreateProject {
+  "id": string;
+  "revision": string;
+  "method": "create_project";
+  "readKeyHash": string;
+  "ingestKeyHash": string;
+}
+
+export interface EngineFindProject {
+  "id": string;
+  "revision": string;
+  "method": "find_project";
+  "keyHash": string;
+}
+
+export interface EngineDeleteProject {
+  "id": string;
+  "revision": string;
+  "method": "delete_project";
+  "readKeyHash": string;
+}
+
+export interface EngineProject {
+  "projectId": string;
+  "role": "read" | "ingest";
+  "refusal": string | null;
+  "retryAfter": number | null;
 }
 
 export interface CredentialDefinition {

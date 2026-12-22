@@ -12,7 +12,7 @@ using Nami.Tools;
 namespace Nami.IntegrationTests;
 
 /// <summary>
-///     Retention is the only path that deletes recorded telemetry. One test runs every tool against a store file
+///     Retention deletes recorded telemetry, and on a hosted copy the deletion of a whole project; nothing else does. One test runs every tool against a store file
 ///     and compares the file's rows; the other reads the product's sources for statements that remove rows and for
 ///     callers of the retention methods.
 /// </summary>
@@ -36,7 +36,8 @@ public sealed partial class DeletePathTests(TestContext context)
     ///     empty (StorageSchemaTests.Open_MissingSchemaIdentityWithData_RejectsAdoptionWithoutChangingRows), and
     ///     EmitStagedInsert drops the temporary table a batch was appended to after its rows were moved into the
     ///     table (DuckDbStore.InsertRowsStaged), as RefreshMetricProjections drops the temporary table that named the
-    ///     measurements it projected.
+    ///     measurements it projected. DeleteRowsOf is the deletion of a hosted project, which its read key asks for, or the
+    ///     sweep of projects nobody uses (docs/specs/hosted.md); no tool reaches it.
     /// </summary>
     private static readonly string[] s_rowRemovals =
     [
@@ -52,6 +53,7 @@ public sealed partial class DeletePathTests(TestContext context)
         Storage + "DuckDbStore.MetricObservations.cs RefreshMetricProjections: DROP TABLE",
         Storage + "DuckDbStore.MetricObservations.cs RebuildMetricProjections: DELETE FROM metric_points",
         Storage + "DuckDbStore.MetricObservations.cs RebuildMetricProjections: DELETE FROM metric_exemplars",
+        Storage + "DuckDbStore.Projects.cs DeleteRowsOf: DELETE FROM",
         Storage + "DuckDbStore.Snapshots.cs PurgeExpiredSnapshots: DELETE FROM read_snapshots",
         Storage + "VersionedTable.cs BuildPurge: DELETE FROM",
         Storage + "VersionedTable.cs BuildUnkeep: DELETE FROM",
@@ -68,7 +70,9 @@ public sealed partial class DeletePathTests(TestContext context)
         Storage + "DuckDbStore.Retention.cs DeleteExpiredAsync: DeleteExpiredMetadataAsync",
         Storage + "DuckDbStore.Retention.cs DeleteExpiredLogsBatchAsync: DeleteExpiredLogsBatchInternalAsync",
         Storage + "DuckDbStore.Retention.cs DeleteExpiredSpansBatchAsync: DeleteExpiredSpansBatchInternalAsync",
-        "src/nami/Retention/RetentionService.cs RunCycleAsync: DeleteExpiredAsync"
+        "src/nami/Retention/RetentionService.cs RunCycleAsync: DeleteExpiredAsync",
+        Storage + "DuckDbStore.Projects.cs SweepProjectsAsync: DeleteProjectAsync",
+        "src/nami/Hosting/HostedTurn.cs RunAsync: DeleteProjectAsync"
     ];
 
     [TestMethod]
@@ -190,7 +194,7 @@ public sealed partial class DeletePathTests(TestContext context)
                     IdentifierNameSyntax name => name.Identifier.ValueText,
                     _ => ""
                 };
-                if (called.StartsWith("DeleteExpired", StringComparison.Ordinal))
+                if (called.StartsWith("DeleteExpired", StringComparison.Ordinal) || called.StartsWith("DeleteProject", StringComparison.Ordinal))
                     calls.Add($"{file} {Method(invocation)}: {called}");
             }
         }

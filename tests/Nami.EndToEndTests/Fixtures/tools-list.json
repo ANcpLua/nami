@@ -82,13 +82,6 @@
         },
         "additionalProperties": false
       },
-      "annotations": {
-        "title": "List recent deploys and version changes",
-        "readOnlyHint": true,
-        "idempotentHint": true,
-        "destructiveHint": false,
-        "openWorldHint": false
-      },
       "outputSchema": {
         "type": "object",
         "description": "Observed revision, version, environment and pipeline changes.",
@@ -114,7 +107,7 @@
               },
               "complete": {
                 "type": "boolean",
-                "description": "True only when every signal read has been observed and the requested window ends at or before the watermark."
+                "description": "True only when every signal read has been observed, the requested window ends at or before the watermark, and nothing sent in it was refused (not_recorded)."
               },
               "unobserved_signals": {
                 "type": "array",
@@ -141,6 +134,35 @@
                 },
                 "minItems": 1,
                 "description": "Observed signals this tool reads whose watermark is still behind the end of the requested window. Omitted when no observed signal lags."
+              },
+              "not_recorded": {
+                "type": "object",
+                "required": [
+                  "since",
+                  "until",
+                  "reason"
+                ],
+                "properties": {
+                  "since": {
+                    "type": "string",
+                    "pattern": "^(?:[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|02-(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)[Tt](?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]+)?(?:[Zz]|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$",
+                    "description": "When the first export was refused."
+                  },
+                  "until": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "pattern": "^(?:[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|02-(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)[Tt](?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]+)?(?:[Zz]|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$",
+                    "description": "When nami took an export again; null while it still refuses them."
+                  },
+                  "reason": {
+                    "type": "string",
+                    "description": "The limit that was reached and when it opens again."
+                  }
+                },
+                "description": "Telemetry this project sent and nami refused because a limit of this copy was reached, when it overlaps the window: it is missing from the answer. Omitted when nothing was refused.",
+                "additionalProperties": false
               },
               "examined": {
                 "type": [
@@ -231,6 +253,13 @@
           "changes"
         ],
         "additionalProperties": false
+      },
+      "annotations": {
+        "title": "List recent deploys and version changes",
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
       }
     },
     {
@@ -327,13 +356,6 @@
         },
         "additionalProperties": false
       },
-      "annotations": {
-        "title": "Check OpenTelemetry names",
-        "readOnlyHint": true,
-        "idempotentHint": true,
-        "destructiveHint": false,
-        "openWorldHint": false
-      },
       "outputSchema": {
         "type": "object",
         "description": "Names judged by the conventions nami carries, and how old those are.",
@@ -359,7 +381,7 @@
               },
               "complete": {
                 "type": "boolean",
-                "description": "True only when every signal read has been observed and the requested window ends at or before the watermark."
+                "description": "True only when every signal read has been observed, the requested window ends at or before the watermark, and nothing sent in it was refused (not_recorded)."
               },
               "unobserved_signals": {
                 "type": "array",
@@ -386,6 +408,35 @@
                 },
                 "minItems": 1,
                 "description": "Observed signals this tool reads whose watermark is still behind the end of the requested window. Omitted when no observed signal lags."
+              },
+              "not_recorded": {
+                "type": "object",
+                "required": [
+                  "since",
+                  "until",
+                  "reason"
+                ],
+                "properties": {
+                  "since": {
+                    "type": "string",
+                    "pattern": "^(?:[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|02-(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)[Tt](?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]+)?(?:[Zz]|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$",
+                    "description": "When the first export was refused."
+                  },
+                  "until": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "pattern": "^(?:[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|02-(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)[Tt](?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]+)?(?:[Zz]|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$",
+                    "description": "When nami took an export again; null while it still refuses them."
+                  },
+                  "reason": {
+                    "type": "string",
+                    "description": "The limit that was reached and when it opens again."
+                  }
+                },
+                "description": "Telemetry this project sent and nami refused because a limit of this copy was reached, when it overlaps the window: it is missing from the answer. Omitted when nothing was refused.",
+                "additionalProperties": false
               },
               "examined": {
                 "type": [
@@ -626,6 +677,13 @@
           "names"
         ],
         "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Check OpenTelemetry names",
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
       }
     },
     {
@@ -710,13 +768,6 @@
         },
         "additionalProperties": false
       },
-      "annotations": {
-        "title": "Group recent errors",
-        "readOnlyHint": true,
-        "idempotentHint": true,
-        "destructiveHint": false,
-        "openWorldHint": false
-      },
       "outputSchema": {
         "type": "object",
         "description": "Groups of errors from log events, span events and error-status spans.",
@@ -742,7 +793,7 @@
               },
               "complete": {
                 "type": "boolean",
-                "description": "True only when every signal read has been observed and the requested window ends at or before the watermark."
+                "description": "True only when every signal read has been observed, the requested window ends at or before the watermark, and nothing sent in it was refused (not_recorded)."
               },
               "unobserved_signals": {
                 "type": "array",
@@ -769,6 +820,35 @@
                 },
                 "minItems": 1,
                 "description": "Observed signals this tool reads whose watermark is still behind the end of the requested window. Omitted when no observed signal lags."
+              },
+              "not_recorded": {
+                "type": "object",
+                "required": [
+                  "since",
+                  "until",
+                  "reason"
+                ],
+                "properties": {
+                  "since": {
+                    "type": "string",
+                    "pattern": "^(?:[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|02-(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)[Tt](?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]+)?(?:[Zz]|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$",
+                    "description": "When the first export was refused."
+                  },
+                  "until": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "pattern": "^(?:[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|02-(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)[Tt](?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]+)?(?:[Zz]|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$",
+                    "description": "When nami took an export again; null while it still refuses them."
+                  },
+                  "reason": {
+                    "type": "string",
+                    "description": "The limit that was reached and when it opens again."
+                  }
+                },
+                "description": "Telemetry this project sent and nami refused because a limit of this copy was reached, when it overlaps the window: it is missing from the answer. Omitted when nothing was refused.",
+                "additionalProperties": false
               },
               "examined": {
                 "type": [
@@ -873,6 +953,13 @@
           "groups"
         ],
         "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Group recent errors",
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
       }
     },
     {
@@ -975,13 +1062,6 @@
         },
         "additionalProperties": false
       },
-      "annotations": {
-        "title": "Check instrumentation coverage",
-        "readOnlyHint": true,
-        "idempotentHint": true,
-        "destructiveHint": false,
-        "openWorldHint": false
-      },
       "outputSchema": {
         "type": "object",
         "description": "Observed OTLP instrumentation coverage for one service and evidence completeness.",
@@ -1007,7 +1087,7 @@
               },
               "complete": {
                 "type": "boolean",
-                "description": "True only when every signal read has been observed and the requested window ends at or before the watermark."
+                "description": "True only when every signal read has been observed, the requested window ends at or before the watermark, and nothing sent in it was refused (not_recorded)."
               },
               "unobserved_signals": {
                 "type": "array",
@@ -1034,6 +1114,35 @@
                 },
                 "minItems": 1,
                 "description": "Observed signals this tool reads whose watermark is still behind the end of the requested window. Omitted when no observed signal lags."
+              },
+              "not_recorded": {
+                "type": "object",
+                "required": [
+                  "since",
+                  "until",
+                  "reason"
+                ],
+                "properties": {
+                  "since": {
+                    "type": "string",
+                    "pattern": "^(?:[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|02-(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)[Tt](?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]+)?(?:[Zz]|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$",
+                    "description": "When the first export was refused."
+                  },
+                  "until": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "pattern": "^(?:[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|02-(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)[Tt](?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]+)?(?:[Zz]|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$",
+                    "description": "When nami took an export again; null while it still refuses them."
+                  },
+                  "reason": {
+                    "type": "string",
+                    "description": "The limit that was reached and when it opens again."
+                  }
+                },
+                "description": "Telemetry this project sent and nami refused because a limit of this copy was reached, when it overlaps the window: it is missing from the answer. Omitted when nothing was refused.",
+                "additionalProperties": false
               },
               "examined": {
                 "type": [
@@ -1405,6 +1514,13 @@
           "coverage"
         ],
         "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Check instrumentation coverage",
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
       }
     },
     {
@@ -1498,13 +1614,6 @@
         ],
         "additionalProperties": false
       },
-      "annotations": {
-        "title": "Search log text",
-        "readOnlyHint": true,
-        "idempotentHint": true,
-        "destructiveHint": false,
-        "openWorldHint": false
-      },
       "outputSchema": {
         "type": "object",
         "description": "Log records containing the literal query.",
@@ -1530,7 +1639,7 @@
               },
               "complete": {
                 "type": "boolean",
-                "description": "True only when every signal read has been observed and the requested window ends at or before the watermark."
+                "description": "True only when every signal read has been observed, the requested window ends at or before the watermark, and nothing sent in it was refused (not_recorded)."
               },
               "unobserved_signals": {
                 "type": "array",
@@ -1557,6 +1666,35 @@
                 },
                 "minItems": 1,
                 "description": "Observed signals this tool reads whose watermark is still behind the end of the requested window. Omitted when no observed signal lags."
+              },
+              "not_recorded": {
+                "type": "object",
+                "required": [
+                  "since",
+                  "until",
+                  "reason"
+                ],
+                "properties": {
+                  "since": {
+                    "type": "string",
+                    "pattern": "^(?:[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|02-(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)[Tt](?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]+)?(?:[Zz]|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$",
+                    "description": "When the first export was refused."
+                  },
+                  "until": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "pattern": "^(?:[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|02-(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)[Tt](?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]+)?(?:[Zz]|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$",
+                    "description": "When nami took an export again; null while it still refuses them."
+                  },
+                  "reason": {
+                    "type": "string",
+                    "description": "The limit that was reached and when it opens again."
+                  }
+                },
+                "description": "Telemetry this project sent and nami refused because a limit of this copy was reached, when it overlaps the window: it is missing from the answer. Omitted when nothing was refused.",
+                "additionalProperties": false
               },
               "examined": {
                 "type": [
@@ -1654,6 +1792,13 @@
           "records"
         ],
         "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Search log text",
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
       }
     },
     {
@@ -1741,13 +1886,6 @@
         },
         "additionalProperties": false
       },
-      "annotations": {
-        "title": "Read one agent session",
-        "readOnlyHint": true,
-        "idempotentHint": true,
-        "destructiveHint": false,
-        "openWorldHint": false
-      },
       "outputSchema": {
         "type": "object",
         "description": "The requested session and evidence completeness.",
@@ -1773,7 +1911,7 @@
               },
               "complete": {
                 "type": "boolean",
-                "description": "True only when every signal read has been observed and the requested window ends at or before the watermark."
+                "description": "True only when every signal read has been observed, the requested window ends at or before the watermark, and nothing sent in it was refused (not_recorded)."
               },
               "unobserved_signals": {
                 "type": "array",
@@ -1800,6 +1938,35 @@
                 },
                 "minItems": 1,
                 "description": "Observed signals this tool reads whose watermark is still behind the end of the requested window. Omitted when no observed signal lags."
+              },
+              "not_recorded": {
+                "type": "object",
+                "required": [
+                  "since",
+                  "until",
+                  "reason"
+                ],
+                "properties": {
+                  "since": {
+                    "type": "string",
+                    "pattern": "^(?:[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|02-(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)[Tt](?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]+)?(?:[Zz]|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$",
+                    "description": "When the first export was refused."
+                  },
+                  "until": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "pattern": "^(?:[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|02-(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)[Tt](?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]+)?(?:[Zz]|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$",
+                    "description": "When nami took an export again; null while it still refuses them."
+                  },
+                  "reason": {
+                    "type": "string",
+                    "description": "The limit that was reached and when it opens again."
+                  }
+                },
+                "description": "Telemetry this project sent and nami refused because a limit of this copy was reached, when it overlaps the window: it is missing from the answer. Omitted when nothing was refused.",
+                "additionalProperties": false
               },
               "examined": {
                 "type": [
@@ -2203,6 +2370,13 @@
           "session"
         ],
         "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Read one agent session",
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
       }
     },
     {
@@ -2293,13 +2467,6 @@
         },
         "additionalProperties": false
       },
-      "annotations": {
-        "title": "List agent sessions",
-        "readOnlyHint": true,
-        "idempotentHint": true,
-        "destructiveHint": false,
-        "openWorldHint": false
-      },
       "outputSchema": {
         "type": "object",
         "description": "Claude Code log sessions and OpenTelemetry GenAI conversation span sessions with recorded activity in the window, most recent last_seen first.",
@@ -2325,7 +2492,7 @@
               },
               "complete": {
                 "type": "boolean",
-                "description": "True only when every signal read has been observed and the requested window ends at or before the watermark."
+                "description": "True only when every signal read has been observed, the requested window ends at or before the watermark, and nothing sent in it was refused (not_recorded)."
               },
               "unobserved_signals": {
                 "type": "array",
@@ -2352,6 +2519,35 @@
                 },
                 "minItems": 1,
                 "description": "Observed signals this tool reads whose watermark is still behind the end of the requested window. Omitted when no observed signal lags."
+              },
+              "not_recorded": {
+                "type": "object",
+                "required": [
+                  "since",
+                  "until",
+                  "reason"
+                ],
+                "properties": {
+                  "since": {
+                    "type": "string",
+                    "pattern": "^(?:[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|02-(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)[Tt](?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]+)?(?:[Zz]|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$",
+                    "description": "When the first export was refused."
+                  },
+                  "until": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "pattern": "^(?:[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|02-(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)[Tt](?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]+)?(?:[Zz]|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$",
+                    "description": "When nami took an export again; null while it still refuses them."
+                  },
+                  "reason": {
+                    "type": "string",
+                    "description": "The limit that was reached and when it opens again."
+                  }
+                },
+                "description": "Telemetry this project sent and nami refused because a limit of this copy was reached, when it overlaps the window: it is missing from the answer. Omitted when nothing was refused.",
+                "additionalProperties": false
               },
               "examined": {
                 "type": [
@@ -2539,6 +2735,13 @@
           "sessions"
         ],
         "additionalProperties": false
+      },
+      "annotations": {
+        "title": "List agent sessions",
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
       }
     },
     {
@@ -2623,13 +2826,6 @@
         },
         "additionalProperties": false
       },
-      "annotations": {
-        "title": "List telemetry sources",
-        "readOnlyHint": true,
-        "idempotentHint": true,
-        "destructiveHint": false,
-        "openWorldHint": false
-      },
       "outputSchema": {
         "type": "object",
         "description": "Recorded service and signal activity.",
@@ -2655,7 +2851,7 @@
               },
               "complete": {
                 "type": "boolean",
-                "description": "True only when every signal read has been observed and the requested window ends at or before the watermark."
+                "description": "True only when every signal read has been observed, the requested window ends at or before the watermark, and nothing sent in it was refused (not_recorded)."
               },
               "unobserved_signals": {
                 "type": "array",
@@ -2682,6 +2878,35 @@
                 },
                 "minItems": 1,
                 "description": "Observed signals this tool reads whose watermark is still behind the end of the requested window. Omitted when no observed signal lags."
+              },
+              "not_recorded": {
+                "type": "object",
+                "required": [
+                  "since",
+                  "until",
+                  "reason"
+                ],
+                "properties": {
+                  "since": {
+                    "type": "string",
+                    "pattern": "^(?:[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|02-(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)[Tt](?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]+)?(?:[Zz]|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$",
+                    "description": "When the first export was refused."
+                  },
+                  "until": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "pattern": "^(?:[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|02-(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)[Tt](?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]+)?(?:[Zz]|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$",
+                    "description": "When nami took an export again; null while it still refuses them."
+                  },
+                  "reason": {
+                    "type": "string",
+                    "description": "The limit that was reached and when it opens again."
+                  }
+                },
+                "description": "Telemetry this project sent and nami refused because a limit of this copy was reached, when it overlaps the window: it is missing from the answer. Omitted when nothing was refused.",
+                "additionalProperties": false
               },
               "examined": {
                 "type": [
@@ -2822,6 +3047,13 @@
           "services"
         ],
         "additionalProperties": false
+      },
+      "annotations": {
+        "title": "List telemetry sources",
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
       }
     },
     {
@@ -2919,13 +3151,6 @@
         ],
         "additionalProperties": false
       },
-      "annotations": {
-        "title": "Read one trace",
-        "readOnlyHint": true,
-        "idempotentHint": true,
-        "destructiveHint": false,
-        "openWorldHint": false
-      },
       "outputSchema": {
         "type": "object",
         "description": "The requested trace and evidence completeness.",
@@ -2951,7 +3176,7 @@
               },
               "complete": {
                 "type": "boolean",
-                "description": "True only when every signal read has been observed and the requested window ends at or before the watermark."
+                "description": "True only when every signal read has been observed, the requested window ends at or before the watermark, and nothing sent in it was refused (not_recorded)."
               },
               "unobserved_signals": {
                 "type": "array",
@@ -2978,6 +3203,35 @@
                 },
                 "minItems": 1,
                 "description": "Observed signals this tool reads whose watermark is still behind the end of the requested window. Omitted when no observed signal lags."
+              },
+              "not_recorded": {
+                "type": "object",
+                "required": [
+                  "since",
+                  "until",
+                  "reason"
+                ],
+                "properties": {
+                  "since": {
+                    "type": "string",
+                    "pattern": "^(?:[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|02-(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)[Tt](?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]+)?(?:[Zz]|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$",
+                    "description": "When the first export was refused."
+                  },
+                  "until": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "pattern": "^(?:[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|02-(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)[Tt](?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]+)?(?:[Zz]|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$",
+                    "description": "When nami took an export again; null while it still refuses them."
+                  },
+                  "reason": {
+                    "type": "string",
+                    "description": "The limit that was reached and when it opens again."
+                  }
+                },
+                "description": "Telemetry this project sent and nami refused because a limit of this copy was reached, when it overlaps the window: it is missing from the answer. Omitted when nothing was refused.",
+                "additionalProperties": false
               },
               "examined": {
                 "type": [
@@ -3813,6 +4067,13 @@
             "description": "Lossless JSON projection of an OpenTelemetry AnyValue attribute. Primitive variants are bare JSON values; object variants carry a `type` tag."
           }
         }
+      },
+      "annotations": {
+        "title": "Read one trace",
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
       }
     },
     {
@@ -3910,13 +4171,6 @@
         },
         "additionalProperties": false
       },
-      "annotations": {
-        "title": "Rank the slowest traces",
-        "readOnlyHint": true,
-        "idempotentHint": true,
-        "destructiveHint": false,
-        "openWorldHint": false
-      },
       "outputSchema": {
         "type": "object",
         "description": "Traces ranked by descending duration.",
@@ -3942,7 +4196,7 @@
               },
               "complete": {
                 "type": "boolean",
-                "description": "True only when every signal read has been observed and the requested window ends at or before the watermark."
+                "description": "True only when every signal read has been observed, the requested window ends at or before the watermark, and nothing sent in it was refused (not_recorded)."
               },
               "unobserved_signals": {
                 "type": "array",
@@ -3969,6 +4223,35 @@
                 },
                 "minItems": 1,
                 "description": "Observed signals this tool reads whose watermark is still behind the end of the requested window. Omitted when no observed signal lags."
+              },
+              "not_recorded": {
+                "type": "object",
+                "required": [
+                  "since",
+                  "until",
+                  "reason"
+                ],
+                "properties": {
+                  "since": {
+                    "type": "string",
+                    "pattern": "^(?:[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|02-(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)[Tt](?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]+)?(?:[Zz]|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$",
+                    "description": "When the first export was refused."
+                  },
+                  "until": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "pattern": "^(?:[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|02-(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)[Tt](?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]+)?(?:[Zz]|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$",
+                    "description": "When nami took an export again; null while it still refuses them."
+                  },
+                  "reason": {
+                    "type": "string",
+                    "description": "The limit that was reached and when it opens again."
+                  }
+                },
+                "description": "Telemetry this project sent and nami refused because a limit of this copy was reached, when it overlaps the window: it is missing from the answer. Omitted when nothing was refused.",
+                "additionalProperties": false
               },
               "examined": {
                 "type": [
@@ -4074,6 +4357,13 @@
           "traces"
         ],
         "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Rank the slowest traces",
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
       }
     }
   ],

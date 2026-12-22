@@ -40,10 +40,16 @@ internal sealed partial class DuckDbStore
         if (observations.Count is 0)
             return;
 
+        // Every data point is a record; the series it belongs to is counted with its bytes.
+        var catalog = Weigh(series, MetricSeriesRow.StoredBytes, static row => (row.ProjectId, row.ServiceName));
+        var weight = Weigh(observations, MetricObservationRow.StoredBytes, static row => (row.ProjectId, null), catalog.Bytes)
+            with
+        { Services = catalog.Services };
         await ExecuteWriteAsync(async (con, token) =>
         {
             await using var tx = await con.BeginTransactionAsync(token).ConfigureAwait(false);
             using var rollbackUninterrupted = WriterInterrupt.EndBeforeTheTransactionDoes();
+            var charge = Charge(con, tx, weight);
             var version = BeginWrite();
             // Series first: a point is only reachable through its series row, so writing the
             // point first would expose an unjoinable sample to a concurrent reader.
@@ -59,6 +65,7 @@ internal sealed partial class DuckDbStore
                 series.Select(static row => new ArrivingResource(row.ProjectId, row.ServiceName, row.ResourceJson)), token);
             await tx.CommitAsync(token).ConfigureAwait(false);
             CommitWrite(version, kept);
+            CommitCharge(charge);
         }, ct).ConfigureAwait(false);
     }
 

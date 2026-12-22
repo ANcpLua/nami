@@ -1,0 +1,497 @@
+using System.Globalization;
+using System.IO.Compression;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Grpc.Core;
+using Grpc.Net.Client;
+using Nami.EndToEndTests.SignIn;
+using Nami.Tests.Infrastructure;
+using RpcStatus = Google.Rpc.Status;
+
+namespace Nami.EndToEndTests.Hosted;
+
+/// <summary>
+///     The hosted mode (docs/specs/hosted.md) against the published host: a stranger's whole way from "Create a project" to
+///     an answer in a tool, and each refusal on it. What depends on time or on the inside of the store is in
+///     HostedProjectsTests.
+/// </summary>
+[TestClass]
+[TestCategory("EndToEnd")]
+public sealed partial class HostedTests(TestContext context)
+{
+    private const string Public = "https://nami.example";
+    private const string Privacy = "https://nami.example/privacy";
+
+    private string Directory => context.TestTempDirectory ?? throw new InvalidOperationException("Missing test temp directory");
+
+    private sealed record Project(string Id, string Read, string Send);
+
+    private async Task<(McpHarness Host, SignInSteps Steps)> StartAsync(params (string Name, string? Value)[] settings)
+    {
+        var environment = new Dictionary<string, string?>
+        {
+            ["NAMI_OTLP_AUTH_MODE"] = "ApiKey", ["NAMI_SIGN_IN"] = "on", ["NAMI_HOSTED"] = "on", ["NAMI_PRIVACY_URL"] = Privacy, ["NAMI_PUBLIC_URL"] = Public
+        };
+        foreach (var (name, value) in settings) environment[name] = value;
+        var host = await McpHarness.StartAsync(TestData.HostBinary, false, Directory, context.CancellationToken, OperatorKeys, OperatorRead, environment);
+        return (host, new SignInSteps(host, Public, context.CancellationToken));
+    }
+
+    // Not secrets: the operator's own project beside the strangers', which the harness connects with.
+    private const string OperatorRead = "fake-operator-read-key-0123456789abcdef";
+    private const string OperatorSend = "fake-operator-send-key-0123456789abcdef";
+    private const string OperatorKeys = $$"""{"operator":[{"key":"{{OperatorRead}}","roles":["read"]},{"key":"{{OperatorSend}}","roles":["ingest"]}]}""";
+
+    [GeneratedRegex("p_[0-9a-f]{24}")]
+    private static partial Regex Id();
+
+    [GeneratedRegex("nami_read_[\\w-]{43}")]
+    private static partial Regex ReadKey();
+
+    [GeneratedRegex("nami_send_[\\w-]{43}")]
+    private static partial Regex SendKey();
+
+    private static Task<Answered> FormAsync(SignInSteps steps, string answer, string key = "", string? from = Public, string? caller = null) =>
+        steps.SendAsync(HttpMethod.Post, "/project", new FormUrlEncodedContent([KeyValuePair.Create("answer", answer), KeyValuePair.Create("key", key)]),
+            ("Origin", from), ("X-Forwarded-For", caller));
+
+    private static Project Keys(Answered page)
+    {
+        Assert.AreEqual(HttpStatusCode.OK, page.Status, page.Body);
+        return new Project(Id().Match(page.Body).Value, ReadKey().Match(page.Body).Value, SendKey().Match(page.Body).Value);
+    }
+
+    private static async Task<Project> CreateAsync(SignInSteps steps) => Keys(await FormAsync(steps, "create"));
+
+    /// <summary>An export over the public port, as a program on somebody's computer sends it.</summary>
+    private static Task<Answered> SendAsync(SignInSteps steps, string key, string json, string signal = "logs", params (string Name, string? Value)[] headers) =>
+        steps.SendAsync(HttpMethod.Post, "/v1/" + signal, new StringContent(json, Encoding.UTF8, "application/json"), [("x-otlp-api-key", key), .. headers]);
+
+    private static async Task<Answered> SendPackedAsync(SignInSteps steps, string key, byte[] packed)
+    {
+        using var content = new ByteArrayContent(packed);
+        content.Headers.ContentType = new("application/json");
+        content.Headers.ContentEncoding.Add("gzip");
+        return await steps.SendAsync(HttpMethod.Post, "/v1/logs", content, ("x-otlp-api-key", key));
+    }
+
+    private static string Logs(int count, string body = "hello", string service = "claude-code", string session = "s-1") => new System.Text.Json.Nodes.JsonObject
+    {
+        ["resourceLogs"] = new System.Text.Json.Nodes.JsonArray(new System.Text.Json.Nodes.JsonObject
+        {
+            ["resource"] = new System.Text.Json.Nodes.JsonObject { ["attributes"] = new System.Text.Json.Nodes.JsonArray(OtlpData.Attribute("service.name", service)) },
+            ["scopeLogs"] = new System.Text.Json.Nodes.JsonArray(new System.Text.Json.Nodes.JsonObject
+            {
+                ["logRecords"] = new System.Text.Json.Nodes.JsonArray([.. Enumerable.Range(0, count).Select(index => new System.Text.Json.Nodes.JsonObject
+                {
+                    ["timeUnixNano"] = (TestData.Nanos(DateTimeOffset.UtcNow.AddSeconds(-1)) + (ulong)index).ToString(CultureInfo.InvariantCulture),
+                    ["body"] = new System.Text.Json.Nodes.JsonObject { ["stringValue"] = $"{body} {index}" },
+                    ["attributes"] = new System.Text.Json.Nodes.JsonArray(OtlpData.Attribute("session.id", session), OtlpData.Attribute("event.name", "tool_result"))
+                })])
+            })
+        })
+    }.ToJsonString();
+
+    private static string Call(string tool, string arguments) =>
+        $$$"""{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"{{{tool}}}","arguments":{{{arguments}}}}}""";
+
+    /// <summary>
+    ///     A tool's answer, with an access token or with the read key in the header: its structured content, or the refusal,
+    ///     which stands in its second text because an error has no structured content.
+    /// </summary>
+    private static async Task<JsonElement> ToolAsync(SignInSteps steps, string? token, string? key, string tool, string arguments = "{}")
+    {
+        var answer = await steps.McpAsync(token, Call(tool, arguments), key);
+        Assert.AreEqual(HttpStatusCode.OK, answer.Status, answer.Body);
+        var json = answer.Body.Split('\n').FirstOrDefault(static line => line.StartsWith("data:", StringComparison.Ordinal))?[5..] ?? answer.Body;
+        using var document = JsonDocument.Parse(json);
+        var result = document.RootElement.GetProperty("result");
+        if (result.TryGetProperty("structuredContent", out var content)) return content.Clone();
+        using var refusal = JsonDocument.Parse(result.GetProperty("content")[1].GetProperty("text").GetString()!);
+        return refusal.RootElement.Clone();
+    }
+
+    [TestMethod]
+    [Timeout(90000, CooperativeCancellation = true)]
+    public async Task Stranger_FromCreateAProject_ToAnAnswerInATool_AndToItsDeletion()
+    {
+        var (host, steps) = await StartAsync();
+        await using var _ = host;
+        using var __ = steps;
+
+        // Claude opens the page; the person learns what it is before they agree to anything.
+        var client = await steps.RegisterAsync();
+        var page = await steps.AskAsync(client);
+        Assert.AreEqual(HttpStatusCode.OK, page.Status, page.Body);
+        foreach (var said in (string[])["Create a project", "40,000 records or 100 MB a month", "for 14 days", "no email address", Privacy])
+            Assert.Contains(said, page.Body);
+
+        // "Create a project": both keys, once, and the settings with the right address and key in them.
+        var shown = await steps.DecideAsync(page.SealedRequest, "", "create");
+        var project = Keys(shown);
+        Assert.AreEqual("no-store", shown.Headers.CacheControl!.ToString());
+        Assert.Contains($"\"OTEL_EXPORTER_OTLP_ENDPOINT\": \"{Public}\"", WebUtility.HtmlDecode(shown.Body));
+        Assert.Contains($"\"OTEL_EXPORTER_OTLP_HEADERS\": \"x-otlp-api-key={project.Send}\"", WebUtility.HtmlDecode(shown.Body));
+
+        // The button under the keys takes the person back to Claude, which gets its tokens.
+        var code = (await steps.DecideAsync(shown.SealedRequest, project.Read)).Redirected["code"]!;
+        var tokens = (await steps.ExchangeAsync(client, code)).Json;
+        var (access, refresh) = (tokens.GetProperty("access_token").GetString()!, tokens.GetProperty("refresh_token").GetString()!);
+
+        // Their Claude Code sends over the public port, and Claude reads it.
+        Assert.AreEqual(HttpStatusCode.OK, (await SendAsync(steps, project.Send, Logs(3, "from their computer"))).Status);
+        var found = await ToolAsync(steps, access, null, "logs_search", """{"query":"from their computer"}""");
+        Assert.AreEqual(3, found.GetProperty("records").GetArrayLength());
+        Assert.IsFalse(found.GetProperty("freshness").TryGetProperty("not_recorded", out var _));
+
+        // Only the read key deletes, only from nami's own page.
+        Assert.AreEqual(HttpStatusCode.Forbidden, (await FormAsync(steps, "delete", project.Send)).Status);
+        Assert.AreEqual(HttpStatusCode.Forbidden, (await FormAsync(steps, "delete", project.Read, "https://evil.example")).Status);
+        Assert.AreEqual(HttpStatusCode.OK, (await steps.McpAsync(access)).Status);
+        var deleted = await FormAsync(steps, "delete", project.Read);
+        Assert.AreEqual(HttpStatusCode.OK, deleted.Status, deleted.Body);
+        Assert.Contains("The project is deleted", deleted.Body);
+        Assert.AreEqual(HttpStatusCode.Unauthorized, (await steps.McpAsync(access)).Status);
+        Assert.AreEqual(HttpStatusCode.Unauthorized, (await steps.McpAsync(null, key: project.Read)).Status);
+        Assert.AreEqual("invalid_grant", (await steps.RefreshAsync(client, refresh)).Error);
+        Assert.AreEqual(HttpStatusCode.Unauthorized, (await SendAsync(steps, project.Send, Logs(1))).Status);
+        Assert.AreEqual(HttpStatusCode.Forbidden, (await FormAsync(steps, "delete", project.Read)).Status);
+    }
+
+    [TestMethod]
+    [Timeout(60000, CooperativeCancellation = true)]
+    public async Task Stores_HoldNoKeyAndNoToken()
+    {
+        string[] secrets;
+        var (host, steps) = await StartAsync();
+        await using (host)
+        using (steps)
+        {
+            var project = await CreateAsync(steps);
+            var (_, access, refresh) = await steps.SignInAsync(project.Read);
+            Assert.AreEqual(HttpStatusCode.OK, (await SendAsync(steps, project.Send, Logs(1))).Status);
+            secrets = [project.Read, project.Send, access, refresh];
+        }
+
+        var files = System.IO.Directory.GetFiles(Directory, "nami.duckdb*");
+        Assert.IsGreaterThanOrEqualTo(2, files.Length, "The telemetry and the sign-ins.");
+        foreach (var file in files)
+        {
+            var bytes = Encoding.Latin1.GetString(await File.ReadAllBytesAsync(file, context.CancellationToken));
+            foreach (var secret in secrets) Assert.DoesNotContain(secret[^30..], bytes, file);
+        }
+    }
+
+    [TestMethod]
+    [Timeout(60000, CooperativeCancellation = true)]
+    public async Task Off_TheDefault_NobodyCreatesAProject_AndThePublicPortTakesNoTelemetry()
+    {
+        var (host, steps) = await StartAsync(("NAMI_HOSTED", null), ("NAMI_PRIVACY_URL", null));
+        await using var _ = host;
+        using var __ = steps;
+        Assert.AreEqual(HttpStatusCode.NotFound, (await steps.GetAsync("/project")).Status);
+        Assert.AreEqual(HttpStatusCode.NotFound, (await FormAsync(steps, "create")).Status);
+        Assert.AreEqual(HttpStatusCode.NotFound, (await steps.GetAsync("/")).Status);
+        Assert.AreEqual(HttpStatusCode.NotFound, (await SendAsync(steps, OperatorSend, Logs(1))).Status);
+        var page = await steps.AskAsync(await steps.RegisterAsync());
+        Assert.DoesNotContain("Create a project", page.Body);
+        var made = await steps.DecideAsync(page.SealedRequest, "", "create");
+        Assert.AreEqual("access_denied", made.Redirected["error"], "An answer this copy does not offer is no yes.");
+    }
+
+    [TestMethod]
+    [Timeout(60000, CooperativeCancellation = true)]
+    [DataRow("NAMI_HOSTED", "yes", "NAMI_HOSTED must be on or off")]
+    [DataRow("NAMI_SIGN_IN", "off", "needs NAMI_SIGN_IN=on")]
+    [DataRow("NAMI_PRIVACY_URL", null, "needs NAMI_PRIVACY_URL")]
+    [DataRow("NAMI_PRIVACY_URL", "http://nami.example/privacy", "needs NAMI_PRIVACY_URL")]
+    [DataRow("NAMI_OTLP_AUTH_MODE", "Unsecured", "NAMI_OTLP_AUTH_MODE")]
+    [DataRow("NAMI_RETENTION_DAYS", "0", "needs NAMI_RETENTION_DAYS above 0")]
+    public async Task Start_WithoutWhatTheModeNeeds_IsRefusedWithTheReason(string name, string? value, string reason)
+    {
+        var failure = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => StartAsync((name, value)));
+        Assert.Contains(reason, failure.Message);
+    }
+
+    [TestMethod]
+    [Timeout(90000, CooperativeCancellation = true)]
+    public async Task Month_WhenItIsUsedUp_ExportsAreRefusedOverEveryWay_AndEveryAnswerSaysWhatIsMissing()
+    {
+        var (host, steps) = await StartAsync(("NAMI_HOSTED_PROJECT_RECORDS", "10"));
+        await using var _ = host;
+        using var __ = steps;
+        var (full, other) = (await CreateAsync(steps), await CreateAsync(steps));
+        Assert.AreEqual(HttpStatusCode.OK, (await SendAsync(steps, full.Send, Logs(10))).Status);
+
+        // Refused for good, in words, in the encoding of the request, over the public port, the engine's own and gRPC.
+        var refused = await SendAsync(steps, full.Send, Logs(1));
+        Assert.AreEqual(HttpStatusCode.Forbidden, refused.Status);
+        Assert.IsNull(refused.Headers.RetryAfter);
+        Assert.Contains("reached its limit for the month, 10 records or 100 MB", refused.Json.GetProperty("message").GetString()!);
+        using (var direct = await host.SendJsonAsync("logs", Logs(1), context.CancellationToken, full.Send))
+            Assert.AreEqual(HttpStatusCode.Forbidden, direct.StatusCode);
+        using (var body = new ByteArrayContent([]))
+        {
+            body.Headers.ContentType = new("application/x-protobuf");
+            using var request = new HttpRequestMessage(HttpMethod.Post, $"http://127.0.0.1:{host.HttpPort}/v1/logs");
+            request.Content = body;
+            request.Headers.Add("x-otlp-api-key", full.Send);
+            using var binary = await host.Http.SendAsync(request, context.CancellationToken);
+            Assert.AreEqual(HttpStatusCode.Forbidden, binary.StatusCode);
+            Assert.Contains("limit for the month", RpcStatus.Parser.ParseFrom(await binary.Content.ReadAsByteArrayAsync(context.CancellationToken)).Message);
+        }
+
+        using (var channel = GrpcChannel.ForAddress($"http://127.0.0.1:{host.GrpcPort}"))
+        {
+            var bytes = Marshallers.Create(static (byte[] value) => value, static value => value);
+            var export = new Method<byte[], byte[]>(MethodType.Unary, "opentelemetry.proto.collector.logs.v1.LogsService", "Export", bytes, bytes);
+            using var call = channel.CreateCallInvoker().AsyncUnaryCall(export, null,
+                new CallOptions(new Metadata { { "x-otlp-api-key", full.Send } }, cancellationToken: context.CancellationToken), []);
+            var failure = await Assert.ThrowsExactlyAsync<RpcException>(() => call.ResponseAsync);
+            Assert.AreEqual(StatusCode.ResourceExhausted, failure.StatusCode);
+        }
+
+        // An empty answer would otherwise read as "nothing happened".
+        foreach (var tool in (string[])["sources_status", "errors_recent", "logs_search", "sessions_search", "traces_slowest", "changes_recent", "conventions_check"])
+        {
+            var freshness = (await ToolAsync(steps, null, full.Read, tool, tool == "logs_search" ? """{"query":"hello"}""" : "{}")).GetProperty("freshness");
+            Assert.IsFalse(freshness.GetProperty("complete").GetBoolean(), tool);
+            Assert.Contains("limit for the month", freshness.GetProperty("not_recorded").GetProperty("reason").GetString()!, tool);
+            Assert.AreEqual(JsonValueKind.Null, freshness.GetProperty("not_recorded").GetProperty("until").ValueKind, tool);
+        }
+
+        foreach (var (tool, arguments) in ((string, string)[])[("errors_recent", "{}"), ("instrumentation_status", """{"service":"claude-code"}"""), ("conventions_check", "{}")])
+            Assert.Contains("INCOMPLETE: nami refused this project", (await steps.McpAsync(null, Call(tool, arguments), full.Read)).Body, tool);
+        Assert.AreEqual(HttpStatusCode.OK, (await SendAsync(steps, other.Send, Logs(1))).Status, "Another project goes on.");
+        Assert.AreEqual(HttpStatusCode.OK, (await SendAsync(steps, OperatorSend, Logs(20))).Status, "The operator's own project has no monthly limit.");
+    }
+
+    [TestMethod]
+    [Timeout(90000, CooperativeCancellation = true)]
+    public async Task Projects_NeverSeeEachOther_WhateverACallerSends()
+    {
+        var (host, steps) = await StartAsync();
+        await using var _ = host;
+        using var __ = steps;
+        var (alpha, beta) = (await CreateAsync(steps), await CreateAsync(steps));
+        const string Mark = "only-alpha-knows";
+        // Alpha's telemetry, with the names and ids beta will ask for. Beta sent telemetry of its own under the same service.
+        var start = TestData.Nanos(DateTimeOffset.UtcNow.AddSeconds(-5));
+        Assert.AreEqual(HttpStatusCode.OK, (await SendAsync(steps, alpha.Send, Logs(3, Mark, session: "shared-session"))).Status);
+        Assert.AreEqual(HttpStatusCode.OK, (await SendAsync(steps, alpha.Send, OtlpData.Traces(start, 2, project: alpha.Id, service: "claude-code", operation: Mark, error: true, exceptionEvent: true), "traces")).Status);
+        Assert.AreEqual(HttpStatusCode.OK, (await SendAsync(steps, alpha.Send, OtlpData.Metrics(start, alpha.Id, Mark), "metrics")).Status);
+        Assert.AreEqual(HttpStatusCode.OK, (await SendAsync(steps, beta.Send, Logs(1, "beta's own"))).Status);
+        var alphas = await ToolAsync(steps, null, alpha.Read, "logs_search", """{"query":"only","max_bytes":1024}""");
+        Assert.Contains(Mark, alphas.GetRawText());
+        var snapshot = alphas.GetProperty("snapshot_id").GetString();
+        var trace = 1.ToString("x32", CultureInfo.InvariantCulture);
+        Assert.Contains(Mark, (await ToolAsync(steps, null, alpha.Read, "traces_get", $$"""{"trace_id":"{{trace}}"}""")).GetRawText());
+
+        var (_, token, _) = await steps.SignInAsync(beta.Read);
+        foreach (var (tool, arguments) in ((string, string)[])[
+                     ("sources_status", ""), ("errors_recent", ""), ("traces_slowest", ""), ("changes_recent", ""), ("conventions_check", ""), ("sessions_search", ""),
+                     ("logs_search", "\"query\":\"only\""), ("sessions_get", "\"session_id\":\"shared-session\""), ("traces_get", $"\"trace_id\":\"{trace}\""),
+                     ("instrumentation_status", "\"service\":\"claude-code\""), ("sources_status", $"\"service\":\"{Mark}\""),
+                     ("sources_status", "\"attributes\":[{\"key\":\"session.id\",\"value\":\"shared-session\"}]")])
+        {
+            foreach (var more in (string[])["", $"\"snapshot_id\":\"{snapshot}\""])
+            {
+                var asked = "{" + string.Join(',', new[] { arguments, more }.Where(static part => part.Length > 0)) + "}";
+                foreach (var answer in (JsonElement[])[await ToolAsync(steps, token, null, tool, asked), await ToolAsync(steps, null, beta.Read, tool, asked)])
+                {
+                    // A name beta itself asked for comes back in the refusal; nothing else of alpha's does.
+                    var text = answer.GetRawText();
+                    if (arguments.Contains(Mark, StringComparison.Ordinal)) Assert.AreEqual("not_found", answer.GetProperty("code").GetString(), text);
+                    else Assert.DoesNotContain(Mark, text, tool);
+                    if (more.Length > 0) Assert.AreEqual("not_found", answer.GetProperty("code").GetString(), "Alpha's snapshot is none of beta's.");
+                }
+            }
+        }
+
+        // Naming the other project, or bringing what only the inside knows of it, opens nothing.
+        using (var named = new HttpRequestMessage(HttpMethod.Post, $"http://127.0.0.1:{host.OtlpPort}/v1/logs"))
+        {
+            named.Content = new StringContent(Logs(1), Encoding.UTF8, "application/json");
+            named.Headers.Add("x-otlp-api-key", beta.Send);
+            named.Headers.Add("x-nami-project", "operator");
+            using var refused = await host.Http.SendAsync(named, context.CancellationToken);
+            Assert.AreEqual(HttpStatusCode.BadRequest, refused.StatusCode);
+        }
+
+        var hash = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(alpha.Read)));
+        foreach (var key in (string[])[hash, "hosted:" + hash, alpha.Read[..^1], alpha.Read + "x", alpha.Send, "", new string('x', 5000)])
+            Assert.AreNotEqual(HttpStatusCode.OK, (await steps.McpAsync(null, key: key)).Status, key.Length > 80 ? "a long key" : key);
+        foreach (var key in (string[])[hash, alpha.Read, "", token])
+            Assert.AreNotEqual(HttpStatusCode.OK, (await SendAsync(steps, key, Logs(1))).Status);
+
+        // The key says whose telemetry it is; a resource that names another project is refused and stored nowhere.
+        foreach (var claimed in (string[])[alpha.Id, "operator", "default", "nami"])
+            Assert.AreEqual(HttpStatusCode.BadRequest, (await SendAsync(steps, beta.Send, OtlpData.Logs(start, "claims to be another's", project: claimed))).Status, claimed);
+        foreach (var key in (string[])[alpha.Read, beta.Read, OperatorRead])
+            Assert.AreEqual(0, (await ToolAsync(steps, null, key, "logs_search", """{"query":"claims to be"}""")).GetProperty("records").GetArrayLength());
+    }
+
+    [TestMethod]
+    [Timeout(60000, CooperativeCancellation = true)]
+    public async Task Creation_InBulk_EndsForOneCallerAndForEverybody()
+    {
+        var (host, steps) = await StartAsync(("NAMI_HOSTED_PROJECTS_PER_DAY", "7"));
+        await using var _ = host;
+        using var __ = steps;
+        for (var made = 0; made < 5; made++) Keys(await FormAsync(steps, "create", caller: "203.0.113.7"));
+        var enough = await FormAsync(steps, "create", caller: "203.0.113.7");
+        Assert.AreEqual(HttpStatusCode.TooManyRequests, enough.Status);
+        Assert.Contains("as many projects as nami makes for one person in a day", enough.Body);
+        Assert.IsGreaterThan(TimeSpan.FromHours(23), enough.Headers.RetryAfter!.Delta!.Value);
+
+        // The consent page counts the same; other callers go on until the copy has made its day's number.
+        var page = await steps.AskAsync(await steps.RegisterAsync());
+        Assert.AreEqual(HttpStatusCode.TooManyRequests, (await steps.DecideAsync(page.SealedRequest, "", "create", headers: ("X-Forwarded-For", "203.0.113.7"))).Status);
+        Keys(await FormAsync(steps, "create", caller: "203.0.113.8"));
+        Keys(await steps.DecideAsync(page.SealedRequest, "", "create", headers: ("X-Forwarded-For", "203.0.113.9")));
+        var closed = await FormAsync(steps, "create", caller: "203.0.113.10");
+        Assert.AreEqual(HttpStatusCode.ServiceUnavailable, closed.Status);
+        Assert.Contains("made as many projects as it does in a day", closed.Body);
+    }
+
+    [TestMethod]
+    [Timeout(60000, CooperativeCancellation = true)]
+    public async Task Creation_ManyAtOnceFromOneCaller_MakesFive()
+    {
+        var (host, steps) = await StartAsync();
+        await using var _ = host;
+        using var __ = steps;
+        var asked = await Task.WhenAll(Enumerable.Range(0, 20).Select(_ => FormAsync(steps, "create", caller: "203.0.113.7")));
+        Assert.HasCount(5, asked.Where(static answer => answer.Status == HttpStatusCode.OK));
+        Assert.HasCount(15, asked.Where(static answer => answer.Status == HttpStatusCode.TooManyRequests));
+    }
+
+    [TestMethod]
+    [Timeout(90000, CooperativeCancellation = true)]
+    public async Task Exports_AreCountedByWhatTheyUnpackTo()
+    {
+        var (host, steps) = await StartAsync();
+        await using var _ = host;
+        using var __ = steps;
+        var project = await CreateAsync(steps);
+        using var packed = new MemoryStream();
+        // Three megabytes of a field nobody reads: nothing is stored, but it has to be unpacked and read each time.
+        await using (var gzip = new GZipStream(packed, CompressionLevel.Fastest, true))
+            await gzip.WriteAsync(Encoding.UTF8.GetBytes("{\"unknown\":\"" + new string('x', 3 * 1024 * 1024) + "\"}"), context.CancellationToken);
+        Answered answer;
+        var sent = 0;
+        do
+        {
+            answer = await SendPackedAsync(steps, project.Send, packed.ToArray());
+            Assert.IsLessThan(40, ++sent, "1,200 units are 24 exports of 49.");
+        } while (answer.Status != HttpStatusCode.TooManyRequests);
+
+        Assert.IsNotNull(answer.Headers.RetryAfter);
+        Assert.Contains("more exports than nami takes from one project", answer.Body);
+    }
+
+    [TestMethod]
+    [Timeout(90000, CooperativeCancellation = true)]
+    public async Task Answers_InADay_HaveALimitForTheWholeCopy()
+    {
+        var (host, steps) = await StartAsync(("NAMI_HOSTED_ANSWER_MB_PER_DAY", "1"));
+        await using var _ = host;
+        using var __ = steps;
+        var project = await CreateAsync(steps);
+        Assert.AreEqual(HttpStatusCode.OK, (await SendAsync(steps, project.Send, Logs(100, new string('x', 3000)))).Status);
+        var calls = 0;
+        JsonElement answer;
+        do
+        {
+            answer = await ToolAsync(steps, null, project.Read, "logs_search", """{"query":"xxx","max_bytes":49152}""");
+            Assert.IsLessThan(20, ++calls, "A megabyte is eleven such answers, each sent as text and as structure.");
+        } while (!answer.TryGetProperty("code", out var _));
+
+        Assert.AreEqual("limit_reached", answer.GetProperty("code").GetString());
+        Assert.IsTrue(answer.GetProperty("retryable").GetBoolean());
+        Assert.Contains("answered as much as it does in a day. Try again in", answer.GetProperty("message").GetString()!);
+        Assert.AreEqual(HttpStatusCode.OK, (await SendAsync(steps, project.Send, Logs(1))).Status, "Telemetry goes on being taken.");
+    }
+
+    [TestMethod]
+    [Timeout(90000, CooperativeCancellation = true)]
+    public async Task Intake_RefusesWhatIsNoExport_AndASlowSenderHoldsUpNobody()
+    {
+        var (host, steps) = await StartAsync();
+        await using var _ = host;
+        using var __ = steps;
+        var (slow, quick) = (await CreateAsync(steps), await CreateAsync(steps));
+        Assert.AreEqual(HttpStatusCode.MethodNotAllowed, (await steps.GetAsync("/v1/logs")).Status);
+        Assert.AreEqual(HttpStatusCode.NotFound, (await SendAsync(steps, quick.Send, "{}", "profiles")).Status);
+        Assert.AreEqual(HttpStatusCode.Unauthorized, (await SendAsync(steps, "nami_send_unknown", Logs(1))).Status);
+        Assert.AreEqual(HttpStatusCode.Forbidden, (await SendAsync(steps, quick.Read, Logs(1))).Status);
+        Assert.AreEqual(HttpStatusCode.BadRequest, (await SendAsync(steps, quick.Send, "no json")).Status);
+        Assert.AreEqual(HttpStatusCode.Forbidden, (await SendAsync(steps, quick.Send, Logs(1), headers: ("Origin", "https://evil.example"))).Status);
+        var long_ = await SendAsync(steps, quick.Send, new string(' ', 4 * 1024 * 1024 + 1));
+        Assert.AreEqual(HttpStatusCode.RequestEntityTooLarge, long_.Status);
+        Assert.Contains("at most 4194304 bytes", long_.Json.GetProperty("message").GetString()!);
+
+        // Compressed as exporters send it.
+        using (var packed = new MemoryStream())
+        {
+            await using (var gzip = new GZipStream(packed, CompressionLevel.Fastest, true)) await gzip.WriteAsync(Encoding.UTF8.GetBytes(Logs(2, "packed")), context.CancellationToken);
+            Assert.AreEqual(HttpStatusCode.OK, (await SendPackedAsync(steps, quick.Send, packed.ToArray())).Status);
+            Assert.AreEqual(2, (await ToolAsync(steps, null, quick.Read, "logs_search", """{"query":"packed"}""")).GetProperty("records").GetArrayLength());
+        }
+
+        // Eight exports whose bodies never come, each declaring the most: the engine would give its one place to the first.
+        var held = new List<TcpClient>();
+        try
+        {
+            for (var sender = 0; sender < 8; sender++) await StallAsync();
+            // A probe that comes before all eight have taken their places takes one itself; one more sender then fills it.
+            Answered ninth;
+            while ((ninth = await SendAsync(steps, slow.Send, Logs(1))).Status == HttpStatusCode.OK) await StallAsync();
+            Assert.AreEqual(HttpStatusCode.ServiceUnavailable, ninth.Status, "Their own sender has to wait.");
+            Assert.AreEqual(TimeSpan.FromSeconds(1), ninth.Headers.RetryAfter!.Delta);
+            var started = System.Diagnostics.Stopwatch.GetTimestamp();
+            Assert.AreEqual(HttpStatusCode.OK, (await SendAsync(steps, quick.Send, Logs(1))).Status);
+            Assert.IsLessThan(TimeSpan.FromSeconds(4), System.Diagnostics.Stopwatch.GetElapsedTime(started), "Nobody else does.");
+        }
+        finally
+        {
+            foreach (var connection in held) connection.Dispose();
+        }
+
+        async Task StallAsync()
+        {
+            var connection = new TcpClient();
+            held.Add(connection);
+            await connection.ConnectAsync(IPAddress.Loopback, host.HttpPort, context.CancellationToken);
+            await connection.GetStream().WriteAsync(Encoding.ASCII.GetBytes(
+                $"POST /v1/logs HTTP/1.1\r\nHost: nami.example\r\nContent-Type: application/json\r\nx-otlp-api-key: {slow.Send}\r\nContent-Length: 4194304\r\n\r\n{{"), context.CancellationToken);
+            await Task.Delay(20, context.CancellationToken);
+        }
+    }
+
+    [TestMethod]
+    [Timeout(90000, CooperativeCancellation = true)]
+    public async Task Questions_AllAtOnce_AreAnsweredInTurn_AndTooManyAreToldSo()
+    {
+        var (host, steps) = await StartAsync();
+        await using var _ = host;
+        using var __ = steps;
+        var (loud, quiet) = (await CreateAsync(steps), await CreateAsync(steps));
+        for (var batch = 0; batch < 5; batch++)
+            Assert.AreEqual(HttpStatusCode.OK, (await SendAsync(steps, loud.Send, Logs(1000, "row " + batch, session: "s-" + batch))).Status);
+        var asked = Enumerable.Range(0, 24).Select(_ => ToolAsync(steps, null, loud.Read, "sessions_search", """{"since":"-1h"}""")).ToArray();
+        var other = await ToolAsync(steps, null, quiet.Read, "sources_status");
+        Assert.IsFalse(other.TryGetProperty("code", out var _), other.GetRawText());
+        var answered = 0;
+        foreach (var answer in await Task.WhenAll(asked))
+        {
+            if (!answer.TryGetProperty("code", out var code)) answered++;
+            else Assert.IsTrue(code.GetString() is "limit_reached" or "collector_unavailable" && answer.GetProperty("retryable").GetBoolean(), answer.GetRawText());
+        }
+
+        Assert.IsGreaterThanOrEqualTo(8, answered, "Eight of one project are answered or wait.");
+    }
+}

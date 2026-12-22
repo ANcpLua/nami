@@ -17,7 +17,7 @@
   "suites": {
     "Unit": 117,
     "Integration": 1093,
-    "EndToEnd": 188
+    "EndToEnd": 205
   },
   "lanes": {
     "live-nami": 1

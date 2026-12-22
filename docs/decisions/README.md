@@ -51,5 +51,7 @@ The chosen option and the reason in one or two sentences.
 | --- | --- | --- |
 | [0001](0001-remote-connector-and-who-pays.md) | nami reaches Claude as a remote connector; each user runs their own copy by default | accepted |
 | [0002](0002-sign-in-is-built-into-nami.md) | Sign-in is built into nami; no identity vendor | accepted |
-| [0003](0003-the-listing-is-a-capped-hosted-service.md) | nami is listed in Claude's directory through one capped hosted service | accepted |
+| [0003](0003-the-listing-is-a-capped-hosted-service.md) | nami is listed in Claude's directory through one capped hosted service | superseded by 0006 |
 | [0004](0004-nami-serves-claude-only.md) | nami serves Claude only; how deep it goes into Claude is the agents' call | accepted |
+| [0005](0005-every-answer-says-how-old-its-conventions-are.md) | The conventions change under nami, so every judgement says how old it is | accepted |
+| [0006](0006-a-hosted-project-is-its-two-keys.md) | On the hosted nami a project is its two keys: no accounts and no paid plan | accepted |

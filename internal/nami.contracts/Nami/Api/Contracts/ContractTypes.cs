@@ -37,6 +37,7 @@ public static class ContractTypes
         _ when type == typeof(global::Nami.Api.Contracts.Common.EntityRef) => "Common.EntityRef",
         _ when type == typeof(global::Nami.Api.Contracts.Common.Freshness) => "Common.Freshness",
         _ when type == typeof(global::Nami.Api.Contracts.Common.InstrumentationScope) => "Common.InstrumentationScope",
+        _ when type == typeof(global::Nami.Api.Contracts.Common.NotRecorded) => "Common.NotRecorded",
         _ when type == typeof(global::Nami.Api.Contracts.Common.ScopeOmission) => "Common.ScopeOmission",
         _ when type == typeof(global::Nami.Api.Contracts.Common.ToolError) => "Common.ToolError",
         _ when type == typeof(global::Nami.Api.Contracts.Common.ToolReadInput) => "Common.ToolReadInput",
@@ -44,8 +45,12 @@ public static class ContractTypes
         _ when type == typeof(global::Nami.Api.Contracts.Engine.EngineCall) => "Engine.EngineCall",
         _ when type == typeof(global::Nami.Api.Contracts.Engine.EngineCancel) => "Engine.EngineCancel",
         _ when type == typeof(global::Nami.Api.Contracts.Engine.EngineCommand) => "Engine.EngineCommand",
+        _ when type == typeof(global::Nami.Api.Contracts.Engine.EngineCreateProject) => "Engine.EngineCreateProject",
+        _ when type == typeof(global::Nami.Api.Contracts.Engine.EngineDeleteProject) => "Engine.EngineDeleteProject",
+        _ when type == typeof(global::Nami.Api.Contracts.Engine.EngineFindProject) => "Engine.EngineFindProject",
         _ when type == typeof(global::Nami.Api.Contracts.Engine.EngineHealth) => "Engine.EngineHealth",
         _ when type == typeof(global::Nami.Api.Contracts.Engine.EngineLimits) => "Engine.EngineLimits",
+        _ when type == typeof(global::Nami.Api.Contracts.Engine.EngineProject) => "Engine.EngineProject",
         _ when type == typeof(global::Nami.Api.Contracts.Engine.EngineResponse) => "Engine.EngineResponse",
         _ when type == typeof(global::Nami.Api.Contracts.Health.HealthCheckEntry) => "Health.HealthCheckEntry",
         _ when type == typeof(global::Nami.Api.Contracts.Health.HealthReport) => "Health.HealthReport",
@@ -146,6 +151,7 @@ public static class ContractTypes
         "Common.EntityRef" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Common.EntityRef))!,
         "Common.Freshness" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Common.Freshness))!,
         "Common.InstrumentationScope" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Common.InstrumentationScope))!,
+        "Common.NotRecorded" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Common.NotRecorded))!,
         "Common.ScopeOmission" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Common.ScopeOmission))!,
         "Common.ToolError" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Common.ToolError))!,
         "Common.ToolReadInput" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Common.ToolReadInput))!,
@@ -153,8 +159,12 @@ public static class ContractTypes
         "Engine.EngineCall" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Engine.EngineCall))!,
         "Engine.EngineCancel" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Engine.EngineCancel))!,
         "Engine.EngineCommand" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Engine.EngineCommand))!,
+        "Engine.EngineCreateProject" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Engine.EngineCreateProject))!,
+        "Engine.EngineDeleteProject" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Engine.EngineDeleteProject))!,
+        "Engine.EngineFindProject" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Engine.EngineFindProject))!,
         "Engine.EngineHealth" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Engine.EngineHealth))!,
         "Engine.EngineLimits" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Engine.EngineLimits))!,
+        "Engine.EngineProject" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Engine.EngineProject))!,
         "Engine.EngineResponse" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Engine.EngineResponse))!,
         "Health.HealthCheckEntry" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Health.HealthCheckEntry))!,
         "Health.HealthReport" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Health.HealthReport))!,
@@ -257,6 +267,7 @@ public static class ContractTypes
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Common.EntityRef))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Common.Freshness))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Common.InstrumentationScope))]
+[JsonSerializable(typeof(global::Nami.Api.Contracts.Common.NotRecorded))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Common.ScopeOmission))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Common.ToolError))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Common.ToolReadInput))]
@@ -264,8 +275,12 @@ public static class ContractTypes
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Engine.EngineCall))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Engine.EngineCancel))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Engine.EngineCommand))]
+[JsonSerializable(typeof(global::Nami.Api.Contracts.Engine.EngineCreateProject))]
+[JsonSerializable(typeof(global::Nami.Api.Contracts.Engine.EngineDeleteProject))]
+[JsonSerializable(typeof(global::Nami.Api.Contracts.Engine.EngineFindProject))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Engine.EngineHealth))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Engine.EngineLimits))]
+[JsonSerializable(typeof(global::Nami.Api.Contracts.Engine.EngineProject))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Engine.EngineResponse))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Health.HealthCheckEntry))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Health.HealthReport))]

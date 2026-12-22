@@ -84,6 +84,10 @@ internal static class ToolDispatcher
         ArgumentOutOfRangeException => Error("invalid_argument", "Timestamp is outside its supported range.", "since"),
         // A retained value nested past the JSON readers' depth, stored before ingest bounded nesting, cannot be
         // rendered; the read is refused instead of failing the engine call.
+        // The database's limit or the collector's (DOTNET_GCHeapHardLimit): this answer alone failed, and nami goes on.
+        QuestionTooLargeException or OutOfMemoryException => Error("limit_reached",
+            "The question reads more than nami holds in memory for one.",
+            hint: "Ask for a shorter window, one service or fewer filters."),
         JsonException => Error("data_unavailable", "A retained record is nested too deeply to render."),
         _ => null
     };
@@ -526,7 +530,7 @@ internal sealed class NamiToolService(INamiStore store)
 
             ToolRunResult PageResult(SnapshotHandle snapshot, ToolRows rows, ToolWindow window, int? matched = null) =>
                 ToolPaginator.Page(name, outputSchema, snapshot.Id, snapshot.Signals, input, rows, fields, maxBytes,
-                    window, matched);
+                    window, matched, store.Projects?.Find(projectId)?.Row);
 
             ToolRunResult PageWithWindow(SnapshotHandle snapshot, Func<ToolWindow, ToolRows> run)
             {

@@ -61,6 +61,7 @@ public sealed class DuckDbInsertGenerator : IIncrementalGenerator
         string? onConflict = null;
         var derived = false;
         var bootstrap = false;
+        var hosted = false;
         var arrowEligible = false;
         var indexes = "";
         var uniqueIndexes = "";
@@ -81,6 +82,9 @@ public sealed class DuckDbInsertGenerator : IIncrementalGenerator
                     break;
                 case "Bootstrap":
                     bootstrap = named.Value.Value is true;
+                    break;
+                case "Hosted":
+                    hosted = named.Value.Value is true;
                     break;
                 case "ArrowEligible":
                     arrowEligible = named.Value.Value is true;
@@ -125,6 +129,7 @@ public sealed class DuckDbInsertGenerator : IIncrementalGenerator
             onConflict,
             derived,
             bootstrap,
+            hosted,
             arrowEligible,
             columns.ToArray().ToEquatableArray(),
             ParseIndexSpecs(tableName, indexes, columns, false)
@@ -395,6 +400,7 @@ internal readonly record struct DuckDbTableInfo(
     string? OnConflict,
     bool Derived,
     bool Bootstrap,
+    bool Hosted,
     bool ArrowEligible,
     EquatableArray<DuckDbColumnInfo> Columns,
     EquatableArray<DuckDbIndexInfo> Indexes,

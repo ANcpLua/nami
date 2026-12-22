@@ -130,6 +130,22 @@ These connect through a sign-in instead of a header. Set `NAMI_SIGN_IN=on`, rede
 
 Not tried yet (2026-12-22): this path on Railway, and from Claude on the web or in the desktop app. What was tried is Claude Code against a local copy, and the whole path in the end-to-end tests ([specs/sign-in.md](specs/sign-in.md)). Claude Code can sign in this way too: leave out `--header` and run `claude mcp login nami`; `claude mcp logout nami` ends that sign-in.
 
+## A copy for strangers
+
+`NAMI_HOSTED=on` lets people without a key create a project of their own on your copy: [specs/hosted.md](specs/hosted.md)
+has the settings, the limits and what is kept. It also needs `NAMI_OTLP_AUTH_MODE=ApiKey`,
+`NAMI_SIGN_IN=on`, `NAMI_PRIVACY_URL`, and a volume; OTLP/HTTP then arrives at `/v1/traces`, `/v1/logs` and `/v1/metrics` of
+`https://<your-nami-domain>`, on the one port the domain leads to. Before you open such a copy:
+
+- Give it a replica limit of 1 GB of memory and 1 vCPU (service settings, Deploy, Replica Limits). nami keeps below them by
+  itself; they are the second line.
+- Switch on Serverless if a first request after a quiet time may wait: Railway stops a service 5 to 10 minutes after it last
+  sent anything, and the docs say the first request afterwards may be answered `502`
+  ([Serverless](https://docs.railway.com/deployments/serverless), read 2026-12-22). They do not say what a sleeping
+  service with a volume costs.
+- The hard usage limit stops every service of the workspace, not this one alone. A workspace of its own keeps the others out
+  of it.
+
 ## CLI / IaC deployment reference
 
 The repository includes an IaC partial at [`.railway/railway.ts`](../.railway/railway.ts) configured to build [`src/nami/Dockerfile`](../src/nami/Dockerfile) from GitHub (`ANcpLua/nami`) with `/data`, `PORT=5100`, `NAMI_BIND_ADDRESS="::"`, `RAILWAY_RUN_UID="0"`, `overlapSeconds: 0`, and `drainingSeconds: 60` (note that `.railway/railway.ts` currently pins `region: "europe-west4-drams3a"` and `sizeMB: 10000` (10 GB), so adjust `region` and lower `sizeMB` on Free (`0.5 GB`) or Hobby (`5 GB`) plans, or switch `source` to `image("ghcr.io/ancplua/nami:latest")` to skip building from source). To deploy the prebuilt image from the Railway CLI (`5.91.0+`):

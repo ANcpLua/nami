@@ -58,6 +58,16 @@ export class Tries {
     if (entry.until <= this.now()) { this.seen.delete(who); return 0; }
     return entry.count >= this.most ? Math.ceil((entry.until - this.now()) / 1000) : 0;
   }
+  /** Takes back a try that was counted before its outcome was known. */
+  uncount(who: string): void {
+    const entry = this.seen.get(who);
+    if (entry && entry.count > 0) entry.count--;
+  }
+  /** Drops every name whose window is over, so that an address is not kept for longer than it is needed. */
+  forget(): void {
+    for (const [who, entry] of this.seen) if (entry.until <= this.now()) this.seen.delete(who);
+  }
+  get size(): number { return this.seen.size; }
   count(who: string): void {
     const entry = this.seen.get(who);
     if (entry && entry.until > this.now()) { entry.count++; return; }

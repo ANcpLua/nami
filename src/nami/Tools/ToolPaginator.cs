@@ -37,7 +37,8 @@ internal static class ToolPaginator
         string[] fields,
         int maxBytes,
         ToolWindow window,
-        int? matched = null)
+        int? matched = null,
+        ProjectRow? project = null)
     {
         // A tool with a row limit reports how many items matched before the limit; omitted matches mean every page is
         // truncated.
@@ -115,12 +116,14 @@ internal static class ToolPaginator
                 (lagging ??= []).Add(signal);
         }
 
+        var notRecorded = NotRecordedIn(window, project);
         var freshness = ToolValues.Json(new Freshness
         {
             Watermark = observedWatermark is { } wm ? ToolDispatcher.Timestamp(wm) : null,
-            Complete = result.Signals.Count > 0 && unobserved is null && lagging is null,
+            Complete = result.Signals.Count > 0 && unobserved is null && lagging is null && notRecorded is null,
             UnobservedSignals = unobserved,
             LaggingSignals = lagging,
+            NotRecorded = notRecorded,
             Examined = result.Examined,
             Matched = matches,
             Returned = 0,
@@ -236,6 +239,25 @@ internal static class ToolPaginator
         var rows = list.ToArray();
         list.Clear();
         return rows;
+    }
+
+    /// <summary>
+    ///     The time in which a hosted copy refused the project's telemetry, when it overlaps the window: an answer that
+    ///     finds nothing there would otherwise read as if nothing had happened. As the snapshot saw it, so that the
+    ///     same snapshot goes on answering the same.
+    /// </summary>
+    private static NotRecorded? NotRecordedIn(ToolWindow window, ProjectRow? project)
+    {
+        if (project is not { RefusedFromUnixNano: not 0 and var from, RefusedUntilUnixNano: var until }) return null;
+        var end = NamiTimeConversions.ToUnixNanoUnsigned(window.End);
+        var ended = until is not 0 && until <= end;
+        if (from >= end || (ended && until <= NamiTimeConversions.ToUnixNanoUnsigned(window.Start))) return null;
+        return new NotRecorded
+        {
+            Since = ToolDispatcher.Timestamp(from),
+            Until = ended ? ToolDispatcher.Timestamp(until) : null,
+            Reason = project.RefusedReason
+        };
     }
 
     private static int ParseCursorOffset(JsonElement input, string snapshotId, string tool, string queryHash,

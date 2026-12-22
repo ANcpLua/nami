@@ -8,6 +8,21 @@ model CollectorConfigurationKeys {
   @environment("PORT") platformPort?: string;
   @environment("NAMI_PUBLIC_URL") publicUrl?: string;
   @environment("NAMI_SIGN_IN") signIn?: string;
+  @environment("NAMI_HOSTED") hosted?: string;
+  @environment("NAMI_PRIVACY_URL") privacyUrl?: string;
+  @environment("NAMI_HOSTED_PROJECT_RECORDS") hostedProjectRecords?: string;
+  @environment("NAMI_HOSTED_PROJECT_MB") hostedProjectMegabytes?: string;
+  @environment("NAMI_HOSTED_PROJECTS") hostedProjects?: string;
+  @environment("NAMI_HOSTED_PROJECTS_PER_DAY") hostedProjectsPerDay?: string;
+  @environment("NAMI_HOSTED_STORE_MB") hostedStoreMegabytes?: string;
+  @environment("NAMI_HOSTED_CPU_PERCENT") hostedCpuPercent?: string;
+
+  @environment("NAMI_HOSTED_ANSWER_MB_PER_DAY")
+  hostedAnswerMegabytesPerDay?: string;
+
+  @environment("NAMI_HOSTED_CALL_SECONDS") hostedCallSeconds?: string;
+  @environment("NAMI_HOSTED_IDLE_DAYS") hostedIdleDays?: string;
+  @environment("NAMI_HOSTED_REMOVE") hostedRemove?: string;
   @environment("RAILWAY_PUBLIC_DOMAIN") railwayPublicDomain?: string;
   @environment("NAMI_READY_FILE") readyFile?: string;
   @environment("NAMI_STOP_BUDGET_SECONDS") stopBudgetSeconds?: string;

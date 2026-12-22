@@ -73,11 +73,12 @@ internal sealed partial class DuckDbStore : INamiStore
         TimeSpan? snapshotLifetime = null,
         TimeSpan? maxFutureClockSkew = null,
         bool lockDataDirectory = false,
-        bool applyCgroupMemoryDefault = false)
+        bool applyCgroupMemoryDefault = false,
+        HostedOptions? hosted = null)
         : this(static value => new DuckDBConnection(value), databasePath, jobQueueCapacity, maxConcurrentReads,
             readQueueCapacity, memoryLimit, threads, tempDirectory, beforeWrite, loggerFactory, timeProvider,
             snapshotLifetime, maxFutureClockSkew, lockDataDirectory, applyCgroupMemoryDefault,
-            beforeWriterLoop: null, beforeQueue: null, rollBack: null)
+            beforeWriterLoop: null, beforeQueue: null, rollBack: null, hosted)
     {
     }
 
@@ -122,7 +123,8 @@ internal sealed partial class DuckDbStore : INamiStore
         bool applyCgroupMemoryDefault,
         Func<CancellationToken, ValueTask>? beforeWriterLoop,
         Func<ValueTask>? beforeQueue,
-        Action<DuckDBConnection>? rollBack)
+        Action<DuckDBConnection>? rollBack,
+        HostedOptions? hosted = null)
     {
         ArgumentNullException.ThrowIfNull(connectionFactory);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(jobQueueCapacity);
@@ -203,10 +205,13 @@ internal sealed partial class DuckDbStore : INamiStore
                 _directoryLock = DataDirectoryLock.Acquire(_databasePath, tempDirectory, lockDataDirectory);
             Connection = OpenConnection();
             ConfigureDatabase(Connection, memoryLimit, resolvedMemoryLimit, threads, tempDirectory, _logger);
+            // What a question does not fit into memory goes to files on the volume; on a hosted copy strangers ask.
+            if (hosted is not null) ExecutePragma(Connection, HostedLimits.SpillSql);
             var resetDerived = InitializeSchema(Connection);
             if (resetDerived || MetricProjectionsNeedRebuild(Connection))
                 RebuildMetricProjections(Connection);
             ReadVersionState(Connection);
+            if (hosted is not null) Projects = OpenProjects(Connection, hosted);
 
             // Reader connections use the same connection string as the writer on purpose: DuckDB.NET
             // keys its native-instance cache by file path alone, so an ACCESS_MODE=READ_ONLY token
@@ -406,8 +411,9 @@ internal sealed partial class DuckDbStore : INamiStore
                 throw new InvalidDataException("Span duration must equal its end time minus its start time.");
         }
 
+        var weight = Weigh(batch.Spans, SpanStorageRow.StoredBytes, static row => (row.ProjectId, row.ServiceName));
         await ExecuteWriteAsync(
-                (con, token) => WriteBatchInternalAsync(con, batch, token),
+                (con, token) => WriteBatchInternalAsync(con, batch, weight, token),
                 ct)
             .ConfigureAwait(false);
     }
@@ -462,16 +468,19 @@ internal sealed partial class DuckDbStore : INamiStore
                 ObservedTimeUnixNano = row.ObservedTimeUnixNano is > 0 ? row.ObservedTimeUnixNano : null
             }).ToArray()
             : logs;
+        var weight = Weigh(knownTimes, LogStorageRow.StoredBytes, static row => (row.ProjectId, row.ServiceName));
         await ExecuteWriteAsync(async (con, token) =>
         {
             await using var tx = await con.BeginTransactionAsync(token).ConfigureAwait(false);
             using var rollbackUninterrupted = WriterInterrupt.EndBeforeTheTransactionDoes();
+            var charge = Charge(con, tx, weight);
             var version = BeginWrite();
             var kept = InsertRowsStaged(con, tx, knownTimes, s_logStage, token, version: version);
             RecordIngestion(con, tx, "logs", version.Sequence,
                 knownTimes.Select(static row => new ArrivingResource(row.ProjectId, row.ServiceName, row.ResourceJson)), token);
             await tx.CommitAsync(token).ConfigureAwait(false);
             CommitWrite(version, kept);
+            CommitCharge(charge);
         }, ct).ConfigureAwait(false);
     }
 
@@ -941,6 +950,7 @@ internal sealed partial class DuckDbStore : INamiStore
     private async ValueTask WriteBatchInternalAsync(
         DuckDBConnection con,
         SpanBatch batch,
+        WriteWeight weight,
         CancellationToken ct)
     {
         if (batch.Spans.Count is 0)
@@ -949,6 +959,7 @@ internal sealed partial class DuckDbStore : INamiStore
         await using var tx = await con.BeginTransactionAsync(ct).ConfigureAwait(false);
         using var rollbackUninterrupted = WriterInterrupt.EndBeforeTheTransactionDoes();
 
+        var charge = Charge(con, tx, weight);
         var version = BeginWrite();
         var kept = InsertRowsStaged(con, tx, FoldRepeatedSpans(batch.Spans), s_spanStage, ct,
             keysUniqueInBatch: true, version);
@@ -956,6 +967,7 @@ internal sealed partial class DuckDbStore : INamiStore
             batch.Spans.Select(static row => new ArrivingResource(row.ProjectId, row.ServiceName, row.ResourceJson)), ct);
         await tx.CommitAsync(ct).ConfigureAwait(false);
         CommitWrite(version, kept);
+        CommitCharge(charge);
     }
 
     /// <summary>

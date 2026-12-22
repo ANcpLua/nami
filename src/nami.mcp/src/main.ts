@@ -5,8 +5,10 @@ import { createMcpHandler } from "@modelcontextprotocol/server";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { CONFIG, CONFIG_DEFAULTS, CONTRACT_REVISION } from "./contracts/generated/manifest.js";
 import type { HealthReport, ProjectKeyDocument } from "./contracts/generated/json.js";
-import { Engine, EngineError } from "./engine.js";
+import { Engine, EngineError, type Credential } from "./engine.js";
 import { dnsRebindingResponse, isLoopbackBindHost, isWildcardHost, requestNames } from "./http-security.js";
+import { Intake } from "./hosted/intake.js";
+import { Projects } from "./hosted/projects.js";
 import { configuredPort } from "./port.js";
 import { removeReadyManifest, writeReadyManifest } from "./ready.js";
 import { refuse } from "./refuse.js";
@@ -65,24 +67,39 @@ if (typeof keyDocument !== "object" || keyDocument === null || Array.isArray(key
       (entry as { roles: unknown[] }).roles.every(role => typeof role === "string"))))
   refuse(`${CONFIG.ProjectKeys} must be a JSON object of project keys; leave it blank or unset it for none.`);
 const keys = Object.entries(keyDocument as ProjectKeyDocument).flatMap(([project, entries]) => entries.map(entry =>
-  ({ project, key: entry.key, bytes: Buffer.from(entry.key), read: entry.roles.includes("read") })));
+  ({ project, key: entry.key, bytes: Buffer.from(entry.key), read: entry.roles.includes("read"), ingest: entry.roles.includes("ingest") })));
 const readKeys = keys.filter(key => key.read);
 // nami's own sign-in for Claude's connectors (docs/specs/sign-in.md), off unless it is asked for.
 const signInText = process.env[CONFIG.SignIn]?.trim().toLowerCase() || "off";
 if (signInText !== "on" && signInText !== "off") refuse(`${CONFIG.SignIn} must be on or off; leave it blank or unset it for off.`);
+// The hosted mode (docs/specs/hosted.md): strangers create projects of their own here. The engine checks its limits.
+const hostedText = process.env[CONFIG.Hosted]?.trim().toLowerCase() || "off";
+if (hostedText !== "on" && hostedText !== "off") refuse(`${CONFIG.Hosted} must be on or off; leave it blank or unset it for off.`);
+const hosted = hostedText === "on";
+const privacyUrl = process.env[CONFIG.PrivacyUrl]?.trim() ?? "";
+if (hosted && signInText !== "on") refuse(`${CONFIG.Hosted}=on needs ${CONFIG.SignIn}=on: people create their projects where they sign in.`);
+if (hosted && !(URL.canParse(privacyUrl) && new URL(privacyUrl).protocol === "https:"))
+  refuse(`${CONFIG.Hosted}=on needs ${CONFIG.PrivacyUrl}, the https address of the page that says what this copy keeps about people: nami links it before anybody creates a project.`);
 if (signInText === "on") {
-  const problem = signInProblem(readKeys, mode.toLowerCase() === "apikey", stdio);
+  const problem = signInProblem(readKeys, mode.toLowerCase() === "apikey", stdio, hosted);
   if (problem) refuse(`${CONFIG.SignIn}=on ${problem}`);
 }
-const engine = new Engine(resolve(enginePath), stopBudget * 1000);
+const engine = new Engine(resolve(enginePath), stopBudget * 1000, hosted ? 8 : 0);
 await engine.ready;
 
-function credential(request: Request): string | null | Response {
-  if (mode.toLowerCase() !== "apikey") return null;
-  const supplied = request.headers.get("x-otlp-api-key");
-  const bytes = Buffer.from(supplied ?? "");
+let projects: Projects | undefined;
+function configured(supplied: string): (typeof keys)[number] | undefined {
+  const bytes = Buffer.from(supplied);
   let match: (typeof keys)[number] | undefined;
   for (const key of keys) if (bytes.length === key.bytes.length && timingSafeEqual(bytes, key.bytes)) match = key;
+  return match;
+}
+async function credential(request: Request): Promise<Credential | Response> {
+  if (mode.toLowerCase() !== "apikey") return null;
+  const supplied = request.headers.get("x-otlp-api-key") ?? "";
+  // A key the operator did not configure may be one of a project somebody created here.
+  const project = configured(supplied) ? undefined : await projects?.find(supplied);
+  const match = project ? { read: project.role === "read" } : configured(supplied);
   return !match || !match.read ? new Response(null, { status: match ? 403 : 401,
     headers: { "WWW-Authenticate": 'x-otlp-api-key realm="nami"' } }) : supplied;
 }
@@ -97,10 +114,15 @@ function unhealthy(description: string, started: number): Response {
     entries: { engine: { status: "unhealthy", description, duration_ms: elapsed } } };
   return Response.json(report, { status: 503 });
 }
+// On a hosted copy strangers may ask as often as they like, and an answer costs the engine a look into the store: there the
+// last good one serves for five seconds.
+let lastHealth: { result: unknown; until: number } | undefined;
 async function health(): Promise<Response> {
   const started = performance.now();
+  if (lastHealth && lastHealth.until > started && !closing) return Response.json(lastHealth.result);
   try {
     const reply = await engine.health();
+    if (hosted && !reply.isError) lastHealth = { result: reply.result, until: started + 5000 };
     if (!reply.isError) return Response.json(reply.result);
     const result: unknown = reply.result;
     return typeof result === "object" && result !== null && "status" in result && "entries" in result
@@ -112,6 +134,7 @@ async function health(): Promise<Response> {
 
 // Ends the transport: at once, or (force false, HTTP only) after the requests being answered have their answers.
 let closeTransport: (force?: boolean) => Promise<void>;
+let closing = false;
 let signIn: SignIn | undefined;
 // The MCP URL of the ready manifest; stdio has none.
 let mcpUrl: string | null = null;
@@ -154,7 +177,14 @@ if (stdio) {
   // failure is a JSON-RPC internal error.
   const failure = (status: number, code: number, message: string) =>
     Response.json({ jsonrpc: "2.0", error: { code, message }, id: null }, { status });
-  const dataPath = signInText === "on" ? (await engine.listeners).data_path : undefined;
+  const bound = signInText === "on" ? await engine.listeners : undefined;
+  const dataPath = bound?.data_path;
+  let intake: Intake | undefined;
+  if (hosted && bound?.hosted) {
+    const { records, megabytes, days, request_bytes: requestBytes } = bound.hosted;
+    projects = new Projects(engine, { records, megabytes, days, requestBytes });
+    intake = new Intake(projects, bound.otlp_http, key => configured(key)?.ingest === true);
+  }
   const server = Bun.serve({
     hostname, port, idleTimeout: 255, development: false,
     error(error) { report(error); return failure(500, -32603, "Internal error."); },
@@ -168,9 +198,9 @@ if (stdio) {
       } catch { return failure(400, -32600, "Invalid Host header or request target."); }
       if (url.pathname === "/health") return health();
       if (url.pathname !== "/mcp")
-        return await signIn?.answer(request, url, listener.requestIP(request)?.address) ?? new Response(null, { status: 404 });
+        return await intake?.answer(request, url) ?? await signIn?.answer(request, url, listener.requestIP(request)?.address) ?? new Response(null, { status: 404 });
       // A request with a key is judged by its key, whether the sign-in is on or off.
-      const access = signIn && request.headers.get("x-otlp-api-key") === null ? await signIn.access(request) : credential(request);
+      const access = signIn && request.headers.get("x-otlp-api-key") === null ? await signIn.access(request) : await credential(request);
       if (access instanceof Response) return access;
       listener.timeout(request, 0);
       // Stateless factory: both modern discovery and legacy initialize use the official SDK.
@@ -188,7 +218,8 @@ if (stdio) {
     const path = `${dataPath}.sign-in`;
     try {
       signIn = openSignIn({ origin: publicOrigin?.origin ?? new URL(mcpUrl).origin, path, keys: readKeys,
-        onRailway: domain !== undefined, report: message => console.error(message) });
+        onRailway: domain !== undefined, report: message => console.error(message),
+        ...(projects ? { hosted: { projects, privacyUrl } } : {}) });
     } catch (error) {
       refuse(`${path} cannot be opened (${error instanceof Error ? error.message : "unknown error"}). It holds the sign-ins only: `
         + "move it away and nami starts without them, and everybody signs in again.");
@@ -197,7 +228,6 @@ if (stdio) {
 }
 // Ready: the engine has reported the addresses it bound, and the MCP listener (if any) is bound.
 if (readyFile) writeReadyManifest(readyFile, mcpUrl, await engine.listeners);
-let closing = false;
 // Removes the ready manifest when nami stops. A manifest that cannot be removed is reported on standard error
 // and left behind; it never stops the stop.
 function forgetReady(file: string) {

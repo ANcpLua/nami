@@ -33,7 +33,7 @@ nami is free to run yourself. Where it has to run depends on where you use Claud
 | Claude Code or Cowork, on your own computer | On that computer. Claude starts it for you. | Free |
 | Claude chat on the web or in the desktop app, and your computer is usually on | On your computer, reachable through a tunnel | Free. It works while the computer is on. |
 | Claude chat anywhere, at any time | Your own copy at a host | What the host charges: about `<measured amount>` a month for a small always-on service |
-| Anywhere, with no setup | The hosted service | Free up to `<cap>` records a month; `<price>` a month above it |
+| Anywhere, with no setup | The hosted service | Free, up to 40,000 records or 100 MB a month |
 
 Claude chat on the web and in the desktop app can only reach a server
 on the internet, never a program on your computer. That is how Claude works, and it
@@ -120,18 +120,16 @@ again on the day the page goes out.
 
 ### The hosted service
 
-We run nami for you. It is free up to `<cap>` records a month, keeps data for
-`<days>` days and holds one project. Above the cap nami stops accepting new records
-until the next month; it never bills you by surprise.
-Above the cap there is one paid plan: `<price>` a month for `<records>` records and
-`<days>` days.
+We run nami for you, and it is free. Add its address to Claude, press "Create a project" and save the two keys the page
+shows you: one lets Claude read, one lets your programs send. There is no account and we ask for no email address. A
+project takes up to 40,000 records or 100 MB a month and keeps them for 14 days. Above that nami refuses new records until
+the next month, and answers that cover this time say what is missing; there is nothing to pay. You can delete your project with everything in it at
+any time, with its read key. Lose that key and the project is lost: we cannot give it back.
 
 Your telemetry is stored by us, in `<region>`. `<link to the privacy policy>`
 
-*Before publishing:* the caps are enforced in the engine (a per-project monthly
-count that rejects above the limit, retention per project, a project limit per
-account); a tool call no longer copies a whole project; a privacy policy and a
-contact address exist; the numbers are set from measured cost per project.
+*Before publishing:* the mode is built ([specs/hosted.md](specs/hosted.md), decision 0006), with its limits in the engine;
+missing are a host at the public address, a privacy policy written from the specification's list, and a contact.
 
 ## The directory listing
 

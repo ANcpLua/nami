@@ -171,6 +171,13 @@ internal static class CollectorEndpointExtensions
             // Its rows came to more than the request may store; the parser's own count is of what was sent.
             return Failure(ex, ex.HttpStatus, ex.Message);
         }
+        catch (ProjectLimitException limit)
+        {
+            // Not a failure of nami's and nothing for its log: the sender is told which limit it is.
+            if (limit.Refusal.RetryAfterSeconds is { } seconds)
+                context.Response.Headers.RetryAfter = seconds.ToString(CultureInfo.InvariantCulture);
+            return OtlpHttpResult.Failure(CollectorApiKeyMiddleware.StatusOf(limit.Refusal), encoding, limit.Message);
+        }
         catch (Exception ex) when (ex is InvalidDataException or JsonException)
         {
             // A record storage cannot encode as JSON fails the same way on every retry: never a retryable 503.

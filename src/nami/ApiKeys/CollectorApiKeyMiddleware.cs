@@ -1,6 +1,7 @@
 using System.Net;
 using Microsoft.Extensions.Options;
 using Nami.Collector.Ingestion.Primitives;
+using Nami.Collector.Storage;
 using Nami.Telemetry;
 using HttpContext = Microsoft.AspNetCore.Http.HttpContext;
 using RequestDelegate = Microsoft.AspNetCore.Http.RequestDelegate;
@@ -16,7 +17,8 @@ namespace Nami.ApiKeys;
 internal sealed class CollectorApiKeyMiddleware(
     RequestDelegate next,
     IOptions<OtlpApiKeyOptions> configured,
-    SelfTelemetryCredential selfTelemetry)
+    SelfTelemetryCredential selfTelemetry,
+    INamiStore store)
 {
     public async Task InvokeAsync(HttpContext context)
     {
@@ -29,7 +31,7 @@ internal sealed class CollectorApiKeyMiddleware(
         }
 
         var supplied = context.Request.Headers[OtlpConstants.ApiKeyHeaderName].FirstOrDefault();
-        var credential = OtlpApiKeyValidator.Resolve(supplied, options);
+        var credential = OtlpApiKeyValidator.Resolve(supplied, options, store.Projects);
         if (credential is null && context.Connection.RemoteIpAddress is { } remote &&
             IPAddress.IsLoopback(remote) && selfTelemetry.Matches(supplied))
             credential = new ProjectApiKey(NamiTelemetry.ServiceName, supplied!, ApiKeyRoles.Ingest);
@@ -51,9 +53,48 @@ internal sealed class CollectorApiKeyMiddleware(
             return;
         }
 
+        // A hosted project that reached a limit is told so before a byte of its export is read.
+        if (store.Projects is { } projects && projects.Find(credential.ProjectId) is { } project)
+        {
+            if (projects.RefusesExport(project) is { } refusal)
+            {
+                await RefuseAsync(context, refusal).ConfigureAwait(false);
+                return;
+            }
+
+            AuthenticatedProject.Set(context, credential.ProjectId);
+            try
+            {
+                await next(context).ConfigureAwait(false);
+            }
+            finally
+            {
+                // By what it came to once it was unpacked, stored or not: a small gzip body can hold megabytes to read.
+                var bytes = context.Items[OtlpPayloadParser.ReceivedBytes] as long? ?? context.Request.ContentLength ?? 0;
+                project.Exports.Take(1 + bytes / HostedLimits.ExportUnitBytes);
+            }
+
+            return;
+        }
+
         AuthenticatedProject.Set(context, credential.ProjectId);
         await next(context).ConfigureAwait(false);
     }
+
+    /// <summary>
+    ///     A limit of a hosted project, as OTLP/HTTP says it (1.11, "Failures"): 429 with Retry-After, which an exporter
+    ///     sends again, or 403, which it does not, when sending again does not help.
+    /// </summary>
+    internal static Task RefuseAsync(HttpContext context, Refusal refusal)
+    {
+        if (refusal.RetryAfterSeconds is { } seconds)
+            context.Response.Headers.RetryAfter = seconds.ToString(CultureInfo.InvariantCulture);
+        return RefuseAsync(context, StatusOf(refusal), refusal.Message);
+    }
+
+    internal static int StatusOf(Refusal refusal) => refusal.RetryAfterSeconds is null
+        ? StatusCodes.Status403Forbidden
+        : StatusCodes.Status429TooManyRequests;
 
     /// <summary>
     ///     OTLP/HTTP answers a failed export with a Status in the encoding of the request: binary protobuf for

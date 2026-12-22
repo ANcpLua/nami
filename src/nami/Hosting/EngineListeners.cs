@@ -4,6 +4,8 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.Extensions.Options;
 using Microsoft.Win32.SafeHandles;
+using Nami.Collector.Storage;
+using Nami.Retention;
 
 namespace Nami.Hosting;
 
@@ -52,6 +54,17 @@ internal static class EngineListenerReport
             writer.WriteString("otlp_http", CollectorListeners.Url(listeners.OtlpHttp));
             writer.WriteString("otlp_grpc", CollectorListeners.Url(listeners.Grpc));
             writer.WriteString("data_path", Path.GetFullPath(storage.DataPath));
+            // What the host's pages promise a person before they create a project: these numbers, from the one place that holds them.
+            if (application.Services.GetRequiredService<IOptions<HostedOptions>>().Value is { IsOn: true } hosted)
+            {
+                writer.WriteStartObject("hosted");
+                writer.WriteNumber("records", hosted.ProjectRecords);
+                writer.WriteNumber("megabytes", hosted.ProjectMegabytes);
+                writer.WriteNumber("days", application.Services.GetRequiredService<IOptions<RetentionOptions>>().Value.Days);
+                writer.WriteNumber("request_bytes", application.Services.GetRequiredService<IOptions<IngestLimits>>().Value.MaxRequestWireBytes);
+                writer.WriteEndObject();
+            }
+
             writer.WriteEndObject();
         }
 

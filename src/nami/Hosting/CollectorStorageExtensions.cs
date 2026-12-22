@@ -11,12 +11,20 @@ internal static class CollectorStorageExtensions
         this IServiceCollection services,
         IConfiguration configuration)
     {
+        var hosted = configuration.IsHosted();
+        services.AddOptions<HostedOptions>()
+            .Bind(configuration)
+            .ValidateOnStart();
+        services.AddSingleton<IValidateOptions<HostedOptions>, HostedOptionsValidator>();
+        services.AddSingleton<IValidateOptions<HostedOptions>, HostedOptionsRules>();
         services.AddOptions<RetentionOptions>()
+            .Configure(options => options.Days = hosted ? HostedDefaults.RetentionDays : options.Days)
             .Bind(configuration)
             .ValidateOnStart();
         services.AddSingleton<IValidateOptions<RetentionOptions>, RetentionOptionsValidator>();
         services.AddSingleton(CreateStore);
         services.AddHostedService<RetentionService>();
+        if (hosted) services.AddHostedService<MemoryRest>();
         services.AddHealthChecks()
             .AddCheck<DuckDbHealthCheck>("duckdb", tags: ["db", "storage", "ready"]);
     }
@@ -41,6 +49,7 @@ internal static class CollectorStorageExtensions
                 ? TimeSpan.FromSeconds(ingestLimits.MaxFutureClockSkewSeconds)
                 : null,
             lockDataDirectory: true,
-            applyCgroupMemoryDefault: true);
+            applyCgroupMemoryDefault: true,
+            hosted: services.GetRequiredService<IOptions<HostedOptions>>().Value is { IsOn: true } hosted ? hosted : null);
     }
 }

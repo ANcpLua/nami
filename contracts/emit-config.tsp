@@ -280,6 +280,18 @@ using Nami.Api.Schema.Emit.CSharp;
   }
 );
 @@csharpOutput(
+  Nami.Models.Configuration.Hosted,
+  #{
+    directory: "src/nami.collector.storage/Hosted/Generated",
+    `namespace`: "Nami.Collector.Storage",
+    file: "HostedOptions.g.cs",
+    mutable: true,
+    json: false,
+    typescript: false,
+    schema: false,
+  }
+);
+@@csharpOutput(
   Nami.Models.Configuration.Retention,
   #{
     directory: "src/nami/Generated",

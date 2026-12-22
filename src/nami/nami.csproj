@@ -5,6 +5,8 @@
     <PublishAot>true</PublishAot>
     <UseCurrentRuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' and '$(UseCurrentRuntimeIdentifier)' == ''">true</UseCurrentRuntimeIdentifier>
     <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- For the marshalling LibraryImport generates (Hosting/MemoryRest.cs, malloc_trim); no code here is unsafe. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
     <EnableConfigurationBindingGenerator>true</EnableConfigurationBindingGenerator>
   </PropertyGroup>
