@@ -35,6 +35,11 @@
   `nami.collector.records.rejected` for records rejected at ingest via `partialSuccess` due to
   timestamps exceeding the future clock-skew bound (`NAMI_INGEST_MAX_FUTURE_CLOCK_SKEW_SECONDS`);
   inventory counts moved to `1032` attributes (`6` in `nami`) and `598` metrics (`5` in `nami`).
+- 2026-12-23 (`nami.*` wording; no name, type or count changes): `nami.attribute.namespace` is the key
+  up to its first dot. The definition said the last dot, but the collector has cut at the first since
+  2026-10-24, and that is right for a tag: each value is one more time series of the counter. It,
+  `nami.attribute.key` and `nami.collector.attributes.coalesced` now say what they count and name. They
+  still spoke of attribute discovery and of renaming a key to its successor; ingest does neither.
 - Client-side conventions (`app.*`, `browser.*`, `device.*`, `session.id`, `session.previous_id`,
   plus 8 client/session events) moved out of core to the OpenTelemetry Client-Side semantic
   conventions repository (semantic-conventions 4306, 4308, 4337). Core keeps excluded pointers so

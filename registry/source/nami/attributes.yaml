@@ -14,20 +14,27 @@ attributes:
     type: string
     stability: development
     brief: >
-      The namespace of an attribute key observed during attribute discovery.
+      The namespace of an attribute that `nami.collector.attributes.coalesced`
+      counts: its key up to the first dot.
     note: >
-      The key prefix up to the last dot, for example `http.request` for
-      `http.request.method`.
-    examples: ["http.request", "gen_ai.usage"]
+      A key without a dot is its own namespace. The cut is at the first dot
+      because every value makes one more time series of the counter, and a longer
+      prefix can hold a sender's own words: up to the last dot,
+      `k8s.pod.label.app.kubernetes.io/name` would give
+      `k8s.pod.label.app.kubernetes`.
+    examples: ["http", "gen_ai"]
   - key: nami.attribute.key
     type: string
     stability: development
     brief: >
-      An attribute key observed during attribute discovery, as the sender wrote it.
+      The attribute whose value `nami.collector.attributes.sanitization_failed`
+      counts, by its key in the registry; empty when the registry has none.
     note: >
-      nami stores a key under the name it was sent with; a deprecated key is
-      not renamed.
-    examples: ["http.request.method", "db.query.parameter.id"]
+      A key with a sender's own suffix is given as its template:
+      `db.query.parameter` for `db.query.parameter.id`. Empty for a key the
+      registry does not define, and for a text that is not the value of an
+      attribute, such as the name of a span.
+    examples: ["exception.message", "db.query.parameter"]
   - key: nami.value.replacement.reason
     type: string
     stability: development

@@ -6,7 +6,7 @@ metrics:
     instrument: counter
     unit: "{attribute}"
   - name: nami.collector.attributes.coalesced
-    brief: Alias attributes coalesced into a canonical semantic convention key.
+    brief: Attributes ingest left out because the same list already held one with the same key and value.
     stability: development
     instrument: counter
     unit: "{attribute}"

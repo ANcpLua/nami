@@ -14510,13 +14510,13 @@
       "annotations": {
         "nami.source_schema": "https://ancplua.github.io/nami/schemas/0.5.0"
       },
-      "brief": "An attribute key observed during attribute discovery, as the sender wrote it.\n",
+      "brief": "The attribute whose value `nami.collector.attributes.sanitization_failed` counts, by its key in the registry; empty when the registry has none.\n",
       "examples": [
-        "http.request.method",
-        "db.query.parameter.id"
+        "exception.message",
+        "db.query.parameter"
       ],
       "key": "nami.attribute.key",
-      "note": "nami stores a key under the name it was sent with; a deprecated key is not renamed.\n",
+      "note": "A key with a sender's own suffix is given as its template: `db.query.parameter` for `db.query.parameter.id`. Empty for a key the registry does not define, and for a text that is not the value of an attribute, such as the name of a span.\n",
       "stability": "development",
       "type": "string"
     },
@@ -14524,13 +14524,13 @@
       "annotations": {
         "nami.source_schema": "https://ancplua.github.io/nami/schemas/0.5.0"
       },
-      "brief": "The namespace of an attribute key observed during attribute discovery.\n",
+      "brief": "The namespace of an attribute that `nami.collector.attributes.coalesced` counts: its key up to the first dot.\n",
       "examples": [
-        "http.request",
-        "gen_ai.usage"
+        "http",
+        "gen_ai"
       ],
       "key": "nami.attribute.namespace",
-      "note": "The key prefix up to the last dot, for example `http.request` for `http.request.method`.\n",
+      "note": "A key without a dot is its own namespace. The cut is at the first dot because every value makes one more time series of the counter, and a longer prefix can hold a sender's own words: up to the last dot, `k8s.pod.label.app.kubernetes.io/name` would give `k8s.pod.label.app.kubernetes`.\n",
       "stability": "development",
       "type": "string"
     },
@@ -51540,7 +51540,7 @@
         "annotations": {
           "nami.source_schema": "https://ancplua.github.io/nami/schemas/0.5.0"
         },
-        "brief": "Alias attributes coalesced into a canonical semantic convention key.",
+        "brief": "Attributes ingest left out because the same list already held one with the same key and value.",
         "id": "nami.collector.attributes.coalesced",
         "instrument": "counter",
         "name": "nami.collector.attributes.coalesced",
@@ -87119,7 +87119,7 @@
         "annotations": {
           "nami.source_schema": "https://ancplua.github.io/nami/schemas/0.5.0"
         },
-        "brief": "Alias attributes coalesced into a canonical semantic convention key.",
+        "brief": "Attributes ingest left out because the same list already held one with the same key and value.",
         "instrument": "counter",
         "name": "nami.collector.attributes.coalesced",
         "stability": "development",
