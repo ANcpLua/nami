@@ -1,6 +1,6 @@
 # Start here: what nami is for, what works, what comes next
 
-As of 2026-12-21, after the build's NAMI diagnostics over OTLP (Fork 4 B, 2026-12-21, under "What works") and the MCP skill `nami-debug` (2026-12-21, under "What works"), and of 2026-12-18, after `Nami.Instrumentation` packaging and generator/runtime ABI versioning (step 2, now ABI `3`), real-app trials on `ANcpLua/Paperless` (`145b2c8` and `4b5befe`, step 3), and Step 1 Slice 1 through PR #86 (`b5183e7`: `instrumentation_status`, GenAI sessions with `telemetry_source`/`unobserved_fields`, `ILogger` + `UnhandledException` OTLP log export, `Microsoft.Agents.AI` `invoke_agent`, multi-root `root_count`, `session_id` GenAI pivoting, and live dogfooding fixes under Alexander's confirmed forks `1A`–`7A` in [specs/agent-tools.md](specs/agent-tools.md)). Written for the next agent, whichever model it is, so that nobody needs an old chat to go on. When you finish a step, change this file in the same pull request: a list that is wrong is worse than none.
+As of 2026-12-22, after nami's own sign-in on `/mcp` (2026-12-22, under "What works"), and of 2026-12-21, after the build's NAMI diagnostics over OTLP (Fork 4 B, 2026-12-21, under "What works") and the MCP skill `nami-debug` (2026-12-21, under "What works"), and of 2026-12-18, after `Nami.Instrumentation` packaging and generator/runtime ABI versioning (step 2, now ABI `3`), real-app trials on `ANcpLua/Paperless` (`145b2c8` and `4b5befe`, step 3), and Step 1 Slice 1 through PR #86 (`b5183e7`: `instrumentation_status`, GenAI sessions with `telemetry_source`/`unobserved_fields`, `ILogger` + `UnhandledException` OTLP log export, `Microsoft.Agents.AI` `invoke_agent`, multi-root `root_count`, `session_id` GenAI pivoting, and live dogfooding fixes under Alexander's confirmed forks `1A`–`7A` in [specs/agent-tools.md](specs/agent-tools.md)). Written for the next agent, whichever model it is, so that nobody needs an old chat to go on. When you finish a step, change this file in the same pull request: a list that is wrong is worse than none.
 
 ## The whole goal: five points Alexander set on 2026-12-16
 
@@ -182,8 +182,19 @@ Alexander prefers a plain list of what works, what does not and what nobody has 
   JIT and native by `InstrumentationBuildReportTests`; a real application and MSBuild for .NET Framework are not
   measured yet.
 
+- nami signs people in itself (2026-12-22, decision 0002, [specs/sign-in.md](specs/sign-in.md)): with `NAMI_SIGN_IN=on`,
+  `nami-mcp` is the OAuth authorization server for its own `/mcp`, so Claude can connect to a copy at a public address
+  without a key in a header (goal 1). The person types the project's read key into nami's page; the token reads this one
+  project at this one address. Off by default, and a header with a key works as before either way. Proved by
+  `SignInTests` against the published native binary (discovery, client document, registration, PKCE S256, code, token,
+  rotation, revocation and the refusals) and by `SignInClockTests`; an independent reviewer attacked it, and Claude Code
+  `2.1.354` signed in to a local copy, called a tool, refreshed and logged out.
+
 ## What does not work, or nobody has tried
 
+- The sign-in has not been tried from Claude on the web or in the desktop app, nor on Railway: both need a copy at a public
+  HTTPS address, which is the next item of [checklist.md](checklist.md#5-agent-distribution--claude-connector). nami has no
+  list of its sign-ins; replacing a project's read key stops all that were made with it.
 - Microsoft Agent Framework: `invoke_agent` is switched on where the app's code runs an agent (ABI 3, 2026-12-17), through
   one pooled `OpenTelemetryAgent` per provider; agents a library runs (workflows, `AsAIFunction`) are not, and a custom
   agent running another agent directly in `RunCoreAsync` counts as one run. Its restated chat metrics are dropped from
@@ -228,7 +239,7 @@ Alexander prefers a plain list of what works, what does not and what nobody has 
 Keep the three distribution paths separate so documentation, templates, and product decisions never conflate them (see also [distribution.md](distribution.md) and [deploy-railway.md](deploy-railway.md)):
 
 1. **Public MIT core + Verified Railway Template (shipping now):** `nami` stays MIT open source with a public multi-arch container image (`ghcr.io/ancplua/nami:latest`). Users deploy an isolated `nami` container + DuckDB volume into their own Railway project (per `docs.railway.com/pricing/free-plan` and `pricing/plans`, read 2026-12-18: Free `$0/mo` with `$5/mo` grant sleeps after 5–10 min without outbound traffic; Hobby `$5/mo` runs always-on; Pro `$20/mo` adds team controls and up to 1 TB volumes) with zero-egress private OTLP (`http://${{nami.RAILWAY_PRIVATE_DOMAIN}}:4318`) and read-key HTTPS `/mcp`. Monetization here is solely Railway's **Open Source Partner kickback** (15% base + 10% support = 25% of paid Railway usage, auto-credits first, then Stripe Connect payouts at >=$100/mo)—zero multi-tenant data liability, zero custom billing stack, and the MIT image is never locked behind a private Docker image. Human-only finish once GHCR + `docs/deploy-railway.md` land: flip GHCR package visibility to Public if created private, author & publish the Railway template (`ANcpLua` author name, 1:1 transparent `nami` icon), and submit at `railway.com/partners`.
-2. **Claude Directory Remote MCP (separate after-Sunday decision):** Hosted OAuth 2.0 remote MCP server for Claude.ai users who want click-to-connect without managing a container.
+2. **Claude Directory Remote MCP (separate after-Sunday decision):** Hosted OAuth 2.0 remote MCP server for Claude.ai users who want click-to-connect without managing a container. The sign-in it needs is built since 2026-12-22 ([specs/sign-in.md](specs/sign-in.md)) and serves self-run copies as well; accounts and caps (decision 0003) are not.
 3. **Optional future Open-Core / Pro tier (strictly later, only if team demand materializes):** Only distinct team-only features (multi-user OAuth/RBAC, team dashboards, cold archive to R2/S3, alerting) would justify a separate commercial image; never conflate this with the MIT core.
 
 ## Next steps, in this order

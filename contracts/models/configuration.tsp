@@ -7,6 +7,7 @@ model CollectorConfigurationKeys {
   @environment("NAMI_PORT") port?: string = "5100";
   @environment("PORT") platformPort?: string;
   @environment("NAMI_PUBLIC_URL") publicUrl?: string;
+  @environment("NAMI_SIGN_IN") signIn?: string;
   @environment("RAILWAY_PUBLIC_DOMAIN") railwayPublicDomain?: string;
   @environment("NAMI_READY_FILE") readyFile?: string;
   @environment("NAMI_STOP_BUDGET_SECONDS") stopBudgetSeconds?: string;

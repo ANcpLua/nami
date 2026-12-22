@@ -78,6 +78,7 @@ export const CONFIG = {
   "Port": "NAMI_PORT",
   "PlatformPort": "PORT",
   "PublicUrl": "NAMI_PUBLIC_URL",
+  "SignIn": "NAMI_SIGN_IN",
   "RailwayPublicDomain": "RAILWAY_PUBLIC_DOMAIN",
   "ReadyFile": "NAMI_READY_FILE",
   "StopBudgetSeconds": "NAMI_STOP_BUDGET_SECONDS",

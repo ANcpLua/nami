@@ -5306,6 +5306,12 @@
         "nullable": false
       },
       {
+        "code": "signIn",
+        "json": "signIn",
+        "optional": true,
+        "nullable": false
+      },
+      {
         "code": "railwayPublicDomain",
         "json": "railwayPublicDomain",
         "optional": true,

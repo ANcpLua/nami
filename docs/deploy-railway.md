@@ -8,7 +8,7 @@ If you deploy with this button, Railway pays us a share of what you pay them. It
 
 ## Self-hosting and privacy
 
-`nami` is MIT open source and deploys into your own Railway project with a persistent DuckDB volume—nothing is sent to ANcpLua. Deploying the same image manually on Railway or any other container host behaves identically. For the separate hosted Claude.ai OAuth connector plan, see [distribution.md](distribution.md).
+`nami` is MIT open source and deploys into your own Railway project with a persistent DuckDB volume—nothing is sent to ANcpLua. Deploying the same image manually on Railway or any other container host behaves identically. For the separate plan of a hosted service, see [distribution.md](distribution.md).
 
 ## Requirements and Railway plan behavior
 
@@ -47,12 +47,13 @@ Set these variables on the `nami` service (for Railway templates, `${{secret(32)
 | `NAMI_BIND_ADDRESS` | `::` | Dual-stack IPv6 + IPv4 bind so Railway's IPv6 private network (`nami.railway.internal:4318`) and public edge proxy both connect |
 | `NAMI_DATA_PATH` | `/data/nami.duckdb` | Stores DuckDB on the mounted `/data` volume |
 | `RAILWAY_RUN_UID` | `0` | Railway mounts volumes owned by `root:root`; the chiseled image runs as non-root `app` (UID `1654`) by default, so `RAILWAY_RUN_UID=0` grants write access to `/data` without manual `chown` |
-| `NAMI_OTLP_AUTH_MODE` | `ApiKey` | Requires `x-otlp-api-key` on every OTLP ingest and `/mcp` call |
+| `NAMI_OTLP_AUTH_MODE` | `ApiKey` | Requires `x-otlp-api-key` on every OTLP ingest and `/mcp` call; with `NAMI_SIGN_IN=on` a sign-in opens `/mcp` as well |
 | `NAMI_INGEST_KEY` | `${{secret(32)}}` | Flat ingest-only key so sibling services can reference `${{nami.NAMI_INGEST_KEY}}` directly |
 | `NAMI_READ_KEY` | `${{secret(32)}}` | Flat read-only key for connecting AI agents to `/mcp` |
 | `NAMI_OTLP_PROJECT_KEYS` | `{"default":[{"key":"${{NAMI_INGEST_KEY}}","roles":["ingest"]},{"key":"${{NAMI_READ_KEY}}","roles":["read"]}]}` | Maps the two generated secrets to separate `ingest` and `read` roles inside one project |
+| `NAMI_SIGN_IN` | `on` (optional; off when unset) | Lets Claude on the web and in the desktop app connect: nami signs people in itself, and its page asks for `NAMI_READ_KEY`. Read keys then need at least 32 characters, which `${{secret(32)}}` gives |
 
-`NAMI_PUBLIC_URL` does not need to be set manually on Railway: `nami` reads Railway's built-in `RAILWAY_PUBLIC_DOMAIN` and derives `https://${{RAILWAY_PUBLIC_DOMAIN}}` for its Host/Origin checks (`src/nami.mcp/src/main.ts`).
+`NAMI_PUBLIC_URL` does not need to be set manually on Railway: `nami` reads Railway's built-in `RAILWAY_PUBLIC_DOMAIN` and derives `https://${{RAILWAY_PUBLIC_DOMAIN}}` for its Host/Origin checks (`src/nami.mcp/src/main.ts`) and as the address people sign in at. With a custom domain, set `NAMI_PUBLIC_URL` to the address you give Claude: the sign-in works at that one address, and sign-ins made under another do not work at it.
 
 ### 3. Wire sibling Railway services over the private network
 
@@ -123,7 +124,11 @@ Add a remote Streamable HTTP server entry pointing at `https://<your-nami-domain
 }
 ```
 
-> **Note for Claude.ai web/desktop connectors:** Claude.ai custom connectors require OAuth 2.0 rather than a static header key; see [distribution.md](distribution.md) for the separate Claude Directory remote connector track.
+### Claude on the web and in the desktop app
+
+These connect through a sign-in instead of a header. Set `NAMI_SIGN_IN=on`, redeploy, then add `https://<your-nami-domain>/mcp` as a custom connector in Claude. Claude opens a page of your nami; type the value of `NAMI_READ_KEY` there. Claude can then read that one project until 30 days pass without use or you replace the key; whether removing the connector in Claude ends the sign-in too is not known. The sign-ins are kept on the volume, in `/data/nami.duckdb.sign-in`, so they survive a redeploy.
+
+Not tried yet (2026-12-22): this path on Railway, and from Claude on the web or in the desktop app. What was tried is Claude Code against a local copy, and the whole path in the end-to-end tests ([specs/sign-in.md](specs/sign-in.md)). Claude Code can sign in this way too: leave out `--header` and run `claude mcp login nami`; `claude mcp logout nami` ends that sign-in.
 
 ## CLI / IaC deployment reference
 
@@ -145,6 +150,7 @@ Apply the environment variables and deploy settings from the tables above (or ru
 - **Sibling services get connection refused on `nami.railway.internal:4318`:** Confirm `NAMI_BIND_ADDRESS=::` (not `0.0.0.0`, which binds IPv4 only and misses Railway's IPv6 private network).
 - **Redeploy fails with `Could not set lock on file`:** Confirm `overlapSeconds` is `0` so Railway stops the old replica before starting the replacement against the same `/data` volume.
 - **`401` on OTLP ingest or `403` on `/mcp`:** Check that producers send `x-otlp-api-key` with `NAMI_INGEST_KEY` (`ingest` role) and MCP clients send `x-otlp-api-key` with `NAMI_READ_KEY` (`read` role), and verify `NAMI_OTLP_PROJECT_KEYS` JSON parses cleanly.
+- **Claude says it cannot sign in, or nami's page refuses:** Open `https://<your-nami-domain>/.well-known/oauth-authorization-server`. `404` means `NAMI_SIGN_IN` is not `on`; otherwise its `issuer` must be the address you gave Claude, without `/mcp`. If the service stops at start, its log says in one line what is missing or wrong: a value other than `on` or `off`, no key with the role `read` or one that is too short, or a `/data/nami.duckdb.sign-in` that cannot be opened.
 
 ## Verified configuration (2026-12-18)
 

@@ -13,6 +13,7 @@ internal static class CollectorConfigurationKeys
     public const string Port = "NAMI_PORT";
     public const string PlatformPort = "PORT";
     public const string PublicUrl = "NAMI_PUBLIC_URL";
+    public const string SignIn = "NAMI_SIGN_IN";
     public const string RailwayPublicDomain = "RAILWAY_PUBLIC_DOMAIN";
     public const string ReadyFile = "NAMI_READY_FILE";
     public const string StopBudgetSeconds = "NAMI_STOP_BUDGET_SECONDS";
