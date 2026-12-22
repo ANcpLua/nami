@@ -16,6 +16,18 @@ internal static class LoggingRoots
     public static bool MayBe(string? name) =>
         name is "Build" or "Create" or "BuildServiceProvider" or "RunConsoleAsync" or "Start" or "StartAsync";
 
+    /// <summary>
+    ///     Whether the application has the library that declares a root of this name (<see cref="KindOf" />). Start and
+    ///     Create are names of many other things, and an application without the library asks for none of them.
+    /// </summary>
+    public static bool CouldBe(string? name, Func<string, bool> knows) => name switch
+    {
+        "Build" => knows(HostBuilderParameter) || knows("Microsoft.AspNetCore.Builder.WebApplicationBuilder"),
+        "Create" => knows("Microsoft.Extensions.Logging.LoggerFactory") || knows("Microsoft.AspNetCore.Builder.WebApplication"),
+        "Start" or "StartAsync" or "RunConsoleAsync" => knows(HostBuilderParameter),
+        _ => true
+    };
+
     /// <summary>The interceptor each kind of root gets, written against public members only.</summary>
     private static readonly ImmutableDictionary<string, string> s_interceptors = new Dictionary<string, string>
     {
@@ -200,7 +212,10 @@ internal readonly record struct LoggingRoot(string Kind, int Version, string Dat
     public static LoggingRoot From(GeneratorSyntaxContext context, CancellationToken cancellationToken)
     {
         var invocation = (InvocationExpressionSyntax)context.Node;
-        return context.SemanticModel.GetSymbolInfo(invocation, cancellationToken).Symbol is IMethodSymbol method &&
+        // A library builds none that nami adds logging to (Emit is for applications).
+        return context.SemanticModel.Compilation.Options.OutputKind is OutputKind.ConsoleApplication or OutputKind.WindowsApplication &&
+               LoggingRoots.CouldBe(InstrumentationGenerator.NameOf(invocation), type => Calls.Knows(context, type)) &&
+               Calls.MethodOf(context, cancellationToken) is { } method &&
                LoggingRoots.KindOf(method) is { } kind &&
                Interceptors.LocationOf(context.SemanticModel, invocation, cancellationToken) is { } location
             ? new LoggingRoot(kind, location.Version, location.Data, location.GetDisplayLocation())

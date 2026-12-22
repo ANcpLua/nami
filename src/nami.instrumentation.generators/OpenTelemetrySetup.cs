@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
 
@@ -6,13 +7,17 @@ namespace Nami.Instrumentation.Generators;
 /// <summary>The calls with which an application starts an OpenTelemetry export of its own.</summary>
 internal static class OpenTelemetrySetup
 {
+    /// <summary>The types that declare them.</summary>
+    public static readonly ImmutableArray<string> Types =
+    [
+        "Microsoft.Extensions.DependencyInjection.OpenTelemetryServicesExtensions", "OpenTelemetry.Sdk", "OpenTelemetry.OpenTelemetrySdk"
+    ];
+
     /// <summary>Asked of every call in the application, so it looks at the name alone.</summary>
     public static bool MayBe(string? name) =>
         name is "AddOpenTelemetry" or "CreateTracerProviderBuilder" or "CreateMeterProviderBuilder" or "Create";
 
-    public static bool Is(IMethodSymbol method) => MayBe(method.Name) && method.ContainingType?.ToDisplayString() is
-        "Microsoft.Extensions.DependencyInjection.OpenTelemetryServicesExtensions" or
-        "OpenTelemetry.Sdk" or "OpenTelemetry.OpenTelemetrySdk";
+    public static bool Is(IMethodSymbol method) => MayBe(method.Name) && Types.Contains(method.ContainingType?.ToDisplayString() ?? "");
 }
 
 /// <summary>

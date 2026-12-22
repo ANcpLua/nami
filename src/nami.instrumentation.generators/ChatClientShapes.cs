@@ -8,6 +8,8 @@ internal static class ChatClientShapes
 {
     private const string Namespace = "Microsoft.Extensions.AI";
 
+    internal const string Builder = Namespace + ".ChatClientBuilder";
+
     /// <summary>The generated layers are C# 12 and share what they know of each other through nami's library.</summary>
     public static bool CanIntercept(Compilation compilation, bool referencesRuntime) =>
         referencesRuntime && compilation is CSharpCompilation { LanguageVersion: >= LanguageVersion.CSharp12 };

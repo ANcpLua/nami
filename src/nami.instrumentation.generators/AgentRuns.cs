@@ -20,7 +20,7 @@ namespace Nami.Instrumentation.Generators;
 /// </remarks>
 internal static class AgentRuns
 {
-    private const string Agent = "Microsoft.Agents.AI.AIAgent";
+    internal const string Agent = "Microsoft.Agents.AI.AIAgent";
 
     // Its own overloads take ChatClientAgentRunOptions and hand the run to AIAgent's with the options cast
     // (Microsoft.Agents.AI 1.29.0, ChatClient/ChatClientAgentCustomOptions.cs): a call with such options binds to them.
@@ -222,7 +222,7 @@ internal readonly record struct AgentRun(string Signature, string Interceptor, i
     public static AgentRun From(GeneratorSyntaxContext context, CancellationToken cancellationToken)
     {
         var invocation = (InvocationExpressionSyntax)context.Node;
-        return context.SemanticModel.GetSymbolInfo(invocation, cancellationToken).Symbol is IMethodSymbol method &&
+        return Calls.Knows(context, AgentRuns.Agent) && Calls.MethodOf(context, cancellationToken) is { } method &&
                AgentRuns.RunOf(method) is { } run &&
                Interceptors.LocationOf(context.SemanticModel, invocation, cancellationToken) is { } location
             ? new AgentRun(run.ToDisplayString(), AgentRuns.InterceptorFor(run), location.Version, location.Data, location.GetDisplayLocation())
