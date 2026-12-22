@@ -16,13 +16,13 @@ using Microsoft.Build.Framework;
 using Microsoft.Build.Utilities;
 
 /// <summary>
-///     Reads what nami's analyzer told the compiler about an application (NAMI001 to NAMI005) from the compiler's error
-///     log, so that nami's export can carry it as the resource attributes <c>nami.build.diagnostic.count</c> and
-///     <c>nami.build.diagnostics</c> (docs/specs/agent-tools.md, Fork 4 B). It reads the log the compiler wrote and
-///     judges nothing itself: a diagnostic silenced with <c>#pragma</c>, <c>NoWarn</c> or a severity of none is not in it,
-///     or is marked suppressed and left out. Both formats of Roslyn's error log are read: SARIF 2.1 (what nami asks for)
-///     and SARIF 1.0 (the compiler's default when a project sets <c>ErrorLog</c> without a version). A log it cannot read
-///     costs the report, never the build: it says so at low importance and leaves both outputs empty.
+///     Reads what nami's analyzer told the compiler about an application and the projects it references (NAMI001 to
+///     NAMI005) from the error log each of them kept of its last compile, so that nami's export can carry it as the resource
+///     attributes <c>nami.build.*</c> (docs/specs/agent-tools.md, Fork 4 B). It reads what the compiler wrote and judges
+///     nothing itself: a diagnostic silenced with <c>#pragma</c>, <c>NoWarn</c> or a severity of none is not in the log, or
+///     is marked suppressed and left out. Both formats of Roslyn's error log are read: SARIF 2.1 (what nami asks for) and
+///     SARIF 1.0 (the compiler's default when a project sets <c>ErrorLog</c> without a version). A project without a log,
+///     or with one that cannot be read, is named as unknown and costs no build; without any readable log there is no report.
 /// </summary>
 public sealed class NamiBuildDiagnostics : Task
 {
@@ -32,70 +32,107 @@ public sealed class NamiBuildDiagnostics : Task
     /// <summary>An entry longer than this is cut, so that one resource stays small on every record it is stored with.</summary>
     private const int MaxEntryLength = 512;
 
-    /// <summary>Separates the entries in <see cref="Diagnostics" />: a control character no entry keeps.</summary>
-    private const char Separator = '\u001e';
+    /// <summary>At most this many projects are named; the project count gives the total.</summary>
+    private const int MaxProjects = 20;
 
-    /// <summary>The file of the project's <c>ErrorLog</c>, without Roslyn's <c>,version=</c> suffix (the targets strip it).</summary>
-    [Required]
-    public string ErrorLogPath { get; set; } = "";
+    /// <summary>A project name longer than this is cut.</summary>
+    private const int MaxNameLength = 128;
 
-    /// <summary>Paths in the report are relative to this directory; a file outside it is named without its directory.</summary>
+    /// <summary>Separates the entries in <see cref="Diagnostics" /> and <see cref="ProjectReports" />: a control character no entry keeps.</summary>
+    private const string Separator = "\u001e";
+
+    /// <summary>The application's project file.</summary>
     [Required]
-    public string ProjectDirectory { get; set; } = "";
+    public string ApplicationProject { get; set; } = "";
 
     /// <summary>
-    ///     The project's <c>Compile</c> items, as the project names them. A diagnostic's file is named by the item it ends
-    ///     with: the compiler reports the physical path, which differs from <see cref="ProjectDirectory" /> where a
-    ///     symbolic link lies on the way (macOS /tmp and /var), and the item keeps the folders inside the project.
+    ///     The project files of the application and of what it references, also through another project, with the metadata
+    ///     <c>BuildLog</c>: the error log the project kept of its last compile, empty when it has none. Beside a log lies a
+    ///     <c>.sources</c> file: the project's <c>Compile</c> items, as the project names them. A diagnostic's file is named
+    ///     by the item it ends with: the compiler reports the physical path, which differs from the project's where a symbolic
+    ///     link lies on the way (macOS /tmp and /var), and the item keeps the folders inside the project.
     /// </summary>
-    public ITaskItem[] SourceFiles { get; set; } = Array.Empty<ITaskItem>();
+    [Required]
+    public ITaskItem[] Projects { get; set; } = Array.Empty<ITaskItem>();
 
-    /// <summary>How many distinct NAMI diagnostics the compiler reported and did not suppress; empty when the log is unreadable.</summary>
+    /// <summary>How many distinct NAMI diagnostics the compiler reported and did not suppress; empty when no log was read.</summary>
     [Output]
     public string Count { get; set; } = "";
 
-    /// <summary>The first entries, ordered, joined by U+001E; empty when there are none.</summary>
+    /// <summary>The first entries, the application's before those of other projects, joined by U+001E; empty when there are none.</summary>
     [Output]
     public string Diagnostics { get; set; } = "";
 
+    /// <summary>How many projects the report speaks of: the application and every project it references.</summary>
+    [Output]
+    public string ProjectCount { get; set; } = "";
+
+    /// <summary>
+    ///     The first projects as <c>name: count</c> or <c>name: unknown</c>, joined by U+001E: the application, then those
+    ///     nothing is known about, then those with diagnostics, then the clean ones, so that a cut hides the clean ones first.
+    /// </summary>
+    [Output]
+    public string ProjectReports { get; set; } = "";
+
     public override bool Execute()
     {
-        var path = ErrorLogPath;
-        if (!File.Exists(path))
+        var projects = Projects.Select(project => new Project(project.ItemSpec, IsApplication(project), Entries(project))).ToList();
+        if (projects.All(static project => project.Entries == null))
         {
-            Log.LogMessage(MessageImportance.Low, "nami: no compiler error log at '{0}'; the export carries no build report.", path);
+            Log.LogMessage(MessageImportance.Low, "nami: no project of {0} left a readable compiler error log; the export carries no build report.", ApplicationProject);
             return true;
         }
 
+        Count = Text(projects.Sum(static project => project.Entries?.Count ?? 0));
+        Diagnostics = string.Join(Separator, projects.OrderBy(static project => !project.IsApplication)
+            .ThenBy(static project => project.Name, StringComparer.Ordinal)
+            .SelectMany(static project => (project.Entries ?? new List<Entry>()).Select(entry => entry.Text(project.Name)))
+            .Take(MaxEntries));
+        ProjectCount = Text(projects.Count);
+        ProjectReports = string.Join(Separator, projects
+            .OrderBy(static project => project.IsApplication ? 0 : project.Entries == null ? 1 : project.Entries.Count > 0 ? 2 : 3)
+            .ThenBy(static project => project.Name, StringComparer.Ordinal)
+            .Take(MaxProjects)
+            .Select(static project => project.Name + ": " + (project.Entries == null ? "unknown" : Text(project.Entries.Count))));
+        return true;
+    }
+
+    private static string Text(int number) => number.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    private bool IsApplication(ITaskItem project) => string.Equals(project.ItemSpec, ApplicationProject, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The project's distinct diagnostics in order, or null when nothing is known about it.</summary>
+    private List<Entry>? Entries(ITaskItem project)
+    {
+        var log = project.GetMetadata("BuildLog");
+        if (log.Length == 0) return null;
         try
         {
-            var entries = Read(path).Distinct().OrderBy(static entry => entry.File != null)
+            return Read(log, Path.GetDirectoryName(project.ItemSpec) ?? "", File.ReadAllLines(log + ".sources")).Distinct()
+                .OrderBy(static entry => entry.File != null)
                 .ThenBy(static entry => entry.File, StringComparer.Ordinal)
                 .ThenBy(static entry => entry.Line).ThenBy(static entry => entry.Column)
                 .ThenBy(static entry => entry.Id, StringComparer.Ordinal)
                 .ThenBy(static entry => entry.Message, StringComparer.Ordinal)
-                .Select(static entry => entry.Text())
                 .ToList();
-            Count = entries.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            Diagnostics = string.Join(Separator.ToString(), entries.Take(MaxEntries).Select(Cut));
         }
         catch (Exception failure)
         {
-            Count = "";
-            Diagnostics = "";
-            Log.LogMessage(MessageImportance.Low, "nami: the compiler error log '{0}' could not be read ({1}: {2}); the export carries no build report.",
-                path, failure.GetType().Name, failure.Message);
+            Log.LogMessage(MessageImportance.Low, "nami: the compiler error log '{0}' could not be read ({1}: {2}); nothing is known about {3}.",
+                log, failure.GetType().Name, failure.Message, project.ItemSpec);
+            return null;
         }
-
-        return true;
     }
 
-    private IEnumerable<Entry> Read(string path)
+    private static IEnumerable<Entry> Read(string path, string projectDirectory, string[] sourceFiles)
     {
         XElement root;
         using (var reader = JsonReaderWriterFactory.CreateJsonReader(File.ReadAllBytes(path), XmlDictionaryReaderQuotas.Max))
             root = XElement.Load(reader);
-        foreach (var run in Items(root.Element("runs")))
+        var runs = Items(root.Element("runs")).ToList();
+        // A log without a run is not a clean one: no compiler wrote it.
+        if (runs.Count == 0) throw new InvalidDataException("The log holds no run.");
+        foreach (var run in runs)
         foreach (var result in Items(run.Element("results")))
         {
             var id = (string?)result.Element("ruleId");
@@ -112,7 +149,7 @@ public sealed class NamiBuildDiagnostics : Task
             var uri = (string?)(place?.Element("artifactLocation") ?? place)?.Element("uri");
             var region = place?.Element("region");
             yield return new Entry(id, level == "note" ? "info" : level, Flatten(message ?? ""),
-                uri == null ? null : Relative(uri), (int?)region?.Element("startLine") ?? 0, (int?)region?.Element("startColumn") ?? 0);
+                uri == null ? null : Relative(uri, projectDirectory, sourceFiles), (int?)region?.Element("startLine") ?? 0, (int?)region?.Element("startColumn") ?? 0);
         }
     }
 
@@ -123,21 +160,21 @@ public sealed class NamiBuildDiagnostics : Task
     private static IEnumerable<XElement> Items(XElement? array) =>
         array?.Elements() ?? Enumerable.Empty<XElement>();
 
-    private string Relative(string uri)
+    private static string Relative(string uri, string projectDirectory, string[] sourceFiles)
     {
         var file = Uri.TryCreate(uri, UriKind.Absolute, out var absolute) && absolute.IsFile ? absolute.LocalPath : uri;
         var comparison = Path.DirectorySeparatorChar == '\\' ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         var slashed = file.Replace('\\', '/');
         string? item = null;
-        foreach (var source in SourceFiles)
+        foreach (var source in sourceFiles)
         {
-            var name = source.ItemSpec.Replace('\\', '/');
-            if (name.StartsWith("../", StringComparison.Ordinal) || Path.IsPathRooted(name)) continue;
+            var name = source.Replace('\\', '/');
+            if (name.Length == 0 || name.StartsWith("../", StringComparison.Ordinal) || Path.IsPathRooted(name)) continue;
             if (slashed.EndsWith("/" + name, comparison) && (item == null || name.Length > item.Length)) item = name;
         }
 
         if (item != null) return item;
-        var directory = Path.GetFullPath(ProjectDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        var directory = Path.GetFullPath(projectDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
         // A path outside the project names the file only: the report travels, and a full path names the machine's user.
         var relative = file.StartsWith(directory, comparison) ? file.Substring(directory.Length) : Path.GetFileName(file);
         return relative.Replace('\\', '/');
@@ -151,12 +188,27 @@ public sealed class NamiBuildDiagnostics : Task
         return flat.ToString();
     }
 
-    private static string Cut(string entry)
+    private static string Cut(string text, int length)
     {
-        if (entry.Length <= MaxEntryLength) return entry;
+        if (text.Length <= length) return text;
         // Never half of a surrogate pair.
-        var length = char.IsHighSurrogate(entry[MaxEntryLength - 2]) ? MaxEntryLength - 2 : MaxEntryLength - 1;
-        return entry.Substring(0, length) + "\u2026";
+        var kept = char.IsHighSurrogate(text[length - 2]) ? length - 2 : length - 1;
+        return text.Substring(0, kept) + "\u2026";
+    }
+
+    /// <summary>One project of the report; <see cref="Entries" /> is null when nothing is known about it.</summary>
+    private sealed class Project
+    {
+        public Project(string file, bool isApplication, List<Entry>? entries)
+        {
+            Name = Cut(Flatten(Path.GetFileNameWithoutExtension(file)), MaxNameLength);
+            IsApplication = isApplication;
+            Entries = entries;
+        }
+
+        public string Name { get; }
+        public bool IsApplication { get; }
+        public List<Entry>? Entries { get; }
     }
 
     private sealed class Entry : IEquatable<Entry>
@@ -164,7 +216,6 @@ public sealed class NamiBuildDiagnostics : Task
         public Entry(string id, string level, string message, string? file, int line, int column)
         {
             Id = id;
-            Level = level;
             Message = message;
             File = file;
             Line = line;
@@ -175,14 +226,18 @@ public sealed class NamiBuildDiagnostics : Task
         private readonly string _text;
 
         public string Id { get; }
-        public string Level { get; }
         public string Message { get; }
         public string? File { get; }
         public int Line { get; }
         public int Column { get; }
 
-        /// <summary>As the compiler prints it: <c>Program.cs(12,5): warning NAMI002: message</c>.</summary>
-        public string Text() => _text;
+        /// <summary>As the build prints it, with the project's name for its path: <c>Program.cs(12,5): warning NAMI002: message [App]</c>.</summary>
+        public string Text(string project)
+        {
+            // The project stays when the message is cut.
+            var suffix = " [" + project + "]";
+            return Cut(_text, MaxEntryLength - suffix.Length) + suffix;
+        }
 
         public bool Equals(Entry? other) => other != null && _text == other._text;
 

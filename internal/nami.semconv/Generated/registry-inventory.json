@@ -4679,6 +4679,18 @@
     },
     {
       "deprecated": null,
+      "key": "nami.build.project.count",
+      "source_schema": "https://ancplua.github.io/nami/schemas/0.5.0",
+      "stability": "development"
+    },
+    {
+      "deprecated": null,
+      "key": "nami.build.projects",
+      "source_schema": "https://ancplua.github.io/nami/schemas/0.5.0",
+      "stability": "development"
+    },
+    {
+      "deprecated": null,
       "key": "nami.gen_ai.tool.call.arguments_hash",
       "source_schema": "https://ancplua.github.io/nami/schemas/0.5.0",
       "stability": "development"
@@ -6744,7 +6756,7 @@
     "attributes": {
       "stable": 126,
       "stable_refinements": 0,
-      "total": 1034
+      "total": 1036
     },
     "entities": {
       "stable": 5,

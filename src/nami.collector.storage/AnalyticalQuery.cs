@@ -266,15 +266,18 @@ internal sealed record InstrumentationStatusQueryResult(
 
 /// <summary>
 ///     What the service's latest resource before the snapshot says about its build: <c>telemetry.distro.*</c> and the
-///     build report <c>Nami.Instrumentation</c> puts on it (<c>nami.build.diagnostic.count</c>, <c>nami.build.diagnostics</c>).
-///     <see cref="Count" /> is null when the resource carries no report.
+///     build report <c>Nami.Instrumentation</c> puts on it (<c>nami.build.*</c>).
+///     <see cref="Count" /> is null when the resource carries no report, and <see cref="ProjectCount" /> when the report
+///     does not say which projects it covers.
 /// </summary>
 internal sealed record BuildReportCandidate(
     ulong ObservedUnixNano,
     string? DistroName,
     string? DistroVersion,
     long? Count,
-    IReadOnlyList<string> Entries);
+    IReadOnlyList<string> Entries,
+    long? ProjectCount,
+    IReadOnlyList<string> Projects);
 
 internal sealed record UnknownServiceResult(string Service, IReadOnlyList<string> KnownServices);
 

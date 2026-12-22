@@ -73,6 +73,7 @@ public static class ContractTypes
         _ when type == typeof(global::Nami.Api.Contracts.Tools.ActiveSignalStatus) => "Tools.ActiveSignalStatus",
         _ when type == typeof(global::Nami.Api.Contracts.Tools.BuildDiagnostic) => "Tools.BuildDiagnostic",
         _ when type == typeof(global::Nami.Api.Contracts.Tools.BuildDiagnostics) => "Tools.BuildDiagnostics",
+        _ when type == typeof(global::Nami.Api.Contracts.Tools.BuildProject) => "Tools.BuildProject",
         _ when type == typeof(global::Nami.Api.Contracts.Tools.Change) => "Tools.Change",
         _ when type == typeof(global::Nami.Api.Contracts.Tools.ChangesRecentInput) => "Tools.ChangesRecentInput",
         _ when type == typeof(global::Nami.Api.Contracts.Tools.ChangesRecentResult) => "Tools.ChangesRecentResult",
@@ -178,6 +179,7 @@ public static class ContractTypes
         "Tools.ActiveSignalStatus" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.ActiveSignalStatus))!,
         "Tools.BuildDiagnostic" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.BuildDiagnostic))!,
         "Tools.BuildDiagnostics" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.BuildDiagnostics))!,
+        "Tools.BuildProject" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.BuildProject))!,
         "Tools.Change" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.Change))!,
         "Tools.ChangesRecentInput" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.ChangesRecentInput))!,
         "Tools.ChangesRecentResult" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.ChangesRecentResult))!,
@@ -285,6 +287,7 @@ public static class ContractTypes
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.ActiveSignalStatus))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.BuildDiagnostic))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.BuildDiagnostics))]
+[JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.BuildProject))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.Change))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.ChangesRecentInput))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.ChangesRecentResult))]

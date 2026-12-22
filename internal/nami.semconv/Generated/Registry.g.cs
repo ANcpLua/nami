@@ -748,6 +748,8 @@ public static class AttributeCatalog
         new("nami.attribute.namespace", "string", Stability.Development, "https://ancplua.github.io/nami/schemas/0.5.0", null),
         new("nami.build.diagnostic.count", "int", Stability.Development, "https://ancplua.github.io/nami/schemas/0.5.0", null),
         new("nami.build.diagnostics", "string[]", Stability.Development, "https://ancplua.github.io/nami/schemas/0.5.0", null),
+        new("nami.build.project.count", "int", Stability.Development, "https://ancplua.github.io/nami/schemas/0.5.0", null),
+        new("nami.build.projects", "string[]", Stability.Development, "https://ancplua.github.io/nami/schemas/0.5.0", null),
         new("nami.gen_ai.tool.call.arguments_hash", "string", Stability.Development, "https://ancplua.github.io/nami/schemas/0.5.0", null),
         new("nami.project.id", "string", Stability.Development, "https://ancplua.github.io/nami/schemas/0.5.0", null),
         new("nami.record.rejection.reason", "string", Stability.Development, "https://ancplua.github.io/nami/schemas/0.5.0", null),
@@ -4963,6 +4965,8 @@ public static class NamiAttributes
     public const string AttributeNamespace = "nami.attribute.namespace";
     public const string BuildDiagnosticCount = "nami.build.diagnostic.count";
     public const string BuildDiagnostics = "nami.build.diagnostics";
+    public const string BuildProjectCount = "nami.build.project.count";
+    public const string BuildProjects = "nami.build.projects";
     public const string GenAiToolCallArgumentsHash = "nami.gen_ai.tool.call.arguments_hash";
     public const string ProjectId = "nami.project.id";
     public const string RecordRejectionReason = "nami.record.rejection.reason";

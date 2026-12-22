@@ -251,7 +251,8 @@ public sealed class ContractTests
             CoverageLimitKind.SignalFilteredEmpty,
             CoverageLimitKind.SignalWatermarkBehind,
             CoverageLimitKind.SignalActiveNoWindowRecords,
-            CoverageLimitKind.BuildDiagnosticsUnavailable
+            CoverageLimitKind.BuildDiagnosticsUnavailable,
+            CoverageLimitKind.BuildProjectsUnchecked
         ];
         string[] expectedWire =
         [
@@ -261,7 +262,8 @@ public sealed class ContractTests
             "signal_filtered_empty",
             "signal_watermark_behind",
             "signal_active_no_window_records",
-            "build_diagnostics_unavailable"
+            "build_diagnostics_unavailable",
+            "build_projects_unchecked"
         ];
         var coverage = new ServiceCoverage
         {
@@ -285,7 +287,7 @@ public sealed class ContractTests
                 .. allKinds.Select(static kind => new CoverageLimit
                 {
                     Kind = kind,
-                    Signal = kind == CoverageLimitKind.BuildDiagnosticsUnavailable ? null : "logs",
+                    Signal = kind is CoverageLimitKind.BuildDiagnosticsUnavailable or CoverageLimitKind.BuildProjectsUnchecked ? null : "logs",
                     Message = "disclosure"
                 })
             ]

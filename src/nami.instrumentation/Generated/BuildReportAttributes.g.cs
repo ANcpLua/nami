@@ -6,4 +6,6 @@ internal static class BuildReportAttributes
 {
     internal const string BuildDiagnosticCount = "nami.build.diagnostic.count";
     internal const string BuildDiagnostics = "nami.build.diagnostics";
+    internal const string BuildProjectCount = "nami.build.project.count";
+    internal const string BuildProjects = "nami.build.projects";
 }

@@ -7,7 +7,7 @@
   },
   "Integration": {
     "project": "tests/Nami.IntegrationTests/Nami.IntegrationTests.csproj",
-    "minimumExpectedTests": 1020,
+    "minimumExpectedTests": 1022,
     "verbosity": "Normal",
     "timeout": "15m"
   },

@@ -915,6 +915,8 @@ public sealed class BuildDiagnostics
 {
     public const long CountMinimum = 0;
     public const long CountMaximum = 9007199254740991;
+    public const long ProjectCountMinimum = 0;
+    public const long ProjectCountMaximum = 9007199254740991;
     [JsonPropertyName("observed_at")]
     public required string ObservedAt { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -925,6 +927,13 @@ public sealed class BuildDiagnostics
     public required long Count { get; init; }
     [JsonPropertyName("diagnostics")]
     public required IReadOnlyList<Nami.Api.Contracts.Tools.BuildDiagnostic> Diagnostics { get; init; }
+    [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<long>))]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("project_count")]
+    public long? ProjectCount { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("projects")]
+    public IReadOnlyList<Nami.Api.Contracts.Tools.BuildProject>? Projects { get; init; }
 }
 
 public sealed class BuildDiagnostic
@@ -932,12 +941,29 @@ public sealed class BuildDiagnostic
     [JsonPropertyName("id")]
     public required string Id { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("project")]
+    public string? Project { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("location")]
     public string? Location { get; init; }
     [JsonPropertyName("level")]
     public required string Level { get; init; }
     [JsonPropertyName("message")]
     public required string Message { get; init; }
+}
+
+public sealed class BuildProject
+{
+    public const long CountMinimum = 0;
+    public const long CountMaximum = 9007199254740991;
+    [JsonPropertyName("name")]
+    public required string Name { get; init; }
+    [JsonPropertyName("checked")]
+    public required bool Checked { get; init; }
+    [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<long>))]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("count")]
+    public long? Count { get; init; }
 }
 
 public sealed class CoverageLimit
@@ -1502,7 +1528,9 @@ public enum CoverageLimitKind
     [JsonStringEnumMemberName("signal_active_no_window_records")]
     SignalActiveNoWindowRecords,
     [JsonStringEnumMemberName("build_diagnostics_unavailable")]
-    BuildDiagnosticsUnavailable
+    BuildDiagnosticsUnavailable,
+    [JsonStringEnumMemberName("build_projects_unchecked")]
+    BuildProjectsUnchecked
 }
 
 public static class CoverageLimitKindValues
@@ -1514,6 +1542,7 @@ public static class CoverageLimitKindValues
     public const string SignalWatermarkBehind = "signal_watermark_behind";
     public const string SignalActiveNoWindowRecords = "signal_active_no_window_records";
     public const string BuildDiagnosticsUnavailable = "build_diagnostics_unavailable";
+    public const string BuildProjectsUnchecked = "build_projects_unchecked";
 }
 
 [JsonConverter(typeof(global::Nami.Api.Contracts.StringEnumConverter<SessionTelemetrySource>))]

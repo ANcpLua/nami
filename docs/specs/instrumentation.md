@@ -246,26 +246,32 @@ die Ausgabe des Builds nie. Deshalb trägt namis Export, was der Build der Anwen
 (Fork 4 B in [agent-tools.md](agent-tools.md), seit 2026-12-21). Der Generator kann das nicht schreiben: Die Meldungen
 stammen vom Analyzer, und ein Generator sieht dessen Ergebnis nicht; sie im Generator ein zweites Mal zu berechnen
 kostete früher 15 s (unten, „Offen"). Stattdessen liest das Paket nach dem Kompilieren, was der Compiler schon
-geschrieben hat: Das Ziel in `buildTransitive/Nami.Instrumentation.targets` bittet den Compiler um ein Fehlerprotokoll
-(`ErrorLog`, SARIF 2.1 in `$(IntermediateOutputPath)nami.sarif`; nennt das Projekt selbst eines, gilt dessen, auch im Standardformat
-SARIF 1.0), und die Aufgabe `NamiBuildDiagnostics` (C# aus `NamiBuildDiagnostics.cs.txt`, zur Bauzeit von
-`RoslynCodeTaskFactory` übersetzt) nimmt daraus die NAMI-Meldungen ohne die unterdrückten (`#pragma`, `NoWarn`, Schweregrad none). Sie
-gehen als Laufzeiteinstellungen (`RuntimeHostConfigurationOption`; die Zahl, und die Einträge, wenn es welche gibt) an die Anwendung: unter dem JIT in die
-`runtimeconfig.json`, unter NativeAOT als Laufzeitknopf in das Programm selbst; beide liest `AppContext.GetData`.
-`NamiInstrumentation.Start` setzt sie auf die Ressource: `nami.build.diagnostic.count` (die Gesamtzahl, `0` heißt
-keine) und `nami.build.diagnostics` (höchstens 10 Einträge zu höchstens 512 Zeichen, wie der Compiler sie druckt, die
-Datei als das `Compile`-Element des Projekts, auf das der Pfad des Compilers endet, sonst relativ zum Projektordner,
-außerhalb davon nur ihr Name), dazu `telemetry.distro.name` und `telemetry.distro.version`. Die Ressource liegt an
-jedem gespeicherten Datensatz, daher die Grenzen. Die Ziele laufen, wo namis Export starten kann: ein ausführbares
-Projekt, `NamiExport` nicht `false`, ein Testprojekt nur mit `NamiExport=true`; startet der Export dann doch nicht
-(`NAMI003`, ein Werkzeug lädt die Anwendung), schickt niemand die Einstellungen. Gezählt wird nur, wo namis Analyzer
-lief, wie Roslyns `_ComputeSkipAnalyzers` entscheidet: Ohne ihn (`RunAnalyzers=false`, `RunAnalyzersDuringBuild=false`
-bei leerem `RunAnalyzers`, die implizit ausgelösten Builds von Visual Studio, soweit `OptimizeImplicitlyTriggeredBuild`
-und `TreatWarningsAsErrors` sie nicht ausnehmen) steht kein NAMI im Protokoll, und eine 0 behauptete einen sauberen Build, den niemand geprüft hat; dann geht
-keine Zahl mit. `dotnet publish --no-build` kompiliert nicht; der Schritt läuft deshalb auch vor `PrepareForPublish`
-und liest das Protokoll des Builds. Die Schnittstelle zwischen Generator und
-Bibliothek ändert sich dadurch nicht, die ABI-Version bleibt 3. Gemessen am 2026-12-21 (SDK 11.0.101): Die Aufgabe
-kostet in einem neuen MSBuild-Knoten rund 300 ms, weil sie übersetzt wird, danach 11 ms.
+geschrieben hat. Seit 2026-12-22 gilt das auch für die Projekte, die die Anwendung referenziert:
+
+- Jedes Projekt, das mit namis Analyzer kompiliert wird, bittet den Compiler um ein Fehlerprotokoll (`ErrorLog`, SARIF
+  2.1 in `$(IntermediateOutputPath)nami.sarif`; nennt das Projekt selbst eines, gilt dessen, auch im Standardformat
+  SARIF 1.0) und behält nach jedem gelungenen Kompilieren eine Kopie neben seiner Assembly in `obj`
+  (`nami.build.sarif`). Ein Kompilieren ohne den Analyzer entfernt sie.
+- Der Build der Anwendung fragt die referenzierten Projekte nach dieser Kopie, und jedes antwortet auch für die, die es
+  selbst referenziert. Die Aufgabe `NamiBuildDiagnostics` (C# aus `NamiBuildDiagnostics.cs.txt`, zur Bauzeit von
+  `RoslynCodeTaskFactory` übersetzt) nimmt daraus die NAMI-Meldungen ohne die unterdrückten (`#pragma`, `NoWarn`,
+  Schweregrad none). Ein Projekt ohne Protokoll heißt `unknown` und nie `0`: Eine 0 behauptete einen sauberen Build,
+  den niemand geprüft hat. Ist kein Projekt geprüft, geht kein Bericht mit.
+- Das Ergebnis geht als Laufzeiteinstellungen (`RuntimeHostConfigurationOption`) an die Anwendung: unter dem JIT in die
+  `runtimeconfig.json`, unter NativeAOT als Laufzeitknopf in das Programm selbst; beide liest `AppContext.GetData`.
+- `NamiInstrumentation.Start` setzt sie auf die Ressource: `nami.build.diagnostic.count` (die Gesamtzahl der geprüften
+  Projekte, `0` heißt keine), `nami.build.diagnostics` (höchstens 10 Einträge zu höchstens 512 Zeichen, wie der Build
+  sie druckt, am Ende das Projekt in Klammern), `nami.build.project.count` und `nami.build.projects` (höchstens 20
+  Einträge wie `Shop.Api: 1` oder `Shop.Legacy: unknown`), dazu `telemetry.distro.name` und `telemetry.distro.version`.
+  Die Ressource liegt an jedem gespeicherten Datensatz, daher die Grenzen.
+
+Gelesen wird, wo namis Export starten kann: in einem ausführbaren Projekt, `NamiExport` nicht `false`, in einem
+Testprojekt nur mit `NamiExport=true`; startet der Export dann doch nicht (`NAMI003`, ein Werkzeug lädt die Anwendung),
+schickt niemand die Einstellungen. `dotnet publish --no-build` kompiliert nicht; der Schritt läuft deshalb auch vor
+`PrepareForPublish` und liest die Protokolle des Builds. Die Schnittstelle zwischen Generator und Bibliothek ändert sich
+dadurch nicht, die ABI-Version bleibt 3. Wann ein Projekt als geprüft gilt, warum das bei inkrementellen Builds und
+geteilten Bibliotheken stimmt, was es kostet und was der Bericht an `ANcpLua/Paperless` zeigte, steht in
+[agent-tools.md](agent-tools.md#build-time-diagnostics-over-otlp-fork-4-b).
 
 ### Belegt durch Tests (2026-12-16, macOS arm64)
 
@@ -336,13 +342,15 @@ kostet in einem neuen MSBuild-Knoten rund 300 ms, weil sie übersetzt wird, dana
   die Token eines Laufs einmal an (`gen_ai.client.token.usage` nur aus `Experimental.Microsoft.Extensions.AI`, Summe der
   Eingabe 20 für zwei Aufrufe zu je 10), ein eigenes `OpenTelemetryAgent` der Anwendung behält seine Metriken.
 
-- `./eng/test.sh --suite Integration --filter 'FullyQualifiedName~InstrumentationBuildReportTests'` (2026-12-21,
-  macOS arm64, SDK 11.0.101, beide grün): Eine Anwendung mit zwei gemeldeten `NAMI005` (in `Program.cs` und in
+- `./eng/test.sh --suite Integration --filter 'FullyQualifiedName~InstrumentationBuildReportTests'` (2026-12-22,
+  macOS arm64, SDK 11.0.101, alle drei grün): Eine Anwendung mit zwei gemeldeten `NAMI005` (in `Program.cs` und in
   `Logging/Factory.cs`) und einem per `#pragma` unterdrückten schickt unter dem JIT und nativ veröffentlicht
   `nami.build.diagnostic.count = 2` und genau die beiden Zeilen des Compilers, die im Ordner mit ihrem Ordner. Ein
   sauberer Build schickt `0` und keine Liste, ein eigenes Fehlerprotokoll des Projekts im Format SARIF 1.0 wird
   gelesen, mit `RunAnalyzers=false` geht keine Zahl mit, und mit `NamiExport=false` steht nichts in der
-  `runtimeconfig.json`.
+  `runtimeconfig.json`. Eine Anwendung mit drei referenzierten Projekten, eines davon ohne das Paket und eines nur über
+  ein anderes erreichbar, nennt unter dem JIT und nativ jede Meldung mit ihrem Projekt und das Projekt ohne Paket als
+  `unknown`. Wird nur eine Bibliothek neu kompiliert, folgt der Bericht der Anwendung, ohne dass sie neu kompiliert wird.
 
 ### Widerlegt
 
@@ -417,9 +425,10 @@ kostet in einem neuen MSBuild-Knoten rund 300 ms, weil sie übersetzt wird, dana
 - Wickelt die Anwendung einen gebauten Client von Hand in `new OpenTelemetryChatClient(…)`, entstehen zwei
   `chat`-Spans.
 - Was der Build meldet, reist seit 2026-12-21 mit (oben, „Was der Build meldet"), aber nicht alles: `NAMI003` heißt,
-  dass nami gar nicht exportiert, und `NAMI004` hält den Build an. Meldungen anderer Projekte der Lösung (eine
-  Bibliothek mit eigenem `NAMI002`) bleiben in deren Build-Ausgabe; nur das Projekt der Anwendung wird gelesen. Ein Build
-  ohne lesbares Fehlerprotokoll schickt keine Zahl, und `instrumentation_status` sagt dann, dass kein Bericht kam.
+  dass nami gar nicht exportiert, und `NAMI004` hält den Build an. Referenzierte Projekte sind seit 2026-12-22 dabei;
+  eines ohne das Paket ist als unbekannt genannt. NuGet-Pakete, fertige Assemblies und Projekte der Lösung, die die
+  Anwendung nicht referenziert, stehen nicht im Bericht. Ohne ein einziges lesbares Fehlerprotokoll geht keine Zahl mit,
+  und `instrumentation_status` sagt dann, dass kein Bericht kam.
 - Die PRD-Kriterien I1 bis I18 sind am Durchstich nicht einzeln nachgewiesen (Sampling bei nicht gesampeltem
   Parent, Exportverluste, Streaming).
 - Planung, Gedächtnis, Retrieval und Evaluationen: Die gelesenen Pakete melden nichts (oben). Wer hier einen

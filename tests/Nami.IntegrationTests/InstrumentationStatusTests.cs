@@ -193,10 +193,15 @@ public sealed class InstrumentationStatusTests(TestContext context)
         Assert.DoesNotContain("build_diagnostics_unavailable", coverage.GetProperty("coverage_limits").EnumerateArray()
             .Select(static limit => limit.GetProperty("kind").GetString()).ToArray());
 
+        // This report names no projects, as another sender's may: it is not taken for the whole solution's.
+        Assert.IsFalse(build.TryGetProperty("projects", out _));
+        Assert.IsFalse(build.TryGetProperty("project_count", out _));
+        Assert.Contains("take its count as the application's own project only", LimitMessage(result, "build_projects_unchecked"));
+
         // A service without the package: no report, and the limit says it is not exported by Nami.Instrumentation.
         var bare = await RunAsync(store, snapshot, """{"service":"bare"}""");
         Assert.IsFalse(bare.Content.GetProperty("coverage").TryGetProperty("build_diagnostics", out _));
-        Assert.Contains("it is not exported by Nami.Instrumentation", UnavailableMessage(bare));
+        Assert.Contains("it is not exported by Nami.Instrumentation", LimitMessage(bare, "build_diagnostics_unavailable"));
 
         // The same service restarted from a build that left no report: the latest resource decides.
         await store.EnqueueAsync(new SpanBatch([
@@ -206,13 +211,60 @@ public sealed class InstrumentationStatusTests(TestContext context)
         clock.Advance(TimeSpan.FromSeconds(1));
         var later = await RunAsync(store, await store.ReadSnapshotAsync(Project, ct: context.CancellationToken), """{"service":"app"}""");
         Assert.IsFalse(later.Content.GetProperty("coverage").TryGetProperty("build_diagnostics", out _));
-        Assert.Contains("it runs Nami.Instrumentation 0.1.0, but its build left no report", UnavailableMessage(later));
-
-        static string UnavailableMessage(ToolRunResult answer) =>
-            answer.Content.GetProperty("coverage").GetProperty("coverage_limits").EnumerateArray()
-                .Single(static limit => limit.GetProperty("kind").GetString() == "build_diagnostics_unavailable")
-                .GetProperty("message").GetString()!;
+        Assert.Contains("it runs Nami.Instrumentation 0.1.0, but its build left no report", LimitMessage(later, "build_diagnostics_unavailable"));
     }
+
+    /// <summary>
+    ///     A report that names its projects: each diagnostic with its project, the projects up to the contract's 20 without an
+    ///     entry that does not read as one, and the unknown ones in a limit of their own. Where every project was checked,
+    ///     no limit speaks of the build.
+    /// </summary>
+    [TestMethod]
+    public async Task BuildDiagnostics_NameTheirProjects_AndTheLimitNamesTheUnknownOnes()
+    {
+        var clock = new FakeTimeProvider(TestData.s_now);
+        await using var store = new DuckDbStore(":memory:", timeProvider: clock);
+        var at = TestData.Nanos(clock.GetUtcNow());
+        var many = string.Join(",", Enumerable.Range(1, 21).Select(static number => $"\"Lib{number:D2}: unknown\""));
+        await store.EnqueueAsync(new SpanBatch([
+            MakeSpan(1, 1, "op", at, "shop", "Scope", null, null, Report("shop", 2, 4,
+                "\"warning NAMI001: A2A 9.9.9 has not been tried with nami [Shop.Api]\",\"Ask.cs(3,9): warning NAMI002: Not reported by nami: model calls made on clients[0] [Shop: Ai]\"",
+                "\"Shop.Api: 1\",\"no count\",\"Shop.Legacy: unknown\",\"Shop: Ai: 1\",\"Shop.Domain: 0\"")),
+            MakeSpan(2, 2, "op", at, "whole", "Scope", null, null, Report("whole", 0, 2, "", "\"Whole: 0\",\"Whole.Core: 0\"")),
+            MakeSpan(3, 3, "op", at, "many", "Scope", null, null, Report("many", 0, 22, "", "\"Many: 0\"," + many))
+        ]), context.CancellationToken);
+        clock.Advance(TimeSpan.FromSeconds(1));
+        var snapshot = await store.ReadSnapshotAsync(Project, ct: context.CancellationToken);
+
+        var shop = await RunAsync(store, snapshot, """{"service":"shop"}""");
+        var build = shop.Content.GetProperty("coverage").GetProperty("build_diagnostics");
+        Assert.AreSequenceEqual(["Shop.Api", "Shop: Ai"],
+            build.GetProperty("diagnostics").EnumerateArray().Select(static entry => entry.GetProperty("project").GetString()).ToArray());
+        Assert.AreEqual("Not reported by nami: model calls made on clients[0]", build.GetProperty("diagnostics")[1].GetProperty("message").GetString());
+        Assert.AreEqual(4, build.GetProperty("project_count").GetInt32());
+        Assert.AreSequenceEqual(
+            [
+                """{"name":"Shop.Api","checked":true,"count":1}""", """{"name":"Shop.Legacy","checked":false}""",
+                """{"name":"Shop: Ai","checked":true,"count":1}""", """{"name":"Shop.Domain","checked":true,"count":0}"""
+            ],
+            build.GetProperty("projects").EnumerateArray().Select(static project => project.GetRawText()).ToArray());
+        Assert.StartsWith("The build of shop left nothing about 1 of 4 projects: Shop.Legacy. ", LimitMessage(shop, "build_projects_unchecked"));
+
+        var whole = await RunAsync(store, snapshot, """{"service":"whole"}""");
+        Assert.DoesNotContain("build_projects_unchecked", whole.Content.GetProperty("coverage").GetProperty("coverage_limits").EnumerateArray()
+            .Select(static limit => limit.GetProperty("kind").GetString()).ToArray());
+
+        var cut = await RunAsync(store, snapshot, """{"service":"many"}""");
+        Assert.AreEqual(20, cut.Content.GetProperty("coverage").GetProperty("build_diagnostics").GetProperty("projects").GetArrayLength());
+        Assert.StartsWith("The build of many left nothing about at least 19 of 22 projects: Lib01, ", LimitMessage(cut, "build_projects_unchecked"));
+
+        static string Report(string service, int count, int projectCount, string diagnostics, string projects) =>
+            $$"""{"service.name":"{{service}}","telemetry.distro.name":"Nami.Instrumentation","nami.build.diagnostic.count":{"type":"int","value":"{{count}}"},"nami.build.diagnostics":[{{diagnostics}}],"nami.build.project.count":{"type":"int","value":"{{projectCount}}"},"nami.build.projects":[{{projects}}]}""";
+    }
+
+    private static string LimitMessage(ToolRunResult answer, string kind) =>
+        answer.Content.GetProperty("coverage").GetProperty("coverage_limits").EnumerateArray()
+            .Single(limit => limit.GetProperty("kind").GetString() == kind).GetProperty("message").GetString()!;
 
     [TestMethod]
     public async Task UnnamedNullScopes_GroupedAndCounted_ExcludedByScopePrefix()
