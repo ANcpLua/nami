@@ -54,9 +54,9 @@ verweisen weder auf `ActivitySource` noch auf `Meter`. Sie melden nichts und hab
 
 ### Namen, geprüft gegen `conventions.json` (Kern 1.45.0 vom 2026-11-01, GenAI c88deb28 vom 2026-12-15)
 
-Gelesen am 2026-12-16 aus dem Zweig von Pull Request 36. Seit er am selben Tag auf `main` liegt, steht dort
-`internal/nami.semconv/Generated/conventions.json` mit denselben Quellen und für alle 1810 Namen demselben
-Status; das Urteil unten gilt also unverändert.
+Gelesen am 2026-12-16 aus dem Zweig von Pull Request 36, der seit demselben Tag auf `main` liegt. Seit dem 2026-12-19
+steht `internal/nami.semconv/Generated/conventions.json` auf Kern 1.46.0 und GenAI 7b535d4a; am 2026-12-22 dagegen
+nachgesehen, gilt das Urteil unten für jeden Namen unverändert.
 
 - Gültig: `gen_ai.provider.name`, `gen_ai.operation.name`, `gen_ai.request.model`, `gen_ai.tool.*`,
   `gen_ai.agent.id`, `gen_ai.agent.name`, `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`,

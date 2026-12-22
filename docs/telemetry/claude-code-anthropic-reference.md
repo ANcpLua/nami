@@ -1,30 +1,26 @@
 # Claude Code & Anthropic OTLP Telemetry — Semantic Convention Reference
 
 **Core OpenTelemetry Semantic Conventions:**
-[`v1.45.0`](https://github.com/open-telemetry/semantic-conventions/releases/tag/v1.45.0)  
+[`v1.46.0`](https://github.com/open-telemetry/semantic-conventions/releases/tag/v1.46.0)  
 **GenAI Semantic Conventions:**
 [`open-telemetry/semantic-conventions-genai`](https://github.com/open-telemetry/semantic-conventions-genai) commit
-[`c88deb28`](https://github.com/open-telemetry/semantic-conventions-genai/tree/c88deb2806025eff4778cf9e5ab09994072f0c47)
-(15 Dec 2026), the commit `registry/generate.py` pins. The core repository deprecated every `gen_ai.*` definition and moved it there. Every `gen_ai.*` name
+[`7b535d4a`](https://github.com/open-telemetry/semantic-conventions-genai/tree/7b535d4aa23e6d1996b55bf1f40064a6caaace09)
+(19 Dec 2026), the commit `registry/generate.py` pins. The core repository deprecated every `gen_ai.*` definition and moved it there. Every `gen_ai.*` name
 below has Development stability.
 - The GenAI repository's only release is [`v0.1.0`](https://github.com/open-telemetry/semantic-conventions-genai/tree/v0.1.0)
   (21 Nov 2026); the changes after it used here are unreleased, and their dates name the day they reached `main`.
-- `v0.1.0`, `c88deb28` and `main` declare core v1.45.0 as their dependency (`model/manifest.yaml`), so this pairing is the
-  one upstream declares.
-- **Why not core v1.46.0** (14 Dec 2026), as of 16 Dec: GenAI `main` has not moved to it. Renovate's upgrade
-  ([#846](https://github.com/open-telemetry/semantic-conventions-genai/pull/846)) is open with a failing required
-  check, and a maintainer's upgrade ([#859](https://github.com/open-telemetry/semantic-conventions-genai/pull/859))
-  was closed unmerged on 16 Dec. They name two breaks:
-  - v1.46.0 renamed span ids to `{area}.{kind}.{name}`, so refinements of `http.server` and `rpc.grpc.call.server`
-    must now name `http.server.request` and `grpc.server.call`;
-  - Weaver v0.29.0 does not load the published `semconv-dev/1.46.0-dev` schema URL without a `registry_path`.
-
-  v1.46.0 changes no GenAI definition. It does deprecate `session.id`, which Claude Code sends (§3.2), and moves it
-  to [semantic-conventions-client-side](https://github.com/open-telemetry/semantic-conventions-client-side).
-- The next commit on `main`, `45c88dc` (#797, 16 Dec), moved the GenAI docs: the registry page is now
-  `docs/gen-ai/registry/README.md` and the Anthropic page `docs/anthropic/README.md`. Links to `main` under the old
-  paths no longer resolve, which is why every link here names `c88deb28`. It changed no attribute definition and no
-  JSON schema.  
+- `7b535d4a` declares core v1.46.0 as its dependency (`model/manifest.yaml`), so this pairing is the one upstream
+  declares. GenAI `main` moved to it on 18 Dec
+  ([#846](https://github.com/open-telemetry/semantic-conventions-genai/pull/846)); `v0.1.0` declares v1.45.0.
+- Until 19 Dec nami pinned v1.45.0 and
+  [`c88deb28`](https://github.com/open-telemetry/semantic-conventions-genai/tree/c88deb2806025eff4778cf9e5ab09994072f0c47),
+  and this document followed them. Compared on 22 Dec, the move changed three things below:
+  - core v1.46.0 deprecates `session.id`, which Claude Code sends (§3.2), and moves it to
+    [semantic-conventions-client-side](https://github.com/open-telemetry/semantic-conventions-client-side);
+  - `gen_ai.tool.call.result` is an object around the result (§2);
+  - Anthropic's token rule names the field of the Messages API (§2).
+- The GenAI docs moved on 16 Dec (#797): the attribute registry is `docs/gen-ai/registry/README.md`, the Anthropic page
+  `docs/anthropic/README.md`. The links below name the pinned commit, so a further move does not break them.  
 **Protocol:** [OpenTelemetry Protocol (OTLP)](https://opentelemetry.io/docs/specs/otlp/)  
 **Vendor sources, read on 16 Dec 2026:**
 - Claude Code: [Monitoring](https://code.claude.com/docs/en/monitoring-usage).
@@ -81,20 +77,19 @@ name and a convention name describe the same or a related quantity, §4 states h
 
 ### 1.1 Specification rules for values, limits and encodings
 
-These rules come from the current OpenTelemetry Specification, read on 16 Nov 2026, not from semantic conventions
-v1.45.0. The sources are
+These rules come from the current OpenTelemetry Specification, read on 16 Nov 2026, not from the semantic conventions.
+The sources are
 [Common: AnyValue and attribute limits](https://opentelemetry.io/docs/specs/otel/common/#anyvalue),
 [Attribute type mapping](https://opentelemetry.io/docs/specs/otel/common/attribute-type-mapping/),
 [Mapping to non-OTLP formats](https://opentelemetry.io/docs/specs/otel/common/mapping-to-non-otlp/) and
 [OTLP JSON Protobuf Encoding](https://opentelemetry.io/docs/specs/otlp/#json-protobuf-encoding).
 
-Semantic-convention attributes are not limited to primitives and homogeneous arrays of primitives: core v1.45.0
-already types `http.request.body.content`, `http.response.body.content` and `feature_flag.result.value` as `any`, and
-the GenAI repository types its nine content attributes (§2) as `any`. Older SDKs applied the value length limit only to
-strings and string arrays; maps and arbitrarily nested `AnyValue` structures can
-be written in the OTLP protobuf model, and the newer Common Specification defines limits for them recursively. A
-receiver that accepts them chooses its own handling and budget. That is the receiver's policy, not a v1.45.0
-requirement.
+Semantic-convention attributes are not limited to primitives and homogeneous arrays of primitives: core v1.46.0 types
+`http.request.body.content`, `http.response.body.content` and `feature_flag.result.value` as `any`, and the GenAI
+repository types its nine content attributes (§2) as `any`. Older SDKs applied the value length limit only to strings
+and string arrays; maps and arbitrarily nested `AnyValue` structures can be written in the OTLP protobuf model, and the
+newer Common Specification defines limits for them recursively. A receiver that accepts them chooses its own handling
+and budget. That is the receiver's policy, not a requirement of the conventions.
 
 **Values** (the API and SDK rules: what an SDK must keep and pass on to processors and exporters)
 - An attribute value is any `AnyValue`: maps and arrays of `AnyValue` included, nested to any depth. Only primitive
@@ -132,7 +127,7 @@ requirement.
 
 The following names are defined by the OpenTelemetry semantic-convention repositories. The `gen_ai.*` conventions are
 maintained in
-the [dedicated GenAI repository](https://github.com/open-telemetry/semantic-conventions-genai/blob/c88deb2806025eff4778cf9e5ab09994072f0c47/docs/registry/attributes/gen-ai.md).
+the [dedicated GenAI repository](https://github.com/open-telemetry/semantic-conventions-genai/blob/7b535d4aa23e6d1996b55bf1f40064a6caaace09/docs/gen-ai/registry/README.md).
 
 | Area                             | Standard attribute names                                                                                                                                                           |
 |:---------------------------------|:-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -150,7 +145,7 @@ the [dedicated GenAI repository](https://github.com/open-telemetry/semantic-conv
 - **Messages and other content.** `gen_ai.system_instructions`, `gen_ai.input.messages`, `gen_ai.output.messages`,
   `gen_ai.tool.definitions`, `gen_ai.tool.call.arguments`, `gen_ai.tool.call.result`, `gen_ai.retrieval.documents`,
   `gen_ai.memory.records` and `gen_ai.prompt.variables` have type `any`
-  ([Recording content on attributes](https://github.com/open-telemetry/semantic-conventions-genai/blob/c88deb2806025eff4778cf9e5ab09994072f0c47/docs/README.md#recording-content-on-attributes)).
+  ([Recording content on attributes](https://github.com/open-telemetry/semantic-conventions-genai/blob/7b535d4aa23e6d1996b55bf1f40064a6caaace09/docs/README.md#recording-content-on-attributes)).
   - They MUST be recorded as `AnyValue` values that conform to the JSON schemas. Since 9 Dec, instrumentations
     SHOULD NOT serialize them to JSON strings; the text names no fallback for spans or events.
   - Properties without a value SHOULD be omitted rather than set to `null`, except optionally in user-provided objects
@@ -161,16 +156,18 @@ the [dedicated GenAI repository](https://github.com/open-telemetry/semantic-conv
     document SHOULD be recorded with `type` `_OTHER` and `type_original` set to the provider's wire discriminator, or the
     object's fully qualified type name when none is available (since 9 Dec). `blob` parts may carry additional properties,
     like every other part (since 14 Dec).
+  - `gen_ai.tool.call.result` is an object: the result in `value`, as message parts in `parts`, or both (since 16 Dec,
+    #676; before, it was the result itself).
   - The Claude API's spans and Claude Code's `gen_ai.tool.definitions` (§3.2) send JSON strings in the schema's
     format. That deviates from the `AnyValue` requirement and SHOULD NOT rule above; the value is still a string, as sent.
   - A vendor string payload under some other key is not a form of the convention.
 - **Provider.** `gen_ai.provider.name` identifies the provider and is `anthropic` for Anthropic. `gen_ai.system` is
   the deprecated name it replaced; the GenAI repository does not define `gen_ai.system`.
 - **Anthropic's token rule** (GenAI conventions, Anthropic page):
-  `gen_ai.usage.input_tokens = input_tokens + cache_read_input_tokens + cache_write_input_tokens`. Anthropic's own
+  `gen_ai.usage.input_tokens = input_tokens + cache_read_input_tokens + cache_creation_input_tokens`. Anthropic's own
   `input_tokens` excludes cached tokens.
-  - `cache_write_input_tokens` is the conventions' wording. The Messages API field is `cache_creation_input_tokens`,
-    and the repository's Anthropic reference scenario reads that field (since 13 Dec, #805).
+  - `cache_creation_input_tokens` is the field of the Messages API. Until 18 Dec (#852) the formula of the conventions
+    called it `cache_write_input_tokens`.
   - `gen_ai.usage.cache_read.input_tokens` counts tokens read from the provider-managed cache.
   - `gen_ai.usage.cache_write.input_tokens` counts tokens written to it.
   - Reasoning tokens are part of the output tokens. `gen_ai.usage.reasoning.output_tokens` corresponds to
@@ -310,7 +307,7 @@ carries `model`.
 
 | Key                                 | Meaning                                                                                                              |
 |:------------------------------------|:---------------------------------------------------------------------------------------------------------------------|
-| `session.id`                        | Core semconv attribute (§2), used for Claude Code's own session; `/clear` replaces it                                |
+| `session.id`                        | Client-side semconv attribute since core v1.46.0 (§2), used for Claude Code's own session; `/clear` replaces it      |
 | `ccr.session.id`                    | The cloud session                                                                                                    |
 | `tool_use_id`                       | The model's tool-use block id. It joins `claude_code.tool` spans (and, since 2.1.346, `claude_code.tool.blocked_on_user` spans) to `tool_result` and `tool_decision` events and to hook payloads |
 | `request_id`, `client_request_id`, `message.uuid` | Request and message identity                                                                           |
@@ -371,15 +368,15 @@ OpenAI-compatible endpoint. nami still serves Claude only
 ([decision 0004](../decisions/0004-nami-serves-claude-only.md)) and models no OpenAI client.
 
 The span reference of 16 Dec 2026 still follows the GenAI conventions at commit `e57c543b` of 24 Sep 2026. Against
-`c88deb28` it differs in these points: content as JSON strings; service tier as `anthropic.request.service_tier` and
+`7b535d4a` it differs in these points: content as JSON strings; service tier as `anthropic.request.service_tier` and
 `anthropic.response.service_tier`; `anthropic.message.stop_reason` (string) on `anthropic.messages.create` instead of
 `gen_ai.response.finish_reasons` (array); `anthropic.tool_result.content` (JSON string) on tool spans instead of
-`gen_ai.tool.call.result` (`any`); server tool calls as `tool_call` and `tool_call_response`, not `server_tool_call`
-and `server_tool_call_response`; other blocks as `anthropic_<type>` with no other fields on the part, instead of
-`_OTHER` with `type_original` (for undocumented parts) or dot-separated `anthropic.<type>` (for provider-documented
-custom parts); `error.type` set to `tool_error` on SDK/agent tool failures and MCP `tools/call` failures rather than
-the result's error code or `_OTHER` (Messages API server tools do put the result's `error_code` in `error.type`, and
-MCP JSON-RPC errors put the JSON-RPC error code in `error.type`).
+`gen_ai.tool.call.result` (an object with `value` or `parts`, §2); server tool calls as `tool_call` and
+`tool_call_response`, not `server_tool_call` and `server_tool_call_response`; other blocks as `anthropic_<type>` with no
+other fields on the part, instead of `_OTHER` with `type_original` (for undocumented parts) or dot-separated
+`anthropic.<type>` (for provider-documented custom parts); `error.type` set to `tool_error` on SDK/agent tool failures
+and MCP `tools/call` failures rather than the result's error code or `_OTHER` (Messages API server tools do put the
+result's `error_code` in `error.type`, and MCP JSON-RPC errors put the JSON-RPC error code in `error.type`).
 
 **Counting tokens without counting twice**
 
@@ -468,16 +465,16 @@ The relation describes the values, not a renaming. Data keeps its original key.
 
 ## 5. Upstream References
 
-1. [OpenTelemetry Semantic Conventions v1.45.0 release](https://github.com/open-telemetry/semantic-conventions/releases/tag/v1.45.0)
-2. [OpenTelemetry GenAI Semantic Conventions — attribute registry](https://github.com/open-telemetry/semantic-conventions-genai/blob/c88deb2806025eff4778cf9e5ab09994072f0c47/docs/registry/attributes/gen-ai.md)
-3. [OpenTelemetry GenAI Semantic Conventions — Anthropic](https://github.com/open-telemetry/semantic-conventions-genai/blob/c88deb2806025eff4778cf9e5ab09994072f0c47/docs/gen-ai/anthropic.md)
-4. [Core registry: deprecated GenAI attributes (`gen_ai.system`)](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/gen-ai.md).
+1. [OpenTelemetry Semantic Conventions v1.46.0 release](https://github.com/open-telemetry/semantic-conventions/releases/tag/v1.46.0)
+2. [OpenTelemetry GenAI Semantic Conventions — attribute registry](https://github.com/open-telemetry/semantic-conventions-genai/blob/7b535d4aa23e6d1996b55bf1f40064a6caaace09/docs/gen-ai/registry/README.md)
+3. [OpenTelemetry GenAI Semantic Conventions — Anthropic](https://github.com/open-telemetry/semantic-conventions-genai/blob/7b535d4aa23e6d1996b55bf1f40064a6caaace09/docs/anthropic/README.md)
+4. [Core registry: deprecated GenAI attributes (`gen_ai.system`)](https://github.com/open-telemetry/semantic-conventions/blob/v1.46.0/docs/registry/attributes/gen-ai.md).
    Its text, which allows JSON strings on spans as a fallback, is the deprecated core wording, not the GenAI repository's.
 5. [OTLP Specification](https://opentelemetry.io/docs/specs/otlp/)
 6. [OTLP common.proto (`AnyValue`)](https://github.com/open-telemetry/opentelemetry-proto/blob/main/opentelemetry/proto/common/v1/common.proto)
 7. [Claude Code: Monitoring](https://code.claude.com/docs/en/monitoring-usage)
 8. [Claude API: OpenTelemetry span reference](https://platform.claude.com/docs/en/api/opentelemetry/spans)
 9. [Claude API: OpenTelemetry tracing](https://platform.claude.com/docs/en/manage-claude/opentelemetry)
-10. [OpenTelemetry GenAI Semantic Conventions — README: recording content, aggregating token usage](https://github.com/open-telemetry/semantic-conventions-genai/blob/c88deb2806025eff4778cf9e5ab09994072f0c47/docs/README.md)
-11. [OpenTelemetry GenAI Semantic Conventions — v0.1.0](https://github.com/open-telemetry/semantic-conventions-genai/tree/v0.1.0) and the [unreleased changelog fragments](https://github.com/open-telemetry/semantic-conventions-genai/tree/c88deb2806025eff4778cf9e5ab09994072f0c47/changelog.d)
-12. Core v1.46.0 upgrade of the GenAI repository: [#846](https://github.com/open-telemetry/semantic-conventions-genai/pull/846) (open) and [#859](https://github.com/open-telemetry/semantic-conventions-genai/pull/859) (closed unmerged), read on 16 Dec 2026
+10. [OpenTelemetry GenAI Semantic Conventions — README: recording content, aggregating token usage](https://github.com/open-telemetry/semantic-conventions-genai/blob/7b535d4aa23e6d1996b55bf1f40064a6caaace09/docs/README.md)
+11. [OpenTelemetry GenAI Semantic Conventions — v0.1.0](https://github.com/open-telemetry/semantic-conventions-genai/tree/v0.1.0) and the [unreleased changelog fragments](https://github.com/open-telemetry/semantic-conventions-genai/tree/7b535d4aa23e6d1996b55bf1f40064a6caaace09/changelog.d)
+12. Core v1.46.0 upgrade of the GenAI repository: [#846](https://github.com/open-telemetry/semantic-conventions-genai/pull/846), merged on 18 Dec 2026

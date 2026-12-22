@@ -36,8 +36,8 @@ is not designed.
 - The question that stood open for a year: automatic .NET instrumentation "without a CLR profiler, without runtime IL
   rewriting, and without depending on JIT-based interception, while still supporting NativeAOT".
 
-- "nami is finished 24.12." This is the goal, not a promise. Alexander decides what "finished" includes; the core
-  conventions below wait for GenAI and are not part of the date.
+- "nami is finished 24.12." This is the goal, not a promise. Alexander decides what "finished" includes. The core
+  conventions 1.46.0, which were not part of the date because they waited for GenAI, are in since 2026-12-19.
 
 Alexander prefers a plain list of what works, what does not and what nobody has tried over "it works".
 
@@ -355,15 +355,15 @@ Keep the three distribution paths separate so documentation, templates, and prod
    (`dddbbbf`, `GetDocument.Insider` guard), PR #51 (`f5a6102`, test-project silence), and PR #52 (`d183026`, nullable
    `Freshness.watermark` and `unobserved_signals`/`lagging_signals`).
 
-Whenever it is possible, independent of the three: **core conventions 1.46.0.** It waits for GenAI to import it: its
-pull request 846 was open on 2026-12-16. Until then `conventions_check` says "superseded" by itself. Steps:
-[registry/README.md](../registry/README.md). Read what becomes of `session.id`, which Claude Code sends and 1.46.0
-moves to another registry.
+Independent of the three: ~~**core conventions 1.46.0.**~~ Done on 2026-12-19 (`6e1b2da`), the day after GenAI imported
+them (its pull request 846). `session.id`, which Claude Code sends, moved from core to OpenTelemetry's client-side
+conventions: nami stores and reads it as before, and `conventions_check` calls it `deprecated` and says where it went.
+Steps for the next pin move: [registry/README.md](../registry/README.md).
 
 Settled on 2026-12-16: MCP instrumentation should not create a second span when outer GenAI instrumentation already
-traces the tool call. GenAI says so in `mcp.md` at c88deb28, the state nami pins, and since 45c88dc0 of the same day in
-`docs/mcp/registry/spans/mcp.client.md`. The slice meets it; the MCP SDK 2.4.1 writes its attributes onto the
-`execute_tool` span.
+traces the tool call. GenAI says so in `mcp.md` at c88deb28, the state nami pinned then, and since 45c88dc0 of the same
+day in `docs/mcp/registry/spans/mcp.client.md` (also at 7b535d4a, the pin since 2026-12-19). The slice meets it; the MCP
+SDK 2.4.1 writes its attributes onto the `execute_tool` span.
 
 ## What cost the most time
 
