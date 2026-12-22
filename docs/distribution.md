@@ -101,19 +101,22 @@ non-root image cannot write to them otherwise.
 
 We test on Railway and keep a one-click template there:
 
-`<Deploy on Railway button>`
+[![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/deploy/nami?referralCode=tvvO17&utm_medium=integration&utm_source=template&utm_campaign=generic)
 
-If you deploy with this button, Railway pays us a share of what you pay them. It
-costs you nothing extra and helps fund nami. Deploying the same container yourself,
-there or anywhere else, works exactly the same.
+If you deploy with this button, Railway pays us a share of what you pay them: up to 25%
+of what this template's usage costs, and, if you open your Railway account through the
+link, 15% of your invoices in the first 12 months. It costs you nothing extra and helps
+fund nami; a new account gets 20 USD in Railway credits. Deploying the same container
+yourself, there or anywhere else, works exactly the same.
 
 Your telemetry stays in your own account at the host. We cannot see it.
 
 *Before publishing:* a public container image exists; the template deploys with no
 account, project or id of Alexander in it; sign-in works on the deployed copy; the
 monthly amount in the table comes from a week of measured use on the smallest
-setting that works; the template is registered in Railway's kickback program, and
-the sentence above is checked against the program's current terms.
+setting that works. The template is published, and the sentence above was checked against
+Railway's terms on 22 December 2026 ("Where the numbers and claims come from"); check it
+again on the day the page goes out.
 
 ### The hosted service
 
@@ -140,11 +143,15 @@ What the listing needs, field by field, and where nami stands: [directory-submis
   "Plugin feature support across platforms".
 - Listing requirements: the pages listed in
   [directory-submission.md](directory-submission.md#pages-read).
-- Railway pays template authors up to 25% of what it earns from deployments of their
-  template (15% for usage, 10% for answering support questions), with cash-out from
-  100 USD. Its post of 5 December 2025 reports almost 1 million USD paid in total,
-  two authors above 100,000, six above 10,000 and thirty above 1,000. It is a bonus,
-  not a plan for income.
+- Railway's two programs behind the deploy button, read on 22 December 2026. Kickback
+  (https://docs.railway.com/templates/kickbacks): 15% of the usage cost of a template's
+  deployments and 10% more for answering support questions, paid as Railway credits or
+  in cash, withdrawals from 100 USD. Affiliate, for the `referralCode` in the link
+  (https://docs.railway.com/community/affiliate-program): "Anyone that signs up from
+  your link will receive $20 in Railway credits", and "15% commission on the first 12
+  months of invoices from the new customer". Its post of 5 December 2025 reports almost
+  1 million USD paid in total, two authors above 100,000, six above 10,000 and thirty
+  above 1,000. It is a bonus, not a plan for income.
 - The cap that rejects instead of billing is how two products in the same field do
   it: telemetry.dev (free: 30,000 records a month, rejected above 36,000, 14 days,
   one project; first paid plan 25 USD) and Langfuse (free: 50,000 a month, 30 days,
