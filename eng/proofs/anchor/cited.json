@@ -1,376 +1,376 @@
 {
  "src/nami.mcp/src/engine.ts|close|stopped|1": {
   "memberHash": "f4b9c60553de213e",
-  "line": 179,
+  "line": 182,
   "model": "Host.close"
  },
  "src/nami.mcp/src/engine.ts|fail|stopped|1": {
   "memberHash": "ef31dfc5066dcc95",
-  "line": 206,
+  "line": 209,
   "model": "Host.fail"
  },
  "src/nami.mcp/src/engine.ts|constructor|hasExited|1": {
   "memberHash": "6cc2924591f6eae3",
-  "line": 66,
+  "line": 67,
   "model": "Host.step .childClose"
  },
  "src/nami.mcp/src/engine.ts|close|shutdown|1": {
   "memberHash": "f4b9c60553de213e",
-  "line": 182,
+  "line": 185,
   "model": "Host.close (shutdown, stopChild)"
  },
  "src/nami.mcp/src/engine.ts|send|sequence|1": {
-  "memberHash": "9ae2d683e8a69985",
-  "line": 124,
+  "memberHash": "76393efa5b840d80",
+  "line": 127,
   "model": "Host.request (seq := id)"
  },
  "src/nami.mcp/src/engine.ts|constructor|pending|1": {
   "memberHash": "6cc2924591f6eae3",
-  "line": 70,
+  "line": 71,
   "model": "Host.St.ready / readyFailed (the \"ready\" entry)"
  },
  "src/nami.mcp/src/engine.ts|constructor|pending|2": {
   "memberHash": "6cc2924591f6eae3",
-  "line": 86,
+  "line": 87,
   "model": "Host.step .reply and .readyFrame (entry removed on its reply)"
  },
  "src/nami.mcp/src/engine.ts|abort|pending|1": {
   "memberHash": "fe43222e84c0acf3",
-  "line": 137,
+  "line": 140,
   "model": "Host.step .abort"
  },
  "src/nami.mcp/src/engine.ts|send|pending|1": {
-  "memberHash": "9ae2d683e8a69985",
-  "line": 142,
+  "memberHash": "76393efa5b840d80",
+  "line": 145,
   "model": "Host.request (pending ++ [entry])"
  },
  "src/nami.mcp/src/engine.ts|rejectPending|pending|1": {
   "memberHash": "90f8bb6d557e2d24",
-  "line": 215,
+  "line": 218,
   "model": "Host.rejectPending"
  },
  "src/nami.mcp/src/engine.ts|constructor|settle|1": {
   "memberHash": "6cc2924591f6eae3",
-  "line": 68,
+  "line": 69,
   "model": "Host.step .childClose (exited resolves)"
  },
  "src/nami.mcp/src/engine.ts|constructor|settle|2": {
   "memberHash": "6cc2924591f6eae3",
-  "line": 86,
+  "line": 87,
   "model": "Host.step .reply (replyOutcome)"
  },
  "src/nami.mcp/src/engine.ts|abort|settle|1": {
   "memberHash": "fe43222e84c0acf3",
-  "line": 139,
+  "line": 142,
   "model": "Host.step .abort (Outcome.cancelled)"
  },
  "src/nami.mcp/src/engine.ts|rejectPending|settle|1": {
   "memberHash": "90f8bb6d557e2d24",
-  "line": 214,
+  "line": 217,
   "model": "Host.rejectPending (outcomeOf)"
  },
  "src/nami.mcp/src/engine.ts|close|writesClosed|1": {
   "memberHash": "f4b9c60553de213e",
-  "line": 180,
+  "line": 183,
   "model": "Host.close (writesClosed)"
  },
  "src/nami.mcp/src/engine.ts|fail|writesClosed|1": {
   "memberHash": "ef31dfc5066dcc95",
-  "line": 207,
+  "line": 210,
   "model": "Host.fail (writesClosed)"
  },
  "src/nami.mcp/src/engine.ts|constructor|signal|1": {
   "memberHash": "6cc2924591f6eae3",
-  "line": 63,
+  "line": 64,
   "model": "Host.exitWith (exit listener sends SIGKILL)"
  },
  "src/nami.mcp/src/engine.ts|stopChild|signal|1": {
   "memberHash": "938c4d02eef92d3a",
-  "line": 194,
+  "line": 197,
   "model": "Host.step .gracefulFires"
  },
  "src/nami.mcp/src/engine.ts|stopChild|signal|2": {
   "memberHash": "938c4d02eef92d3a",
-  "line": 195,
+  "line": 198,
   "model": "Host.step .forcedFires"
  },
  "src/nami.mcp/src/engine.ts|fail|signal|1": {
   "memberHash": "ef31dfc5066dcc95",
-  "line": 209,
+  "line": 212,
   "model": "Host.fail (sigterm)"
  },
  "src/nami.mcp/src/engine.ts|stopChild|stdinEnd|1": {
   "memberHash": "938c4d02eef92d3a",
-  "line": 188,
+  "line": 191,
   "model": "Host.stopChild (stdinEnded)"
  },
  "src/nami.mcp/src/engine.ts|constructor|timer|1": {
   "memberHash": "6cc2924591f6eae3",
-  "line": 71,
+  "line": 72,
   "model": "Host.step .startupTimeout"
  },
  "src/nami.mcp/src/engine.ts|stopChild|timer|1": {
   "memberHash": "938c4d02eef92d3a",
-  "line": 194,
+  "line": 197,
   "model": "Host.stopChild (graceful armed)"
  },
  "src/nami.mcp/src/engine.ts|stopChild|timer|2": {
   "memberHash": "938c4d02eef92d3a",
-  "line": 195,
+  "line": 198,
   "model": "Host.stopChild (forced armed)"
  },
  "src/nami.mcp/src/engine.ts|constructor|exitHook|1": {
   "memberHash": "6cc2924591f6eae3",
-  "line": 64,
+  "line": 65,
   "model": "Host.St.hookArmed (registered at construction) and Host.exitWith"
  },
  "src/nami.mcp/src/engine.ts|constructor|exitHook|2": {
   "memberHash": "6cc2924591f6eae3",
-  "line": 67,
+  "line": 68,
   "model": "Host.step .childClose (hookArmed := false)"
  },
  "src/nami.mcp/src/engine.ts|constructor|fail|1": {
   "memberHash": "6cc2924591f6eae3",
-  "line": 71,
+  "line": 72,
   "model": "Host.step .startupTimeout"
  },
  "src/nami.mcp/src/engine.ts|constructor|fail|2": {
   "memberHash": "6cc2924591f6eae3",
-  "line": 74,
+  "line": 75,
   "model": "Host.step .stdinError"
  },
  "src/nami.mcp/src/engine.ts|constructor|fail|3": {
   "memberHash": "6cc2924591f6eae3",
-  "line": 89,
+  "line": 90,
   "model": "Host.step .badFrame"
  },
  "src/nami.mcp/src/engine.ts|constructor|fail|4": {
   "memberHash": "6cc2924591f6eae3",
-  "line": 91,
+  "line": 92,
   "model": "Host.step .stdinError (the child's error event, abstracted as a stream error)"
  },
  "src/nami.mcp/src/engine.ts|constructor|fail|5": {
   "memberHash": "6cc2924591f6eae3",
-  "line": 92,
+  "line": 93,
   "model": "Host.step .childExit"
  },
  "src/nami.mcp/src/engine.ts|abort|fail|1": {
   "memberHash": "fe43222e84c0acf3",
-  "line": 140,
+  "line": 143,
   "model": "Host.step .stdinError (the cancel frame's write fails)"
  },
  "src/nami.mcp/src/engine.ts|send|fail|1": {
-  "memberHash": "9ae2d683e8a69985",
-  "line": 146,
+  "memberHash": "76393efa5b840d80",
+  "line": 149,
   "model": "Host.step .stdinError (the request frame's write fails)"
  },
  "src/nami.mcp/src/engine.ts|fail|close|1": {
   "memberHash": "ef31dfc5066dcc95",
-  "line": 210,
+  "line": 213,
   "model": "Host.fail (close)"
  },
  "src/nami.mcp/src/engine.ts|constructor|frameBuffer|1": {
   "memberHash": "6cc2924591f6eae3",
-  "line": 75,
+  "line": 76,
   "model": "Framing.Reader.empty (host reader)"
  },
  "src/nami.mcp/src/engine.ts|constructor|frameBuffer|2": {
   "memberHash": "6cc2924591f6eae3",
-  "line": 78,
+  "line": 79,
   "model": "Framing.onChunk (buffer ++ data)"
  },
  "src/nami.mcp/src/engine.ts|constructor|frameBuffer|3": {
   "memberHash": "6cc2924591f6eae3",
-  "line": 83,
+  "line": 84,
   "model": "Framing.drain (rest after a frame)"
  },
  "src/nami.mcp/src/engine.ts|constructor|throw|1": {
   "memberHash": "6cc2924591f6eae3",
-  "line": 81,
+  "line": 82,
   "model": "Framing.drain (frame over the limit) and Host.step .badFrame false"
  },
  "src/nami.mcp/src/engine.ts|constructor|throw|2": {
   "memberHash": "6cc2924591f6eae3",
-  "line": 84,
+  "line": 85,
   "model": "Host.step .badFrame true"
  },
  "src/nami.mcp/src/engine.ts|constructor|throw|3": {
   "memberHash": "6cc2924591f6eae3",
-  "line": 88,
+  "line": 89,
   "model": "Framing.drain (rest over the limit) and Host.step .badFrame false"
  },
  "src/nami.mcp/src/engine.ts|send|throw|1": {
-  "memberHash": "9ae2d683e8a69985",
-  "line": 115,
+  "memberHash": "76393efa5b840d80",
+  "line": 116,
   "model": "Host.request (stopped: Err.unavailable)"
  },
  "src/nami.mcp/src/engine.ts|send|throw|2": {
-  "memberHash": "9ae2d683e8a69985",
-  "line": 120,
-  "model": "Host.request (full: Err.unavailable); on a hosted copy a tool call is refused eight places earlier, so the host sends no more than the model does"
+  "memberHash": "76393efa5b840d80",
+  "line": 124,
+  "model": "Host.request (full: Err.unavailable); on a hosted copy a tool call is refused as well when tool calls hold all but eight places, so the host sends no more than the model does"
  },
  "src/nami.mcp/src/engine.ts|send|throw|3": {
-  "memberHash": "9ae2d683e8a69985",
-  "line": 123,
+  "memberHash": "76393efa5b840d80",
+  "line": 126,
   "model": "Host.request (full: Err.unavailable); on a hosted copy the thirteenth waiting call of one project is refused like one that finds the table full, before it has an id, so the host sends no more than the model does"
  },
  "src/nami.mcp/src/engine.ts|health|throw|1": {
   "memberHash": "87e59200ebb72e7e",
-  "line": 160,
+  "line": 163,
   "model": "abstraction: the callers of a withdrawn health request are answered 503 by health in main.ts, where Host.step .abort records Outcome.cancelled (Host.lean, Abstractions)"
  },
  "src/nami.mcp/src/engine.ts|<top level>|throw|1": {
   "memberHash": "3bd930833d52453d",
-  "line": 173,
+  "line": 176,
   "model": "abstraction: replies satisfy the tool schema (Host.lean, Abstractions)"
  },
  "src/nami.mcp/src/engine.ts|encode|throw|1": {
   "memberHash": "a593ad2c3c674748",
-  "line": 243,
+  "line": 246,
   "model": "Host.request (fits = false: Err.invalidArgument)"
  },
  "src/nami.mcp/src/engine.ts|fail|failed|1": {
   "memberHash": "ef31dfc5066dcc95",
-  "line": 210,
+  "line": 213,
   "model": "Host.fail (failed := true); the promise resolves at Host.step .childClose and enables .failureExit"
  },
  "src/nami.mcp/src/engine.ts|health|sharedHealth|1": {
   "memberHash": "87e59200ebb72e7e",
-  "line": 162,
+  "line": 165,
   "model": "abstraction: the callers of GET /health that wait together are one Host.step .requestHealth, and the shared request is its one pending entry (Host.lean, Abstractions)"
  },
  "src/nami.mcp/src/engine.ts|health|sharedHealth|2": {
   "memberHash": "87e59200ebb72e7e",
-  "line": 163,
+  "line": 166,
   "model": "abstraction: the callers of GET /health that wait together are one Host.step .requestHealth, and the shared request is its one pending entry (Host.lean, Abstractions)"
  },
  "src/nami.mcp/src/engine.ts|send|withdraw|1": {
-  "memberHash": "9ae2d683e8a69985",
-  "line": 119,
+  "memberHash": "76393efa5b840d80",
+  "line": 120,
   "model": "Host.step .abort of the pending health entry, in the same task as the Host.request of the tool call that found the table full (Host.lean, Abstractions)"
  },
  "src/nami.mcp/src/main.ts|<top level>|closing|1": {
   "memberHash": "07c0948b035a2bc5",
-  "line": 138,
+  "line": 144,
   "model": "Host.St.closing (initially false)"
  },
  "src/nami.mcp/src/main.ts|close|closing|1": {
   "memberHash": "f14153a9297acfda",
-  "line": 239,
+  "line": 245,
   "model": "Host.step .hostSignal"
  },
  "src/nami.mcp/src/main.ts|<top level>|closing|2": {
   "memberHash": "4bab0f50c3a9ebe8",
-  "line": 258,
+  "line": 264,
   "model": "Host.step .failureExit (closing := true)"
  },
  "src/nami.mcp/src/main.ts|health|engineCall|1": {
   "memberHash": "cb6448f536b8b41f",
-  "line": 125,
+  "line": 131,
   "model": "Host.step .requestHealth"
  },
  "src/nami.mcp/src/main.ts|close|engineCall|1": {
   "memberHash": "f14153a9297acfda",
-  "line": 242,
+  "line": 248,
   "model": "Host.step .transportStopped (engine.close)"
  },
  "src/nami.mcp/src/main.ts|unhealthy|healthAnswer|1": {
   "memberHash": "572f428388c18d07",
-  "line": 116,
+  "line": 122,
   "model": "Host.outcomeOf .health (every rejection: 503 with the host's own report)"
  },
  "src/nami.mcp/src/main.ts|health|healthAnswer|1": {
   "memberHash": "cb6448f536b8b41f",
-  "line": 123,
+  "line": 129,
   "model": "abstraction: on a hosted copy the last good report again, at most five seconds old and never while the host closes; no engine request, so no protocol state"
  },
  "src/nami.mcp/src/main.ts|health|healthAnswer|2": {
   "memberHash": "cb6448f536b8b41f",
-  "line": 127,
+  "line": 133,
   "model": "Host.replyOutcome .health false (200)"
  },
  "src/nami.mcp/src/main.ts|health|healthAnswer|3": {
   "memberHash": "cb6448f536b8b41f",
-  "line": 130,
+  "line": 136,
   "model": "Host.replyOutcome .health true (503); a refusal that is no report is answered by unhealthy: abstraction, the same 503"
  },
  "src/nami.mcp/src/main.ts|<top level>|healthAnswer|1": {
   "memberHash": "568bc44a653a28d0",
-  "line": 180,
+  "line": 186,
   "model": "abstraction: a request refused before any engine call (400) or failed unexpectedly (500) is no Host event"
  },
  "src/nami.mcp/src/main.ts|<top level>|signalHandler|1": {
   "memberHash": "c9fe1e3bc34148e4",
-  "line": 250,
+  "line": 256,
   "model": "Host.step .hostSignal (the handler stays registered)"
  },
  "src/nami.mcp/src/main.ts|<top level>|signalHandler|2": {
   "memberHash": "79395713503c1c10",
-  "line": 251,
+  "line": 257,
   "model": "Host.step .hostSignal (the handler stays registered)"
  },
  "src/nami.mcp/src/main.ts|<top level>|signalHandler|3": {
   "memberHash": "a2b94f7da6533cd1",
-  "line": 266,
+  "line": 272,
   "model": "Host.step .hostSignal (stdio end of input)"
  },
  "src/nami.mcp/src/main.ts|stop|exit|1": {
   "memberHash": "3022c402bf95bf64",
-  "line": 247,
+  "line": 253,
   "model": "Host.step .hostSignal while closing (exitWith 1)"
  },
  "src/nami.mcp/src/main.ts|<top level>|exit|1": {
   "memberHash": "110941b932196864",
-  "line": 255,
+  "line": 261,
   "model": "Host.step .loopEmpty (code 1 once failed)"
  },
  "src/nami.mcp/src/main.ts|<top level>|exit|2": {
   "memberHash": "0335548aa49004cd",
-  "line": 263,
+  "line": 269,
   "model": "Host.step .failureExit (exitWith 1)"
  },
  "src/nami.mcp/src/main.ts|<top level>|failed|1": {
   "memberHash": "5471aeade42b4684",
-  "line": 254,
+  "line": 260,
   "model": "Host.step .failureExit"
  },
  "src/nami.mcp/src/main.ts|<top level>|transport|1": {
   "memberHash": "38e7d44466e769ee",
-  "line": 144,
+  "line": 150,
   "model": "Host.step .transportStopped"
  },
  "src/nami.mcp/src/main.ts|<top level>|transport|2": {
   "memberHash": "cbb7b6f0af822680",
-  "line": 211,
+  "line": 217,
   "model": "Host.step .transportStopped"
  },
  "src/nami.mcp/src/main.ts|<top level>|serve|1": {
   "memberHash": "65a87c9ea8bcf5d1",
-  "line": 143,
+  "line": 149,
   "model": "Host.step .readyFrame (serving)"
  },
  "src/nami.mcp/src/main.ts|<top level>|serve|2": {
   "memberHash": "c19dfb4392192124",
-  "line": 189,
+  "line": 195,
   "model": "Host.step .readyFrame (serving)"
  },
  "src/nami.mcp/src/main.ts|<top level>|ready|1": {
   "memberHash": "b99c043b883d420f",
-  "line": 89,
+  "line": 90,
   "model": "Host.fail before ready (exitWith 1)"
  },
  "src/nami.mcp/src/server.ts|execute|failureCode|1": {
-  "memberHash": "ad742ef9029a74c5",
+  "memberHash": "a08d9418912688d8",
   "line": 173,
   "model": "Host.outcomeOf .tool"
  },
  "src/nami.mcp/src/server.ts|execute|abortRethrow|1": {
-  "memberHash": "ad742ef9029a74c5",
+  "memberHash": "a08d9418912688d8",
   "line": 172,
   "model": "Host.Outcome.cancelled"
  },
  "src/nami.mcp/src/server.ts|execute|engineCall|1": {
-  "memberHash": "ad742ef9029a74c5",
+  "memberHash": "a08d9418912688d8",
   "line": 168,
   "model": "Host.step .requestTool (only arguments the input schema accepted enter Engine.request)"
  },
@@ -381,7 +381,7 @@
  },
  "src/nami.mcp/src/server.ts|register|refusal|1": {
   "memberHash": "b776a843a785847c",
-  "line": 207,
+  "line": 208,
   "model": "abstraction: a call whose arguments the schema refused is answered by the host and is no Host event"
  },
  "src/nami/Hosting/EngineProtocol.cs|Accept|pending|1": {
@@ -586,7 +586,7 @@
  },
  "src/nami.mcp/src/engine.ts|project|throw|1": {
   "memberHash": "88eaa1d6af65a4f6",
-  "line": 108,
+  "line": 109,
   "model": "after Host.step .data has settled the entry: the caller of a project command gets a result outside its shape, no protocol state"
  },
  "src/nami/Hosting/EngineProtocol.cs|Execute|reply|5": {

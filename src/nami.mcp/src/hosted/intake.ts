@@ -1,3 +1,5 @@
+import type { EngineProject } from "../contracts/generated/api.js";
+import { EngineError } from "../engine.js";
 import type { Projects } from "./projects.js";
 
 /** The paths of OTLP/HTTP, which a hosted copy serves beside /mcp: a host maps one domain to one port. */
@@ -30,9 +32,12 @@ export class Intake {
     if (request.method !== "POST") return new Response(null, { status: 405, headers: { Allow: "POST" } });
     const type = request.headers.get("content-type") ?? "";
     const key = request.headers.get("x-otlp-api-key") ?? "";
+    const busy = () => refusal(type, 503, "nami takes as many exports as it can at once; send the export again.", 1);
     let sender = "";
     if (!this.operatorKeys(key)) {
-      const found = await this.projects.find(key);
+      let found: EngineProject | undefined;
+      // Exporters send again after a 503 and drop the export after a 500 (OTLP/HTTP, "Retryable Response Codes").
+      try { found = await this.projects.find(key); } catch (error) { if (error instanceof EngineError) return busy(); throw error; }
       if (!found) return refusal(type, 401, "Missing or unknown project key. Send the project's sending key in x-otlp-api-key.");
       if (found.role !== "ingest") return refusal(type, 403, "This key reads the project. Send with the project's other key.");
       if (found.refusal !== null) return refusal(type, found.retryAfter === null ? 403 : 429, found.refusal, found.retryAfter);
@@ -40,7 +45,6 @@ export class Intake {
     }
     const most = this.projects.limits.requestBytes;
     const long = () => refusal(type, 413, `An export has at most ${most} bytes here. Send fewer records at once.`);
-    const busy = () => refusal(type, 503, "nami takes as many exports as it can at once; send the export again.", 1);
     if (Number(request.headers.get("content-length") ?? 0) > most) return long();
     const own = this.senders.get(sender) ?? { exports: 0, bytes: 0 };
     if (own.exports >= EXPORTS_OF_ONE) return busy();

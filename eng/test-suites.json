@@ -13,7 +13,7 @@
   },
   "EndToEnd": {
     "project": "tests/Nami.EndToEndTests/Nami.EndToEndTests.csproj",
-    "minimumExpectedTests": 210,
+    "minimumExpectedTests": 212,
     "verbosity": "Detailed",
     "timeout": "20m"
   },

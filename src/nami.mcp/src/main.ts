@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { CONFIG, CONFIG_DEFAULTS, CONTRACT_REVISION } from "./contracts/generated/manifest.js";
+import type { EngineProject } from "./contracts/generated/api.js";
 import type { HealthReport, ProjectKeyDocument } from "./contracts/generated/json.js";
 import { Engine, EngineError, type Credential } from "./engine.js";
 import { dnsRebindingResponse, isLoopbackBindHost, isWildcardHost, requestNames } from "./http-security.js";
@@ -99,7 +100,12 @@ async function credential(request: Request): Promise<Credential | Response> {
   if (mode.toLowerCase() !== "apikey") return null;
   const supplied = request.headers.get("x-otlp-api-key") ?? "";
   // A key the operator did not configure may be one of a project somebody created here.
-  const project = configured(supplied) ? undefined : await projects?.find(supplied);
+  let project: EngineProject | undefined;
+  try { project = configured(supplied) ? undefined : await projects?.find(supplied); } catch (error) {
+    // The engine could not say whose key it is; the sign-in answers the same (SignIn.access).
+    if (error instanceof EngineError) return new Response(null, { status: 503, headers: { "Retry-After": "1" } });
+    throw error;
+  }
   const match = project ? { read: project.role === "read" } : configured(supplied);
   return !match || !match.read ? new Response(null, { status: match ? 403 : 401,
     headers: { "WWW-Authenticate": 'x-otlp-api-key realm="nami"' } }) : supplied;

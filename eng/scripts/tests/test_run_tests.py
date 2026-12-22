@@ -155,7 +155,12 @@ FAILED_TRX = """<?xml version="1.0" encoding="utf-8"?>
     <UnitTestResult executionId="2" testId="b" testName="Since_Boundaries_HalfOpenAgainstWatermark" outcome="Failed">
       <Output>
         <ErrorInfo>
-          <Message>Assertion failed. Expected collection to contain exactly one element.</Message>
+          <Message>Assertion failed. Expected collection to contain exactly one element.
+
+actual: 2</Message>
+          <StackTrace>   at Microsoft.VisualStudio.TestTools.UnitTesting.Assert.ContainsSingle()
+   at Nami.IntegrationTests.ToolContractTests.Since_Boundaries_HalfOpenAgainstWatermark() in /_/tests/Nami.IntegrationTests/ToolContractTests.cs:line 88
+   at Nami.IntegrationTests.ToolContractTests.Caller() in /_/tests/Nami.IntegrationTests/ToolContractTests.cs:line 90</StackTrace>
         </ErrorInfo>
       </Output>
     </UnitTestResult>
@@ -176,10 +181,14 @@ FAILED_TRX = """<?xml version="1.0" encoding="utf-8"?>
 </TestRun>
 """
 FAILED_TEST = "Nami.IntegrationTests.ToolContractTests.Since_Boundaries_HalfOpenAgainstWatermark"
+REASON = ["TEST FAILED Integration | Assertion failed. Expected collection to contain exactly one element.",
+          "TEST FAILED Integration | actual: 2",
+          f"TEST FAILED Integration | at {FAILED_TEST}() in /_/tests/Nami.IntegrationTests/ToolContractTests.cs:line 88"]
 
 
 class FailedTestNameTests(unittest.TestCase):
-    """Ledger N139: a failed gate showed "Failed: 1" and no name; the log names each failed test."""
+    """Ledger N139: a failed gate showed "Failed: 1" and no name; the log names each failed test. Until 2026-12-22 the
+    gate's quiet log gave no reason."""
 
     def report(self, trx):
         with tempfile.TemporaryDirectory() as temporary:
@@ -189,7 +198,7 @@ class FailedTestNameTests(unittest.TestCase):
 
     def test_report_names_the_failed_test_and_no_other(self):
         self.assertEqual(["TEST RESULT Integration: Passed: 1, Failed: 1, Skipped: 0, Total: 2, Exit: 2",
-                          "TEST FAILED Integration: " + FAILED_TEST], self.report(FAILED_TRX))
+                          "TEST FAILED Integration: " + FAILED_TEST, *REASON], self.report(FAILED_TRX))
         # A data row or a display name: the method leads, because the source and --filter know it.
         row = FAILED_TRX.replace('testId="b" testName="Since_Boundaries_HalfOpenAgainstWatermark"',
                                  'testId="b" testName="A window that ends at the watermark"')
@@ -197,8 +206,17 @@ class FailedTestNameTests(unittest.TestCase):
                          self.report(row)[1])
         # A timeout or an error is no pass either, and a report without definitions still has the result's name.
         bare = FAILED_TRX[:FAILED_TRX.index("  <TestDefinitions>")] + FAILED_TRX[FAILED_TRX.index("  <ResultSummary"):]
-        self.assertEqual(["TEST FAILED Integration: Since_Boundaries_HalfOpenAgainstWatermark"],
+        self.assertEqual(["TEST FAILED Integration: Since_Boundaries_HalfOpenAgainstWatermark", *REASON],
                          self.report(bare.replace('outcome="Failed">', 'outcome="Timeout">', 1))[1:])
+
+    def test_long_reason_is_cut_and_a_missing_one_leaves_the_name(self):
+        long = FAILED_TRX.replace("actual: 2", "\n".join(["y" * 5000, *(f"line {number}" for number in range(30))]))
+        reason = self.report(long)[2:]
+        self.assertEqual("TEST FAILED Integration | " + "y" * 600, reason[1])
+        self.assertEqual("TEST FAILED Integration | (20 more lines)", reason[-2])
+        self.assertEqual(REASON[-1], reason[-1])
+        bare = FAILED_TRX[:FAILED_TRX.index("      <Output>")] + FAILED_TRX[FAILED_TRX.index("    </UnitTestResult>"):]
+        self.assertEqual(["TEST FAILED Integration: " + FAILED_TEST], self.report(bare)[1:])
 
     def test_quiet_gate_log_shows_the_failed_test_as_the_run_prints_it(self):
         # The gate runs quietly: quiet.sh shows chosen lines at once and, after a failure, the last 60. More
@@ -212,7 +230,7 @@ class FailedTestNameTests(unittest.TestCase):
                 env={**os.environ, "NAMI_VERBOSE": "0", "NAMI_DIAGNOSTICS_ROOT": temporary})
         shown = result.stdout.splitlines()
         self.assertEqual(2, result.returncode, result.stdout + result.stderr)
-        self.assertEqual(lines[:2], [line for line in shown if line.startswith("TEST ")])
+        self.assertEqual(lines[:2 + len(REASON)], [line for line in shown if line.startswith("TEST ")])
         self.assertNotIn("attachment 0", shown)
         self.assertFalse(any("IngestStoreTests" in line for line in shown))
 

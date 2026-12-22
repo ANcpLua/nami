@@ -320,6 +320,12 @@ Nothing in this policy deletes build outputs, publish directories or folders
 outside its dedicated scratch root. Direct IDE test execution retains its existing per-fixture disposal;
 the external run-level expiry policy belongs to the repository runner.
 
+Why a test failed stands in the run's own log. Under its `TEST FAILED <suite>: <name>` line come lines that start with
+`TEST FAILED <suite> |`: the first 12 lines of the message that are not blank, each cut at 600 characters, how many more
+there are, and the first place in a C# file of the stack trace. `eng/scripts/quiet.sh` passes them on, so the log of
+`./eng/build.sh` has them too. Until 2026-12-22 that log had the name alone, and for GitHub's `tests-e2e` job, which runs
+this way, the message was only in the artifact `logs-e2e`, kept for a day.
+
 Build-time probes have a separate lifetime. [`GeneratedFixtures.targets`](../tests/GeneratedFixtures.targets)
 materializes their `.csproj.template` files below the owning project's intermediate
 `generated-fixtures` directory, builds and stages their payloads, and removes them on `Clean`.
@@ -512,6 +518,8 @@ nothing; without `ANTHROPIC_API_KEY` it prints bytes. The numbers of 2026-12-22 
 (cd src/nami.mcp && bun install --frozen-lockfile)
 dotnet build src/nami/nami.csproj -c Release
 python3 eng/scripts/answer_tokens.py --engine artifacts/bin/nami/release/nami
+```
+
 [`hosted_cost.py`](../eng/scripts/hosted_cost.py) measures what projects at their monthly cap cost a hosted copy, and what
 the worst questions and exports do to it, in a container with a memory limit on Linux: anonymous memory, page cache and
 processor time as the kernel counts them, and the size of the volume. It needs an image and a machine of its own; the

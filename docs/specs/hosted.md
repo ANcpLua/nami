@@ -98,7 +98,7 @@ defaults come from [what was measured](#what-it-costs).
 | Exports of a project | 1,200 at once, then 2 a second; an export counts one more for each 64 KiB it unpacks to | none | `429` with `Retry-After`; gRPC `UNAVAILABLE` |
 | Bytes of one export; what it comes to in the store | 4 MiB; 8 MiB | `NAMI_INGEST_MAX_REQUEST_BYTES`, `NAMI_INGEST_MAX_STORED_BYTES` | `413` |
 | Tool calls of a project | 200 units at once, then 60 an hour; a call counts 0.2, a second of work 1, a megabyte sent 4 | none | `limit_reached`, with the wait |
-| Calls of a project that run or wait | 8, one runs; the host passes 12 on at once, so that the refusals of one project do not hold the places of all | none | `limit_reached`, `collector_unavailable` |
+| Calls of a project that run or wait | 8, one runs; the host passes 12 on at once, so that the refusals of one project do not hold the places of all | none | `limit_reached`, `collector_unavailable`: wait for the earlier answers |
 | Time of one call | 10 seconds | `NAMI_HOSTED_CALL_SECONDS` | `limit_reached`: ask for less |
 | Projects one caller creates in a day | 5 | none | the page says so, `429` |
 | Projects the copy creates in a day; holds in all | 100; 5,000 | `NAMI_HOSTED_PROJECTS_PER_DAY`, `NAMI_HOSTED_PROJECTS` | the page says so, `503` |
@@ -117,6 +117,14 @@ time and the reason, and the headline says it in words. Without that, "no errors
 (goal 2 in [next.md](../next.md)). Not in `not_recorded`: an export refused for its
 size (`413`) or because its body did not arrive or found no room (`408`, `503`), and a refusal whose wait is 60 seconds or
 less, which an exporter outlasts.
+
+**One project does not hold the places of the others.** 32 questions wait in front of the engine at once, for the whole copy: tool
+calls, at most 24 of them; for each request with a project's key or a sign-in, whose it is; projects that are made or deleted; and
+one question for `/health`. Requests with one key that wait at the same time share the question whose it is. Until 2026-12-22 each
+asked for itself, and 24 questions of one project at once could hold the 24 places a call may take before any of them counted as
+a call: another project's question was then refused, on a slow machine more often. When all 32 are taken, by many different keys, a
+request to `/mcp` or `/v1/*` whose key the engine would have to look up gets `503` with `Retry-After: 1`, after which an exporter
+sends again; a tool call past that point gets `collector_unavailable`.
 
 **What one stranger can take from the others is bounded in time.** One question of all hosted projects runs at once, in
 turn from project to project, because the largest take hundreds of megabytes; a body is read in full, within 15 seconds,
@@ -245,8 +253,8 @@ many calls of the same project run.
   and the deletion; a start without what the mode needs; the month's records over the public port, the engine's port and
   gRPC, with the note in the answers; what the intake refuses (path, method, key, role, origin, size, no JSON); creation
   by one caller and by all, also many at once; exports counted by what they unpack to; slow senders; the answers of a day;
-  many questions at once; two projects that ask for each other's traces, sessions and snapshots with every tool; and that
-  neither store holds a key or a token.
+  many questions at once, also while the engine stands still, and more unknown keys at once than there are places; two projects
+  that ask for each other's traces, sessions and snapshots with every tool; and that neither store holds a key or a token.
 - The same tests open the sample with one button, find the answers to the three example questions in it, start the copy again and go on
   with the same sign-in; and they read the pages: the settings of the copy in the policy, no script, nothing from elsewhere.
 - `SampleShopTests` tells forty days of the sample: its records below the month's limit, the whole story in any 24 hours, and every
