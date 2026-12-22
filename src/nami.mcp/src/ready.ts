@@ -5,7 +5,7 @@ import { ENGINE_LIMITS } from "./contracts/generated/manifest.js";
 export interface EngineListeners {
   otlp_http: string; otlp_grpc: string; data_path: string;
   /** What a hosted copy holds a project to (EngineListenerReport); absent on every other copy. */
-  hosted?: { records: number; megabytes: number; days: number; idle_days: number; unused_days: number; request_bytes: number };
+  hosted?: { records: number; megabytes: number; days: number; round_minutes: number; idle_days: number; unused_days: number; request_bytes: number };
 }
 
 /** Manifest files written by this process; another live instance's manifest is never deleted before we own it. */

@@ -121,10 +121,10 @@ The names of your programs stay until the project is deleted. There is no accoun
 <h2>What nami keeps</h2>
 ${kept("The telemetry your programs send", `Log records, traces, metrics and the description of the program that sent them, as they were sent. What is in them was decided by whoever built the program. The telemetry of Claude Code holds your account
 ID, your email address, the ID of your organization, session IDs, models, tokens, cost and the names of the tools it used. It holds your prompts and commands only if you switched that on in Claude Code.`,
-    "to answer your questions through Claude.", `${limits.days} days after the record’s own date. nami looks for expired records once an hour. Or until you delete the project.`)}
+    "to answer your questions through Claude.", `${limits.days} days after the record’s own date. nami looks for expired records ${limits.roundMinutes === 60 ? "once an hour" : `every ${number(limits.roundMinutes)} minutes`}. Or until you delete the project.`)}
 ${kept("The names of your programs", "Which programs sent something, when each last did, and the last description each sent of itself.", "to tell you what arrived and what did not.", "you delete the project, or nami does.")}
 ${kept("The time of a question", "When Claude looked something up, and which programs had sent something by then. Not the question and not the answer.", "so that the next page of a long answer fits the first.",
-    "30 minutes later. It is removed with the next question or the next hourly round.")}
+    "30 minutes later. It is removed with the next question, or when nami looks for expired records.")}
 ${kept("Your project", "A random ID, a fingerprint (SHA-256) of each of its two keys, when it was created and last used, how much it sent this month, and when and why nami last refused its telemetry.", "to open the project for whoever has the key, and to hold its limits.",
     `you delete the project. nami deletes it by itself after ${limits.idleDays} days without use, or after ${limits.unusedDays} days if it was never used.`)}
 ${kept("Claude’s connection to your project", "Which project it may read, the name of the program and the address it is sent back to after the sign-in, fingerprints of its access tokens, one encrypted answer that is given again if it got lost on the way, and when the connection ends.", "so that Claude does not have to ask you for the key each time.",
@@ -142,20 +142,20 @@ personal data. Please do not send health data, or personal data of other people 
 <ul>
 <li><b>You</b>, through Claude. An answer goes to Claude, and so to Anthropic, for whoever connected with your key. What Anthropic does with it is in ${link("https://www.anthropic.com/legal/privacy", "Anthropic’s privacy policy")}.</li>
 <li><b>Whoever has your read key.</b> They can read the project and delete it. Treat the key like a password.</li>
-<li><b>${who}</b>, as the person who runs the server, can technically open what is stored on it, and does so only to keep nami running or to repair it.</li>
+<li><b>${who}</b>, as the person who runs the server, can technically open what is stored on it, and does so only to keep nami running, to repair it, or when you ask for it.</li>
 ${region === undefined ? `<li><b>The company whose server nami runs on.</b> Ask ${mail(site)} which one it is.</li>` : `<li><b>Railway</b>, the company whose server nami runs on. nami’s storage is in ${escaped(PLACES[region] ?? `Railway’s region ${region}`)}. Railway Corporation is a company in the USA
 and works on behalf of ${who}: ${link("https://railway.com/legal/dpa", "data processing addendum")}, ${link("https://railway.com/legal/privacy", "privacy policy")}.</li>`}
 </ul>
-<p>nami gives your telemetry to nobody else, and it is not sold or used for anything but your questions.</p>
+<p>Nobody else gets your telemetry, unless a law obliges ${who} to hand it over. It is not sold and not used for anything but your questions.</p>
 
 <h2 id="server">Records of the server</h2>
 ${region === undefined ? "<p>The company that runs the server may record requests by itself, with your IP address in them.</p>" : `<p>Railway records every request to nami by itself: the time, your IP address, the path, the method, the status, the size and duration, and the name your program gives itself (its user agent). It also records the network connections of the server. The fields its
 documentation lists hold no key and no content of a request. Railway keeps these records for 7 to 30 days, depending on the plan ${who} pays for, and may keep them in the USA.</p>`}
-<p>nami’s own log holds errors: their kind and their place in the program, and the IDs of projects when the storage is full. nami writes no key, no telemetry, no question and no IP address into it.</p>
+<p>nami’s own log holds errors: their kind and their place in the program, the database’s own message when it fails, and the IDs of projects when the storage is full. nami writes no key, no telemetry, no question and no IP address into it.</p>
 
 <h2>How to delete</h2>
 <ul>
-<li><b>Everything at once:</b> open <a href="/project">Your project</a>, type the read key and press “Delete the project”. The telemetry, the keys and Claude’s access are gone.</li>
+<li><b>Everything at once:</b> open <a href="/project">Your project</a>, type the read key and press “Delete the project and everything in it”. The telemetry, the keys and Claude’s access are gone.</li>
 <li><b>By waiting:</b> records go after ${limits.days} days, a project nobody uses after ${limits.idleDays}.</li>
 <li><b>Only Claude’s access:</b> in Claude Code, sign out of nami (<code>claude mcp logout nami</code>). In the Claude app, remove the connector; nami forgets the connection at the latest 30 days after its last use.</li>
 </ul>
@@ -180,7 +180,7 @@ ${region === undefined ? "" : `<li><b>The way to the USA.</b> Railway is certifi
 function support(site: Site): Response {
   const { limits } = site;
   return page("Support", `
-<p>nami is run by one person. There is no fixed time in which you get an answer.</p>
+<p>nami is a small project. There is no fixed time in which you get an answer.</p>
 <ul>
 <li><b>A question, a mistake, a wish:</b> open ${link(`${SOURCE}/issues`, "an issue on GitHub")}. Everybody can read it, so leave out keys and telemetry.</li>
 <li><b>A security hole, your data, anything private:</b> write to ${mail(site)}.</li>
@@ -204,7 +204,7 @@ function support(site: Site): Response {
 <p>A project takes ${number(limits.records)} records or ${number(limits.megabytes)} MB a month, and it can ask only so much in an hour. The message says when it goes on. If you need more, ${link(`${SOURCE}#readme`, "run your own copy")}: it is free and has none of these limits.</p>
 
 <h2>I lost my read key</h2>
-<p>Nobody can give it back, because nami does not have it. Create a new project and use its keys. The old project is deleted by itself ${limits.idleDays} days after the last program stopped sending to it.</p>
+<p>Nobody can give it back, because nami does not have it. Create a new project and use its keys. The old project is deleted by itself ${limits.idleDays} days after it was last used.</p>
 
 <h2>Somebody else has my read key</h2>
 <p>Open <a href="/project">Your project</a> and delete the project; that ends every access at once. Then create a new one. A project cannot get a new key.</p>

@@ -18,8 +18,8 @@ const MINUTE = 60_000, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
 export const SLOT = 15 * MINUTE;
 /** How much of the past a new sample begins with, and how far back a copy that was off fills its gap. */
 export const PAST = 3 * DAY;
-/** Many people share the project, so it may have more sign-ins than one of a single person. */
-export const SAMPLE_SIGN_INS = 1000;
+/** Many people share the project, so it may have more sign-ins than one of a single person: a row takes about a kilobyte. */
+export const SAMPLE_SIGN_INS = 10_000;
 
 type Value = string | number | boolean;
 type Attributes = Record<string, Value>;
@@ -206,9 +206,13 @@ export class Sample {
     if (this.telling) return;
     this.telling = true;
     try {
-      const over = Math.floor(now / SLOT) * SLOT, fresh = !await this.exists();
-      if (fresh) await this.projects.create(this.readKey, this.sendKey);
-      let next = Math.max(Math.ceil((now - PAST) / SLOT) * SLOT, fresh ? 0 : Number(this.notes.recall("sample") ?? 0));
+      const over = Math.floor(now / SLOT) * SLOT;
+      if (!await this.exists()) {
+        await this.projects.create(this.readKey, this.sendKey);
+        // A new project knows nothing yet, also when nami refuses what comes next.
+        this.notes.note("sample", "0");
+      }
+      let next = Math.max(Math.ceil((now - PAST) / SLOT) * SLOT, Number(this.notes.recall("sample") ?? 0));
       while (next < over) {
         // A day at most in one export: it stays far below what one may hold.
         const end = Math.min(over, next + DAY), told: Told[] = [];

@@ -45,6 +45,8 @@ public sealed class SignInClockTests(TestContext context)
         Assert.IsTrue(seen.GetProperty("secondOfTwentyOne").GetBoolean());
         Assert.IsTrue(seen.GetProperty("keyOfAStranger").GetBoolean());
         Assert.AreEqual(0, seen.GetProperty("afterTheProjectIsGone").GetInt32());
+        Assert.IsTrue(seen.GetProperty("codeAtTheLimit").GetBoolean(), "The next consent does not take a code that is about to be redeemed.");
+        Assert.AreSequenceEqual([false, true], seen.GetProperty("atTheLimit").EnumerateArray().Select(static works => works.GetBoolean()), "The least recently used goes.");
 
         var callers = seen.GetProperty("callers");
         foreach (var (name, expected) in ((string, string)[])[

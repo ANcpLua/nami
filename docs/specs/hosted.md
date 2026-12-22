@@ -74,12 +74,13 @@ hours always hold the whole of it:
 **It stays fresh by itself.** nami tells the story in pieces of 15 minutes, each once it is over, over the same way as every
 export, so nothing outside nami has to run. A new sample begins with the three days before it, and a copy that was off fills its
 gap up to three days back. Older telemetry goes after 14 days as everywhere. A day has 1,078 records, a month of 31 days with
-those first three 36,652, below the 40,000 a project may send. `changes_recent` dates a release by its arrival, so for
+those first three 36,652, below the 40,000 a project may send; a copy with a lower
+`NAMI_HOSTED_PROJECT_RECORDS` has a sample that stops before the month ends. `changes_recent` dates a release by its arrival, so for
 the first day, and after a copy was off, it names the moment nami filled the gap; the requests carry the right times.
 
 Nobody is shown a key of the project, so nobody can delete it or send to it; nami derives both from the secret of the
-sign-ins and makes the project again if it is gone. It may have 1,000 sign-ins at once, the oldest unused go first, and one caller
-opens it 30 times a day. All who look at it share the calls of one project (below): 200 units at once, then 60 an hour.
+sign-ins and makes the project again if it is gone. It may have 10,000 sign-ins at once, about 10 MB, the least recently used go first,
+and one caller opens it 30 times a day. All who look at it share the calls of one project (below): 200 units at once, then 60 an hour.
 
 ## Limits
 
@@ -138,7 +139,7 @@ This is the whole list; the privacy page (`src/nami.mcp/src/hosted/site.ts`) is 
 | The names of the services that sent, when each last did, and the last resource of each | To say what arrived and what did not | The project's deletion |
 | For each question, a note of when it was asked and which services had sent by then; not the question and not the answer | So that later pages answer from the same state | 30 minutes, then with the next question or the hourly round |
 | The project: an id made at random, the SHA-256 of its two keys, when it was created and last used, records and bytes of the month, and the start, the end and the reason of the latest time nami refused its telemetry | To open the project and to hold its limits | Its deletion: at once by its read key; by itself after 30 days without use, 7 if it was never used, checked every hour; or by the operator at a start |
-| Each connection of Claude, to the sample too: which project (by the key's hash), which program (Claude's document, or the name and return address a program registered), the return address, SHA-256 of its tokens, one answer encrypted with a token nami does not have, and when it ends | To let Claude in without the key | 30 days without use, `claude mcp logout`, or the project's deletion with its read key; at most 20 for a project, 1,000 for the sample. When nami or the operator deletes the project, its connections open nothing from then on, and their rows go when Claude next calls `/mcp`, or 30 days after it last renewed its tokens |
+| Each connection of Claude, to the sample too: which project (by the key's hash), which program (Claude's document, or the name and return address a program registered), the return address, SHA-256 of its tokens, one answer encrypted with a token nami does not have, and when it ends | To let Claude in without the key | 30 days without use, `claude mcp logout`, or the project's deletion with its read key; at most 20 for a project, 10,000 for the sample. When nami or the operator deletes the project, its connections open nothing from then on, and their rows go when Claude next calls `/mcp`, or 30 days after it last renewed its tokens |
 | **In memory only:** the caller's IP address (of IPv6 the first half), with a count, when somebody types a wrong key, creates a project or opens the sample | To stop guessing and bulk creation | 15 minutes after the first wrong key; 24 hours after the first project or look at the sample; removed within the hour after that, or with a restart |
 | nami's own log: an export nami could not read or store, or that was too large, and a failed question, each by the type of the error and its place in the code (an export over a limit of the project is not logged); a sign-in ended because its token came twice; a full store with project ids; and faults of nami itself (the database, the hourly round, the store of the sign-ins) with the message of the error | To run the copy | The host's rule. nami writes no address, key, telemetry or question into it; the message of a fault comes from the database or the runtime |
 

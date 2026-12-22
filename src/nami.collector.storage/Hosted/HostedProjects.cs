@@ -33,7 +33,8 @@ internal sealed class HostedProjects
         var share = options.CpuPercent / 100.0 * 3600;
         _processor = new Allowance(share, share, clock);
         _answers = new Allowance(options.AnswerMegabytesPerDay, options.AnswerMegabytesPerDay / 24.0, clock);
-        foreach (var project in stored) Add(project);
+        // One that is being deleted goes first, so that a project made anew with the same keys has them.
+        foreach (var project in stored.OrderBy(static project => !project.IsDeleting)) Add(project);
         _created = [.. _projects.Values.Select(static project => project.Row.CreatedUnixNano)];
     }
 
@@ -76,8 +77,9 @@ internal sealed class HostedProjects
     internal void Remove(HostedProject project)
     {
         var row = project.Row;
-        _keys.TryRemove(row.ReadKeyHash, out _);
-        _keys.TryRemove(row.IngestKeyHash, out _);
+        // The sample is made anew with the same keys while its deletion still runs; they are the new project's then.
+        _keys.TryRemove(KeyValuePair.Create(row.ReadKeyHash, new ProjectKey(project, true)));
+        _keys.TryRemove(KeyValuePair.Create(row.IngestKeyHash, new ProjectKey(project, false)));
         _projects.TryRemove(row.ProjectId, out _);
     }
 

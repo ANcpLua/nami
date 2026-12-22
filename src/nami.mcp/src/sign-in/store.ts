@@ -124,8 +124,11 @@ export class SignIns {
   /** Records the consent and returns the authorization code. */
   start(consent: Consent): string {
     this.forget();
+    // The least recently used go. A code that was not redeemed yet counts as used when it was made, or the next consent
+    // would take it from a program that is about to redeem it.
     if (consent.key.hash !== undefined) this.database.query(`DELETE FROM sign_in WHERE read_key = $key AND id NOT IN
-      (SELECT id FROM sign_in WHERE read_key = $key ORDER BY until DESC LIMIT $most)`).run({ key: this.keyId(consent.key), most: (consent.most ?? MOST_OF_ONE) - 1 });
+      (SELECT id FROM sign_in WHERE read_key = $key ORDER BY CASE WHEN challenge IS NULL THEN until ELSE until + $longer END DESC LIMIT $most)`)
+      .run({ key: this.keyId(consent.key), longer: IDLE_LIFE - CODE_LIFE, most: (consent.most ?? MOST_OF_ONE) - 1 });
     const id = randomBytes(16).toString("base64url");
     const code = this.issue("code", id);
     this.database.query(`INSERT INTO sign_in (id, read_key, client, resource, redirect_uri, challenge, code, until)
