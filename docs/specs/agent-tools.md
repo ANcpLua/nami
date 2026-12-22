@@ -4,13 +4,21 @@ Status: Confirmed by Alexander on 2026-12-16 (all 7 forks: `1A`–`7A`); Slice 1
 
 Audience: Alexander and the agent implementing [docs/next.md](../next.md) step 1 ("Instrumentation an agent can ask for") under the confirmed decisions in [Product forks for Alexander's confirmation](#product-forks-for-alexanders-confirmation). Unless noted otherwise, every repository, schema, and library claim below was verified on 2026-12-16 against commit `671c929` of `ANcpLua/nami`.
 
-## Alexander's quotes
+## What an agent wrote about Datadog's tools
 
-Pasted by Alexander in the nami session on 2026-12-16 20:27 Europe/Vienna (`2026-12-16T19:27:36Z`):
+An agent on claude.ai that used Datadog's MCP server wrote these three texts, in answer to Alexander (so Alexander on 2026-12-22). Alexander pasted them in the nami session on 2026-12-16 20:27 Europe/Vienna (`2026-12-16T19:27:36Z`) without a word of their own. The answer carries no date. Datadog's documentation, read on 2026-12-22, says otherwise than the second text on the point that matters here: its [`execute_code`](https://docs.datadoghq.com/mcp_server/tools/) runs a script the agent writes, in which "a `dd.*` namespace" reaches logs, metrics, traces, monitors and more, so that one tool uses many small ones, and it is in the default `core` toolset. The toolsets the first text describes exist as well: more than 40, chosen with `?toolsets=` in the address, only `core` on by default ([setup](https://docs.datadoghq.com/bits_ai/mcp_server/setup/)).
+
+Until 2026-12-22 this section was called "Alexander's quotes", and the principles below used the texts to retire Alexander's own idea of a tool with small tools nested in it. That was wrong twice: the words are the agent's, and no message Alexander typed retires the idea (searched on 2026-12-22 in the Claude Code and Antigravity transcripts kept on Alexander's Mac; web chats are not among them). It is open, see [docs/next.md](../next.md), step 1.
+
+Text 1:
 
 > What makes it work well for Claude? Claude doesn't love it, but it is built the way an LLM needs tools built, and that's rarer than it sounds. Most "wrap our REST API in MCP" servers are terrible for a model: hundreds of endpoints with near-identical names, and every call returns a wall of JSON that eats the context window. Datadog's design choices counter exactly those failure modes. The tools are grouped into toolsets you switch on per task (in Claude Code you run /ddtoolsets to enable or disable groups of product-specific tools, like apm or llmobs), so the model sees a small, relevant menu instead of the whole catalog. The tools let the model query and filter rather than dump, so it asks for the ten error logs it needs instead of receiving ten thousand lines. Everything in Datadog shares one tag vocabulary (service, env, version), so a service name pulled from a monitor is the same string that works in a log search or a trace query, which lets the model pivot between signals without translation. And the Claude Code plugin bundles skills, which are written instructions telling Claude how to run an investigation with those tools, not just what the tools are. That last part is underrated: a model with good tools and no playbook still flails.
 
+Text 2:
+
 > The Swiss army knife thing: close, but the blades don't use each other. It's one server exposing many small, single-purpose tools (search logs, get monitor, query metric, get trace). The orchestration happens in Claude: it decides the sequence, calls one tool, reads the result, decides the next one. The one real "tool that uses tools" element is MCP Apps, where a tool result carries a rendered UI card instead of plain text, and you can then ask follow-ups about what the card shows.
+
+Text 3:
 
 > Fusing them gives you a service whose SLO is "ingest 2M spans/s" and "answer a log search in 300ms" at the same time, with one auth model for two threat surfaces. Datadog separates these; so does every serious backend. The MCP server is a thin adapter over the query engine, nothing more.
 
@@ -67,37 +75,37 @@ External real-app trial input measured on 2026-12-16 against nami commit `dddbbb
 2. Real ASP.NET Core / Blazor / Vanilla applications emit rich instrumentation scopes (observed: `Microsoft.AspNetCore`, `System.Net.Http`, `System.Runtime`, `Microsoft.AspNetCore.Server.Kestrel`, `Microsoft.AspNetCore.Components`, `Npgsql`, `RabbitMQ.Client`) alongside noisy internal meters (`Private.InternalDiagnostics.System.Net.Quic.MsQuic`, `otel.sdk.experimental`).
 3. `sources_status` ([`src/nami/Tools/ReadTools.cs`](../../src/nami/Tools/ReadTools.cs)) reports per-signal activity (`traces`, `metrics`, `logs` as `active` or `silent`). An agent inspecting nami cannot see *which* libraries or scopes are reporting, *which* versions they carry, or what build-time gaps exist (`NAMI001`-`NAMI003` appear in MSBuild output from [`src/nami.instrumentation.generators/InstrumentationAnalyzer.cs`](../../src/nami.instrumentation.generators/InstrumentationAnalyzer.cs) and do not travel in OTLP).
 
-## Design principles from Alexander's quotes
+## Design principles drawn from these texts
 
-Conclusion: Alexander's three quotes establish five concrete design constraints for nami's tool surface. Every choice in Slice 1 traces back to these quotes, the five goals in [`docs/next.md`](../next.md), and the accepted architecture decisions ([0001](../decisions/0001-remote-connector-and-who-pays.md)–[0005](../decisions/0005-every-answer-says-how-old-its-conventions-are.md)).
+Conclusion: the agent that wrote this specification drew five design constraints for nami's tool surface from the three texts. Every choice in Slice 1 traces back to them, the five goals in [`docs/next.md`](../next.md), and the accepted architecture decisions ([0001](../decisions/0001-remote-connector-and-who-pays.md)–[0005](../decisions/0005-every-answer-says-how-old-its-conventions-are.md)).
 
-### 1. Single-purpose composable blades orchestrated by Claude (Quotes 1 & 2)
+### 1. Single-purpose composable blades orchestrated by Claude (texts 1 and 2)
 
-- **From the quotes:** Avoid "wrap our REST API in MCP" endpoint dumps and avoid hidden meta-tools whose blades call each other. Expose small, single-purpose blades; let Claude decide the next call from each bounded answer.
+- **From the texts:** Avoid "wrap our REST API in MCP" endpoint dumps. Expose small, single-purpose blades; let Claude decide the next call from each bounded answer. The texts say that Datadog's blades don't use each other. That nami must avoid tools whose blades do was added by the agent that wrote this specification.
 - **How nami applies it:**
-  - Retire the earlier tentative idea of one mega-tool with nested sub-tools. Each tool answers one question over a shared `snapshot_id`, and its `headline` names the natural follow-up blade ([`src/nami.mcp/src/server.ts`](../../src/nami.mcp/src/server.ts)).
+  - Each tool answers one question over a shared `snapshot_id`, and its `headline` names the natural follow-up blade ([`src/nami.mcp/src/server.ts`](../../src/nami.mcp/src/server.ts)).
   - Keep service coverage as a **separate blade** rather than folding per-scope aggregation into `sources_status` or `conventions_check` (detailed in [Why a dedicated tool](#why-a-dedicated-tool)).
-  - **MCP Apps:** Quote 2 notes MCP Apps as the one case where a tool result renders an interactive UI card for follow-ups. Because nami's PRD ([`docs/prd/nami.md`](../prd/nami.md)) defines a headless agent tool surface with no human analysis UI, MCP Apps cards are deferred past Step 1.
+  - **MCP Apps:** Text 2 notes MCP Apps as the one case where a tool result renders an interactive UI card for follow-ups. Because nami's PRD ([`docs/prd/nami.md`](../prd/nami.md)) defines a headless agent tool surface with no human analysis UI, MCP Apps cards are deferred past Step 1.
 
-### 2. Query, filter, and page under tight byte/row budgets (Quote 1)
+### 2. Query, filter, and page under tight byte/row budgets (text 1)
 
-- **From the quote:** Let the model query and filter rather than dumping walls of JSON into the context window.
+- **From the text:** Let the model query and filter rather than dumping walls of JSON into the context window.
 - **How nami applies it:**
   - Every new tool uses `ToolPaginator` ([`src/nami/Tools/ToolPaginator.cs`](../../src/nami/Tools/ToolPaginator.cs)) and `ToolAnswerRedactor` ([`src/nami/Tools/ToolAnswerRedactor.cs`](../../src/nami/Tools/ToolAnswerRedactor.cs)): `max_bytes` (default 32,768 UTF-8 bytes, double-checked on the serialized response in [`src/nami.mcp/src/server.ts`](../../src/nami.mcp/src/server.ts)), `fields` projection, `next_cursor` pagination over frozen snapshots, and 4,096-byte per-value shortening inside `ToolAnswerRedactor`. `max_bytes` is at most 49,152 since 2026-12-22, so that both copies of a result (`content[1]` and `structuredContent`) fit chat's ~150,000 characters and one fits Claude Code ([`docs/directory-submission.md`](../directory-submission.md#result-size)).
   - For scope coverage, aggregate by `(signal, scope_name, scope_version, scope_schema_url)` and expose narrow filters (`signal`, `scope_prefix`) rather than returning raw spans or full metric catalogs.
   - **No hardcoded scope blocklist in the tools:** Silently hiding arrived scopes via a hand-maintained list would contradict Goal 2 (dropping arrived telemetry) and Goal 5 in [`docs/next.md`](../next.md) (hand-maintained lists drift across .NET and OpenTelemetry SDK releases). Since 2026-12-17 `Nami.Instrumentation` drops one family at the source instead, before export: meters the runtime names private to itself (`Private.InternalDiagnostics.*`, 32 MsQuic metrics on Paperless), a naming rule of the runtime and not a list; `otel.sdk.experimental` stays because it reports dropped spans and logs (`error.type=queue_full`). Compact rows (~160–220 bytes each), deterministic ordering by `(signal, record_count DESC)`, `scope_prefix`, and `max_bytes` pagination keep noisy meters visible without crowding out framework and application scopes.
 
-### 3. One shared vocabulary across every blade (Quote 1)
+### 3. One shared vocabulary across every blade (text 1)
 
-- **From the quote:** One tag vocabulary lets Claude pivot between signals and coverage without translating identifiers.
+- **From the text:** One tag vocabulary lets Claude pivot between signals and coverage without translating identifiers.
 - **How nami applies it:**
   - Every new read tool extends `ToolReadInput` (the eight shared parameters documented in [Shared filter vocabulary today](#shared-filter-vocabulary-today)) and reuses `"traces" | "metrics" | "logs"` for `signal` (`SignalStatus` and `NameUse` in [`contracts/models/tools.tsp`](../../contracts/models/tools.tsp)).
   - `service` uses the exact case-sensitive `service.name` string returned by `sources_status` and validated by `FindUnknownService` ([`src/nami.collector.storage/DuckDbStore.Analytics.cs`](../../src/nami.collector.storage/DuckDbStore.Analytics.cs)); `snapshot_id` pins follow-up calls across blades to byte-identical views of the same write sequence (`visible_seq` in [`src/nami.collector.storage/VersionedTable.cs`](../../src/nami.collector.storage/VersionedTable.cs)).
   - `until` is omitted from Slice 1 so `ToolReadInput` stays uniform across all tools; if bounded historical windows are needed later, `until` belongs on `ToolReadInput` across every read tool together.
 
-### 4. Toolset grouping before the catalog grows, plus an explicit playbook (Quote 1)
+### 4. Toolset grouping before the catalog grows, plus an explicit playbook (text 1)
 
-- **From the quote:** Group tools into task-scoped toolsets so the model sees a small menu, and bundle written investigation playbooks (skills) telling Claude *how* to investigate — not just what each tool is.
+- **From the text:** Group tools into task-scoped toolsets so the model sees a small menu, and bundle written investigation playbooks (skills) telling Claude *how* to investigate — not just what each tool is.
 - **How nami applies it:**
   - **Toolset roadmap:** At 10 tools with Slice 1 shipped, one flat `tools/list` menu is small enough that splitting it now adds friction without meaningful context savings (`tests/Nami.EndToEndTests/HostTransportTests.cs` currently asserts one identical `tools/list` golden across stdio and Streamable HTTP). As nami grows past ~12 tools (for example when metric-value queries or further instrumentation/session tools land), the natural toolset boundaries are already visible:
 
@@ -110,9 +118,9 @@ Conclusion: Alexander's three quotes establish five concrete design constraints 
   - **Remote-connector constraint ([decision 0001](../decisions/0001-remote-connector-and-who-pays.md), [decision 0003](../decisions/0003-the-listing-is-a-capped-hosted-service.md)):** Claude.ai web and desktop chat cannot run local Claude Code slash commands like `/ddtoolsets`. When toolset switching is built, Claude Code can pass `--toolsets` (stdio) or a query/header parameter on `/mcp`, whereas remote Claude.ai connectors need server-side/endpoint or OAuth-scope selection (marked unverified below until checked against current Anthropic connector docs).
   - **Playbook / skills:** Slice 1 ships the investigation playbook as [`skills/nami-debug/SKILL.md`](../../skills/nami-debug/SKILL.md) alongside a compact summary in MCP `instructions` ([`src/nami.mcp/src/server.ts`](../../src/nami.mcp/src/server.ts)) and one-line `Next:` hints in `headline()`. Since 2026-12-21 the MCP server serves that file itself, as the skill `nami-debug` at `skill://nami-debug/SKILL.md`, through the MCP Skills extension (`io.modelcontextprotocol/skills`, SEP-2640, in `@modelcontextprotocol/server` `2.6.0`). [`src/nami.mcp/src/skills.ts`](../../src/nami.mcp/src/skills.ts) compiles the file into `nami-mcp`, so the binary, the container and both transports serve the playbook of their own build, and a client that implements the extension gets it from the server without installing a plugin. `McpSkillTests` (EndToEnd) checks over stdio and Streamable HTTP that the server declares the extension, that `skills/list` names `nami-debug` with the size and SHA-256 digest of the repository file, and that `resources/read` returns that file byte for byte. Claude Code `2.1.353`, measured on 2026-12-21 over stdio against a locally built `nami-mcp` and over Streamable HTTP against `nami-mac` on `c78ce52`, listed it as `/nami:nami-debug` in an interactive session and read it when it was invoked; `claude -p` (measured over stdio) did not ask the server for skills. Which other Claude clients read it is open ([Unverified assumptions](#unverified-assumptions-and-open-limits), item 5). Until that day the plan was to package the skill into the **skills-only Claude plugin** that decisions [0001](../decisions/0001-remote-connector-and-who-pays.md) and [0003](../decisions/0003-the-listing-is-a-capped-hosted-service.md) and [`docs/checklist.md`](../checklist.md) name for the listing; that plugin can leave `nami-debug` out once the clients the listing serves are seen reading MCP skills. MCP `instructions` stays the short summary for clients that read no MCP skills. agy keeps loading the same file through the link `.agents/skills/nami-debug`.
 
-### 5. Strict separation of concerns across ingest, query, MCP, and code edits (Quote 3)
+### 5. Strict separation of concerns across ingest, query, MCP, and code edits (text 3)
 
-- **From the quote:** Separating high-throughput ingest from query serving avoids conflicting SLOs and merged threat surfaces; the MCP server is a thin adapter over the query engine.
+- **From the text:** Separating high-throughput ingest from query serving avoids conflicting SLOs and merged threat surfaces; the MCP server is a thin adapter over the query engine.
 - **How nami applies it:**
   - **MCP adapter vs engine (already separated):** `src/nami.mcp` validates inputs with `ajv`, checks `max_bytes`, forwards W3C `traceparent`/`tracestate`, frames `CallToolResult` for the MCP client, and exchanges `EngineCommand`/`EngineResponse` ([`contracts/models/engine.tsp`](../../contracts/models/engine.tsp)) over private JSONL pipes with the native engine. It holds no DuckDB code and no domain query logic.
   - **Auth surfaces (already separated):** OTLP ingestion uses `ingest`-role keys on ports 4317/4318; MCP reads use `read`-role keys on `/mcp` ([`src/nami.mcp/src/main.ts`](../../src/nami.mcp/src/main.ts)), and since 2026-12-22 also through nami's own OAuth sign-in, off by default ([sign-in.md](sign-in.md), [decision 0002](../decisions/0002-sign-in-is-built-into-nami.md)).
@@ -126,7 +134,7 @@ Conclusion: Implement one read-only MCP tool — confirmed wire name **`instrume
 ### Why a dedicated tool
 
 1. Unfiltered `sources_status` reads frozen `signal_watermarks` plus `SELECT DISTINCT service_name FROM resource_observations_at` (`1.3–1.5 ms` quiet cached; `5–7 ms` under load, [`docs/testing.md`](../testing.md)) and lists every service in the project. Folding per-scope aggregations across `spans_at`, `logs_at`, and `metric_series_at` into `sources_status` would slow every investigation's entry call and mix project discovery with per-service scope diagnostics.
-2. `conventions_check` evaluates attribute, metric, span, and event names against [`internal/nami.semconv/Generated/conventions.json`](../../internal/nami.semconv/Generated/conventions.json) (1,810 entries verified on 2026-12-16: 1,099 attributes, 618 metrics, 53 spans, 40 events — zero instrumentation scope entries) and attaches `SpecificationState` age metadata ([decision 0005](../decisions/0005-every-answer-says-how-old-its-conventions-are.md)). Mixing scope inventory into `conventions_check` would violate Quote 2 ("the blades don't use each other").
+2. `conventions_check` evaluates attribute, metric, span, and event names against [`internal/nami.semconv/Generated/conventions.json`](../../internal/nami.semconv/Generated/conventions.json) (1,810 entries verified on 2026-12-16: 1,099 attributes, 618 metrics, 53 spans, 40 events — zero instrumentation scope entries) and attaches `SpecificationState` age metadata ([decision 0005](../decisions/0005-every-answer-says-how-old-its-conventions-are.md)). Mixing scope inventory into `conventions_check` would go against text 2 ("the blades don't use each other").
 
 ### Input shape (`InstrumentationStatusInput`)
 
@@ -397,7 +405,7 @@ sequenceDiagram
 
 ### Investigation and instrumentation playbook ([`skills/nami-debug/SKILL.md`](../../skills/nami-debug/SKILL.md))
 
-To counter Quote 1's failure mode (*"a model with good tools and no playbook still flails"*), the accompanying skill/playbook encodes five steps:
+To counter text 1's failure mode (*"a model with good tools and no playbook still flails"*), the accompanying skill/playbook encodes five steps:
 
 1. **Discover and pin a snapshot:** Call `sources_status`. Keep the returned `snapshot_id` and exact `service` name for follow-up calls so answers are mutually consistent.
 2. **Check coverage before trusting absence:** Whenever a signal is `silent` or an expected dependency (database, HTTP client, AI model, MCP tool, logs) does not appear in `errors_recent` or `traces_slowest`, call `instrumentation_status(service, snapshot_id)` before concluding nothing happened.
@@ -439,7 +447,7 @@ Confirmed by Alexander on 2026-12-16 (**all 7 forks: `1A`–`7A`**; Slice 1 ship
    - **Option B (ordered by Alexander on 2026-12-21, built as [Fork 4 B](#build-time-diagnostics-over-otlp-fork-4-b); first candidate after Sunday on 2026-12-16):** Stamp compilation-time `NAMI001`-`NAMI003` and `NAMI005` summaries into Weaver-registered `nami.*` OTLP resource attributes (bumping `InstrumentationAbi` past its current version — `"3"` as of 2026-12-17; originally noted as `1` to `2` on 2026-12-16). Recorded as the first post-Sunday candidate because the directory connector is remote-only and its users never see build diagnostics; decided on 2026-12-21, by another route (no generator summary, no ABI bump).
    - **Option C (not chosen):** Defer Slice 1 until DuckDB scope reporting and OTLP build-metadata emission ship together.
 5. **Convention-age / outdated-name summary inline vs separate `conventions_check` — Confirmed: Option A (`5A`)**
-   - **Option A (confirmed, 2026-12-16):** Keep `instrumentation_status` free of semantic-convention verdicts; agents pivot to `conventions_check` on the same `service` and `snapshot_id`. Avoids duplicating Decision 0005's `SpecificationState` block on every page and keeps blades single-purpose (Quote 2; `conventions.json` covers attributes, metrics, spans, and events rather than scope names).
+   - **Option A (confirmed, 2026-12-16):** Keep `instrumentation_status` free of semantic-convention verdicts; agents pivot to `conventions_check` on the same `service` and `snapshot_id`. Avoids duplicating Decision 0005's `SpecificationState` block on every page and keeps blades single-purpose (text 2; `conventions.json` covers attributes, metrics, spans, and events rather than scope names).
    - **Option B (not chosen):** Add `outdated_name_count` per scope and attach `specifications: SpecificationState[]` inline on every `instrumentation_status` page (required by [decision 0005](../decisions/0005-every-answer-says-how-old-its-conventions-are.md) whenever convention judgments appear).
 6. **Investigation and instrumentation playbook location — Confirmed: Option A (`6A`)**
    - **Option A (confirmed, 2026-12-16):** Author the full playbook as a skill inside `ANcpLua/nami` (for example `skills/nami-debug/SKILL.md`, ready for the skills-only Claude plugin planned in decisions [0001](../decisions/0001-remote-connector-and-who-pays.md) and [0003](../decisions/0003-the-listing-is-a-capped-hosted-service.md) and [`docs/checklist.md`](../checklist.md)) **and** update MCP `instructions` in [`src/nami.mcp/src/server.ts`](../../src/nami.mcp/src/server.ts) with a concise 3–4 sentence summary for remote Claude.ai chat users who connect without installing a plugin.
