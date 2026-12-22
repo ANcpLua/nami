@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.Time.Testing;
 using Nami.Api.Contracts;
+using Nami.Api.Contracts.Common;
 using Nami.Collector.Storage;
 using Nami.Tests.Infrastructure;
 using Nami.Tools;
@@ -384,8 +385,8 @@ public sealed class ToolContractTests(TestContext context)
     }
 
     [TestMethod]
-    [DataRow(1023, ArgumentsDisplayName = "Below minimum budget")]
-    [DataRow(49153, ArgumentsDisplayName = "Above maximum budget")]
+    [DataRow(ToolReadInput.MaxBytesMinimum - 1, ArgumentsDisplayName = "Below minimum budget")]
+    [DataRow(ToolReadInput.MaxBytesMaximum + 1, ArgumentsDisplayName = "Above maximum budget")]
     public async Task ToolError_EachRefusalClass_HasOneShape(int budget)
     {
         await using var store = new DuckDbStore(":memory:", timeProvider: new FakeTimeProvider(TestData.s_now));

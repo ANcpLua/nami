@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.Time.Testing;
+using Nami.Api.Contracts.Common;
 using Nami.Collector.Ingestion;
 using Nami.Collector.Storage;
 using Nami.Tests.Infrastructure;
@@ -68,8 +69,8 @@ public sealed class ReadSideDerivationTests(TestContext context)
     ///     holds such a value is still answered: the answer carries the first 4096 bytes and says how many are stored.
     /// </summary>
     [TestMethod]
-    [DataRow(32768, ArgumentsDisplayName = "max_bytes 32768, the default")]
-    [DataRow(49152, ArgumentsDisplayName = "max_bytes 49152, the maximum")]
+    [DataRow(ToolReadInput.MaxBytesDefault, ArgumentsDisplayName = "The default budget")]
+    [DataRow(ToolReadInput.MaxBytesMaximum, ArgumentsDisplayName = "The largest budget")]
     public async Task TracesGet_ASpanWithAValueOfTheCap_IsAnswered_WithTheValueShortenedAndMarked(int maxBytes)
     {
         var clock = new FakeTimeProvider(TestData.s_now);

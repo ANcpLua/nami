@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using ModelContextProtocol.Protocol;
+using Nami.Api.Contracts.Common;
 using Nami.Tests.Infrastructure;
 
 namespace Nami.EndToEndTests.Sessions;
@@ -87,10 +88,10 @@ internal static class SessionTools
             ? ToolAnswers.Content(result)
             : throw new InvalidOperationException($"{tool} returned no content.");
 
-    internal static JsonObject Search(string since, int maxBytes = 49152) =>
+    internal static JsonObject Search(string since, int maxBytes = ToolReadInput.MaxBytesMaximum) =>
         new() { ["since"] = since, ["max_bytes"] = maxBytes };
 
-    internal static JsonObject Get(string sessionId, int maxBytes = 49152) =>
+    internal static JsonObject Get(string sessionId, int maxBytes = ToolReadInput.MaxBytesMaximum) =>
         new() { [SessionsContract.SessionId] = sessionId, ["max_bytes"] = maxBytes };
 
     /// <summary>The structured result's UTF-8 size, which <c>max_bytes</c> bounds.</summary>

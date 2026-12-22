@@ -14,8 +14,9 @@
     <!-- MSTest.Analyzers raise their recommended rules (assertion choice, cancellation tokens) as warnings,
          which Release and CI builds treat as errors. -->
     <MSTestAnalysisMode>Recommended</MSTestAnalysisMode>
-    <!-- Each of these leaves a test class or fixture out of the generated run, which then passes without it
-         (measured 2026-12-22, MSTest 4.5.3). So they are errors in Debug too. -->
+    <!-- Errors in Debug too, because the generated run shows most of them too late or not at all (measured
+         2026-12-22, MSTest 4.5.3): AOTSG0001 to AOTSG0003 and MSTEST0069 leave a test class or fixture out of a run
+         that then passes, AOTSG0004 fails only in the native binary, and AOTSG0005 ends the run with exit code 134. -->
     <WarningsAsErrors>$(WarningsAsErrors);AOTSG0001;AOTSG0002;AOTSG0003;AOTSG0004;AOTSG0005;MSTEST0069</WarningsAsErrors>
   </PropertyGroup>
   <PropertyGroup>

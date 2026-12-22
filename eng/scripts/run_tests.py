@@ -217,10 +217,11 @@ def failed_test(result, methods):
     method = methods.get(result.get("testId"))
     if method is None:
         return name
-    location = f"{method.get('className')}.{method.get('name')}"
-    if name.startswith(f"{method.get('name')} ("):  # a data row: its name follows the method's
-        return location + name.removeprefix(method.get("name"))
-    return location if name == method.get("name") else f"{location}: {name}"
+    method_name = method.get("name")
+    location = f"{method.get('className')}.{method_name}"
+    if name.startswith(f"{method_name} ("):  # a data row: its name follows the method's
+        return location + name.removeprefix(method_name)
+    return location if name == method_name else f"{location}: {name}"
 
 
 def failure_reason(result, namespace):
