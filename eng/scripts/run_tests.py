@@ -132,6 +132,8 @@ def project_state(dotnet, project, configuration, directory, root):
 
 
 LANE_CATEGORY = re.compile(r"^[A-Za-z][A-Za-z0-9]*$")
+# What --quick leaves out: the tests that build applications with the SDK, and the proof over 500,000 spans.
+QUICK_LEAVES_OUT = ("Compiler", "Scale")
 
 
 def lanes_of(manifest, suites):
@@ -147,12 +149,13 @@ def lanes_of(manifest, suites):
     return lanes
 
 
-def selection(manifest, suite, lane=None, user_filter=None):
+def selection(manifest, suite, lane=None, user_filter=None, quick=False):
     """The MTP filter, floor and timeout of one suite run.
 
     A lane run selects the lane's category against the lane's own floor and timeout. A normal run leaves out the
     category of every lane that lives in the suite, so the gate never runs lane tests and the suite floor counts gate
-    tests only. A --filter still proves no floor (rule 8): the floor drops to one, and the lane exclusion stays.
+    tests only. A --filter still proves no floor (rule 8): the floor drops to one, and the lane exclusion stays. The
+    same goes for --quick, which leaves out the slow categories.
     """
     lanes = manifest.get("lanes", {})
     if lane is not None:
@@ -163,7 +166,10 @@ def selection(manifest, suite, lane=None, user_filter=None):
         parts = [f"TestCategory!={entry['category']}" for _, entry in sorted(lanes.items()) if entry["suite"] == suite]
     floor, timeout = settings["minimumExpectedTests"], settings["timeout"]
     if user_filter:
-        parts = [f"({user_filter})", *parts] if parts else [user_filter]
+        parts = [f"({user_filter})", *parts] if parts or quick else [user_filter]
+        floor = 1
+    if quick:
+        parts += [f"TestCategory!={category}" for category in QUICK_LEAVES_OUT]
         floor = 1
     return ("&".join(parts) or None), floor, timeout
 
@@ -291,6 +297,8 @@ def main():
     parser.add_argument("--no-build", action="store_true")
     parser.add_argument("--no-restore", action="store_true")
     parser.add_argument("--filter")
+    parser.add_argument("--quick", action="store_true",
+                        help="Unit and Integration without the tests that build applications or store 500,000 spans: a look while you work.")
     parser.add_argument("--retain-failure-minutes", type=int, default=0, choices=range(0, 121),
                         metavar="0..120", help="Opt in to bounded failure evidence; default 0 (delete), maximum 120 minutes.")
     parser.add_argument("--test-modules", help="Use built MSTest modules without evaluating projects; select a matching --suite.")
@@ -316,6 +324,9 @@ def main():
     except HarnessError as error:
         print(f"TEST SETUP FAILED: {error}", file=sys.stderr)
         return 10
+    if args.quick and (args.lane is not None or args.suite != "All"):
+        print("TEST SETUP FAILED: --quick selects its own suites; leave out --suite and --lane.", file=sys.stderr)
+        return 10
     if args.lane is not None:
         if args.lane not in lanes:
             print(f"TEST SETUP FAILED: unknown test lane {args.lane!r}; eng/test-suites.json defines: "
@@ -326,7 +337,7 @@ def main():
             return 10
         selected = [lanes[args.lane]["suite"]]
     else:
-        selected = list(order) if args.suite == "All" else [args.suite]
+        selected = ["Unit", "Integration"] if args.quick else list(order) if args.suite == "All" else [args.suite]
     if "EndToEnd" in selected:
         os.environ["PATH"] = os.pathsep.join([str(Path(resolve(root, "bun")).parent), os.environ.get("PATH", "")])
     base = state_root(root) / "tests"
@@ -343,12 +354,12 @@ def main():
     os.environ["NAMI_FIXTURE_WORK_ROOT"] = str(owned_run.workspaces)
     os.environ["NAMI_ARTIFACT_LEASE_FD"] = str(owned_run.lease.fileno())
     summary = {"status": "RUNNING", "directory": str(run), "configuration": args.configuration,
-               "requested": selected, "lane": args.lane, "filtered": bool(args.filter), "suites": []}
+               "requested": selected, "lane": args.lane, "filtered": bool(args.filter) or args.quick, "suites": []}
     if (root / ".git").exists():
         summary["context"] = {"source": sources(root)}
     if not nested:
         (base / "current/summary.json").write_text(json.dumps(summary, indent=2))
-    lane_text = f" lane={args.lane}" if args.lane else ""
+    lane_text = f" lane={args.lane}" if args.lane else " quick" if args.quick else ""
     print(f"TEST RUN: suites={','.join(selected)}{lane_text} configuration={args.configuration}\nResults: current tests (mise diagnostics)", flush=True)
     try:
         if not args.no_build and not args.test_modules:
@@ -388,7 +399,7 @@ def main():
             directory = run / name
             directory.mkdir()
             project = root / settings["project"]
-            test_filter, minimum, timeout = selection(manifest, name, args.lane, args.filter)
+            test_filter, minimum, timeout = selection(manifest, name, args.lane, args.filter, args.quick)
             if args.test_modules:
                 matches = [path for path in module_files if path.name == project.stem + ".dll"]
                 if len(matches) != 1:

@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from run_tests import (LINUX_ONLY, HarnessError, apply_floor_on_exit, lanes_of, missing_package_file,
+from run_tests import (LINUX_ONLY, QUICK_LEAVES_OUT, HarnessError, apply_floor_on_exit, lanes_of, missing_package_file,
                        platform_minimum, read_results, result_lines, selection, verdict)
 
 SUITES = ("Unit", "Integration", "EndToEnd")
@@ -58,6 +58,15 @@ class TestLaneTests(unittest.TestCase):
                          selection(MANIFEST, "Integration", user_filter="FullyQualifiedName~Ingest"))
         self.assertEqual(("(FullyQualifiedName~Ingest)&TestCategory=Later", 1, "25m"),
                          selection(MANIFEST, "EndToEnd", lane="later", user_filter="FullyQualifiedName~Ingest"))
+
+    def test_quick_run_leaves_out_the_slow_categories_and_proves_no_floor(self):
+        self.assertEqual(("TestCategory!=Compiler&TestCategory!=Scale", 1, "15m"), selection(MANIFEST, "Integration", quick=True))
+        self.assertEqual(("(A|B)&TestCategory!=Compiler&TestCategory!=Scale", 1, "15m"),
+                         selection(MANIFEST, "Integration", user_filter="A|B", quick=True))
+        # A category nobody carries would leave out nothing: both are on tests of the suite.
+        sources = "".join(path.read_text(encoding="utf-8") for path in (ROOT / "tests/Nami.IntegrationTests").rglob("*.cs"))
+        for category in QUICK_LEAVES_OUT:
+            self.assertIn(f'[TestCategory("{category}")]', sources)
 
     def test_lane_without_a_known_suite_or_a_plain_category_is_refused(self):
         self.assertEqual(MANIFEST["lanes"], lanes_of(MANIFEST, SUITES))

@@ -21,7 +21,7 @@ namespace Nami.IntegrationTests;
 ///     </para>
 /// </summary>
 [TestClass]
-[TestCategory("Integration")]
+[TestCategory("Scale")]
 public sealed class ByteBudgetAtScaleTests(TestContext context)
 {
     /// <summary>The product's answer on the snapshot, after the oracle gave the same one (ToolOracle.cs).</summary>

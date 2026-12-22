@@ -14,7 +14,7 @@ namespace Nami.IntegrationTests;
 ///     time: 73 s of the suite's 221 s on that day.
 /// </summary>
 [TestClass]
-[TestCategory("Integration")]
+[TestCategory("Compiler")]
 public sealed partial class UnionCompilerTests(TestContext context)
 {
     private const string ContractDirectory = "internal/nami.contracts";

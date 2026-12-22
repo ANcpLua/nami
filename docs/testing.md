@@ -5,6 +5,7 @@ root as shown below. The scripts resolve `nami.slnx`, the SDK in `global.json`, 
 
 | Command | Purpose |
 | --- | --- |
+| `./eng/test.sh --quick` | While you work: Unit and Integration without the categories `Compiler`, most of the tests that build with the SDK, and `Scale`, the one over 500,000 spans. 1,247 of 1,293 tests, 81 s with the build and 42 s with `--no-build` (Mac, 2026-12-22). |
 | `./eng/test.sh --suite Unit` | Fast in-process contract checks; least console output. |
 | `./eng/test.sh --suite Integration` | Real DuckDB, registry/compiler and build-diagnostic checks; failure and skip details. |
 | `./eng/test.sh --suite EndToEnd` | Publish the NativeAOT host and exercise its OTLP, HTTP and stdio boundaries; all test results and captured output. |
@@ -75,9 +76,9 @@ inside `tests-unit-integration` when they run. When `changes` succeeds, the `pro
 and skips only its checkout, cache, Lean install, and audit steps unless `workflow_dispatch`, an
 empty diff, a push with an empty or zero `before` SHA, or a change matching `eng/proofs/*`,
 `lean-toolchain`, `.github/workflows/check.yml`, or any source path read dynamically from
-`eng/proofs/anchor/cited.json` triggers them. Nobody clicks. On the Mac, compile and run the tests the change can affect; the whole
-gate there repeats what GitHub does for nothing, on a machine where several agents share ten cores. Run it there
-for what only macOS shows, such as paths, process handling and the published Mac binary.
+`eng/proofs/anchor/cited.json` triggers them. Nobody clicks. On the Mac, run `heavy ./eng/test.sh --quick`; GitHub runs
+every suite before it merges. The whole gate on the Mac repeats that for nothing, on a machine where several agents share ten
+cores. Run it there for what only macOS shows, such as paths, process handling and the published Mac binary.
 
 Until 2026-12-15 agents ran the whole gate on the Mac and pushed to `main`, where GitHub ran it again. Both catches
 missed at times: e00d5bd went to `main` with a part of the tests and broke five, and c1adb52 passed on the Mac and

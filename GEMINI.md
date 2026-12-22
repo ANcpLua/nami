@@ -20,13 +20,13 @@ documents under `docs/`.
 
 ## Gate and landing
 
-`docs/testing.md` owns both; this is its short form as of 2026-12-21.
+`docs/testing.md` owns both; this is its short form as of 2026-12-22.
 
 - A change lands through a pull request that merges itself:
   `git push -u origin <branch>`, then `gh pr create --fill && gh pr merge --auto --rebase`. GitHub runs the
   gate (four code jobs) and the Lean `proofs` job and merges when both are green.
-- On the Mac, compile and run the tests your change can affect, through `heavy <command>` (two slots shared by
-  all agents; exit 75 means try again). The full local gate, `./eng/build.sh Check --Configuration Release`,
+- On the Mac, run `heavy ./eng/test.sh --quick`: it builds and runs most of Unit and Integration (`heavy` has two
+  slots shared by all agents; exit 75 means try again). The full local gate, `./eng/build.sh Check --Configuration Release`,
   repeats GitHub's four code jobs, not the `proofs` job; use it for what only macOS shows, such as paths,
   process handling and the published Mac binary.
 - A change whose every path lies under `docs/` (except `docs/semconv/` and `docs/assets/`), `.agents/` or `skills/`, or is
