@@ -158,7 +158,7 @@ Der Vertrag ist spec-first: Records (Produkttypen) und Unions (Summentypen, disk
 
 | ID | Invariante | Assertion |
 | --- | --- | --- |
-| S1 | Jede Union ist exhaustiv: C# `switch` und TypeScript-Exhaustiveness-Check decken alle Cases ab; eine zusätzliche Variante bricht nicht aktualisierte Verbraucher beim Build. | Compile-Time-Test über `CSharpCompilation` |
+| S1 | Jede Union ist exhaustiv: C# `switch` und TypeScript-Exhaustiveness-Check decken alle Cases ab; eine zusätzliche Variante bricht nicht aktualisierte Verbraucher beim Build. | C#: Build der generierten Modelle und ihrer Verbraucher mit dem gepinnten SDK, unverändert und je einmal mit einem zusätzlichen Case. TypeScript: noch kein Test |
 | S2 | Der Diskriminator heißt `kind`, trägt den Variantennamen aus der Spezifikation und steht auf oberster Ebene (kein Envelope). | JSON enthält `"kind":"<variant>"` top-level |
 | S3 | Round-Trip erhält die Bedeutung über C# und TypeScript. Kanonische Ausgabe ist innerhalb einer Implementierung deterministisch; Property-Reihenfolge ist keine sprachübergreifende Semantik. | Gemeinsame Fixtures strukturell vergleichen; kanonische Ausgabe separat bytegenau prüfen |
 | S4 | C#-Produktserialisierung läuft über generiertes `JsonSerializerContext`/`JsonTypeInfo<T>` ohne Reflection-Fallback. TypeScript validiert mit den generierten Schemas. | Jeder C#-Vertragstyp hat Metadaten; beide Seiten validieren dieselben Fixtures |
@@ -255,7 +255,7 @@ Ergebnisverzeichnisse und die Grenzen von `--no-build`/`--test-modules` stehen i
 
 ## Testmethoden-Katalog
 
-Namensschema `Subjekt_Bedingung_ErwartetesErgebnis`; eine Klasse pro Invariantenfamilie. Die Assertion-Spalte ist das, was die Methode beweist.
+Namensschema `Subjekt_Bedingung_ErwartetesErgebnis`; die Überschrift nennt die Klasse mit den meisten Methoden der Familie, einzelne stehen in anderen Klassen. Die Assertion-Spalte ist das, was die Methode beweist.
 
 **`RegistryGateTests` (G)**
 
@@ -277,7 +277,8 @@ Namensschema `Subjekt_Bedingung_ErwartetesErgebnis`; eine Klasse pro Invarianten
 | Methode | Inv. | Assertion |
 | --- | --- | --- |
 | `Ingest_ThreeTransports_SameRows` | R1 | `[CombinatorialData]` protobuf/JSON/gRPC, ein Snapshot |
-| `Watermark_BackdatedRecord_DoesNotMove` | R2 | Wasserlinie vorher == nachher |
+| `Watermark_BackdatedRecord_DoesNotRegress` | R2 | Wasserlinie vorher == nachher |
+| `Watermark_ClockStepsBack_DoesNotRegress` | R2 | Systemuhr eine Stunde zurück, dann ein neuer Export → Wasserlinie und `last_seen` unverändert |
 | `LastSeen_FutureTimestamp_UsesReceiptTime` | R3 | `last_seen` ≈ jetzt, nicht 2030 |
 | `Ingest_DeprecatedKey_StoredUnderTheNameItWasSent` | R4 | Original gespeichert, kein Nachfolger geschrieben, `traces_get` nennt `deprecated` |
 | `Ingest_DevelopmentKey_AnsweredWithItsStability` | R5 | `gen_ai.usage.input_tokens` abfragbar, `stability == development` |
@@ -291,8 +292,10 @@ Namensschema `Subjekt_Bedingung_ErwartetesErgebnis`; eine Klasse pro Invarianten
 
 | Methode | Inv. | Assertion |
 | --- | --- | --- |
-| `Union_SwitchWithoutDefault_IsExhaustive` | S1 | Compilation ohne Diagnostic |
-| `Union_AddedCase_BreaksBuild` | S1 | Diagnostic nach fünfter Case |
+| `Build_ActualGeneratedModelsAndConsumers_SucceedsWithProductionPolicy` | S1 | Der Build der generierten Modelle und ihrer Verbraucher gelingt; ein `switch`-Ausdruck, dem ein Case fehlt (CS8509), ließe ihn scheitern |
+| `Build_AddedWireCase_RejectsTheActualGeneratedWriter` | S1 | `[DataRow]` über die Wire-Unions: ein zusätzlicher Case → CS8509 im generierten Writer |
+| `Build_AddedHierarchyLeaf_RejectsTheActualConsumer` | S1 | `[DataRow]` über die geschlossenen Hierarchien: eine zusätzliche Klasse → CS8509 im Verbraucher |
+| noch kein Test | S1 | Gewünscht: Auch der TypeScript-Build bricht, wenn einem Verbraucher ein Case fehlt |
 | `Serialize_EachCase_EmitsKindTopLevel` | S2 | `[DataRow]` über alle Cases |
 | `RoundTrip_EachCase_IsByteIdentical` | S3 | Kanonische Ausgabe innerhalb eines Serializers bytegenau; sprachübergreifende Bedeutungsparität zusätzlich nach I8 |
 | `SerializerContext_CoversEveryContractType` | S4 | `GetTypeInfo` non-null |
@@ -314,7 +317,7 @@ Namensschema `Subjekt_Bedingung_ErwartetesErgebnis`; eine Klasse pro Invarianten
 | `Window_BeyondWatermark_NeverComplete` | T5 | `complete == false` |
 | `Window_WithinWatermark_EmptyIsComplete` | T5 | `complete == true`, 0 Items |
 | `Fields_Unknown_RefusedNamingAllowed` | T6 | `ToolError.allowed` enthält die Feldliste |
-| `ErrorsRecent_ContainsNoStacktrace` | T7 | Negativ-Suche |
+| `Exception_LogEventAndSpanEvent_GroupTogether` | T7 | Negativ-Suche: Das Span-Event trägt einen Stacktrace, die Antwort enthält weder ihn noch das Wort `stacktrace` |
 | `LogsSearch_QuotesBackslashesNonAscii_MatchLiterally` | T8 | `[DataRow]` über `"`, `\\`, `ü` |
 | `Result_ThreeParts_OneSource` | T9 | `content[1].text == JSON(structuredContent)` |
 | `ToolsList_Snapshot_MatchesAnnotationsAndCache` | T10 | `readOnlyHint`, `idempotentHint`, `ttlMs > 0`, sortiert |
@@ -407,6 +410,7 @@ Die beobachtbare Zusage lautet: **Dieser veröffentlichte Stack beobachtet diese
 
 | Datum | Änderung |
 | --- | --- |
+| 2026-12-23 | Testkatalog: Vier Zeilen nannten Tests, die es nicht gibt. Sie nennen jetzt die Tests, die R2, S1 und T7 in C# beweisen. S1 prüfen seit 2026-10-26 Builds mit dem SDK, nicht mehr `CSharpCompilation`; für TypeScript prüft S1 noch kein Test. |
 | 2026-12-22 | Aussagen über die Registry an den gepinnten Stand angeglichen (Core v1.46.0 seit 2026-12-19): Abschnitt 5, G1 bis G3, G5, G6, R4 bis R6, Testkatalog mit seinen Wurzeln. Zahlen nennt nun [registry/README.md](../../registry/README.md) statt des PRD. Berichtigt: `QUERY` ist stable; `session.*` ist aus Core ausgezogen; `cicd.*` und der größte Teil von `vcs.*` und `process.*` sind release candidate; `db.query.parameter` und `http.request.body.size` waren in keinem gepinnten Stand deprecated; eine eigene Spalte hängt nicht an der Stabilität. Entscheidung 3 hat einen Nachtrag zum GA-Wechsel. |
 | 2026-12-22 | Toolzeile `errors_recent` geändert: Eine Gruppe gehört zu einem Dienst und nennt ihn in `service`. Vorher zählten gleiche Fehler mehrerer Programme zusammen, ohne eines zu nennen. |
 | 2026-12-22 | T15 ergänzt: `sessions_get` nannte jeden Commit `unverified`, nach dem nicht eines der Skripte von nami selbst lief (`./eng/test.sh`, `./eng/build.sh Check` oder `Publish`), also jeden Commit jedes anderen Projekts. Der Status entfällt; übliche Testbefehle werden erkannt. |
