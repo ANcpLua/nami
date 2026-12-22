@@ -39,6 +39,13 @@ public sealed class SignInClockTests(TestContext context)
         Assert.AreEqual(0, seen.GetProperty("waitOfAnother").GetInt32());
         Assert.AreEqual(0, seen.GetProperty("waitAfterTheWindow").GetInt32());
 
+        Assert.AreEqual(1, seen.GetProperty("addressesKept").GetInt32(), "An address is forgotten when its window is over.");
+
+        Assert.IsFalse(seen.GetProperty("oldestOfTwentyOne").GetBoolean(), "A hosted project has at most twenty sign-ins.");
+        Assert.IsTrue(seen.GetProperty("secondOfTwentyOne").GetBoolean());
+        Assert.IsTrue(seen.GetProperty("keyOfAStranger").GetBoolean());
+        Assert.AreEqual(0, seen.GetProperty("afterTheProjectIsGone").GetInt32());
+
         var callers = seen.GetProperty("callers");
         foreach (var (name, expected) in ((string, string)[])[
                      ("direct", "203.0.113.7"), ("directThatClaimsAnother", "203.0.113.7"),

@@ -32,6 +32,9 @@ internal static class DuckDbAttributeSource
                                      /// <summary>Metadata needed before authoritative schema validation.</summary>
                                      public bool Bootstrap { get; set; }
 
+                                     /// <summary>A table of hosted copies alone, outside the schema identity.</summary>
+                                     public bool Hosted { get; set; }
+
                                      /// <summary>
                                      /// Semicolon-separated index column groups. Use CLR property names, e.g. "ProjectId;ProjectId,TraceId".
                                      /// </summary>

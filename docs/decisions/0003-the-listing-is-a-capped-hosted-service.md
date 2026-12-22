@@ -1,6 +1,7 @@
 # 0003. nami is listed in Claude's directory through one capped hosted service
 
-- Status: accepted
+- Status: superseded by [0006](0006-a-hosted-project-is-its-two-keys.md), which keeps the one hosted service and drops the
+  accounts and the paid plan: nobody had asked for either, and both need personal data and a person who answers.
 - Date: 2026-11-10
 - Decided by: Alexander
 

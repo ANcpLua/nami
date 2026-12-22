@@ -1,0 +1,226 @@
+# The hosted mode
+
+Status: built, 2026-12-22, off by default, not deployed anywhere. It carries out
+[decision 0006](../decisions/0006-a-hosted-project-is-its-two-keys.md). The choices below were made by the agent that built
+it; each names its reason.
+
+For whom: whoever runs a copy of nami for strangers, whoever writes its privacy policy
+([What nami keeps](#what-nami-keeps-about-a-person)), and whoever changes `src/nami.collector.storage/Hosted/`,
+`src/nami/Hosting/Hosted*.cs` or `src/nami.mcp/src/hosted/`.
+
+## What it does
+
+`NAMI_HOSTED=on` lets people who hold no key use a copy of nami. Someone who adds the copy's address to Claude lands on
+nami's consent page, presses "Create a project" and sees two keys, once: one reads the project and can delete it, one
+sends telemetry to it. A button under the keys takes them back to Claude, which can then ask. No account, no email
+address, no payment.
+
+| Address | What answers |
+| --- | --- |
+| `/authorize` | The consent page of [the sign-in](sign-in.md), with "Create a project" beside the field for a read key |
+| `/project` | The same without Claude in between: create a project, or delete one by typing its read key. `/` leads here |
+| `/v1/traces`, `/v1/logs`, `/v1/metrics` | OTLP over HTTP, protobuf or JSON, gzip or not, with the sending key in `x-otlp-api-key` |
+| `/mcp` | As on every copy with the sign-in, or with the read key in `x-otlp-api-key` |
+
+nami starts in this mode only with `NAMI_SIGN_IN=on`, `NAMI_OTLP_AUTH_MODE=ApiKey`, a retention above 0 days, and
+`NAMI_PRIVACY_URL`, the https address of the page that says what the copy keeps; the pages link it before anybody creates
+anything. `NAMI_OTLP_PROJECT_KEYS` may be empty; a project named there is the operator's own and has no monthly limit.
+With the mode off none of this exists, and a copy that somebody runs for themselves is as it was.
+
+## Sending to it
+
+A host such as Railway maps one domain to one port
+([target ports](https://docs.railway.com/networking/domains/working-with-domains), read 2026-12-22). A second domain
+for OTLP would work, but one address is less to explain, so the MCP host takes OTLP on its own port and hands it to
+the engine over loopback. The page that shows the keys has the settings filled in. For Claude Code they go into
+`~/.claude/settings.json`:
+
+```json
+{
+  "env": {
+    "CLAUDE_CODE_ENABLE_TELEMETRY": "1",
+    "OTEL_LOGS_EXPORTER": "otlp",
+    "OTEL_EXPORTER_OTLP_PROTOCOL": "http/protobuf",
+    "OTEL_EXPORTER_OTLP_ENDPOINT": "https://<address of the copy>",
+    "OTEL_EXPORTER_OTLP_HEADERS": "x-otlp-api-key=<sending key>"
+  }
+}
+```
+
+Tried on 2026-12-22 with Claude Code 2.1.354 on macOS and a TLS front before a local copy: the block above, taken from
+the page and passed with `--settings`, brought one prompt with one shell command as 20 log records, and `sessions_search`
+listed the session with its model, tokens, cost and tool call. The same block in a project's own `.claude/settings.json`
+sent nothing. Metrics are left out on purpose: every data point is a record, and nami's session tools read the logs.
+
+## Limits
+
+Above a limit nami refuses and says which one it is. It never stores more and never costs more. Each has a setting; the
+defaults come from [what was measured](#what-it-costs).
+
+| Limit | Default | Setting | What a sender or Claude is told |
+| --- | --- | --- | --- |
+| Records a project sends in a calendar month (UTC) | 40,000 | `NAMI_HOSTED_PROJECT_RECORDS` | `403`; gRPC `RESOURCE_EXHAUSTED` |
+| What a project's records hold in a month: their texts, each with its resource and scope, and 8 bytes for every other column; a metric's resource and scope once for each of its streams in an export | 100 MB | `NAMI_HOSTED_PROJECT_MB` | the same |
+| How long telemetry is kept | 14 days | `NAMI_RETENTION_DAYS` | gone from every answer |
+| Services of a project; characters of a `service.name` | 50; 200 | none | `403` |
+| Exports of a project | 1,200 at once, then 2 a second; an export counts one more for each 64 KiB it unpacks to | none | `429` with `Retry-After`; gRPC `UNAVAILABLE` |
+| Bytes of one export; what it comes to in the store | 4 MiB; 8 MiB | `NAMI_INGEST_MAX_REQUEST_BYTES`, `NAMI_INGEST_MAX_STORED_BYTES` | `413` |
+| Tool calls of a project | 200 units at once, then 60 an hour; a call counts 0.2, a second of work 1, a megabyte sent 4 | none | `limit_reached`, with the wait |
+| Calls of a project that run or wait | 8, one runs | none | `limit_reached` |
+| Time of one call | 10 seconds | `NAMI_HOSTED_CALL_SECONDS` | `limit_reached`: ask for less |
+| Projects one caller creates in a day | 5 | none | the page says so, `429` |
+| Projects the copy creates in a day; holds in all | 100; 5,000 | `NAMI_HOSTED_PROJECTS_PER_DAY`, `NAMI_HOSTED_PROJECTS` | the page says so, `503` |
+| A project nobody uses | deleted after 30 days, after 7 if it was never used | `NAMI_HOSTED_IDLE_DAYS` | its keys are unknown |
+| The store of the copy | 4,000 MB in use, or less than 256 MiB free on the volume | `NAMI_HOSTED_STORE_MB` | `403`: the copy is full |
+| Processor time of the copy | 15 % of one core on average, an hour saved up | `NAMI_HOSTED_CPU_PERCENT` | `429`, `limit_reached` |
+| Tool answers of the copy in a day | 500 MB | `NAMI_HOSTED_ANSWER_MB_PER_DAY` | `limit_reached` |
+
+**The engine holds them.** It counts a write inside the write's own transaction, so a count is never behind what is
+stored, and an export that would pass a limit is refused whole. Over gRPC and over the engine's own OTLP port the limits
+are the same; gRPC has no `Retry-After`. The MCP host only looks ahead, so that it reads no body that would be refused.
+
+**A refusal is not silent afterwards.** Claude Code does not tell its user that an export was refused. So every answer
+over a window in which nami refused telemetry of the project says `complete: false` and carries `not_recorded` with the
+time and the reason, and the headline says it in words. Without that, "no errors" would mean "nothing arrived"
+(goal 2 in [next.md](../next.md)). Not in `not_recorded`: an export refused for its
+size (`413`) or because its body did not arrive or found no room (`408`, `503`), and a refusal whose wait is 60 seconds or
+less, which an exporter outlasts.
+
+**What one stranger can take from the others is bounded in time.** One question of all hosted projects runs at once, in
+turn from project to project, because the largest take hundreds of megabytes; a body is read in full, within 15 seconds,
+before the engine gives it its one place, and when there is no more room for bodies, those that have been arriving for more
+than 2 seconds are given up first; and the engine's heap has a hard limit of 320 MiB
+(`DOTNET_GCHeapHardLimit`, unless the environment sets another), at which the question that reached it is refused and nami
+goes on.
+
+**Expired spans go one by one.** On other copies an expired span stays while something below it is alive. Here it goes: what
+is promised is that nothing is kept past its time, and a stranger could make a trace tens of thousands of spans deep.
+
+**The operator sees a full copy in the log**, with the ids of the five projects that sent most, and deletes projects with
+`NAMI_HOSTED_REMOVE=<ids>` at the next start. A project's id is on the page that shows its keys and opens nothing.
+
+## What nami keeps about a person
+
+This is the whole list; the privacy policy is written from it. "Kept" means on the volume unless it says otherwise.
+
+| What | Why | Until |
+| --- | --- | --- |
+| **The telemetry a person's programs send**: log records, spans, metrics, and the resource that describes the sender, as sent. With Claude Code that includes an account id, an email address, the organization's id, session ids, models, tokens, cost and tool names, and prompts and commands if its user switched those on. Credentials nami recognizes are replaced before they are stored | To answer the person's questions through Claude | 14 days after the time it carries (`NAMI_RETENTION_DAYS`), a log record at the latest 14 days after it arrived; checked every hour. nami takes nothing that is dated more than 5 minutes ahead (`NAMI_INGEST_MAX_FUTURE_CLOCK_SKEW_SECONDS`), so with the defaults nothing stays longer than 14 days, 5 minutes and the hour. Or the project's deletion |
+| The names of the services that sent, when each last did, and the last resource of each | To say what arrived and what did not | The project's deletion |
+| For each question, a note of when it was asked and which services had sent by then; not the question and not the answer | So that later pages answer from the same state | 30 minutes, then with the next question or the hourly round |
+| The project: an id made at random, the SHA-256 of its two keys, when it was created and last used, records and bytes of the month, and the start, the end and the reason of the latest time nami refused its telemetry | To open the project and to hold its limits | Its deletion: at once by its read key; by itself after 30 days without use, 7 if it was never used, checked every hour; or by the operator at a start |
+| Each connection of Claude: which project (by the key's hash), which program (Claude's document, or the name and return address a program registered), the return address, SHA-256 of its tokens, one answer encrypted with a token nami does not have, and when it ends | To let Claude in without the key | 30 days without use, `claude mcp logout`, or the project's deletion with its read key; at most 20 for a project. When nami or the operator deletes the project, its connections open nothing from then on, and their rows go when Claude next calls `/mcp`, or 30 days after it last renewed its tokens |
+| **In memory only:** the caller's IP address (of IPv6 the first half), with a count, when somebody types a wrong key or creates a project | To stop guessing and bulk creation | 15 minutes after the first wrong key; 24 hours after the first project; removed within the hour after that, or with a restart |
+| nami's own log: an export nami could not read or store, or that was too large, and a failed question, each by the type of the error and its place in the code (an export over a limit of the project is not logged); a sign-in ended because its token came twice; a full store with project ids; and faults of nami itself (the database, the hourly round, the store of the sign-ins) with the message of the error | To run the copy | The host's rule. nami writes no address, key, telemetry or question into it; the message of a fault comes from the database or the runtime |
+
+Not kept: the keys themselves, tokens, cookies (none are set), names, passwords, payment data, anything Claude does not
+send in a tool call. nami records no telemetry about its own calls in this mode, loads nothing into its pages, and asks one other
+site, claude.ai, for Claude's two public client documents; that request says nothing about the person.
+
+Where it goes: an answer goes to Claude, and so to Anthropic, for the person who asked. Nowhere else.
+
+What deletion does not reach, and the policy should say so:
+
+- DuckDB marks deleted blocks as free and writes over them later; until then a reader of the volume could find remains. The
+  file of the sign-ins overwrites what it deletes.
+- Backups of the volume, if the operator switches them on. Railway keeps daily ones 6 days, weekly 27 and monthly 89
+  ([backups](https://docs.railway.com/volumes/backups), read 2026-12-22). Off, there is nothing to say.
+- The host's own records. Railway logs for each request the source address, path, method, status and user agent, and keeps
+  them 7 days on Hobby and 30 on Pro ([logs](https://docs.railway.com/observability/logs), read 2026-12-22). Its list of
+  fields names no query string and no body.
+
+## What Anthropic asks of it
+
+Read on 2026-12-22. Where a page states a preference, nami is built to it.
+
+| Anthropic's words | Page | nami |
+| --- | --- | --- |
+| "For servers expecting high traffic from the directory, prefer CIMD or `oauth_anthropic_creds` over DCR." | [Authentication](https://claude.com/docs/connectors/building/authentication) | Client documents first; registration works as well |
+| "Rotate refresh tokens for public-client connections." | the same | Each works once |
+| "Software must only collect data from the user's context that is necessary to perform their function." | [Software Directory Policy](https://support.claude.com/en/articles/13145358-anthropic-software-directory-policy), 1.E | Of a tool call nothing is kept but the note above |
+| "must not collect extraneous conversation data, even for logging purposes" | the same, 1.E | Neither question nor answer is stored or logged |
+| "must provide a clear, accessible privacy policy link explaining data collection, usage, and retention" | the same, 3.A | nami does not start in this mode without the link |
+| "must provide verified contact information and support channels" | the same, 3.B | On the page behind the link: the operator's |
+
+The pages name no retention period and no rule about deletion on request. 14 days and deletion by the person themselves are
+nami's choice.
+
+## What it costs
+
+Measured on 2026-12-22 on GitHub's runners (Linux, amd64) with the image in a container of 1 GB, by
+[`hosted_cost.py`](../../eng/scripts/hosted_cost.py): projects with 40,000 log records each, of the kinds and about the size Claude
+Code sends. Memory as the kernel counts it for the container, both processes together.
+
+| | Memory held | Page cache beside it | Store | Processor time so far |
+| --- | --- | --- | --- | --- |
+| Started, empty | 63 MB | 0 | | 0.3 s |
+| 1 project at its cap | 259 MB | 27 MB | 28 MB | 5 s |
+| 10 projects | 318 MB | 226 MB | 227 MB | 55 s |
+| 40 projects | 190 MB | 450 MB | 627 MB | 233 s |
+| The same, a minute after the last question | 153 MB | 461 MB | 627 MB | 236 s |
+| The same, restarted | 64 MB | 0 | 627 MB | 0.4 s |
+
+So a full project costs about 16 MB of store and 6 seconds of processor time, and memory does not grow with the projects. The
+page cache is memory the kernel gives up when it is needed; since then nami releases it as well, at most every 30 seconds
+and only after it has allocated 24 MiB, because a host may count it. At rest the copy uses 1 % of a core. A tool answered a full project in 10 ms to 1 s; deleting one took half a second.
+
+The worst that one project could be filled with (one session of everything, a session for each record, one trace 38,000 spans
+deep, 64 new names on every record, text that always matches) took a question 0.04 to 2.6 s and the container to 660 MB. Five
+of these questions were refused because they read more than nami holds in memory for one; none ended the engine.
+
+In money, with Railway's prices of 2026-12-22 (10 USD for a GB of memory and month, 20 USD for a core, 0.15 USD for a GB of
+volume, 0.05 USD for a GB sent; the Hobby plan costs 5 USD and includes 5 USD of usage):
+
+| | Expected | The most the limits allow |
+| --- | --- | --- |
+| Memory | 1 to 2.50 USD (100 to 250 MB) | 10 USD (1 GB all month, the replica limit) |
+| Processor | about 0.20 USD | 3 USD (15 % of a core) |
+| Volume | 0.10 USD (40 full projects) | 0.60 USD (4,000 MB) |
+| Answers sent | cents | 0.75 USD (500 MB a day) |
+| Sum | 1.50 to 3 USD, inside what the plan includes | about 14.50 USD |
+
+Asleep (Serverless) it should cost the volume alone; Railway's pages do not say so outright. What the limits do not cover is
+the traffic of requests nami refuses, below.
+
+## What a stranger can still do
+
+The limits hold the bill and keep projects apart. They do not make strangers behave, and these stay open:
+
+- **Fill the copy.** Nobody is asked who they are, so somebody with enough addresses can make 100 projects a day and send 100 MB
+  to each. The store is full within hours, and nami then refuses everybody's telemetry until records expire or the
+  operator removes projects (`NAMI_HOSTED_REMOVE`). It costs the volume's 0.60 USD a month, not more.
+- **Use up the day.** A few projects that ask for the largest answers take the 500 MB of a day, or the processor's share, from
+  everybody else. nami says so, and it passes.
+- **Cost traffic that is refused.** A request without a valid key costs nami about a millisecond and a few hundred bytes of
+  answer. A thousand of them a second for a whole month would be about a terabyte sent, some 50 USD, before the processor's
+  time; nothing in nami can prevent that. The host's hard limit ends it, and with it every other service of the
+  workspace. A workspace of its own, a proxy in front that drops floods, or a host with a fixed price would.
+- **Lose their project.** Whoever loses the read key has lost it. Whoever finds one can read and delete the project.
+- **Send what they should not.** nami replaces credentials it recognizes and nothing else; personal data in telemetry is stored
+  as sent.
+
+Not tried: the mode on Railway or any other host, Claude on the web or in the desktop app against it, and a deletion while
+many calls of the same project run.
+
+## What proves it
+
+- `tests/Nami.EndToEndTests/Hosted` runs the published `nami-mcp` and engine: the whole way from "Create a project" to an answer
+  and the deletion; a start without what the mode needs; the month's records over the public port, the engine's port and
+  gRPC, with the note in the answers; what the intake refuses (path, method, key, role, origin, size, no JSON); creation
+  by one caller and by all, also many at once; exports counted by what they unpack to; slow senders; the answers of a day;
+  many questions at once; two projects that ask for each other's traces, sessions and snapshots with every tool; and that
+  neither store holds a key or a token.
+- `HostedProjectsTests` turns the clock: the month, unused projects, a deletion that a stop interrupted, every table empty
+  after a deletion, the month's bytes, the services, the ceiling of the store, the share of processor time.
+- Without a test of their own: the 10 seconds of a call, the 8 MiB of an export in this mode (the bound itself is tested in
+  `StoredSizeBoundTests`), the 256 MiB that stay free on the volume, and the limit of the heap, which `hosted_cost.py` met
+  five times without the engine ending.
+- `SignInClockTests` covers the 20 sign-ins of a project and that addresses are forgotten.
+- `eng/scripts/hosted_cost.py` measures; it is no test ([testing.md](../testing.md#measurements-outside-the-gate)).
+- An independent reader in a fresh context attacked a running copy before the merge, on 2026-12-22. It got at nothing of another
+  project. It found three limits that did not hold and one cheap way to use up the processor's share, all fixed, the first three
+  with a test: twenty projects at once from one caller, because the count came after the creation; exports that declare
+  4 MB and never arrive, which kept everybody else out for 15 seconds at a time; exports counted by their compressed
+  size; and `/health`, which asked the store each time. Run again after the fix, its script got five projects and every
+  export of the honest sender beside it was taken. It read the isolation and the deletion in the code and did not try them;
+  the tests above do.

@@ -150,7 +150,7 @@ Diese Invarianten brauchen den laufenden Collector mit In-Memory-DuckDB; Eingabe
 | R7 | Exceptions werden aus **beiden** Quellen erkannt: Log-Record mit `event_name == exception` (stabil) und Span-Event `exception`; `errors_recent` gruppiert sie gleich. | Zwei Sendewege, eine Gruppe |
 | R8 | Resource-Pflicht: `service.name` und `telemetry.sdk.name/version/language`; eine Resource ohne `service.name` wird als eigenes Projekt-Problem gezählt, nicht verworfen. | Zähler `resource.missing_service_name` steigt |
 | R9 | Projekt-Scoping: Der authentifizierte Ingest-Key bestimmt die Ablage; ein `nami.project.id` in der Resource muss zu dieser Bindung passen. Reads bleiben in der authentifizierten Projektbindung; Toolargumente und unbestätigte Metadaten wählen kein Projekt. | Cross-Project-Read liefert 0 Zeilen |
-| R10 | Retention ist der einzige Löschpfad; kein Tool und kein Endpunkt löscht Telemetrie. | Kein Delete-Handler außerhalb von Retention |
+| R10 | Retention ist der einzige Löschpfad; kein Tool löscht Telemetrie. Auf einer gehosteten Kopie (`NAMI_HOSTED=on`) löscht außerdem der Leseschlüssel sein ganzes Projekt, und unbenutzte Projekte verfallen. | Kein Delete-Handler außerhalb von Retention und Projektlöschung |
 
 ## S: Vertrag und Serialisierung
 
@@ -406,6 +406,7 @@ Die beobachtbare Zusage lautet: **Dieser veröffentlichte Stack beobachtet diese
 
 | Datum | Änderung |
 | --- | --- |
+| 2026-12-22 | R10 um die gehostete Kopie ergänzt ([Entscheidung 0006](../decisions/0006-a-hosted-project-is-its-two-keys.md)): Wer den Leseschlüssel hat, löscht das Projekt mit allem darin. Überall sonst gilt R10 wie bisher. |
 | 2026-12-22 | T9 und T10 für das Claude Directory ergänzt: Fehler ohne `structuredContent` (MCP 2026-07-28: strukturierte Ergebnisse müssen zum `outputSchema` passen), `title` an jedem Tool. `max_bytes` endet bei 49.152 ([directory-submission.md](../directory-submission.md#result-size)). |
 | 2026-12-22 | R4, R5 und der Absatz über Development-Keys geändert: Der Ingest schreibt keinen Katalog der gesehenen Attributnamen mehr, weil ihn kein Tool las und er mit jedem neuen Namen wuchs, auf der Platte und im Speicher der Engine. Was aus einem Key geworden ist, leiten `traces_get` und `conventions_check` wie bisher beim Lesen ab. |
 | 2026-11-16 | Absatz „Wiederholte Zustellung" unter I ergänzt (Ledger N62, N105): Was nami speichert, wenn ein gespeicherter Export erneut eintrifft, je Signal; Nachweis `RedeliveryTests`. Entscheidung der Leitung vom 16.11.2026: Der Schlüssel eines Log-Records enthält seine Stelle im Request; gleiche Records eines Requests sind eigene Zeilen, eine neu gebündelte Wiederholung speichert doppelt; die Wasserlinie rückt mit jeder Zustellung vor. |

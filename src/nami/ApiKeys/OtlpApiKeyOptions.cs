@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Options;
 using Nami.Collector.Ingestion.Configuration;
+using Nami.Hosting;
 
 namespace Nami.ApiKeys;
 
@@ -16,7 +17,7 @@ internal sealed partial class OtlpApiKeyOptions
 ///     The mode is one of ApiKey and Unsecured, the credential JSON parses, and ApiKey mode has
 ///     credentials. A failure never repeats a credential.
 /// </summary>
-internal sealed class OtlpApiKeyOptionsRules : IValidateOptions<OtlpApiKeyOptions>
+internal sealed class OtlpApiKeyOptionsRules(IConfiguration configuration) : IValidateOptions<OtlpApiKeyOptions>
 {
     public ValidateOptionsResult Validate(string? name, OtlpApiKeyOptions options)
     {
@@ -30,7 +31,8 @@ internal sealed class OtlpApiKeyOptionsRules : IValidateOptions<OtlpApiKeyOption
         if (!ProjectKeysParser.TryParse(options.ProjectKeys, out _, out var error))
             return ValidateOptionsResult.Fail(error);
 
-        return options is { IsApiKeyMode: true, Keys.Count: 0 }
+        // On a hosted copy people create the projects, and the operator may have none.
+        return options is { IsApiKeyMode: true, Keys.Count: 0 } && !configuration.IsHosted()
             ? ValidateOptionsResult.Fail(
                 $"{CollectorConfigurationKeys.AuthMode} is '{OtlpApiKeyOptions.ApiKeyMode}' but no project keys are configured. " +
                 $"Set {CollectorConfigurationKeys.ProjectKeys} to a JSON object mapping project IDs to arrays of {{\"key\": string, \"roles\": [...]}} objects." +

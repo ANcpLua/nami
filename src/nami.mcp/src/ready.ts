@@ -2,7 +2,11 @@ import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { ENGINE_LIMITS } from "./contracts/generated/manifest.js";
 
 /** Where the engine listens and what it stores in, as the engine itself reports after binding. */
-export interface EngineListeners { otlp_http: string; otlp_grpc: string; data_path: string }
+export interface EngineListeners {
+  otlp_http: string; otlp_grpc: string; data_path: string;
+  /** What a hosted copy holds a project to (EngineListenerReport); absent on every other copy. */
+  hosted?: { records: number; megabytes: number; days: number; request_bytes: number };
+}
 
 /** Manifest files written by this process; another live instance's manifest is never deleted before we own it. */
 const ownedManifests = new Set<string>();

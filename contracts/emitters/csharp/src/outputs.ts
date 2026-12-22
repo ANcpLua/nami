@@ -9,7 +9,7 @@ import { renderMixedUnion } from "./mixed-union.js";
 import { pascal, resolveProperty, typeIdentity } from "./semantics.js";
 
 export interface OutputOptions { directory: string; namespace: string; file: string; json?: boolean; context?: string; typescript?: boolean; schema?: boolean; mutable?: boolean; strictJson?: boolean }
-export interface TableOptions { name: string; indexes?: string; uniqueIndexes?: string; conflict?: "ignore" | "update"; parameterSets?: string; derived?: boolean; bootstrap?: boolean; appenderEligible?: boolean; arrowEligible?: boolean }
+export interface TableOptions { name: string; indexes?: string; uniqueIndexes?: string; conflict?: "ignore" | "update"; parameterSets?: string; derived?: boolean; bootstrap?: boolean; hosted?: boolean; appenderEligible?: boolean; arrowEligible?: boolean }
 export interface ColumnOptions { order: number; sqlType?: string; primaryKeyOrdinal?: number; defaultSql?: string; excludeFromInsert?: boolean; privateInit?: boolean; sequenceName?: string; merge?: "replace" | "coalesce" | "min" | "max" | "minPresent" | "longest" | "version" }
 export function outputFor(program: Program, type: Type): OutputOptions | undefined {
   let current: Type | undefined = type;
@@ -151,7 +151,7 @@ export async function emitOutputs(program: Program): Promise<void> {
       if (!["internal sealed partial record", "internal sealed partial class", "public sealed partial record", "public sealed partial class", "internal abstract partial class", "internal closed partial class"].includes(form)) throw new Error(`Unsupported C# form ${form}`);
       const properties = [...walkPropertiesInherited(model)];
       if (table) {
-        if (table.bootstrap && table.derived) throw new Error(`${table.name} cannot be both bootstrap and derived`);
+        if ([table.bootstrap, table.derived, table.hosted].filter(Boolean).length > 1) throw new Error(`${table.name} can be only one of bootstrap, derived and hosted`);
         const orders = properties.filter(p => !isApplied(program,"csharpInternal",p)).map(p => argumentsOf(program,"duckDbColumn",p)?.options.order);
         if (orders.some(o => o === undefined) || new Set(orders).size !== orders.length) throw new Error(`${typeIdentity(model)} requires distinct explicit column orders`);
         properties.sort((a,b) => (argumentsOf(program,"duckDbColumn",a)?.options.order ?? Infinity) - (argumentsOf(program,"duckDbColumn",b)?.options.order ?? Infinity));

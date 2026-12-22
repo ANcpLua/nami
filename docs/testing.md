@@ -512,6 +512,15 @@ nothing; without `ANTHROPIC_API_KEY` it prints bytes. The numbers of 2026-12-22 
 (cd src/nami.mcp && bun install --frozen-lockfile)
 dotnet build src/nami/nami.csproj -c Release
 python3 eng/scripts/answer_tokens.py --engine artifacts/bin/nami/release/nami
+[`hosted_cost.py`](../eng/scripts/hosted_cost.py) measures what projects at their monthly cap cost a hosted copy, and what
+the worst questions and exports do to it, in a container with a memory limit on Linux: anonymous memory, page cache and
+processor time as the kernel counts them, and the size of the volume. It needs an image and a machine of its own; the
+numbers in [specs/hosted.md](specs/hosted.md#what-it-costs) come from GitHub's runners:
+
+```bash
+docker build -f src/nami/Dockerfile -t nami:measure .
+python3 eng/scripts/hosted_cost.py --image nami:measure --what cost --projects 40
+python3 eng/scripts/hosted_cost.py --image nami:measure --what attack
 ```
 
 The first version of `tool_latency.py` found on 2026-12-14 that the first export after a tool call copied the whole project into

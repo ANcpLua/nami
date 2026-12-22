@@ -605,3 +605,51 @@ model MetricExemplarRow {
   @duckDbColumn(#{ order: 3, primaryKeyOrdinal: 3 })
   traceId: string;
 }
+
+/**
+ * A project a stranger created on a hosted copy (docs/specs/hosted.md), with what it used of its limits. Its keys are
+ * kept as SHA-256 only. The table exists on hosted copies alone and is no part of the schema identity, so a store
+ * moves between the two modes.
+ */
+@duckDbTable(#{ name: "projects", hosted: true, conflict: "update" })
+model ProjectRow {
+  @duckDbColumn(#{ order: 0, primaryKeyOrdinal: 0, sqlType: "VARCHAR(128)" })
+  projectId: Nami.Models.Values.ProjectId;
+
+  @duckDbColumn(#{ order: 1 })
+  readKeyHash: string;
+
+  @duckDbColumn(#{ order: 2 })
+  ingestKeyHash: string;
+
+  @duckDbColumn(#{ order: 3 })
+  createdUnixNano: uint64;
+
+  /** The last export nami took or tool call it answered; written with an export and by the hourly sweep. */
+  @duckDbColumn(#{ order: 4, merge: "replace" })
+  lastUsedUnixNano: uint64;
+
+  /** The calendar month the two counts below belong to, as year times 12 plus month. */
+  @duckDbColumn(#{ order: 5, merge: "replace" })
+  usageMonth: int32;
+
+  @duckDbColumn(#{ order: 6, merge: "replace" })
+  monthRecords: int64;
+
+  @duckDbColumn(#{ order: 7, merge: "replace" })
+  monthBytes: int64;
+
+  /** The latest stretch of refused exports: its start, its end (0 while it lasts) and the reason. */
+  @duckDbColumn(#{ order: 8, merge: "replace" })
+  refusedFromUnixNano: uint64;
+
+  @duckDbColumn(#{ order: 9, merge: "replace" })
+  refusedUntilUnixNano: uint64;
+
+  @duckDbColumn(#{ order: 10, merge: "replace" })
+  refusedReason: string;
+
+  /** 1 from the moment its deletion was asked for: its keys open nothing, and a restart goes on deleting. */
+  @duckDbColumn(#{ order: 11, merge: "replace" })
+  deleting: uint8;
+}

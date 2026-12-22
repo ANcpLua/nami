@@ -338,7 +338,7 @@
           },
           "complete": {
             "type": "boolean",
-            "description": "True only when every signal read has been observed and the requested window ends at or before the watermark."
+            "description": "True only when every signal read has been observed, the requested window ends at or before the watermark, and nothing sent in it was refused (not_recorded)."
           },
           "unobserved_signals": {
             "type": "array",
@@ -365,6 +365,10 @@
             },
             "minItems": 1,
             "description": "Observed signals this tool reads whose watermark is still behind the end of the requested window. Omitted when no observed signal lags."
+          },
+          "not_recorded": {
+            "$ref": "#/components/schemas/Common.NotRecorded",
+            "description": "Telemetry this project sent and nami refused because a limit of this copy was reached, when it overlaps the window: it is missing from the answer. Omitted when nothing was refused."
           },
           "examined": {
             "anyOf": [
@@ -463,6 +467,39 @@
         "minimum": -9007199254740991,
         "maximum": 9007199254740991,
         "description": "A JSON integer exactly representable in both JavaScript and C#. Larger integers use decimal string encoding."
+      },
+      "Common.NotRecorded": {
+        "type": "object",
+        "required": [
+          "since",
+          "until",
+          "reason"
+        ],
+        "properties": {
+          "since": {
+            "$ref": "#/components/schemas/Common.Timestamp",
+            "description": "When the first export was refused."
+          },
+          "until": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Common.Timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When nami took an export again; null while it still refuses them."
+          },
+          "reason": {
+            "type": "string",
+            "description": "The limit that was reached and when it opens again."
+          }
+        },
+        "unevaluatedProperties": {
+          "not": {}
+        },
+        "description": "A stretch of time in which nami refused telemetry of the project."
       },
       "Common.OtlpFlags": {
         "type": "integer",
@@ -717,6 +754,10 @@
                 "type": "null"
               }
             ]
+          },
+          "signed_in": {
+            "type": "string",
+            "description": "SHA-256 in hex of the read key of a hosted project, for a caller who signed in or whose key the host looked up.\nOnly the host can say it: a caller's own words travel in credential."
           }
         },
         "unevaluatedProperties": {
@@ -759,6 +800,15 @@
           },
           {
             "$ref": "#/components/schemas/Engine.EngineCancel"
+          },
+          {
+            "$ref": "#/components/schemas/Engine.EngineCreateProject"
+          },
+          {
+            "$ref": "#/components/schemas/Engine.EngineFindProject"
+          },
+          {
+            "$ref": "#/components/schemas/Engine.EngineDeleteProject"
           }
         ],
         "discriminator": {
@@ -766,9 +816,106 @@
           "mapping": {
             "call": "#/components/schemas/Engine.EngineCall",
             "health": "#/components/schemas/Engine.EngineHealth",
-            "cancel": "#/components/schemas/Engine.EngineCancel"
+            "cancel": "#/components/schemas/Engine.EngineCancel",
+            "create_project": "#/components/schemas/Engine.EngineCreateProject",
+            "find_project": "#/components/schemas/Engine.EngineFindProject",
+            "delete_project": "#/components/schemas/Engine.EngineDeleteProject"
           }
         }
+      },
+      "Engine.EngineCreateProject": {
+        "type": "object",
+        "required": [
+          "id",
+          "revision",
+          "method",
+          "read_key_hash",
+          "ingest_key_hash"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "create_project"
+            ]
+          },
+          "read_key_hash": {
+            "type": "string"
+          },
+          "ingest_key_hash": {
+            "type": "string"
+          }
+        },
+        "unevaluatedProperties": {
+          "not": {}
+        },
+        "description": "Creates a hosted project. The host makes both keys and sends their SHA-256 only."
+      },
+      "Engine.EngineDeleteProject": {
+        "type": "object",
+        "required": [
+          "id",
+          "revision",
+          "method",
+          "read_key_hash"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "delete_project"
+            ]
+          },
+          "read_key_hash": {
+            "type": "string"
+          }
+        },
+        "unevaluatedProperties": {
+          "not": {}
+        },
+        "description": "Deletes a hosted project with everything in it."
+      },
+      "Engine.EngineFindProject": {
+        "type": "object",
+        "required": [
+          "id",
+          "revision",
+          "method",
+          "key_hash"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "find_project"
+            ]
+          },
+          "key_hash": {
+            "type": "string"
+          }
+        },
+        "unevaluatedProperties": {
+          "not": {}
+        },
+        "description": "Names the hosted project a key opens, and what stands in the way of an export to it."
       },
       "Engine.EngineHealth": {
         "type": "object",
@@ -823,6 +970,54 @@
           "not": {}
         },
         "description": "Fixed bounds for the private protocol, shared by both implementations."
+      },
+      "Engine.EngineProject": {
+        "type": "object",
+        "required": [
+          "project_id",
+          "role",
+          "refusal",
+          "retry_after"
+        ],
+        "properties": {
+          "project_id": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "read",
+              "ingest"
+            ]
+          },
+          "refusal": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why nami takes no export of this project now, or null."
+          },
+          "retry_after": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "format": "int32"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Seconds after which the refused export may be sent again; null when sending it again does not help."
+          }
+        },
+        "unevaluatedProperties": {
+          "not": {}
+        },
+        "description": "A hosted project as its keys open it."
       },
       "Engine.EngineResponse": {
         "type": "object",

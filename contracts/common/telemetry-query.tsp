@@ -19,7 +19,7 @@ model Freshness {
   @doc("Ingest is complete through this instant for every observed signal read, or null when none of the read signals have arrived yet.")
   watermark: Timestamp | null;
 
-  @doc("True only when every signal read has been observed and the requested window ends at or before the watermark.")
+  @doc("True only when every signal read has been observed, the requested window ends at or before the watermark, and nothing sent in it was refused (not_recorded).")
   complete: boolean;
 
   @doc("Signals this tool reads that have never sent telemetry in scope (nothing arrived). Omitted when every read signal has been observed.")
@@ -32,6 +32,10 @@ model Freshness {
   @minItems(1)
   laggingSignals?: TelemetrySignal[];
 
+  @doc("Telemetry this project sent and nami refused because a limit of this copy was reached, when it overlaps the window: it is missing from the answer. Omitted when nothing was refused.")
+  @encodedName("application/json", "not_recorded")
+  notRecorded?: NotRecorded;
+
   @doc("Records examined, or null when unknown.")
   examined: Count | null;
 
@@ -43,6 +47,18 @@ model Freshness {
 
   @doc("True when a row limit, page limit or byte budget omitted matching items.")
   truncated: boolean;
+}
+
+@doc("A stretch of time in which nami refused telemetry of the project.")
+model NotRecorded {
+  @doc("When the first export was refused.")
+  since: Timestamp;
+
+  @doc("When nami took an export again; null while it still refuses them.")
+  until: Timestamp | null;
+
+  @doc("The limit that was reached and when it opens again.")
+  reason: string;
 }
 
 @doc("Exact, case-sensitive key-value predicate matched against record or resource attributes.")

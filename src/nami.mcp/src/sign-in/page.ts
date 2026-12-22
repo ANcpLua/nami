@@ -2,7 +2,8 @@ import { createHash } from "node:crypto";
 
 const STYLE = `:root{color-scheme:light dark;font:16px/1.5 system-ui,sans-serif}
 body{max-width:32rem;margin:8vh auto;padding:0 1.25rem}
-h1{font-size:1.4rem;line-height:1.3}
+h1{font-size:1.4rem;line-height:1.3}h2{font-size:1.1rem;margin:1.75rem 0 .5rem}
+pre,.key{font:.85rem/1.5 ui-monospace,monospace;overflow-wrap:anywhere;white-space:pre-wrap;user-select:all;border:1px solid;border-radius:.3rem;padding:.5rem .75rem;margin:.25rem 0 1rem}
 dl{display:grid;grid-template-columns:auto 1fr;gap:.35rem 1rem;margin:1.25rem 0}
 dt{opacity:.7}dd{margin:0;overflow-wrap:anywhere}
 label{display:block;font-weight:600;margin-bottom:.25rem}
@@ -24,9 +25,9 @@ const HEADERS = {
   "Referrer-Policy": "same-origin",
 };
 
-const escaped = (text: string) => text.replace(/[&<>"']/g, character => `&#${character.charCodeAt(0)};`);
+export const escaped = (text: string) => text.replace(/[&<>"']/g, character => `&#${character.charCodeAt(0)};`);
 
-function html(status: number, title: string, body: string, headers: Record<string, string> = {}): Response {
+export function html(status: number, title: string, body: string, headers: Record<string, string> = {}): Response {
   return new Response(`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${escaped(title)}</title><style>${STYLE}</style></head><body><main><h1>${escaped(title)}</h1>
@@ -44,6 +45,8 @@ export interface ConsentPage {
   readonly target: string;
   /** The sealed request the form carries back. */
   readonly request: string;
+  /** On a hosted copy: what the page says to somebody who has no project yet. */
+  readonly newcomer?: string;
 }
 
 /** The page on which a person lets a program read one project, by typing that project's read key. */
@@ -56,11 +59,17 @@ ${problem ? `<p role="alert">${escaped(problem.text)}</p>` : ""}
 <dt>This nami</dt><dd>${escaped(page.origin)}</dd>
 <dt>It may</dt><dd>read the traces, metrics, logs and sessions of the one project whose key you type. It cannot change, delete or send anything.</dd>
 <dt>Until</dt><dd>30 days pass without use, or the project’s read key is changed.</dd></dl>
+${page.newcomer === undefined ? "" : `<h2>New here</h2>
+<form method="post" action="/authorize"><input type="hidden" name="request" value="${escaped(page.request)}">
+${page.newcomer}
+<button name="answer" value="create">Create a project</button></form>
+<h2>You have a project</h2>`}
 <form method="post" action="/authorize">
 <input type="hidden" name="request" value="${escaped(page.request)}">
 <label for="key">The project’s read key</label>
-<input id="key" name="key" type="password" autocomplete="current-password" autocapitalize="off" spellcheck="false" required autofocus>
-<p class="hint">The key with the role “read” in NAMI_OTLP_PROJECT_KEYS. The Railway template keeps it in the variable NAMI_READ_KEY.</p>
+<input id="key" name="key" type="password" autocomplete="current-password" autocapitalize="off" spellcheck="false" required${page.newcomer === undefined ? " autofocus" : ""}>
+<p class="hint">${page.newcomer === undefined ? "The key with the role “read” in NAMI_OTLP_PROJECT_KEYS. The Railway template keeps it in the variable NAMI_READ_KEY."
+    : "It begins with nami_read_. nami showed it once, when the project was created."}</p>
 <button name="answer" value="allow">Connect</button><button name="answer" value="deny" formnovalidate>Cancel</button>
 </form>
 <p class="hint">Go on only if you started this yourself, in Claude, a moment ago.</p>

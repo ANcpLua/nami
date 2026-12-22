@@ -446,9 +446,16 @@ internal sealed partial class DuckDbStore
             snapshotId = created.Id;
         }
 
-        return await ExecuteReadAsync(
-            con => ExecuteAnalyticalInMvccTransaction(con, projectId, snapshotId, query, ct),
-            ct).ConfigureAwait(false);
+        try
+        {
+            return await ExecuteReadAsync(
+                con => ExecuteAnalyticalInMvccTransaction(con, projectId, snapshotId, query, ct),
+                ct).ConfigureAwait(false);
+        }
+        catch (DuckDBException full) when (full.Message.Contains("Out of Memory", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new QuestionTooLargeException(full);
+        }
     }
 
     private AnalyticalResult ExecuteAnalyticalInMvccTransaction(

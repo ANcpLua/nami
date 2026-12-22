@@ -146,6 +146,9 @@ internal sealed class EngineProtocol(
         {
             EngineCall request => (request.Id, request.Revision),
             EngineHealth health => (health.Id, health.Revision),
+            EngineCreateProject create => (create.Id, create.Revision),
+            EngineFindProject find => (find.Id, find.Revision),
+            EngineDeleteProject delete => (delete.Id, delete.Revision),
             EngineCancel => throw new UnreachableException(),
             null => throw new UnreachableException()
         };
@@ -188,29 +191,45 @@ internal sealed class EngineProtocol(
         var entered = false;
         var previous = Activity.Current;
         Activity? activity = null;
+        HostedTurn? turn = null;
         try
         {
-            await _execution.WaitAsync(cancellation.Token);
-            entered = true;
             var request = command switch
             {
-                EngineHealth => (EngineCall?)null,
                 EngineCall call => call,
+                EngineHealth or EngineCreateProject or EngineFindProject or EngineDeleteProject => (EngineCall?)null,
                 EngineCancel => throw new UnreachableException(),
                 null => throw new UnreachableException()
             };
+            var options = services.GetRequiredService<IOptions<OtlpApiKeyOptions>>().Value;
+            var hosted = services.GetRequiredService<INamiStore>().Projects;
+            var credential = request is null ? null : ResolveCaller(request, options, hosted);
+            // A hosted project waits for its own earlier call before it takes a worker from the others.
+            turn = await HostedTurn.WaitAsync(hosted, credential?.ProjectId, cancellation.Token);
+            await _execution.WaitAsync(cancellation.Token);
+            entered = true;
             if (request is null)
             {
-                await Reply(id, cancellation, await HealthAsync(services, cancellation.Token), false);
+                var (answer, refused) = command switch
+                {
+                    EngineHealth => (await HealthAsync(services, cancellation.Token), false),
+                    _ => await HostedCommands.RunAsync(services.GetRequiredService<INamiStore>(), command, cancellation.Token)
+                };
+                await Reply(id, cancellation, answer, refused);
                 return;
             }
 
-            var options = services.GetRequiredService<IOptions<OtlpApiKeyOptions>>().Value;
-            var credential = OtlpApiKeyValidator.Resolve(request.Credential, options);
             if (options.IsApiKeyMode && (credential is null || !credential.Roles.HasFlag(ApiKeyRoles.Read)))
             {
                 var denied = ToolDispatcher.Error("unauthorized", "A project-bound read credential is required.");
                 await Reply(id, cancellation, denied.Content, true);
+                return;
+            }
+
+            if (turn?.Refusal is { } refusal)
+            {
+                await Reply(id, cancellation, ToolDispatcher.Error("limit_reached", refusal.Message,
+                    retryable: refusal.RetryAfterSeconds is not null).Content, true);
                 return;
             }
 
@@ -225,12 +244,16 @@ internal sealed class EngineProtocol(
             activity?.SetTag("mcp.method.name", "tools/call");
             activity?.SetTag("gen_ai.tool.name", tool ?? OtherTool);
             var started = Stopwatch.GetTimestamp();
+            // On a hosted copy a call has an end of its own: it holds a worker the other projects wait for.
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation.Token);
+            if (turn is not null) deadline.CancelAfter(turn.Deadline);
             try
             {
                 var result = await services.GetRequiredService<NamiToolService>().InvokeAsync(
                     request.Name, request.Input,
                     credential?.ProjectId ?? ProjectScope.DefaultProjectId,
-                    cancellation.Token);
+                    deadline.Token);
+                turn?.Answered(result.Content);
                 if (result.IsError)
                 {
                     activity?.SetStatus(ActivityStatusCode.Error);
@@ -240,8 +263,14 @@ internal sealed class EngineProtocol(
 
                 await Reply(id, cancellation, result.Content, result.IsError);
             }
+            catch (OperationCanceledException) when (turn is not null && !cancellation.Token.IsCancellationRequested)
+            {
+                await Reply(id, cancellation, ToolDispatcher.Error("limit_reached", turn.TooSlowMessage, "since",
+                    hint: "Ask for a shorter window, one service or one session.").Content, true);
+            }
             finally
             {
+                turn?.Took(Stopwatch.GetElapsedTime(started));
                 NamiTelemetry.Duration.Record(Stopwatch.GetElapsedTime(started).TotalSeconds,
                     new KeyValuePair<string, object?>("mcp.method.name", "tools/call"),
                     new KeyValuePair<string, object?>("gen_ai.tool.name", tool ?? OtherTool));
@@ -262,11 +291,18 @@ internal sealed class EngineProtocol(
             activity?.Dispose();
             Activity.Current = previous;
             if (entered) _execution.Release();
+            turn?.Dispose();
             // By value: after a cancel freed this id, the same id may name a newer call.
             _pending.TryRemove(KeyValuePair.Create(id, cancellation));
             cancellation.Dispose();
         }
     }
+
+    // A caller who signed in on a hosted copy is named by the hash of the read key the sign-in stands for.
+    private static ProjectApiKey? ResolveCaller(EngineCall request, OtlpApiKeyOptions options, HostedProjects? hosted) =>
+        request.SignedIn is { } keyHash
+            ? hosted is null ? null : OtlpApiKeyValidator.ResolveHash(keyHash, hosted)
+            : OtlpApiKeyValidator.Resolve(request.Credential, options, hosted);
 
     /// <summary>
     ///     Frees the call's slot, then writes its reply: the host frees its own slot when it reads the reply, so the

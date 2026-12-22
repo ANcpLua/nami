@@ -6,11 +6,20 @@ const replySchemas = Object.fromEntries(TOOLS.map(tool => [tool.name, fromJsonSc
 const errorSchema = fromJsonSchema(schemas["Common.ToolError"] as JsonSchemaType);
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { once } from "node:events";
-import type { EngineCommand, EngineResponse } from "./contracts/generated/api.js";
+import type { EngineCommand, EngineProject, EngineResponse } from "./contracts/generated/api.js";
 import type { EngineResponse as EngineResponseJson } from "./contracts/generated/json.js";
 import { EngineCommandJson, EngineResponseJson as responseCodec } from "./contracts/generated/serialization.js";
 import { CONTRACT_REVISION, ENGINE_LIMITS } from "./contracts/generated/manifest.js";
 import { readListeners, type EngineListeners } from "./ready.js";
+
+/**
+ * Who asks: a key as the caller sent it, the hash of the read key a sign-in on a hosted copy stands for, or nobody.
+ * Only this process can say the second; what a caller sends is always the first.
+ */
+export type Credential = string | null | { readonly signedIn: string };
+/** A command without what the pipe adds to it. */
+type Ask = EngineCommand extends infer C ? C extends EngineCommand ? Omit<C, "id" | "revision"> : never : never;
+type ProjectAsk = Extract<Ask, { method: "create_project" | "find_project" | "delete_project" }>;
 
 /** One supervised native engine, with bounded complete JSONL frames and request correlation. */
 export class EngineError extends Error {
@@ -34,8 +43,11 @@ export class Engine {
   /** Resolves with the reason once the engine has failed by itself and its process is gone; never after close(). */
   readonly failed = new Promise<Error>(resolve => { this.reportFailed = resolve; });
 
-  /** @param stopBudgetMs How long a stop may take before the engine is killed (NAMI_STOP_BUDGET_SECONDS). */
-  constructor(path: string, private readonly stopBudgetMs = 8000) {
+  /**
+   * @param stopBudgetMs How long a stop may take before the engine is killed (NAMI_STOP_BUDGET_SECONDS).
+   * @param keptForProjects Places that tool calls leave free on a hosted copy: each export asks whose key it carries.
+   */
+  constructor(path: string, private readonly stopBudgetMs = 8000, private readonly keptForProjects = 0) {
     this.child = spawn(path.endsWith(".dll") ? "dotnet" : path,
       [...(path.endsWith(".dll") ? [path] : []), "--engine", "--listeners-fd", "3"],
       { stdio: ["pipe", "pipe", "inherit", "pipe"], env: engineEnvironment(process.env) }) as ChildProcessWithoutNullStreams;
@@ -73,17 +85,33 @@ export class Engine {
   }
 
   async request(method: "call" | "health", name: string | null, input: unknown,
-    credential: string | null = null, signal?: AbortSignal, traceparent: string | null = null,
+    credential: Credential = null, signal?: AbortSignal, traceparent: string | null = null,
     tracestate: string | null = null): Promise<EngineResponse> {
+    return this.send(method === "health" ? { method } : { method, name: name ?? "", input, traceparent, tracestate,
+      ...(typeof credential === "object" && credential !== null ? { credential: null, signedIn: credential.signedIn } : { credential }) }, signal);
+  }
+
+  /** A question about the projects of a hosted copy; its refusal is an answer, not a failure. */
+  async project(ask: ProjectAsk): Promise<{ isError: false; project: EngineProject } | { isError: true; code: string; message: string }> {
+    const reply = await this.send(ask);
+    const result = reply.result as Record<string, unknown>;
+    if (reply.isError) return { isError: true, code: String(result.code), message: String(result.message) };
+    if (typeof result.project_id !== "string" || (result.role !== "read" && result.role !== "ingest"))
+      throw new EngineError("collector_contract_mismatch", "Engine result violates its declared contract.");
+    return { isError: false, project: { projectId: result.project_id, role: result.role,
+      refusal: typeof result.refusal === "string" ? result.refusal : null, retryAfter: typeof result.retry_after === "number" ? result.retry_after : null } };
+  }
+
+  private async send(ask: Ask, signal?: AbortSignal): Promise<EngineResponse> {
     await this.ready;
     if (this.stopped) throw new EngineError("collector_unavailable", "Engine has stopped.");
     signal?.throwIfAborted();
     // A tool call that would find the table full takes the place of the shared health request, if that holds one:
     // the abort frees the place and writes the cancel frame before this call's frame, as for a caller that left.
-    if (method === "call" && this.pending.size >= ENGINE_LIMITS.max_pending) this.sharedHealth?.withdraw.abort();
-    if (this.pending.size >= ENGINE_LIMITS.max_pending) throw new EngineError("collector_unavailable", "Engine request queue is full.");
+    if (ask.method !== "health" && this.pending.size >= ENGINE_LIMITS.max_pending) this.sharedHealth?.withdraw.abort();
+    if (this.pending.size >= ENGINE_LIMITS.max_pending - (ask.method === "call" ? this.keptForProjects : 0)) throw new EngineError("collector_unavailable", "Engine request queue is full.");
     const id = String(++this.sequence);
-    const request: EngineCommand = method === "health" ? { id, revision: CONTRACT_REVISION, method } : { id, revision: CONTRACT_REVISION, method, name: name ?? "", input, credential, traceparent, tracestate };
+    const request = { ...ask, id, revision: CONTRACT_REVISION } as EngineCommand;
     // Refuse this request before it owns pending state or can affect the shared child.
     const frame = encode(request);
     const result = new Promise<EngineResponse>((resolve, reject) => {
@@ -119,7 +147,7 @@ export class Engine {
   }
 
   async call<N extends ToolName>(call: Extract<ValidatedToolCall, {name: N}>,
-    credential: string | null, signal?: AbortSignal, traceparent: string | null = null,
+    credential: Credential, signal?: AbortSignal, traceparent: string | null = null,
     tracestate: string | null = null): Promise<ToolReply<N>> {
     const reply = await this.request("call", call.name, call.input, credential, signal, traceparent, tracestate);
     const validator = reply.isError ? errorSchema : replySchemas[call.name]!;
@@ -179,9 +207,17 @@ export class Engine {
  * environment only.
  */
 export function engineEnvironment(host: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  return host.DOTNET_GCgen0size !== undefined || host.COMPlus_GCgen0size !== undefined
+  const environment = host.DOTNET_GCgen0size !== undefined || host.COMPlus_GCgen0size !== undefined
     ? host : { ...host, DOTNET_GCgen0size: "0x1000000" };
+  return host.NAMI_HOSTED?.trim().toLowerCase() === "on" ? { ...HOSTED_MEMORY, ...environment } : environment;
 }
+
+/**
+ * On a hosted copy strangers ask the questions. One heap instead of one for each core, and 320 MiB of it: the largest
+ * question a full project can ask took 1.1 GB without a limit, and with one it is refused by itself while the engine
+ * goes on (measured 2026-12-22, docs/specs/hosted.md).
+ */
+const HOSTED_MEMORY: NodeJS.ProcessEnv = { DOTNET_gcServer: "0", DOTNET_gcConcurrent: "0", DOTNET_GCHeapHardLimit: "0x14000000" };
 
 function encode(request: EngineCommand): string {
   const frame = JSON.stringify(EngineCommandJson.toJson(request)) + "\n";

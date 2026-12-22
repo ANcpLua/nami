@@ -16,6 +16,9 @@ internal static class OtlpPayloadParser
     // What a body is read into before it has grown; the buffer then follows the bytes that arrive.
     private const int ReadChunkBytes = 64 * 1024;
 
+    /// <summary>Where a request keeps how many bytes it came to after decompression: what it costs, compressed or not.</summary>
+    internal static readonly object ReceivedBytes = new();
+
     private static readonly JsonParser s_otlpJsonParser =
         new(JsonParser.Settings.Default.WithIgnoreUnknownFields(true));
 
@@ -151,6 +154,7 @@ internal static class OtlpPayloadParser
         where T : IMessage<T>
     {
         await using var payload = await ReadBoundedPayloadAsync(request, limits, ct).ConfigureAwait(false);
+        request.HttpContext.Items[ReceivedBytes] = payload.Length;
         return ParseProtobuf(parser, descriptor, payload.GetBuffer().AsSpan(0, (int)payload.Length), limits);
     }
 
@@ -158,6 +162,7 @@ internal static class OtlpPayloadParser
         where T : IMessage<T>, new()
     {
         await using var payload = await ReadBoundedPayloadAsync(request, limits, ct).ConfigureAwait(false);
+        request.HttpContext.Items[ReceivedBytes] = payload.Length;
         return ParseJson<T>(payload.GetBuffer().AsMemory(0, (int)payload.Length), limits);
     }
 

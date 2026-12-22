@@ -9,7 +9,7 @@ using System.Text.Json.Serialization;
 namespace Nami.Api.Contracts.Engine;
 
 [JsonConverter(typeof(EngineCommandJsonConverter))]
-public readonly union EngineCommand(EngineCall, EngineHealth, EngineCancel);
+public readonly union EngineCommand(EngineCall, EngineHealth, EngineCancel, EngineCreateProject, EngineFindProject, EngineDeleteProject);
 
 public sealed class EngineCommandJsonConverter : JsonConverter<EngineCommand>
 {
@@ -37,6 +37,9 @@ public sealed class EngineCommandJsonConverter : JsonConverter<EngineCommand>
             "call" => JsonSerializer.Deserialize(ref reader, options.GetTypeInfo<EngineCall>()) ?? throw new JsonException("Missing EngineCall case."),
             "health" => JsonSerializer.Deserialize(ref reader, options.GetTypeInfo<EngineHealth>()) ?? throw new JsonException("Missing EngineHealth case."),
             "cancel" => JsonSerializer.Deserialize(ref reader, options.GetTypeInfo<EngineCancel>()) ?? throw new JsonException("Missing EngineCancel case."),
+            "create_project" => JsonSerializer.Deserialize(ref reader, options.GetTypeInfo<EngineCreateProject>()) ?? throw new JsonException("Missing EngineCreateProject case."),
+            "find_project" => JsonSerializer.Deserialize(ref reader, options.GetTypeInfo<EngineFindProject>()) ?? throw new JsonException("Missing EngineFindProject case."),
+            "delete_project" => JsonSerializer.Deserialize(ref reader, options.GetTypeInfo<EngineDeleteProject>()) ?? throw new JsonException("Missing EngineDeleteProject case."),
             _ => throw new JsonException("Unknown EngineCommand case.")
         };
     }
@@ -48,6 +51,9 @@ public sealed class EngineCommandJsonConverter : JsonConverter<EngineCommand>
             EngineCall => options.GetTypeInfo<EngineCall>(),
             EngineHealth => options.GetTypeInfo<EngineHealth>(),
             EngineCancel => options.GetTypeInfo<EngineCancel>(),
+            EngineCreateProject => options.GetTypeInfo<EngineCreateProject>(),
+            EngineFindProject => options.GetTypeInfo<EngineFindProject>(),
+            EngineDeleteProject => options.GetTypeInfo<EngineDeleteProject>(),
             null => throw new InvalidOperationException("An empty EngineCommand cannot be serialized.")
         };
         JsonSerializer.Serialize(writer, value.Value, typeInfo);
@@ -103,6 +109,9 @@ public sealed class EngineCall
     [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
     [JsonPropertyName("tracestate")]
     public required string? Tracestate { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("signed_in")]
+    public string? SignedIn { get; init; }
 }
 
 public sealed class EngineHealth
@@ -123,4 +132,57 @@ public sealed class EngineCancel
     public required string Revision { get; init; }
     [JsonPropertyName("method")]
     public string Method => "cancel";
+}
+
+public sealed class EngineCreateProject
+{
+    [JsonPropertyName("id")]
+    public required string Id { get; init; }
+    [JsonPropertyName("revision")]
+    public required string Revision { get; init; }
+    [JsonPropertyName("method")]
+    public string Method => "create_project";
+    [JsonPropertyName("read_key_hash")]
+    public required string ReadKeyHash { get; init; }
+    [JsonPropertyName("ingest_key_hash")]
+    public required string IngestKeyHash { get; init; }
+}
+
+public sealed class EngineFindProject
+{
+    [JsonPropertyName("id")]
+    public required string Id { get; init; }
+    [JsonPropertyName("revision")]
+    public required string Revision { get; init; }
+    [JsonPropertyName("method")]
+    public string Method => "find_project";
+    [JsonPropertyName("key_hash")]
+    public required string KeyHash { get; init; }
+}
+
+public sealed class EngineDeleteProject
+{
+    [JsonPropertyName("id")]
+    public required string Id { get; init; }
+    [JsonPropertyName("revision")]
+    public required string Revision { get; init; }
+    [JsonPropertyName("method")]
+    public string Method => "delete_project";
+    [JsonPropertyName("read_key_hash")]
+    public required string ReadKeyHash { get; init; }
+}
+
+public sealed class EngineProject
+{
+    [JsonPropertyName("project_id")]
+    public required string ProjectId { get; init; }
+    [JsonPropertyName("role")]
+    public required string Role { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
+    [JsonPropertyName("refusal")]
+    public required string? Refusal { get; init; }
+    [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<int>))]
+    [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
+    [JsonPropertyName("retry_after")]
+    public required int? RetryAfter { get; init; }
 }

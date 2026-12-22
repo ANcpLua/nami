@@ -2,8 +2,11 @@ import { Database } from "bun:sqlite";
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { closeSync, openSync } from "node:fs";
 
-/** One entry of NAMI_OTLP_PROJECT_KEYS that has the role read. */
-export interface ReadKey { readonly project: string; readonly key: string }
+/**
+ * A read key: an entry of NAMI_OTLP_PROJECT_KEYS that has the role read, or the key of a project somebody created on a
+ * hosted copy, of which nami has only the hash. The engine says whether that project still exists.
+ */
+export interface ReadKey { readonly project: string; readonly key: string; readonly hash?: string }
 
 /** What a person agreed to on the consent page: which program reads which project, and where its code goes. */
 export interface Consent { readonly key: ReadKey; readonly client: string; readonly redirectUri: string; readonly challenge: string }
@@ -20,6 +23,11 @@ const ACCESS_LIFE = 60 * MINUTE;
 const IDLE_LIFE = 30 * DAY;
 /** How long a refresh that is asked again gets the answer it already got (see refresh). */
 const REPEAT_LIFE = MINUTE;
+
+/** How a hosted project's key stands in a row; the ids of the operator's keys have no colon. */
+const HOSTED = "hosted:";
+/** Sign-ins one hosted project may have. Strangers hold those keys, and each sign-in is a row for up to 30 days. */
+const MOST_OF_ONE = 20;
 
 type Kind = "code" | "access" | "refresh";
 interface Row {
@@ -53,13 +61,14 @@ export class SignIns {
     // Made before SQLite opens it, so that the file is never readable for other users of the machine.
     closeSync(openSync(path, "a", 0o600));
     this.database = new Database(path, { strict: true });
-    this.database.exec(`PRAGMA synchronous = FULL;
+    this.database.exec(`PRAGMA synchronous = FULL; PRAGMA secure_delete = ON;
       CREATE TABLE IF NOT EXISTS setting (name TEXT PRIMARY KEY, value BLOB NOT NULL) STRICT, WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS sign_in (id TEXT PRIMARY KEY, read_key TEXT NOT NULL, client TEXT NOT NULL,
         resource TEXT NOT NULL, redirect_uri TEXT NOT NULL, challenge TEXT, code BLOB NOT NULL, refresh BLOB,
         access BLOB, access_until INTEGER NOT NULL DEFAULT 0, earlier_access BLOB,
         earlier_access_until INTEGER NOT NULL DEFAULT 0, repeat BLOB, repeat_until INTEGER NOT NULL DEFAULT 0,
-        until INTEGER NOT NULL) STRICT, WITHOUT ROWID;`);
+        until INTEGER NOT NULL) STRICT, WITHOUT ROWID;
+      CREATE INDEX IF NOT EXISTS sign_in_key ON sign_in (read_key);`);
     this.database.query("INSERT OR IGNORE INTO setting VALUES ('secret', $value)").run({ value: randomBytes(32) });
     this.secret = (this.database.query("SELECT value FROM setting WHERE name = 'secret'").get() as { value: Uint8Array }).value;
     for (const key of keys) this.keys.set(this.keyId(key), key);
@@ -94,11 +103,16 @@ export class SignIns {
     return text !== undefined && same(Buffer.from(this.mac("token", text)), Buffer.from(mark!)) ? id : undefined;
   }
 
-  private keyId(key: ReadKey): string { return this.mac("read key", JSON.stringify([key.project, key.key])); }
+  private keyId(key: ReadKey): string { return key.hash !== undefined ? HOSTED + key.hash : this.mac("read key", JSON.stringify([key.project, key.key])); }
+
+  /** Removes the sign-ins whose time is over. */
+  forget(): void { this.database.query("DELETE FROM sign_in WHERE until <= $now").run({ now: this.now() }); }
 
   /** Records the consent and returns the authorization code. */
   start(consent: Consent): string {
-    this.database.query("DELETE FROM sign_in WHERE until <= $now").run({ now: this.now() });
+    this.forget();
+    if (consent.key.hash !== undefined) this.database.query(`DELETE FROM sign_in WHERE read_key = $key AND id NOT IN
+      (SELECT id FROM sign_in WHERE read_key = $key ORDER BY until DESC LIMIT $most)`).run({ key: this.keyId(consent.key), most: MOST_OF_ONE - 1 });
     const id = randomBytes(16).toString("base64url");
     const code = this.issue("code", id);
     this.database.query(`INSERT INTO sign_in (id, read_key, client, resource, redirect_uri, challenge, code, until)
@@ -161,7 +175,16 @@ export class SignIns {
     const given = digest(token);
     // The token before the last refresh stays good until its own time is over: calls under way still carry it.
     const until = same(row.access, given) ? row.access_until : same(row.earlier_access, given) ? row.earlier_access_until : 0;
-    return until > this.now() ? { key: this.keys.get(row.read_key)!, client: row.client, until } : undefined;
+    return until > this.now() ? { key: this.keyOf(row)!, client: row.client, until } : undefined;
+  }
+
+  /** Ends every sign-in made with a hosted project's read key. */
+  endAllOf(hash: string): void {
+    this.database.query("DELETE FROM sign_in WHERE read_key = $key").run({ key: HOSTED + hash });
+  }
+
+  private keyOf(row: Row): ReadKey | undefined {
+    return row.read_key.startsWith(HOSTED) ? { project: "", key: "", hash: row.read_key.slice(HOSTED.length) } : this.keys.get(row.read_key);
   }
 
   /** Ends the sign-in that a token belongs to; whoever holds one of its tokens, also an old one, may do that (RFC 7009). */
@@ -174,7 +197,7 @@ export class SignIns {
   private row(id: string | undefined): Row | undefined {
     if (id === undefined) return undefined;
     const row = this.database.query("SELECT * FROM sign_in WHERE id = $id").get({ id }) as Row | null;
-    return row && row.until > this.now() && row.resource === this.resource && this.keys.has(row.read_key) ? row : undefined;
+    return row && row.until > this.now() && row.resource === this.resource && this.keyOf(row) ? row : undefined;
   }
 
   /** New tokens for a sign-in; `asked` is the refresh token they are for, none for the first ones. */

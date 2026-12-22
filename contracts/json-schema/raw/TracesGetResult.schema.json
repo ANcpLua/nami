@@ -428,7 +428,7 @@
                 },
                 "complete": {
                     "type": "boolean",
-                    "description": "True only when every signal read has been observed and the requested window ends at or before the watermark."
+                    "description": "True only when every signal read has been observed, the requested window ends at or before the watermark, and nothing sent in it was refused (not_recorded)."
                 },
                 "unobservedSignals": {
                     "type": "array",
@@ -471,6 +471,10 @@
                     },
                     "minItems": 1,
                     "description": "Observed signals this tool reads whose watermark is still behind the end of the requested window. Omitted when no observed signal lags."
+                },
+                "notRecorded": {
+                    "$ref": "#/$defs/NotRecorded",
+                    "description": "Telemetry this project sent and nami refused because a limit of this copy was reached, when it overlaps the window: it is missing from the answer. Omitted when nothing was refused."
                 },
                 "examined": {
                     "anyOf": [
@@ -797,6 +801,39 @@
             "minimum": 0,
             "maximum": 4294967295,
             "description": "The complete unsigned 32-bit OTLP flags field, including protocol bits unknown to this API revision."
+        },
+        "NotRecorded": {
+            "type": "object",
+            "properties": {
+                "since": {
+                    "$ref": "#/$defs/Timestamp",
+                    "description": "When the first export was refused."
+                },
+                "until": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/Timestamp"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "When nami took an export again; null while it still refuses them."
+                },
+                "reason": {
+                    "type": "string",
+                    "description": "The limit that was reached and when it opens again."
+                }
+            },
+            "required": [
+                "since",
+                "until",
+                "reason"
+            ],
+            "unevaluatedProperties": {
+                "not": {}
+            },
+            "description": "A stretch of time in which nami refused telemetry of the project."
         },
         "AttributeValue": {
             "anyOf": [

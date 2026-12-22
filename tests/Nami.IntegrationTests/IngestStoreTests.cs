@@ -272,6 +272,6 @@ public sealed class IngestStoreTests(TestContext context)
         var methods = typeof(INamiStore).GetMethods()
             .Where(static m => m.Name.Contains("Delete", StringComparison.Ordinal)).Select(static m => m.Name).Order()
             .ToArray();
-        Assert.AreSequenceEqual(["DeleteExpiredAsync"], methods);
+        Assert.AreSequenceEqual(["DeleteExpiredAsync", "DeleteProjectAsync"], methods);
     }
 }

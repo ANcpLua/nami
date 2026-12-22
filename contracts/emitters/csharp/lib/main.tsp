@@ -36,6 +36,10 @@ internal model TableOptions {
   parameterSets?: string;
   derived?: boolean;
   bootstrap?: boolean;
+
+  // A table of hosted copies alone: outside the schema identity, created and checked only when the mode is on.
+  hosted?: boolean;
+
   appenderEligible?: boolean;
   arrowEligible?: boolean;
 }

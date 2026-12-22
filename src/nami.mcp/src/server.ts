@@ -4,7 +4,7 @@ import { Ajv, addFormats } from "@modelcontextprotocol/server/validators/ajv";
 import type { ContractDefinitions } from "./contracts/generated/definitions.js";
 import schemas from "./contracts/generated/contract-schemas.json" with { type: "json" };
 import { CONTRACT_REVISION, PRODUCT_VERSION, TOOLS } from "./contracts/generated/manifest.js";
-import { EngineError, type Engine } from "./engine.js";
+import { EngineError, type Credential, type Engine } from "./engine.js";
 import { skills } from "./skills.js";
 
 // One engine accepts a tool's arguments and names the constraint that refused them. The input schemas use only
@@ -129,7 +129,7 @@ const definitions = TOOLS.map((tool) => ({ ...tool,
   inputSchema: inputSchema<ContractDefinitions[typeof tool.input]>(tool.name, schemas[tool.input] as JsonSchemaType),
   outputSchema: fromJsonSchema<ContractDefinitions[typeof tool.output]>(schemas[tool.output] as JsonSchemaType) }));
 
-export function createServer(engine: Engine, credential: string | null = null): McpServer {
+export function createServer(engine: Engine, credential: Credential = null): McpServer {
   const server = new McpServer({ name: "nami", version: PRODUCT_VERSION }, {
     // Guidance on using nami's own tools together, the MCP field for it: a tool's description says only what that tool
     // does. No step outside nami and no source to take instructions from (docs/directory-submission.md, section 7).
@@ -234,8 +234,15 @@ function signalNames(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
 }
 /** Distinguishes never-sent signals ("nothing arrived") from observed signals lagging behind the window end. */
+/** What a hosted copy refused of the project's telemetry in the window; it comes before every other note on silence. */
+function refusedNote(freshness: Record<string, unknown>): string {
+  const refused = isRecord(freshness.not_recorded) ? freshness.not_recorded : undefined;
+  return refused ? `INCOMPLETE: nami refused this project's telemetry from ${refused.since} ${refused.until ? `to ${refused.until}` : "until now"}, so what happened then is missing here. ${refused.reason}` : "";
+}
 function windowStatus(freshness: Record<string, unknown>): string {
   if (freshness.complete === true) return "complete window";
+  const refused = refusedNote(freshness);
+  if (refused) return refused;
   const unobserved = signalNames(freshness.unobserved_signals);
   const lagging = signalNames(freshness.lagging_signals);
   const parts: string[] = [];
@@ -350,7 +357,7 @@ function instrumentationHeadline(result: Record<string, unknown>, requestedSigna
     if (filteredEmpty.length > 0) limitNotes.push(`${filteredEmpty.join(", ")} matched no records under filter`);
     if (activeNoWindow.length > 0) limitNotes.push(`${activeNoWindow.join(", ")} active by receipt time with no records in window`);
     if (allBehind.length > 0) limitNotes.push(`${allBehind.join(", ")} behind window; ask again after ingestion catches up`);
-    completenessNote = limitNotes.length > 0 ? limitNotes.join("; ") : windowStatus(freshness);
+    completenessNote = limitNotes.length > 0 ? [refusedNote(freshness), ...limitNotes].filter(Boolean).join("; ") : windowStatus(freshness);
   } else {
     omitted.push("coverage_limits");
     completenessNote = freshness.complete === true

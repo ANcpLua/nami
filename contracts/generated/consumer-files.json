@@ -17,6 +17,7 @@
   "src/nami.collector.storage/Generated/StoredAttributeProjection.g.cs",
   "src/nami.collector.storage/Generated/StoredDocuments.g.cs",
   "src/nami.collector.storage/Generated/StoredMetricRecords.g.cs",
+  "src/nami.collector.storage/Hosted/Generated/HostedOptions.g.cs",
   "src/nami/Generated/AuthOptions.g.cs",
   "src/nami/Generated/CredentialJson.g.cs",
   "src/nami/Generated/HostingOptions.g.cs",

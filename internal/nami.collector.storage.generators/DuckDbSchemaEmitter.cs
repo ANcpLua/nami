@@ -8,8 +8,9 @@ internal static class DuckDbSchemaEmitter
             .OrderBy(static table => table.TableName, StringComparer.Ordinal)
             .ToArray();
         var bootstrap = tables.Where(static table => table.Bootstrap).ToArray();
-        var authoritative = tables.Where(static table => !table.Derived && !table.Bootstrap).ToArray();
+        var authoritative = tables.Where(static table => !table.Derived && !table.Bootstrap && !table.Hosted).ToArray();
         var derived = tables.Where(static table => table.Derived && !table.Bootstrap).ToArray();
+        var hosted = tables.Where(static table => table.Hosted).ToArray();
         var sequences = SequenceDdl(authoritative);
         var derivedSequences = SequenceDdl(derived);
 
@@ -36,6 +37,7 @@ internal static class DuckDbSchemaEmitter
         sb.AppendLine();
         EmitDdlArray(sb, "AuthoritativeDdl", authoritative, sequences);
         EmitDdlArray(sb, "DerivedDdl", derived, derivedSequences);
+        EmitDdlArray(sb, "HostedDdl", hosted, []);
         EmitNameArray(sb, "BootstrapTableNames", bootstrap);
         EmitNameArray(sb, "AuthoritativeTableNames", authoritative);
         EmitNameArray(sb, "DerivedTableNames", derived);
@@ -48,6 +50,7 @@ internal static class DuckDbSchemaEmitter
         EmitExpectedTables(sb, "BootstrapTables", bootstrap);
         EmitExpectedTables(sb, "AuthoritativeTables", authoritative);
         EmitExpectedTables(sb, "DerivedTables", derived);
+        EmitExpectedTables(sb, "HostedTables", hosted);
         sb.EndBlock();
         return sb.ToString();
     }

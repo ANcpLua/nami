@@ -79,6 +79,18 @@ internal sealed partial class DuckDbStore
         """;
 
     /// <summary>
+    ///     The same on a hosted copy, where every expired span goes, whatever refers to it. What nami promises there is
+    ///     that nothing is kept past its time, and the walk above takes one step for each generation of a trace, which a
+    ///     stranger could make tens of thousands deep.
+    /// </summary>
+    private const string ExpiredHostedSpansSql = """
+        SELECT project_id, trace_id, span_id FROM spans
+        WHERE end_time_unix_nano < $1 OR end_time_unix_nano > $3
+        ORDER BY end_time_unix_nano, project_id, trace_id, span_id
+        LIMIT $2
+        """;
+
+    /// <summary>
     ///     The resource observations retention removes: all before the cutoff (<c>$1</c>) but the last of each
     ///     service, because a change inside the retained window needs its predecessor.
     /// </summary>
@@ -98,6 +110,9 @@ internal sealed partial class DuckDbStore
 
     private static readonly string s_keepExpiredSpansSql =
         VersionedTable.Spans.KeepWhereSql("(project_id, trace_id, span_id) IN (" + ExpiredSpansSql + ")", 4, 5);
+
+    private static readonly string s_keepExpiredHostedSpansSql =
+        VersionedTable.Spans.KeepWhereSql("(project_id, trace_id, span_id) IN (" + ExpiredHostedSpansSql + ")", 4, 5);
 
     private static readonly string s_keepExpiredResourcesSql =
         VersionedTable.ResourceObservations.KeepWhereSql(ExpiredResourcesSql, 2, 3);
@@ -332,13 +347,14 @@ internal sealed partial class DuckDbStore
         using var rollbackUninterrupted = WriterInterrupt.EndBeforeTheTransactionDoes();
         var version = BeginWrite();
         var kept = version.KeepsHistory
-            ? Execute(con, transaction, s_keepExpiredSpansSql, cutoffUnixNano, batchSize, maxFutureUnixNano,
+            ? Execute(con, transaction, Projects is null ? s_keepExpiredSpansSql : s_keepExpiredHostedSpansSql, cutoffUnixNano, batchSize, maxFutureUnixNano,
                 version.Sequence, version.NewestLiveSnapshot)
             : 0;
         await using var command = con.CreateCommand();
         command.Transaction = transaction;
-        command.CommandText = "DELETE FROM spans WHERE (project_id, trace_id, span_id) IN (" + ExpiredSpansSql +
-                              ") RETURNING span_id";
+        // CA2100: both statements are constants of this file; the values are parameters.
+        command.CommandText = "DELETE FROM spans WHERE (project_id, trace_id, span_id) IN (" +
+                              (Projects is null ? ExpiredSpansSql : ExpiredHostedSpansSql) + ") RETURNING span_id";
         command.Parameters.Add(new DuckDBParameter { Value = cutoffUnixNano });
         command.Parameters.Add(new DuckDBParameter { Value = batchSize });
         command.Parameters.Add(new DuckDBParameter { Value = maxFutureUnixNano });

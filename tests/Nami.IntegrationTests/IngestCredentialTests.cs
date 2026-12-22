@@ -1,6 +1,7 @@
 using System.Text;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Options;
+using Nami.Collector.Storage;
 using Nami.ApiKeys;
 using Nami.Telemetry;
 using RpcStatus = Google.Rpc.Status;
@@ -80,11 +81,12 @@ public sealed class IngestCredentialTests
         string? contentType, string? key, string? project)
     {
         string? forwarded = null;
+        await using var store = new DuckDbStore(":memory:");
         var middleware = new CollectorApiKeyMiddleware(context =>
         {
             forwarded = AuthenticatedProject.ForHttpIngest(context);
             return Task.CompletedTask;
-        }, Options.Create(s_options), new SelfTelemetryCredential());
+        }, Options.Create(s_options), new SelfTelemetryCredential(), store);
         using var body = new MemoryStream();
         var context = new DefaultHttpContext();
         context.Request.Method = "POST";

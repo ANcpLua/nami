@@ -444,3 +444,21 @@ internal sealed partial record MetricExemplarRow
     [DuckDbColumn(PrimaryKeyOrdinal = 3)]
     public required string TraceId { get; init; }
 }
+
+[DuckDbTable("projects", Hosted = true, OnConflict = "ON CONFLICT (\"project_id\") DO UPDATE SET\n    \"last_used_unix_nano\" = EXCLUDED.\"last_used_unix_nano\",\n    \"usage_month\" = EXCLUDED.\"usage_month\",\n    \"month_records\" = EXCLUDED.\"month_records\",\n    \"month_bytes\" = EXCLUDED.\"month_bytes\",\n    \"refused_from_unix_nano\" = EXCLUDED.\"refused_from_unix_nano\",\n    \"refused_until_unix_nano\" = EXCLUDED.\"refused_until_unix_nano\",\n    \"refused_reason\" = EXCLUDED.\"refused_reason\",\n    \"deleting\" = EXCLUDED.\"deleting\"")]
+internal sealed partial record ProjectRow
+{
+    [DuckDbColumn(PrimaryKeyOrdinal = 0, SqlType = "VARCHAR(128)")]
+    public required string ProjectId { get; init; }
+    public required string ReadKeyHash { get; init; }
+    public required string IngestKeyHash { get; init; }
+    public required ulong CreatedUnixNano { get; init; }
+    public required ulong LastUsedUnixNano { get; init; }
+    public required int UsageMonth { get; init; }
+    public required long MonthRecords { get; init; }
+    public required long MonthBytes { get; init; }
+    public required ulong RefusedFromUnixNano { get; init; }
+    public required ulong RefusedUntilUnixNano { get; init; }
+    public required string RefusedReason { get; init; }
+    public required byte Deleting { get; init; }
+}

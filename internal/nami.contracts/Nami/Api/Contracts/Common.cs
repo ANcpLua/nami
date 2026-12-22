@@ -396,6 +396,9 @@ public sealed class Freshness
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("lagging_signals")]
     public IReadOnlyList<string>? LaggingSignals { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("not_recorded")]
+    public Nami.Api.Contracts.Common.NotRecorded? NotRecorded { get; init; }
     [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<long>))]
     [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
     [JsonPropertyName("examined")]
@@ -410,6 +413,17 @@ public sealed class Freshness
     public required long? Returned { get; init; }
     [JsonPropertyName("truncated")]
     public required bool Truncated { get; init; }
+}
+
+public sealed class NotRecorded
+{
+    [JsonPropertyName("since")]
+    public required string Since { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
+    [JsonPropertyName("until")]
+    public required string? Until { get; init; }
+    [JsonPropertyName("reason")]
+    public required string Reason { get; init; }
 }
 
 public sealed class AttributeFilter

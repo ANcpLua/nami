@@ -64,6 +64,7 @@ internal sealed partial class RetentionService(
         var cutoff = _options.Days > (now - DateTimeOffset.UnixEpoch).Days
             ? 0UL
             : NamiTimeConversions.ToUnixNanoUnsigned(now.AddDays(-_options.Days));
+        await store.SweepProjectsAsync(cancellationToken).ConfigureAwait(false);
         var deleted = await store.DeleteExpiredAsync(cutoff, cancellationToken).ConfigureAwait(false);
         var duration = Stopwatch.GetElapsedTime(startedAt);
         var fileAfter = store.GetStorageFileMetrics();
