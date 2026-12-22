@@ -58,8 +58,6 @@ internal sealed partial class DuckDbStore : INamiStore
     private TaskCompletionSource? _readersDrained;
     private int _disposed;
     private ulong _earliestSnapshotExpiryUnixNano;
-    private readonly HashSet<(string Project, string Key)> _recordedStabilityKeys = [];
-
 
     public DuckDbStore(
         string databasePath,
@@ -470,12 +468,10 @@ internal sealed partial class DuckDbStore : INamiStore
             using var rollbackUninterrupted = WriterInterrupt.EndBeforeTheTransactionDoes();
             var version = BeginWrite();
             var kept = InsertRowsStaged(con, tx, knownTimes, s_logStage, token, version: version);
-            var recordedKeys = RecordIngestion(con, tx, "logs", version.Sequence,
-                knownTimes.Select(static row => new ArrivingResource(row.ProjectId, row.ServiceName, row.ResourceJson,
-                    row.AttributesJson, row.ScopeAttributesJson, row.AttributeRenames)), token);
+            RecordIngestion(con, tx, "logs", version.Sequence,
+                knownTimes.Select(static row => new ArrivingResource(row.ProjectId, row.ServiceName, row.ResourceJson)), token);
             await tx.CommitAsync(token).ConfigureAwait(false);
             CommitWrite(version, kept);
-            CommitRecordedStabilityKeys(recordedKeys);
         }, ct).ConfigureAwait(false);
     }
 
@@ -956,12 +952,10 @@ internal sealed partial class DuckDbStore : INamiStore
         var version = BeginWrite();
         var kept = InsertRowsStaged(con, tx, FoldRepeatedSpans(batch.Spans), s_spanStage, ct,
             keysUniqueInBatch: true, version);
-        var recordedKeys = RecordIngestion(con, tx, "traces", version.Sequence,
-            batch.Spans.Select(static row => new ArrivingResource(row.ProjectId, row.ServiceName, row.ResourceJson,
-                row.AttributesJson, row.ScopeAttributesJson, row.AttributeRenames)), ct);
+        RecordIngestion(con, tx, "traces", version.Sequence,
+            batch.Spans.Select(static row => new ArrivingResource(row.ProjectId, row.ServiceName, row.ResourceJson)), ct);
         await tx.CommitAsync(ct).ConfigureAwait(false);
         CommitWrite(version, kept);
-        CommitRecordedStabilityKeys(recordedKeys);
     }
 
     /// <summary>

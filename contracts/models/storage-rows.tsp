@@ -360,6 +360,11 @@ model ReadSnapshotRow {
   visibleSeq: uint64;
 }
 
+/**
+ * Not written since 2026-12-22: no tool read this catalog of attribute names, and it grew with every new name, on disk and
+ * in the engine's memory. The table stays until the schema changes for another reason, because a store whose schema
+ * differs is refused; an older store keeps the rows it has.
+ */
 @duckDbTable(#{ name: "attribute_stability", conflict: "update" })
 model AttributeStabilityRow {
   @duckDbColumn(#{ order: 0, primaryKeyOrdinal: 0 })
@@ -372,6 +377,7 @@ model AttributeStabilityRow {
   stability: string;
 }
 
+/** Not written since ingest renames nothing; it stays like attribute_stability. */
 @duckDbTable(#{ name: "attribute_discovery", conflict: "update" })
 model AttributeDiscoveryRow {
   @duckDbColumn(#{ order: 0, primaryKeyOrdinal: 0 })

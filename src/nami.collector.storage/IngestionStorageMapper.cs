@@ -3,14 +3,33 @@ namespace Nami.Collector.Storage;
 internal static class IngestionStorageMapper
 {
     public static List<SpanStorageRow> ToSpanStorageRows(TraceIngestionBatch batch,
-        string? authenticatedProjectId = null)
+        string? authenticatedProjectId = null, int mostBytes = int.MaxValue)
     {
-        return batch.Spans.Select(span => ToSpanStorageRow(span, authenticatedProjectId)).ToList();
+        var budget = new StoredRowBudget(mostBytes);
+        var rows = new List<SpanStorageRow>(batch.Spans.Count);
+        foreach (var span in batch.Spans)
+        {
+            var row = ToSpanStorageRow(span, authenticatedProjectId);
+            budget.Add(SpanStorageRow.StoredBytes(row));
+            rows.Add(row);
+        }
+
+        return rows;
     }
 
-    public static List<LogStorageRow> ToLogStorageRows(LogIngestionBatch batch, string? authenticatedProjectId = null)
+    public static List<LogStorageRow> ToLogStorageRows(LogIngestionBatch batch, string? authenticatedProjectId = null,
+        int mostBytes = int.MaxValue)
     {
-        return batch.Logs.Select(log => ToLogStorageRow(log, authenticatedProjectId)).ToList();
+        var budget = new StoredRowBudget(mostBytes);
+        var rows = new List<LogStorageRow>(batch.Logs.Count);
+        foreach (var log in batch.Logs)
+        {
+            var row = ToLogStorageRow(log, authenticatedProjectId);
+            budget.Add(LogStorageRow.StoredBytes(row));
+            rows.Add(row);
+        }
+
+        return rows;
     }
 
     private static SpanStorageRow ToSpanStorageRow(SpanIngestionRecord span, string? authenticatedProjectId)

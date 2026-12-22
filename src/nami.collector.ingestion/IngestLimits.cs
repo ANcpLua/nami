@@ -49,6 +49,9 @@ internal sealed class IngestLimits
     internal const string MaxRequestElementsKey = "NAMI_INGEST_MAX_REQUEST_ELEMENTS";
 
     /// <inheritdoc cref="MaxValueUtf8BytesKey" />
+    internal const string MaxRequestStoredBytesKey = "NAMI_INGEST_MAX_STORED_BYTES";
+
+    /// <inheritdoc cref="MaxValueUtf8BytesKey" />
     internal const string MaxConcurrentRequestsKey = "NAMI_INGEST_MAX_CONCURRENT_REQUESTS";
 
     /// <inheritdoc cref="MaxValueUtf8BytesKey" />
@@ -68,6 +71,7 @@ internal sealed class IngestLimits
     internal const int DefaultMaxRequestMessages = 50_000;
     internal const int DefaultMaxRequestRecords = 3_000;
     internal const int DefaultMaxRequestElements = 1_000_000;
+    internal const int DefaultMaxRequestStoredBytes = 32 * 1024 * 1024;
     internal const int DefaultMaxConcurrentRequests = 1;
     internal const int DefaultMaxRequestWaitSeconds = 5;
     internal const int DefaultMaxInFlightBytes = 64 * 1024 * 1024;
@@ -158,6 +162,17 @@ internal sealed class IngestLimits
     [ConfigurationKeyName(MaxRequestElementsKey)]
     [ConfiguredRange(Key = MaxRequestElementsKey, Minimum = 1, Maximum = int.MaxValue - 1)]
     public int MaxRequestElements { get; set; } = DefaultMaxRequestElements;
+
+    /// <summary>
+    ///     nami receiver policy: the most bytes one export request may come to in the store, where every record holds
+    ///     its own copy of the resource, the scope and the metric it belongs to (<see cref="OtlpStoredSize" />). A request
+    ///     over the bound is refused whole, before any row exists. 512 records with a resource of 4 KiB come to
+    ///     2 MiB and what the records hold themselves. Requests just under 32 MiB took the engine to about 750 MiB, those
+    ///     of 50 MiB to 1.1 GiB (macOS arm64, 2026-12-22).
+    /// </summary>
+    [ConfigurationKeyName(MaxRequestStoredBytesKey)]
+    [ConfiguredRange(Key = MaxRequestStoredBytesKey, Minimum = 1, Maximum = MaxConfigurableBytes)]
+    public int MaxRequestStoredBytes { get; set; } = DefaultMaxRequestStoredBytes;
 
     /// <summary>
     ///     nami receiver policy: how many export requests are read, parsed, converted and stored at once, in the

@@ -1,6 +1,6 @@
 # Start here: what nami is for, what works, what comes next
 
-As of 2026-12-22, after the tools were made ready for the Claude Directory (2026-12-22, under "What works"), after nami's own sign-in on `/mcp` (2026-12-22, under "What works"), after the build's NAMI diagnostics over OTLP for an application and the projects it references (Fork 4 B, 2026-12-21 and 2026-12-22, under "What works") and the MCP skill `nami-debug` (2026-12-21, under "What works"), and of 2026-12-18, after `Nami.Instrumentation` packaging and generator/runtime ABI versioning (step 2, now ABI `3`), real-app trials on `ANcpLua/Paperless` (`145b2c8` and `4b5befe`, step 3), and Step 1 Slice 1 through PR #86 (`b5183e7`: `instrumentation_status`, GenAI sessions with `telemetry_source`/`unobserved_fields`, `ILogger` + `UnhandledException` OTLP log export, `Microsoft.Agents.AI` `invoke_agent`, multi-root `root_count`, `session_id` GenAI pivoting, and live dogfooding fixes under Alexander's confirmed forks `1A`–`7A` in [specs/agent-tools.md](specs/agent-tools.md)). Written for the next agent, whichever model it is, so that nobody needs an old chat to go on. When you finish a step, change this file in the same pull request: a list that is wrong is worse than none.
+As of 2026-12-22, after the bound on what one export comes to in the store (2026-12-22, under "What works"), after the tools were made ready for the Claude Directory (2026-12-22, under "What works"), after nami's own sign-in on `/mcp` (2026-12-22, under "What works"), after the build's NAMI diagnostics over OTLP for an application and the projects it references (Fork 4 B, 2026-12-21 and 2026-12-22, under "What works") and the MCP skill `nami-debug` (2026-12-21, under "What works"), and of 2026-12-18, after `Nami.Instrumentation` packaging and generator/runtime ABI versioning (step 2, now ABI `3`), real-app trials on `ANcpLua/Paperless` (`145b2c8` and `4b5befe`, step 3), and Step 1 Slice 1 through PR #86 (`b5183e7`: `instrumentation_status`, GenAI sessions with `telemetry_source`/`unobserved_fields`, `ILogger` + `UnhandledException` OTLP log export, `Microsoft.Agents.AI` `invoke_agent`, multi-root `root_count`, `session_id` GenAI pivoting, and live dogfooding fixes under Alexander's confirmed forks `1A`–`7A` in [specs/agent-tools.md](specs/agent-tools.md)). Written for the next agent, whichever model it is, so that nobody needs an old chat to go on. When you finish a step, change this file in the same pull request: a list that is wrong is worse than none.
 
 ## The whole goal: five points Alexander set on 2026-12-16
 
@@ -203,6 +203,17 @@ Alexander prefers a plain list of what works, what does not and what nobody has 
   `SignInTests` against the published native binary (discovery, client document, registration, PKCE S256, code, token,
   rotation, revocation and the refusals) and by `SignInClockTests`; an independent reviewer attacked it, and Claude Code
   `2.1.354` signed in to a local copy, called a tool, refreshed and logged out.
+- One export cannot take the machine any more (2026-12-22). OTLP sends a resource once for all its records and the store
+  writes it into every row, so an export of 1.1 MB, a resource of 0.9 MB with 3,000 small log records, was inside every
+  bound and held the engine of `8b655d13` for more than 50 s until the Mac ran out of memory. nami now counts what a
+  request comes to in the store, once right after it has parsed it, entity references included, and once exactly while its
+  rows are made, and refuses more than 32 MiB (`NAMI_INGEST_MAX_STORED_BYTES`, README, "What one export request may
+  hold"); `StoredSizeBoundTests` holds the case with a bound on what the refusal allocates. An independent reader found
+  what the first count missed, and one statement that copied the exemplars of a data point once for each of them. Two more costs of an export are gone: the catalog of attribute names, which grew
+  on disk and in the engine's memory with every new name and which no tool read (216,000 new names: 100 MB of store
+  before, 12 MB after), and one query for each change of resource inside an export (2,000 changes: 0.9 s before, 0.1 to
+  0.2 s after; both macOS arm64). What becomes of a name is
+  still in the answers that said so: `traces_get` and `conventions_check` derive it when they read.
 
 - The ten tools keep to what the Claude Directory checks (2026-12-22, goal 1; the map of the submission is
   [directory-submission.md](directory-submission.md)). Each has a title, in its own field and in the annotations. A

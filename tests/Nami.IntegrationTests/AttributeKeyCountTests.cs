@@ -11,9 +11,10 @@ using ProtoLogRecord = OpenTelemetry.Proto.Logs.V1.LogRecord;
 namespace Nami.IntegrationTests;
 
 /// <summary>
-///     Storage records every attribute key it sees for the project's stability catalog, on the single writer that every
-///     export and read waits behind. One statement per key made a 1.3 MB export of 20,000 keys hold that writer for
-///     about 50 s (fuzz round seed 11, case signed-in/00005-logs.pb with 20,000 added attributes). Since the bounds
+///     An export of very many attribute keys does not hold the single writer that every export and read waits behind.
+///     Until 2026-12-22 storage kept a catalog of every key it saw, which no tool read; one statement per key made a
+///     1.3 MB export of 20,000 keys hold that writer for about 50 s (fuzz round seed 11, case
+///     signed-in/00005-logs.pb with 20,000 added attributes). Since the bounds
 ///     of 16 Nov 2026 a record keeps 128 attributes, so the many keys of this test sit on a resource, which is exempt.
 /// </summary>
 [TestClass]
@@ -25,7 +26,7 @@ public sealed class AttributeKeyCountTests(TestContext context)
     private static readonly DateTimeOffset s_now = DateTimeOffset.Parse("2026-11-16T00:00:00Z", CultureInfo.InvariantCulture);
 
     [TestMethod]
-    public async Task Export_ResourceOfTenThousandKeys_StoredWithinSecondsWithEveryKeyCatalogued()
+    public async Task Export_ResourceOfTenThousandKeys_StoredWithinSecondsWithEveryKey()
     {
         var log = new ProtoLogRecord
         {
@@ -54,8 +55,9 @@ public sealed class AttributeKeyCountTests(TestContext context)
         var elapsed = Stopwatch.GetElapsedTime(started);
 
         var snapshot = await store.ReadSnapshotAsync("default", ct: context.CancellationToken);
-        Assert.IsGreaterThanOrEqualTo(Keys, snapshot.AttributeStabilities.Count,
-            $"{snapshot.AttributeStabilities.Count} of {Keys} keys catalogued.");
+        Assert.Contains($"\"http.request.header.k{Keys - 1}\"", Assert.ContainsSingle(snapshot.Resources).AttributesJson,
+            "Every key of the resource is stored.");
+        Assert.IsEmpty(snapshot.AttributeStabilities, "Nothing keeps a list of the names besides.");
         Assert.IsLessThan(TimeSpan.FromSeconds(10), elapsed, $"Storing one resource of {Keys} keys took {elapsed.TotalSeconds:F1} s.");
     }
 }

@@ -71,9 +71,10 @@ public sealed partial class CredentialGateTests(TestContext context)
         ["resource_observations.attributes_json"] = "traces.resource.string",
         ["read_snapshots.project_id"] = null, ["read_snapshots.snapshot_id"] = null,
         ["read_snapshots.watermarks_json"] = "traces.service",
-        ["attribute_stability.project_id"] = null, ["attribute_stability.attribute_key"] = "span.key",
+        // Neither of the two is written any more: the renames since ingest renames nothing (F1), the catalog of names
+        // since 2026-12-22, because no tool read it. They stay part of the schema and are scanned all the same.
+        ["attribute_stability.project_id"] = null, ["attribute_stability.attribute_key"] = null,
         ["attribute_stability.stability"] = null,
-        // Written by no code since ingest renames nothing (F1); scanned all the same.
         ["attribute_discovery.project_id"] = null, ["attribute_discovery.original_key"] = null,
         ["attribute_discovery.canonical_key"] = null, ["attribute_discovery.namespace"] = null,
         ["metric_series.project_id"] = null, ["metric_series.series_id"] = null, ["metric_series.metric_name"] = "metric.name",

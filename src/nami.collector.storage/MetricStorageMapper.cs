@@ -9,8 +9,10 @@ namespace Nami.Collector.Storage;
 /// </summary>
 internal static class MetricStorageMapper
 {
-    public static MetricWriteSet ToStorageRows(MetricIngestionBatch batch, string? authenticatedProjectId = null)
+    public static MetricWriteSet ToStorageRows(MetricIngestionBatch batch, string? authenticatedProjectId = null,
+        int mostBytes = int.MaxValue)
     {
+        var budget = new StoredRowBudget(mostBytes);
         var series = new Dictionary<(string ProjectId, string SeriesId), MetricSeriesRow>();
         var observations =
             new Dictionary<(string ProjectId, string SeriesId, string ObservationId), MetricObservationRow>();
@@ -62,7 +64,8 @@ internal static class MetricStorageMapper
 
             // One export can carry many points for one stream. Collapse them here rather than
             // sending N conflicting inserts through the writer for the same primary key.
-            series[key] = series.TryGetValue(key, out var existing)
+            if (!series.TryGetValue(key, out var existing)) budget.Add(MetricSeriesRow.StoredBytes(row));
+            series[key] = existing is not null
                 ? row with
                 {
                     AttributeRenames = existing.AttributeRenames.Concat(row.AttributeRenames).Distinct().ToArray(),
@@ -73,6 +76,7 @@ internal static class MetricStorageMapper
                 : row;
 
             var observation = MetricObservationCodec.FromIngestion(record, projectId, seriesId);
+            budget.Add(MetricObservationRow.StoredBytes(observation));
             observations[(projectId, seriesId, observation.ObservationId)] = observation;
         }
 

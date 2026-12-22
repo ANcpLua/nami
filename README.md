@@ -295,6 +295,7 @@ define are read past and not kept.
 | Protobuf messages of every type: containers, records, attributes and their values | 50,000 | `NAMI_INGEST_MAX_REQUEST_MESSAGES` |
 | Records, the messages stored as rows of their own: spans, log records, metric data points, exemplars | 3,000 | `NAMI_INGEST_MAX_REQUEST_RECORDS` |
 | Scalar elements: over protobuf the elements of repeated scalar fields such as histogram bucket counts and every string or bytes field, over JSON every member name, string, number, boolean and null | 1,000,000 | `NAMI_INGEST_MAX_REQUEST_ELEMENTS` |
+| Bytes the request comes to in the store. Counted twice, and refused by either: as sent, with a copy of the resource, the scope and the metric for each span, log record and data point and the attributes the resource's entities name with their `id_keys`; and as its rows hold it, where JSON writes some characters longer | 32 MiB | `NAMI_INGEST_MAX_STORED_BYTES` |
 
 nami ingests one request at a time (`NAMI_INGEST_MAX_CONCURRENT_REQUESTS`, default 1) under an aggregate
 in-flight wire-byte budget (`NAMI_INGEST_MAX_IN_FLIGHT_BYTES`, default 64 MiB, range 1 byte to 1 GiB). A
@@ -313,8 +314,11 @@ metric data points carrying a future-dated exemplar—are rejected via OTLP `par
 is wired into DuckDB retention to prune future-dated spans (`end_time_unix_nano`) and metric observations
 (`time_unix_nano`) and to stop future-dated child spans from holding expired ancestors (logs expire once
 `received_time_unix_nano` falls before the retention cutoff, and `resource_observations` checks
-`observed_unix_nano < cutoff`). One request at the record bound costs nami about 100 MiB of memory while
-it is stored, so the slots times that is what ingest may take.
+`observed_unix_nano < cutoff`). One request of small records at the record bound costs nami about 100 MiB of memory
+while it is stored, and three in a row just under the bound of 32 MiB, one large resource with 3,000 small log
+records, took up to about 750 MiB (macOS arm64, 2026-12-22); the slots times that is what ingest may take. In a small container lower
+`NAMI_INGEST_MAX_STORED_BYTES`: 512 records with a resource of 4 KiB come to 2 MiB for the copies of the resource, and
+the records themselves are added to that.
 
 An OpenTelemetry SDK's default batch of 512 records is inside the bounds: Claude Code's exports of 16 Dec 2026
 (2.1.348) hold about 66 messages per span, 55 per log record and 35 per metric data point, so 512 records are

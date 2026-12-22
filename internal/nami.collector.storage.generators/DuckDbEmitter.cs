@@ -41,6 +41,7 @@ internal static class DuckDbEmitter
         EmitMapFromReader(sb, table, [.. table.Columns]);
         EmitBuildMultiRowInsertSql(sb, table);
         EmitStagedInsert(sb, table, insertColumns);
+        EmitStoredBytes(sb, table.TypeName, insertColumns);
 
         sb.EndBlock();
 
@@ -231,6 +232,26 @@ internal static class DuckDbEmitter
         foreach (var col in columns)
             sb.AppendLine($"cmd.Parameters.Add(new DuckDBParameter {{ Value = {BuildParameterValueExpr(col, $"row.{col.PropertyName}")} }});");
 
+        sb.EndBlock();
+        sb.AppendLine();
+    }
+
+    /// <summary>What a row holds, which bounds what one request may store: its texts, and eight bytes for each other column.</summary>
+    private static void EmitStoredBytes(IndentedStringBuilder sb, string typeName, DuckDbColumnInfo[] columns)
+    {
+        var texts = columns.Where(static col => col.PropertyType.TrimEnd('?') is "string").ToArray();
+        sb.AppendLine("/// <summary>The bytes this row's values come to: its texts in UTF-8, eight for each other column.</summary>");
+        sb.AppendLine($"public static long StoredBytes({typeName} row)");
+        sb.BeginBlock();
+        sb.AppendLine($"long bytes = {(columns.Length - texts.Length) * 8};");
+        foreach (var col in texts)
+        {
+            sb.AppendLine(col.IsNullable
+                ? $"if (row.{col.PropertyName} is {{ }} v{col.Ordinal}) bytes += Encoding.UTF8.GetByteCount(v{col.Ordinal});"
+                : $"bytes += Encoding.UTF8.GetByteCount(row.{col.PropertyName});");
+        }
+
+        sb.AppendLine("return bytes;");
         sb.EndBlock();
         sb.AppendLine();
     }

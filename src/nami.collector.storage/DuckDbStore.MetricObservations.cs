@@ -155,9 +155,11 @@ internal sealed partial class DuckDbStore
 
         // The exemplars of a key are the trace ids of its observations: those that no observation carries any more
         // go, the others are added. No row is deleted and written again.
+        // The path takes the ids out of the document in one step. json_each beside the table was a join on the document,
+        // which copied it once for each of its exemplars: 1.6 GB for one data point with 2,999 of them.
         var carried = "SELECT o.project_id, o.series_id, o.time_unix_nano, " +
-                      "json_extract_string(e.value, '$.trace_id') AS trace_id " +
-                      $"FROM metric_observations o, json_each(o.exemplars_json) e WHERE {At("o")}";
+                      "unnest(json_extract_string(o.exemplars_json, '$[*].trace_id')) AS trace_id " +
+                      $"FROM metric_observations o WHERE {At("o")}";
         command.CommandText =
             $"DELETE FROM metric_exemplars WHERE {At("metric_exemplars")} AND NOT EXISTS (SELECT 1 FROM ({carried}) c " +
             "WHERE c.project_id = metric_exemplars.project_id AND c.series_id = metric_exemplars.series_id " +
