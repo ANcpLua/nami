@@ -70,8 +70,14 @@ seen.minutesBehindAfterTheRefusal = Math.round((now - until()) / 60_000);
 await sample.goOn(now += 10 * DAY);
 seen.told = arrived.length;
 seen.toldTwice = arrived.length - new Set(arrived.map(span => span.spanId)).size;
+// Made anew, and nami refuses the first export: the past is told as soon as it takes it.
 exists = false;
+refuses = true;
 await sample.goOn(now);
+refuses = false;
+arrived.length = 0;
+await sample.goOn(now += 60_000);
 seen.created = created;
+seen.hoursOfPastAfterARefusedStart = Math.round((now - Math.min(...arrived.map(span => read(span).start))) / HOUR);
 await engine.stop(true);
 console.log(JSON.stringify(seen));

@@ -214,8 +214,12 @@ export function openSignIn({ origin, path, keys, onRailway, hosted, report }: Si
     if (sample && answer === "sample") {
       const wait = looked.wait(who);
       if (wait > 0) return consentPage(await pageOf(asked, sealed), { status: 429, wait, text: `You have opened the sample as often as nami lets one person in a day. Try again in ${Math.ceil(wait / 3600)} hours.` });
-      if (!await sample.exists()) return consentPage(await pageOf(asked, sealed), { status: 503, text: "There is no sample to look at right now." });
+      // Counted before the engine is asked, as in create.
       looked.count(who);
+      if (!await sample.exists()) {
+        looked.uncount(who);
+        return consentPage(await pageOf(asked, sealed), { status: 503, text: "There is no sample to look at right now." });
+      }
       return back(asked, { code: signIns.start({ key: { project: "", key: "", hash: sample.hash }, most: SAMPLE_SIGN_INS, client: asked.client.id, redirectUri: asked.redirectUri, challenge: asked.challenge }) });
     }
     if (answer !== "allow") return back(asked, { error: "access_denied", error_description: "The person said no." });

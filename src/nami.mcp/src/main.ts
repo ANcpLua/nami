@@ -182,8 +182,8 @@ if (stdio) {
   const dataPath = bound?.data_path;
   let intake: Intake | undefined;
   if (hosted && bound?.hosted) {
-    const { records, megabytes, days, idle_days: idleDays, unused_days: unusedDays, request_bytes: requestBytes } = bound.hosted;
-    projects = new Projects(engine, { records, megabytes, days, idleDays, unusedDays, requestBytes });
+    const { records, megabytes, days, round_minutes: roundMinutes, idle_days: idleDays, unused_days: unusedDays, request_bytes: requestBytes } = bound.hosted;
+    projects = new Projects(engine, { records, megabytes, days, roundMinutes, idleDays, unusedDays, requestBytes });
     intake = new Intake(projects, bound.otlp_http, key => configured(key)?.ingest === true);
   }
   const server = Bun.serve({

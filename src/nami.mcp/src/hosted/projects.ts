@@ -7,6 +7,8 @@ export interface HostedLimits {
   readonly records: number; readonly megabytes: number; readonly days: number; readonly requestBytes: number;
   /** Days without use after which a project is deleted, and the same for one that was never used. */
   readonly idleDays: number; readonly unusedDays: number;
+  /** Minutes between two rounds in which nami deletes what is over. */
+  readonly roundMinutes: number;
 }
 
 /** Both keys of a new project. They exist here and on the page that shows them, once; the engine gets their hashes. */

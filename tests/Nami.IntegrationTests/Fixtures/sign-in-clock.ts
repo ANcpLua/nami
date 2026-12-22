@@ -70,6 +70,14 @@ const theirs = Array.from({ length: 21 }, signInOfStranger);
 seen.oldestOfTwentyOne = works(theirs[0]!);
 seen.secondOfTwentyOne = works(theirs[1]!);
 seen.keyOfAStranger = signIns.access(theirs[20]!.access_token)?.key.hash === strangers.hash;
+// Three at most, of which two are in use: a code nobody redeemed yet is newer than both and stays, the older of the two goes.
+signIns.endAllOf(strangers.hash);
+const older = signInOfStranger(), newer = signInOfStranger();
+const consent = { key: strangers, client: "client", redirectUri: "http://localhost/callback", challenge, most: 3 };
+const waiting = (now += 1, signIns.start(consent));
+now += 1; signIns.start(consent);
+seen.codeAtTheLimit = exchange(waiting) !== undefined;
+seen.atTheLimit = [works(older), works(newer)];
 signIns.endAllOf(strangers.hash);
 seen.afterTheProjectIsGone = theirs.filter(works).length;
 

@@ -37,6 +37,36 @@ public sealed class HostedProjectsTests(TestContext context)
 
     private ulong Nanos() => (ulong)(_clock.GetUtcNow() - DateTimeOffset.UnixEpoch).Ticks * 100;
 
+    [TestMethod]
+    [Timeout(60000, CooperativeCancellation = true)]
+    public async Task Keys_OfAProjectMadeAnewDuringItsDeletion_OpenTheNewOne()
+    {
+        string first;
+        await using (var store = Open())
+        {
+            first = (await CreateAsync(store, "sample")).Id;
+            await SendAsync(store, first, 2);
+        }
+
+        // The operator removes it by its id: it is marked at the start and goes with the first round, and the host does not wait for that.
+        string second;
+        await using (var store = Open(new HostedOptions { Mode = "on", Remove = first }))
+        {
+            Assert.IsNull(store.Projects!.Open(HostedProjects.Hash("read sample")));
+            second = (await CreateAsync(store, "sample")).Id;
+        }
+
+        await using (var store = Open(new HostedOptions { Mode = "on", Remove = first }))
+        {
+            Assert.AreEqual(second, store.Projects!.Open(HostedProjects.Hash("read sample"))?.Project.Id, "Both rows are in the store.");
+            Assert.AreEqual(1, await store.SweepProjectsAsync(context.CancellationToken));
+            Assert.AreEqual(second, store.Projects.Open(HostedProjects.Hash("read sample"))?.Project.Id);
+            Assert.AreEqual(second, store.Projects.Open(HostedProjects.Hash("send sample"))?.Project.Id);
+        }
+
+        Assert.IsEmpty(RowsOf(first));
+    }
+
     /// <summary>The rows of a project in every table that has a project_id.</summary>
     private Dictionary<string, long> RowsOf(string project)
     {
