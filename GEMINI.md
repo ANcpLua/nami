@@ -22,7 +22,7 @@ documents under `docs/`.
 
 ## Gate and landing
 
-`docs/testing.md` owns both; this is its short form as of 2026-12-21.
+`docs/testing.md` owns both; this is its short form as of 2026-12-22.
 
 - A change lands through a pull request that merges itself:
   `git push -u origin <branch>`, then `gh pr create --fill && gh pr merge --auto --rebase`. GitHub runs the
@@ -31,8 +31,9 @@ documents under `docs/`.
   all agents; exit 75 means try again). The full local gate, `./eng/build.sh Check --Configuration Release`,
   repeats GitHub's four code jobs, not the `proofs` job; use it for what only macOS shows, such as paths,
   process handling and the published Mac binary.
-- A change whose every path lies under `docs/` (except `docs/semconv/` and `docs/assets/`), `.agents/` or `skills/`, or is
-  `README.md`, `GEMINI.md` or another path on the list in `docs/testing.md`, skips the four code jobs. Decision
+- A change whose every path lies under `docs/` (except `docs/semconv/` and `docs/assets/`) or `.agents/`, or is
+  `README.md`, `GEMINI.md` or another path on the list in `docs/testing.md`, skips the four code jobs. A change under
+  `skills/` runs them: since 2026-12-21 `nami-mcp` compiles `skills/nami-debug/SKILL.md` into itself. Decision
   0004's name check runs on every pull request either way.
 - After the merge, remove the worktree and the branch.
 
