@@ -38,7 +38,7 @@ bounded details. A changed source fingerprint requires fresh validation.
 | R8 | `Resource_MissingServiceName_CountedNotDropped` |
 | R9 | `Read_OtherProject_ReturnsNothing`; `Http_KeyAndResourceConflict_Refused`; `Http_KeyRolesAndCrossProjectReads_AreEnforced`; `Grpc_KeyRolesAndResourceConflict_AreEnforced` (traces, logs, metrics) |
 | R10 | `Store_HasNoDeletePathOutsideRetention`; `Retention_RemovesExpiredPreservesRecent`; `Tools_NeverChangeStoredTelemetry` (six tools, store file compared before and after); `Store_DeleteSqlOnlyInRetention` (source scan of row-removing SQL and of the callers of retention) |
-| S1 | `Build_ActualGeneratedModelsAndConsumers_SucceedsWithProductionPolicy`; `Build_AddedWireCase_RejectsTheActualGeneratedWriter`; `Build_AddedHierarchyLeaf_RejectsTheActualConsumer` |
+| S1 | `Build_ActualGeneratedModelsAndConsumers_SucceedsWithProductionPolicy`; `Build_AddedWireCase_RejectsTheActualGeneratedWriter`; `Build_AddedHierarchyLeaf_RejectsTheActualConsumer`. All three build C#. No test checks that a missing case breaks the TypeScript build |
 | S2 | `Serialize_EachCase_EmitsKindTopLevel`; `MetricPoint_UnionVariants_RoundTripWithKindTag` |
 | S3 | `RoundTrip_EachCase_IsByteIdentical`; `AttributeMixedCases_RoundTrip_PreservesNestedValues` |
 | S4 | `SerializerContext_CoversEveryContractType` |
