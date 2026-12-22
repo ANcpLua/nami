@@ -10,5 +10,8 @@
   <ItemGroup>
     <!-- MSBuildLocator loads the SDK's Frameworks assembly together with MSBuild. -->
     <PackageReference Include="NuGet.Frameworks" ExcludeAssets="runtime" PrivateAssets="all" />
+    <!-- Fallout 10.5.1 asks for 16.3.0, and since 2026-12-22 NuGet's audit fails the build on every version before 18.1.2
+         (GHSA-r5w3-c3gf-w53h). Drop this line when Fallout asks for a patched one. -->
+    <PackageReference Include="YamlDotNet" PrivateAssets="all" />
   </ItemGroup>
 </Project>

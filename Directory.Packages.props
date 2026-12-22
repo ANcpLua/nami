@@ -26,6 +26,7 @@
   <ItemGroup Label="Build and test tooling">
     <PackageVersion Include="Fallout.Common" Version="$(FalloutVersion)" />
     <PackageVersion Include="Fallout.Components" Version="$(FalloutVersion)" />
+    <PackageVersion Include="YamlDotNet" Version="18.1.2" />
     <PackageVersion Include="Microsoft.Extensions.TimeProvider.Testing" Version="11.1.0" />
     <PackageVersion Include="NuGet.Frameworks" Version="$(NuGetVersion)" />
   </ItemGroup>
