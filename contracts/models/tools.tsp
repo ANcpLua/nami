@@ -41,7 +41,7 @@ union SignalStatus {
 }
 
 @summary("Group recent errors")
-@doc("Groups the errors recorded in the window (since, default the last hour) by error type and operation, most frequent first, with first and last occurrence, a count and one example trace ID. For the questions what fails, since when and how often. Three things count as an error: a log record named exception, an exception event on a span, and a span with status error that recorded no exception. A plain log line at ERROR severity is not counted. Stack traces are not returned; for a group whose source is span_event, the exception event of the example trace holds one. operation is the span name, or log when the log record has no span.")
+@doc("Groups the errors recorded in the window (since, default the last hour) by service, error type and operation, most frequent first, with first and last occurrence, a count and one example trace ID. Without service the answer covers every program that sends to this project, and service of a group names the one its errors come from. For the questions what fails, since when and how often. Three things count as an error: a log record named exception, an exception event on a span, and a span with status error that recorded no exception. A plain log line at ERROR severity is not counted. Stack traces are not returned; for a group whose source is span_event, the exception event of the example trace holds one. operation is the span name, or log when the log record has no span.")
 @jsonSchema
 model ErrorsRecentInput extends ToolReadInput {}
 @doc("Groups of errors from log events, span events and error-status spans.")
@@ -51,6 +51,9 @@ model ErrorsRecentResult extends ToolResult {
 }
 @doc("A deduplicated error group and one correlated example when available.")
 model ErrorGroup {
+  @doc("The service.name of the program that recorded these errors, or unknown when it sent none.")
+  service: string;
+
   @encodedName("application/json", "error_type") errorType: string;
   operation: string;
   @encodedName("application/json", "first_seen") firstSeen: Timestamp;

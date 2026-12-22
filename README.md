@@ -244,7 +244,7 @@ Any OpenTelemetry SDK exports to nami with its standard settings:
 All three land in the same rows. What the tools can answer comes from the resource and the records:
 
 - `service.name` is what every tool's `service` argument filters on. A resource without it is
-  counted as a problem of its project, not dropped.
+  counted as a problem of its project, not dropped; the tools call its service `unknown`.
 - In authenticated mode the credential selects the project; a conflicting `nami.project.id`
   resource value is refused. Tool arguments and unverified metadata never select another project.
 - `vcs.ref.head.revision`, `service.version`, `deployment.environment.name` and `cicd.*` on the
@@ -348,7 +348,7 @@ keeps their OpenTelemetry names up to date:
 | Tool | Answers | Extra arguments |
 | --- | --- | --- |
 | `sources_status` | Is it sending at all? `last_seen` per signal (traces, metrics, logs); a signal with nothing received is `silent`, with `silent_for`. | |
-| `errors_recent` | Errors grouped by type and operation, with `first_seen`, `last_seen`, `count`, `source` (first of `log_event`, `span_event`, `span_status`) and optional `example_trace_id`; no stack traces. | |
+| `errors_recent` | Errors grouped by `service`, type and operation, with `first_seen`, `last_seen`, `count`, `source` (first of `log_event`, `span_event`, `span_status`) and optional `example_trace_id`; no stack traces. | |
 | `traces_get` | One trace, projected to `fields`: its spans, and once a page what they share: `resources`, `scopes`, the attributes on every span of a resource, and the attribute keys that are not stable in the conventions. | `trace_id` (required) |
 | `traces_slowest` | The slow tail, not the average: the slowest traces, optionally of one operation. | `operation`, `limit` (default 10, at most 100) |
 | `logs_search` | Log records that contain `query` exactly as typed: no regex, no case folding. | `query` (required) |

@@ -252,7 +252,7 @@ internal static class ToolOracle
                 spans.TryGetValue((log.TraceId, log.SpanId), out var span)
                     ? span.Name
                     : "log";
-            ErrorsRecentTool.RecordLogException(errors, correlatedLogs, log.AttributesJson, operation, time,
+            ErrorsRecentTool.RecordLogException(errors, correlatedLogs, log.ServiceName, log.AttributesJson, operation, time,
                 log.TraceId, log.SpanId);
         }
 
@@ -260,7 +260,7 @@ internal static class ToolOracle
         {
             if (!window.Matches(span.ServiceName) ||
                 !window.MatchesAttributes(span.AttributesJson, span.ResourceJson, span.SessionId)) continue;
-            ErrorsRecentTool.AppendSpanErrors(errors, correlatedLogs, window, span.TraceId, span.SpanId, span.Name,
+            ErrorsRecentTool.AppendSpanErrors(errors, correlatedLogs, window, span.ServiceName, span.TraceId, span.SpanId, span.Name,
                 span.StartTimeUnixNano, span.StatusCode, span.EventsJson, span.AttributesJson);
         }
 

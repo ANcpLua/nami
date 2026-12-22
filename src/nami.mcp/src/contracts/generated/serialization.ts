@@ -302,12 +302,12 @@ export const ErrorsRecentResultJson = {
   toJson: (value: Model.ErrorsRecentResult): Json.ErrorsRecentResult => convert(value, ErrorsRecentResultShape, true) as Json.ErrorsRecentResult,
   fromJson: (value: Json.ErrorsRecentResult): Model.ErrorsRecentResult => convert(value, ErrorsRecentResultShape, false) as Model.ErrorsRecentResult,
 };
-const ProjectedErrorGroupShape: Shape = { fields: [["errorType", "error_type", "string"], ["operation", "operation", "string"], ["firstSeen", "first_seen", "string"], ["lastSeen", "last_seen", "string"], ["count", "count", "number"], ["exampleTraceId", "example_trace_id", "string"], ["source", "source", { union: [{ literal: "log_event" }, { literal: "span_event" }, { literal: "span_status" }] }]] };
+const ProjectedErrorGroupShape: Shape = { fields: [["service", "service", "string"], ["errorType", "error_type", "string"], ["operation", "operation", "string"], ["firstSeen", "first_seen", "string"], ["lastSeen", "last_seen", "string"], ["count", "count", "number"], ["exampleTraceId", "example_trace_id", "string"], ["source", "source", { union: [{ literal: "log_event" }, { literal: "span_event" }, { literal: "span_status" }] }]] };
 export const ProjectedErrorGroupJson = {
   toJson: (value: Model.ProjectedErrorGroup): Json.ProjectedErrorGroup => convert(value, ProjectedErrorGroupShape, true) as Json.ProjectedErrorGroup,
   fromJson: (value: Json.ProjectedErrorGroup): Model.ProjectedErrorGroup => convert(value, ProjectedErrorGroupShape, false) as Model.ProjectedErrorGroup,
 };
-const ErrorGroupShape: Shape = { fields: [["errorType", "error_type", "string"], ["operation", "operation", "string"], ["firstSeen", "first_seen", "string"], ["lastSeen", "last_seen", "string"], ["count", "count", "number"], ["exampleTraceId", "example_trace_id", "string"], ["source", "source", { union: [{ literal: "log_event" }, { literal: "span_event" }, { literal: "span_status" }] }]] };
+const ErrorGroupShape: Shape = { fields: [["service", "service", "string"], ["errorType", "error_type", "string"], ["operation", "operation", "string"], ["firstSeen", "first_seen", "string"], ["lastSeen", "last_seen", "string"], ["count", "count", "number"], ["exampleTraceId", "example_trace_id", "string"], ["source", "source", { union: [{ literal: "log_event" }, { literal: "span_event" }, { literal: "span_status" }] }]] };
 export const ErrorGroupJson = {
   toJson: (value: Model.ErrorGroup): Json.ErrorGroup => convert(value, ErrorGroupShape, true) as Json.ErrorGroup,
   fromJson: (value: Json.ErrorGroup): Model.ErrorGroup => convert(value, ErrorGroupShape, false) as Model.ErrorGroup,

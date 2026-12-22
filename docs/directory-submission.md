@@ -375,7 +375,7 @@ The other nine tools the same day:
 - **Changed: `sessions_get`.** `commands` repeated every Bash call that `tool_calls` listed already, with its command, its
   outcome and its IDs. The list is gone; a tool call carries `command` and `run_in_background` itself, and
   `unobserved_fields` says `command`.
-- **Left alone: `sources_status`** (158 tokens a service), **`errors_recent`** (160 a group), **`traces_slowest`** (100 a trace),
+- **Left alone: `sources_status`** (158 tokens a service), **`errors_recent`** (160 a group, before a group named its service), **`traces_slowest`** (100 a trace),
   **`changes_recent`** (72 a change), **`conventions_check`** (330 a name), **`instrumentation_status`** (170 to 275 a scope) and
   **`sessions_search`** (264 a session). Their rows repeat member names and a service's name, no block of data, and a whole
   answer took between 480 and 1,160 tokens.

@@ -26,6 +26,10 @@
         "ProjectedErrorGroup": {
             "type": "object",
             "properties": {
+                "service": {
+                    "type": "string",
+                    "description": "The service.name of the program that recorded these errors, or unknown when it sent none."
+                },
                 "errorType": {
                     "type": "string"
                 },

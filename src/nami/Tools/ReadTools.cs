@@ -103,7 +103,7 @@ internal static class ErrorsRecentTool
                 ToolValues.EventName(log.EventName, log.AttributesJson) != "exception" ||
                 (!log.VerifiedInSql && !window.MatchesAttributes(log.AttributesJson, log.ResourceJson, log.SessionId)))
                 continue;
-            RecordLogException(errors, correlatedLogs, log.AttributesJson, log.SpanName ?? "log", time,
+            RecordLogException(errors, correlatedLogs, log.ServiceName, log.AttributesJson, log.SpanName ?? "log", time,
                 log.TraceId, log.SpanId);
         }
 
@@ -111,7 +111,7 @@ internal static class ErrorsRecentTool
         {
             if (!span.VerifiedInSql &&
                 !window.MatchesAttributes(span.AttributesJson, span.ResourceJson, span.SessionId)) continue;
-            AppendSpanErrors(errors, correlatedLogs, window, span.TraceId, span.SpanId, span.Name,
+            AppendSpanErrors(errors, correlatedLogs, window, span.ServiceName, span.TraceId, span.SpanId, span.Name,
                 span.StartTimeUnixNano, span.StatusCode, span.EventsJson, span.AttributesJson);
         }
 
@@ -119,16 +119,16 @@ internal static class ErrorsRecentTool
     }
 
     internal static void RecordLogException(List<Occurrence> errors, HashSet<(string?, string?)> correlatedLogs,
-        string? attributesJson, string operation, ulong time, string? traceId, string? spanId)
+        string? service, string? attributesJson, string operation, ulong time, string? traceId, string? spanId)
     {
         var type = ToolValues.Attribute(attributesJson, "exception.type") ??
                    ToolValues.Attribute(attributesJson, "error.type") ?? "exception";
-        errors.Add(new Occurrence(type, operation, time, traceId, "log_event"));
+        errors.Add(new Occurrence(service ?? "unknown", type, operation, time, traceId, "log_event"));
         correlatedLogs.Add((traceId, spanId));
     }
 
     internal static void AppendSpanErrors(List<Occurrence> errors, HashSet<(string?, string?)> correlatedLogs,
-        ToolWindow window, string traceId, string spanId, string name, ulong startTimeUnixNano, int? statusCode,
+        ToolWindow window, string? service, string traceId, string spanId, string name, ulong startTimeUnixNano, int? statusCode,
         string? eventsJson, string? attributesJson)
     {
         var events = SpanChildStorage.DeserializeEvents(eventsJson) ?? [];
@@ -136,29 +136,32 @@ internal static class ErrorsRecentTool
         errors.AddRange(from error in exceptions
             let time = error.TimeUnixNano == 0 ? startTimeUnixNano : error.TimeUnixNano
             where window.Contains(time, "traces")
-            select new Occurrence(
+            select new Occurrence(service ?? "unknown",
                 ToolValues.Attribute(error.AttributesJson, "exception.type") ?? "exception", name, time,
                 traceId, "span_event"));
 
         if (statusCode == 2 && window.Contains(startTimeUnixNano, "traces") && exceptions.Length == 0 &&
             !correlatedLogs.Contains((traceId, spanId)))
         {
-            errors.Add(new Occurrence(ToolValues.Attribute(attributesJson, "error.type") ?? "error", name,
+            errors.Add(new Occurrence(service ?? "unknown", ToolValues.Attribute(attributesJson, "error.type") ?? "error", name,
                 startTimeUnixNano, traceId, "span_status"));
         }
     }
 
     internal static ToolRows GroupErrors(List<Occurrence> errors, long evidenceCount)
     {
-        var groups = errors.GroupBy(static e => (e.Type, e.Operation)).OrderByDescending(static g => g.Count())
+        // An error of one program is not that of another, however alike the two are named.
+        var groups = errors.GroupBy(static e => (e.Service, e.Type, e.Operation)).OrderByDescending(static g => g.Count())
             .ThenBy(static g => g.Key.Type, StringComparer.Ordinal)
             .ThenBy(static g => g.Key.Operation, StringComparer.Ordinal)
+            .ThenBy(static g => g.Key.Service, StringComparer.Ordinal)
             .Select(static g =>
             {
                 var preferredSource = g.Any(static e => e.Source == "log_event") ? "log_event" :
                     g.Any(static e => e.Source == "span_event") ? "span_event" : "span_status";
                 return ToolValues.Json(new ErrorGroup
                 {
+                    Service = g.Key.Service,
                     ErrorType = g.Key.Type,
                     Operation = g.Key.Operation,
                     FirstSeen = ToolDispatcher.Timestamp(g.Min(static e => e.Time)),
@@ -173,7 +176,7 @@ internal static class ErrorsRecentTool
             ContractFields.For<ProjectedErrorGroup>());
     }
 
-    internal sealed record Occurrence(string Type, string Operation, ulong Time, string? TraceId, string Source);
+    internal sealed record Occurrence(string Service, string Type, string Operation, ulong Time, string? TraceId, string Source);
 }
 
 internal static class TracesSlowestTool

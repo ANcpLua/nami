@@ -175,7 +175,7 @@ Sechs Lese-Tools für Agenten, unabhängig von Zielanwendung und Agentenhost. Wi
 | Tool (Wire-Name) | Frage | Argumente | Analysefunktion |
 | --- | --- | --- | --- |
 | `sources_status` | Sendet die untersuchte Anwendung überhaupt? | `service` | `check_telemetry_health` |
-| `errors_recent` | Welche Fehler, gruppiert nach Typ und Operation, mit `first_seen`, `count`, einem Beispiel-`trace_id` | `service`, `since` | `triage` + `get_failure_context` |
+| `errors_recent` | Welche Fehler, gruppiert nach Dienst, Typ und Operation, mit `first_seen`, `count`, einem Beispiel-`trace_id` | `service`, `since` | `triage` + `get_failure_context` |
 | `traces_get` | Dieser eine Trace, projiziert auf `fields` | `trace_id`, `fields?` | `get_trace` |
 | `traces_slowest` | Der langsame Tail, nicht der Durchschnitt | `service`, `operation?`, `since` | `list_traces` (sortiert) + `aggregate_telemetry` |
 | `logs_search` | Diese Logzeile, literal | `query`, `service`, `since` | `search_logs` |
@@ -407,6 +407,7 @@ Die beobachtbare Zusage lautet: **Dieser veröffentlichte Stack beobachtet diese
 
 | Datum | Änderung |
 | --- | --- |
+| 2026-12-22 | Toolzeile `errors_recent` geändert: Eine Gruppe gehört zu einem Dienst und nennt ihn in `service`. Vorher zählten gleiche Fehler mehrerer Programme zusammen, ohne eines zu nennen. |
 | 2026-12-22 | T15 ergänzt: `sessions_get` nannte jeden Commit `unverified`, nach dem nicht eines der Skripte von nami selbst lief (`./eng/test.sh`, `./eng/build.sh Check` oder `Publish`), also jeden Commit jedes anderen Projekts. Der Status entfällt; übliche Testbefehle werden erkannt. |
 | 2026-12-22 | R10 um die gehostete Kopie ergänzt ([Entscheidung 0006](../decisions/0006-a-hosted-project-is-its-two-keys.md)): Wer den Leseschlüssel hat, löscht das Projekt mit allem darin. Überall sonst gilt R10 wie bisher. |
 | 2026-12-22 | T9 und T10 für das Claude Directory ergänzt: Fehler ohne `structuredContent` (MCP 2026-07-28: strukturierte Ergebnisse müssen zum `outputSchema` passen), `title` an jedem Tool. `max_bytes` endet bei 49.152 ([directory-submission.md](../directory-submission.md#result-size)). |

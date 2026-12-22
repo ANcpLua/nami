@@ -43,6 +43,34 @@ public sealed class ReadSideDerivationTests(TestContext context)
         Assert.AreEqual("OrderFailure", group.GetProperty("error_type").GetString());
     }
 
+    /// <summary>
+    ///     Two programs fail alike. Until 2026-12-22 they were one group with one count and no name, and an agent that had asked
+    ///     without a service took a neighbour's errors for those of its own project.
+    /// </summary>
+    [TestMethod]
+    public async Task ErrorsRecent_TheSameErrorInTwoPrograms_IsTwoGroupsThatNameTheirService()
+    {
+        var clock = new FakeTimeProvider(TestData.s_now);
+        await using var store = new DuckDbStore(":memory:", timeProvider: clock);
+        var time = TestData.Nanos(TestData.s_now.AddSeconds(-5));
+        await StorageTestData.SeedTraces(store, OtlpData.Traces(time, 2, service: "checkout", error: true, exceptionEvent: true), context.CancellationToken);
+        await StorageTestData.SeedTraces(store, OtlpData.Traces(time, 3, 2, service: "neighbour", error: true, exceptionEvent: true), context.CancellationToken);
+        await StorageTestData.SeedTraces(store, OtlpData.Traces(time, 1, 5, service: null, error: true, exceptionEvent: true), context.CancellationToken);
+        await StorageTestData.SeedLogs(store, OtlpData.Logs(time, exception: true, service: "logs-only"), clock, context.CancellationToken);
+        clock.Advance(TimeSpan.FromSeconds(1));
+
+        Assert.AreEqual("neighbour 3, checkout 2, unknown 1, logs-only 1", await GroupsAsync(new JsonObject()));
+        Assert.AreEqual("checkout 2", await GroupsAsync(new JsonObject { ["service"] = "checkout" }));
+        Assert.AreEqual("unknown 1", await GroupsAsync(new JsonObject { ["service"] = "unknown" }), "The name a group shows is one to ask for.");
+
+        async Task<string> GroupsAsync(JsonObject arguments)
+        {
+            var result = await CallAsync(store, "errors_recent", arguments);
+            return string.Join(", ", result.GetProperty("groups").EnumerateArray().Select(static group =>
+                group.GetProperty("service").GetString() + " " + group.GetProperty("count").GetRawText()));
+        }
+    }
+
     [TestMethod]
     public async Task ChangesRecent_ADeprecatedKey_IsReadWhereItsSuccessorIsAskedFor()
     {

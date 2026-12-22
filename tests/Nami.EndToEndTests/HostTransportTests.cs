@@ -298,7 +298,14 @@ public sealed class HostTransportTests(TestContext context)
             Assert.AreEqual(1, value.GetProperty(member).GetArrayLength());
             switch (tool)
             {
-                case "errors_recent": Assert.AreEqual(2, value.GetProperty("groups")[0].GetProperty("count").GetInt32()); break;
+                case "errors_recent":
+                    var group = value.GetProperty("groups")[0];
+                    Assert.AreEqual(2, group.GetProperty("count").GetInt32());
+                    // The text names the trace its advice "traces_get for a listed trace_id" is about.
+                    var text = Assert.IsExactInstanceOfType<TextContentBlock>(result.Content[0]).Text;
+                    Assert.Contains("service=\"checkout\"", text);
+                    Assert.Contains($"example_trace_id=\"{group.GetProperty("example_trace_id").GetString()}\"", text);
+                    break;
                 case "logs_search": Assert.AreEqual("order accepted", value.GetProperty("records")[0].GetProperty("body").GetString()); break;
                 case "sessions_search": Assert.AreEqual("session-e2e-1", value.GetProperty("sessions")[0].GetProperty("session_id").GetString()); break;
                 case "conventions_check": Assert.AreEqual("gen_ai.provider.name", value.GetProperty("names")[0].GetProperty("replaced_by").GetString()); break;
