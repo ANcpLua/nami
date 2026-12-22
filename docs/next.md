@@ -207,7 +207,7 @@ Alexander prefers a plain list of what works, what does not and what nobody has 
   writes it into every row, so an export of 1.1 MiB, a resource of 0.9 MiB with 3,000 small log records, was inside every
   bound and held the engine of `8b655d13` for more than 50 s until the Mac ran out of memory. nami now counts what a
   request comes to in the store, once right after it has parsed it, entity references included, and once while its
-  rows are made, by the bytes of their texts, and refuses more than 32 MiB (`NAMI_INGEST_MAX_STORED_BYTES`, README, "What one export request may
+  rows are made, by the UTF-8 bytes of their texts and eight for each other column, and refuses more than 32 MiB (`NAMI_INGEST_MAX_STORED_BYTES`, README, "What one export request may
   hold"); `StoredSizeBoundTests` holds the case with a bound on what the refusal allocates. An independent reader found
   what the first count missed, and one statement that copied the exemplars of a data point once for each of them. Two more costs of an export are gone: the catalog of attribute names, which grew
   on disk and in the engine's memory with every new name and which no tool read (216,000 new names: 96 MiB of store
