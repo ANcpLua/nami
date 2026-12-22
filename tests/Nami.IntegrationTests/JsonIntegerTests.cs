@@ -53,10 +53,9 @@ public sealed class JsonIntegerTests(TestContext context)
             ProjectScope.DefaultProjectId, context.CancellationToken);
         Assert.IsFalse(answer.IsError, answer.Content.GetRawText());
         var span = Assert.ContainsSingle(answer.Content.GetProperty("trace").GetProperty("spans").EnumerateArray().ToArray());
-        var attribute = Assert.ContainsSingle(span.GetProperty("attributes").EnumerateArray()
-            .Where(static a => a.GetProperty("key").GetString() == Key).ToArray());
-        Assert.AreEqual("int", attribute.GetProperty("value").GetProperty("kind").GetString());
-        Assert.AreEqual(sent, attribute.GetProperty("value").GetProperty("value").GetString());
+        var value = TraceAnswer.Attributes(answer.Content.GetProperty("trace"), span)[Key];
+        Assert.AreEqual("int", value.GetProperty("kind").GetString());
+        Assert.AreEqual(sent, value.GetProperty("value").GetString());
     }
 
     /// <summary>

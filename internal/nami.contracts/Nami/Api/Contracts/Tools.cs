@@ -289,6 +289,15 @@ public sealed class ProjectedTrace
     public const long RootCountMaximum = 9007199254740991;
     public const ulong DurationNsMinimum = 0;
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("convention_status")]
+    public Nami.Api.Contracts.OTel.Traces.ConventionStatus? ConventionStatus { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("resources")]
+    public IReadOnlyList<Nami.Api.Contracts.OTel.Resource.Resource>? Resources { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("scopes")]
+    public IReadOnlyList<Nami.Api.Contracts.Common.InstrumentationScope>? Scopes { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("spans")]
     public IReadOnlyList<Nami.Api.Contracts.OTel.Traces.Span>? Spans { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -303,7 +312,7 @@ public sealed class ProjectedTrace
     public string? TraceId { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("root_span")]
-    public Nami.Api.Contracts.OTel.Traces.Span? RootSpan { get; init; }
+    public Nami.Api.Contracts.OTel.Traces.RootSpan? RootSpan { get; init; }
     [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<int>))]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("span_count")]
@@ -1274,9 +1283,6 @@ public sealed class ProjectedSessionDetail
     [JsonPropertyName("tool_calls")]
     public IReadOnlyList<Nami.Api.Contracts.Tools.SessionToolCall>? ToolCalls { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    [JsonPropertyName("commands")]
-    public IReadOnlyList<Nami.Api.Contracts.Tools.SessionCommand>? Commands { get; init; }
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("commits")]
     public IReadOnlyList<Nami.Api.Contracts.Tools.SessionCommit>? Commits { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -1355,45 +1361,18 @@ public sealed class SessionToolCall
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("command")]
     public string? Command { get; init; }
-    [JsonPropertyName("success")]
-    public required bool Success { get; init; }
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    [JsonPropertyName("error_type")]
-    public string? ErrorType { get; init; }
-    [JsonPropertyName("duration_ms")]
-    public required double DurationMs { get; init; }
-    [JsonPropertyName("finished_at")]
-    public required string FinishedAt { get; init; }
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    [JsonPropertyName("subagent_id")]
-    public string? SubagentId { get; init; }
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    [JsonPropertyName("trace_id")]
-    public string? TraceId { get; init; }
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    [JsonPropertyName("span_id")]
-    public string? SpanId { get; init; }
-}
-
-public sealed class SessionCommand
-{
-    public const double DurationMsMinimum = 0;
-    [JsonPropertyName("command")]
-    public required string Command { get; init; }
-    [JsonPropertyName("success")]
-    public required bool Success { get; init; }
-    [JsonPropertyName("tool_use_id")]
-    public required string ToolUseId { get; init; }
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    [JsonPropertyName("error_type")]
-    public string? ErrorType { get; init; }
-    [JsonPropertyName("duration_ms")]
-    public required double DurationMs { get; init; }
-    [JsonPropertyName("finished_at")]
-    public required string FinishedAt { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("run_in_background")]
     public bool? RunInBackground { get; init; }
+    [JsonPropertyName("success")]
+    public required bool Success { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("error_type")]
+    public string? ErrorType { get; init; }
+    [JsonPropertyName("duration_ms")]
+    public required double DurationMs { get; init; }
+    [JsonPropertyName("finished_at")]
+    public required string FinishedAt { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("subagent_id")]
     public string? SubagentId { get; init; }
@@ -1516,8 +1495,6 @@ public sealed class SessionDetail
     public required string LastSeen { get; init; }
     [JsonPropertyName("tool_calls")]
     public required IReadOnlyList<Nami.Api.Contracts.Tools.SessionToolCall> ToolCalls { get; init; }
-    [JsonPropertyName("commands")]
-    public required IReadOnlyList<Nami.Api.Contracts.Tools.SessionCommand> Commands { get; init; }
     [JsonPropertyName("commits")]
     public required IReadOnlyList<Nami.Api.Contracts.Tools.SessionCommit> Commits { get; init; }
     [JsonPropertyName("test_claims")]
@@ -1602,8 +1579,8 @@ public enum SessionUnobservedField
     ToolFailureCount,
     [JsonStringEnumMemberName("tool_calls")]
     ToolCalls,
-    [JsonStringEnumMemberName("commands")]
-    Commands,
+    [JsonStringEnumMemberName("command")]
+    Command,
     [JsonStringEnumMemberName("commits")]
     Commits,
     [JsonStringEnumMemberName("test_claims")]
@@ -1624,7 +1601,7 @@ public static class SessionUnobservedFieldValues
     public const string ToolCallCount = "tool_call_count";
     public const string ToolFailureCount = "tool_failure_count";
     public const string ToolCalls = "tool_calls";
-    public const string Commands = "commands";
+    public const string Command = "command";
     public const string Commits = "commits";
     public const string TestClaims = "test_claims";
 }

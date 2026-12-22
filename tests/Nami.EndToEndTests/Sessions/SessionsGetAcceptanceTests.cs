@@ -37,8 +37,8 @@ public sealed partial class SessionsGetAcceptanceTests(TestContext context)
         var session = SessionTools.Member(result, SessionMember, where);
         Assert.AreEqual(expected.Id, SessionTools.Text(session, SessionId), where);
         Assert.AreEqual(SignedInSessions.Agent, SessionTools.Text(session, AgentName), where);
-        AssertCalls(expected.ToolCalls, SessionTools.Member(session, ToolCalls, where), ToolName, where + " tool calls");
-        AssertCalls(expected.Commands, SessionTools.Member(session, Commands, where), Command, where + " commands");
+        AssertCalls(expected.ToolCalls, SessionTools.Member(session, ToolCalls, where).EnumerateArray(), ToolName, where + " tool calls");
+        AssertCommands(expected.Commands, session, where);
         var revisions = SessionTools.Member(session, Commits, where).EnumerateArray()
             .Select(commit => SessionTools.Text(commit, Revision) ?? "(no revision)").ToArray();
         Assert.AreSequenceEqual(expected.Commits.ToArray(), revisions, where + " commits");
@@ -147,8 +147,7 @@ public sealed partial class SessionsGetAcceptanceTests(TestContext context)
             var result = await SessionTools.CallAsync(host, GetTool, SessionTools.Get(expected.Id), context.CancellationToken);
             var where = $"{GetTool} {expected.Label}";
             Assert.DoesNotContain(ContentAtIngestTests.SentinelPrefix, result.GetRawText(), where);
-            AssertCalls(expected.Commands, SessionTools.Member(SessionTools.Member(result, SessionMember, where), Commands, where),
-                Command, where + " commands");
+            AssertCommands(expected.Commands, SessionTools.Member(result, SessionMember, where), where);
         }
     }
 
@@ -161,10 +160,15 @@ public sealed partial class SessionsGetAcceptanceTests(TestContext context)
         ];
     }
 
-    internal static void AssertCalls(IReadOnlyList<ExpectedCall> expected, JsonElement actual, string nameMember,
+    /// <summary>The session's commands are its tool calls that name one, in order.</summary>
+    internal static void AssertCommands(IReadOnlyList<ExpectedCall> expected, JsonElement session, string where) =>
+        AssertCalls(expected, SessionTools.Member(session, ToolCalls, where).EnumerateArray()
+            .Where(static call => call.TryGetProperty(Command, out _)), Command, where + " commands");
+
+    private static void AssertCalls(IReadOnlyList<ExpectedCall> expected, IEnumerable<JsonElement> actual, string nameMember,
         string where)
     {
-        var calls = actual.EnumerateArray().Select(call =>
+        var calls = actual.Select(call =>
         {
             var success = SessionTools.Member(call, Success, where);
             Assert.IsTrue(success.ValueKind is JsonValueKind.True or JsonValueKind.False,

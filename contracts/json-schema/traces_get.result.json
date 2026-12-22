@@ -99,19 +99,313 @@
     "trace": {
       "type": "object",
       "properties": {
+        "convention_status": {
+          "type": "object",
+          "properties": {
+            "deprecated": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "key"
+                ],
+                "properties": {
+                  "key": {
+                    "type": "string"
+                  },
+                  "replaced_by": {
+                    "type": "string",
+                    "description": "The valid key to use instead, when the conventions declare one successor."
+                  }
+                },
+                "description": "An attribute key that OpenTelemetry has given up.",
+                "additionalProperties": false
+              },
+              "description": "Still defined, not to be used any more."
+            },
+            "removed": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "key"
+                ],
+                "properties": {
+                  "key": {
+                    "type": "string"
+                  },
+                  "replaced_by": {
+                    "type": "string",
+                    "description": "The valid key to use instead, when the conventions declare one successor."
+                  }
+                },
+                "description": "An attribute key that OpenTelemetry has given up.",
+                "additionalProperties": false
+              },
+              "description": "No longer defined."
+            },
+            "unknown": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Not defined in that state: custom, misspelled or newer."
+            },
+            "development": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Current, and may still change."
+            },
+            "alpha": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "beta": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "release_candidate": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "omitted": {
+              "type": "object",
+              "properties": {
+                "deprecated": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991,
+                  "description": "Generic non-negative counter"
+                },
+                "removed": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991,
+                  "description": "Generic non-negative counter"
+                },
+                "unknown": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991,
+                  "description": "Generic non-negative counter"
+                },
+                "development": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991,
+                  "description": "Generic non-negative counter"
+                },
+                "alpha": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991,
+                  "description": "Generic non-negative counter"
+                },
+                "beta": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991,
+                  "description": "Generic non-negative counter"
+                },
+                "release_candidate": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991,
+                  "description": "Generic non-negative counter"
+                }
+              },
+              "description": "How many keys this page leaves out of the lists to fit max_bytes; they are not stable either. Absent when nothing is left out.",
+              "additionalProperties": false
+            }
+          },
+          "description": "The attribute keys on this page that are not stable in the OpenTelemetry conventions; for the whole trace when spans are not requested. Absent when every key is stable, and when fields is given without it.",
+          "additionalProperties": false
+        },
+        "resources": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "resource_id",
+              "service_name"
+            ],
+            "properties": {
+              "resource_id": {
+                "type": "string",
+                "description": "The name by which the spans of the answer point here, such as r1."
+              },
+              "service_name": {
+                "type": "string",
+                "description": "Service name used by the Collector's service queries."
+              },
+              "attributes": {
+                "type": "object",
+                "additionalProperties": {
+                  "$ref": "#/$defs/Common.AttributeValue"
+                },
+                "description": "Resource attributes by key, including service, deployment, host, cloud and process metadata. Absent when there are none."
+              },
+              "attributes_on_every_span": {
+                "type": "object",
+                "additionalProperties": {
+                  "$ref": "#/$defs/Common.AttributeValue"
+                },
+                "description": "Span attributes, not resource attributes: those that every span of this resource in the trace, of two or more, carries with the same value. Each of these spans has them, and none repeats them."
+              },
+              "omitted": {
+                "type": "object",
+                "properties": {
+                  "attributes": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991,
+                    "description": "Generic non-negative counter"
+                  },
+                  "attributes_on_every_span": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991,
+                    "description": "Generic non-negative counter"
+                  }
+                },
+                "description": "How many entries this page leaves out of the two lists to fit max_bytes. Another page or a larger max_bytes can carry more of them. Absent when nothing is left out.",
+                "additionalProperties": false
+              },
+              "schema_url": {
+                "type": "string",
+                "description": "Resource schema URL supplied by the producer."
+              },
+              "dropped_attributes_count": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991,
+                "description": "How many resource attributes were dropped before nami stored it. Absent when none."
+              },
+              "entity_refs": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "id_keys"
+                  ],
+                  "properties": {
+                    "schema_url": {
+                      "type": "string",
+                      "description": "Schema URL applying to the entity and its referenced Resource attributes, when known."
+                    },
+                    "type": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Stable non-empty entity type, such as service or host."
+                    },
+                    "id_keys": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "A non-empty Resource attribute key referenced by an OpenTelemetry entity."
+                      },
+                      "minItems": 1,
+                      "description": "Non-empty set of Resource attribute keys that identify the entity."
+                    },
+                    "description_keys": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "A non-empty Resource attribute key referenced by an OpenTelemetry entity."
+                      },
+                      "description": "Resource attribute keys that describe but do not identify the entity."
+                    }
+                  },
+                  "description": "A reference to an OpenTelemetry entity described by attributes on the containing Resource.",
+                  "additionalProperties": false
+                },
+                "description": "Entities participating in this resource, keyed by its attributes."
+              }
+            },
+            "description": "The telemetry producer and its resource attributes. Attribute names and values follow the producer's semantic-convention schema; the API does not duplicate that vocabulary.",
+            "additionalProperties": false
+          },
+          "description": "What sent the spans of this page, each once and with the same resource_id on every page; of the whole trace when spans are not requested. They come with the spans whether or not fields names them."
+        },
+        "scopes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "scope_id"
+            ],
+            "properties": {
+              "scope_id": {
+                "type": "string",
+                "description": "The name by which the spans of the answer point here, such as s1."
+              },
+              "name": {
+                "type": "string",
+                "description": "Name of the instrumentation scope (library name)"
+              },
+              "version": {
+                "type": "string",
+                "description": "Version of the instrumentation scope"
+              },
+              "schema_url": {
+                "type": "string",
+                "description": "Scope schema URL supplied by the producer."
+              },
+              "attributes": {
+                "type": "object",
+                "additionalProperties": {
+                  "$ref": "#/$defs/Common.AttributeValue"
+                },
+                "description": "Attributes of the scope by key. Absent when there are none."
+              },
+              "omitted": {
+                "type": "object",
+                "properties": {
+                  "attributes": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991,
+                    "description": "Generic non-negative counter"
+                  }
+                },
+                "description": "How many entries this page leaves out of attributes to fit max_bytes. Another page or a larger max_bytes can carry more of them. Absent when nothing is left out.",
+                "additionalProperties": false
+              },
+              "dropped_attributes_count": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991,
+                "description": "How many attributes were dropped before nami stored the scope. Absent when none."
+              }
+            },
+            "description": "Instrumentation scope identifying the library/component emitting telemetry",
+            "additionalProperties": false
+          },
+          "description": "The instrumentation libraries that recorded the spans of this page, in the same way as resources. Absent when no span names one."
+        },
         "spans": {
           "type": "array",
           "items": {
             "type": "object",
             "required": [
               "span_id",
-              "trace_id",
+              "resource_id",
               "name",
               "kind",
               "start_time_unix_nano",
               "end_time_unix_nano",
-              "status",
-              "resource"
+              "status"
             ],
             "properties": {
               "span_id": {
@@ -124,22 +418,20 @@
                   "b7ad6b7169203331"
                 ]
               },
-              "trace_id": {
+              "resource_id": {
                 "type": "string",
-                "minLength": 32,
-                "maxLength": 32,
-                "pattern": "^[a-f0-9]{32}$",
-                "description": "Trace identifier (32 hex chars)",
-                "examples": [
-                  "0af7651916cd43dd8448eb211c80319c"
-                ]
+                "description": "Which entry of resources sent this span."
+              },
+              "scope_id": {
+                "type": "string",
+                "description": "Which entry of scopes, that is which instrumentation library, recorded this span. Absent when the sender named none."
               },
               "parent_span_id": {
                 "type": "string",
                 "minLength": 16,
                 "maxLength": 16,
                 "pattern": "^[a-f0-9]{16}$",
-                "description": "Parent span identifier (null for root spans)",
+                "description": "Parent span identifier (absent on root spans)",
                 "examples": [
                   "b7ad6b7169203331"
                 ]
@@ -181,53 +473,17 @@
                 "maxLength": 20
               },
               "attributes": {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "required": [
-                    "key",
-                    "value"
-                  ],
-                  "properties": {
-                    "key": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 256,
-                      "description": "Attribute key (dot-separated namespace)"
-                    },
-                    "value": {
-                      "$ref": "#/$defs/Common.AttributeValue",
-                      "description": "Attribute value"
-                    },
-                    "stability": {
-                      "type": "string",
-                      "enum": [
-                        "stable",
-                        "development",
-                        "alpha",
-                        "beta",
-                        "release_candidate",
-                        "deprecated",
-                        "removed",
-                        "unknown"
-                      ],
-                      "description": "What nami's state of the OpenTelemetry conventions says about this key. deprecated and removed keys are not valid any more; unknown keys are custom, misspelled or newer than that state."
-                    },
-                    "replaced_by": {
-                      "type": "string",
-                      "description": "The valid key to use instead, when this key is deprecated or removed and the conventions declare one successor."
-                    }
-                  },
-                  "description": "Key-value attribute pair following OTel conventions",
-                  "additionalProperties": false
+                "type": "object",
+                "additionalProperties": {
+                  "$ref": "#/$defs/Common.AttributeValue"
                 },
-                "description": "Span attributes"
+                "description": "Attributes of this span by key. One that every span of its resource carries with the same value stands in attributes_on_every_span of that resource instead. Absent when none is left."
               },
               "dropped_attributes_count": {
                 "type": "integer",
                 "minimum": 0,
                 "maximum": 9007199254740991,
-                "description": "Dropped attributes count"
+                "description": "How many attributes were dropped before nami stored the span. Absent when none."
               },
               "events": {
                 "type": "array",
@@ -250,53 +506,17 @@
                       "maxLength": 20
                     },
                     "attributes": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "required": [
-                          "key",
-                          "value"
-                        ],
-                        "properties": {
-                          "key": {
-                            "type": "string",
-                            "minLength": 1,
-                            "maxLength": 256,
-                            "description": "Attribute key (dot-separated namespace)"
-                          },
-                          "value": {
-                            "$ref": "#/$defs/Common.AttributeValue",
-                            "description": "Attribute value"
-                          },
-                          "stability": {
-                            "type": "string",
-                            "enum": [
-                              "stable",
-                              "development",
-                              "alpha",
-                              "beta",
-                              "release_candidate",
-                              "deprecated",
-                              "removed",
-                              "unknown"
-                            ],
-                            "description": "What nami's state of the OpenTelemetry conventions says about this key. deprecated and removed keys are not valid any more; unknown keys are custom, misspelled or newer than that state."
-                          },
-                          "replaced_by": {
-                            "type": "string",
-                            "description": "The valid key to use instead, when this key is deprecated or removed and the conventions declare one successor."
-                          }
-                        },
-                        "description": "Key-value attribute pair following OTel conventions",
-                        "additionalProperties": false
+                      "type": "object",
+                      "additionalProperties": {
+                        "$ref": "#/$defs/Common.AttributeValue"
                       },
-                      "description": "Event attributes"
+                      "description": "Event attributes by key. Absent when there are none."
                     },
                     "dropped_attributes_count": {
                       "type": "integer",
                       "minimum": 0,
                       "maximum": 9007199254740991,
-                      "description": "Dropped attributes count"
+                      "description": "How many attributes were dropped before nami stored them. Absent when none."
                     }
                   },
                   "description": "Event occurring during a span's lifetime",
@@ -308,7 +528,7 @@
                 "type": "integer",
                 "minimum": 0,
                 "maximum": 9007199254740991,
-                "description": "Dropped events count"
+                "description": "How many events were dropped before nami stored the span. Absent when none."
               },
               "links": {
                 "type": "array",
@@ -347,53 +567,17 @@
                       ]
                     },
                     "attributes": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "required": [
-                          "key",
-                          "value"
-                        ],
-                        "properties": {
-                          "key": {
-                            "type": "string",
-                            "minLength": 1,
-                            "maxLength": 256,
-                            "description": "Attribute key (dot-separated namespace)"
-                          },
-                          "value": {
-                            "$ref": "#/$defs/Common.AttributeValue",
-                            "description": "Attribute value"
-                          },
-                          "stability": {
-                            "type": "string",
-                            "enum": [
-                              "stable",
-                              "development",
-                              "alpha",
-                              "beta",
-                              "release_candidate",
-                              "deprecated",
-                              "removed",
-                              "unknown"
-                            ],
-                            "description": "What nami's state of the OpenTelemetry conventions says about this key. deprecated and removed keys are not valid any more; unknown keys are custom, misspelled or newer than that state."
-                          },
-                          "replaced_by": {
-                            "type": "string",
-                            "description": "The valid key to use instead, when this key is deprecated or removed and the conventions declare one successor."
-                          }
-                        },
-                        "description": "Key-value attribute pair following OTel conventions",
-                        "additionalProperties": false
+                      "type": "object",
+                      "additionalProperties": {
+                        "$ref": "#/$defs/Common.AttributeValue"
                       },
-                      "description": "Link attributes"
+                      "description": "Link attributes by key. Absent when there are none."
                     },
                     "dropped_attributes_count": {
                       "type": "integer",
                       "minimum": 0,
                       "maximum": 9007199254740991,
-                      "description": "Dropped attributes count"
+                      "description": "How many attributes were dropped before nami stored them. Absent when none."
                     },
                     "flags": {
                       "type": "integer",
@@ -427,28 +611,16 @@
                     "minimum": 0,
                     "maximum": 9007199254740991,
                     "description": "Generic non-negative counter"
-                  },
-                  "resource_attributes": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 9007199254740991,
-                    "description": "Generic non-negative counter"
-                  },
-                  "scope_attributes": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 9007199254740991,
-                    "description": "Generic non-negative counter"
                   }
                 },
-                "description": "How many entries this page leaves out of the span's lists to fit max_bytes; no other call returns them. Absent when nothing is left out.",
+                "description": "How many entries this page leaves out of the span's lists to fit max_bytes. A larger max_bytes returns more of them, up to its maximum. Absent when nothing is left out.",
                 "additionalProperties": false
               },
               "dropped_links_count": {
                 "type": "integer",
                 "minimum": 0,
                 "maximum": 9007199254740991,
-                "description": "Dropped links count"
+                "description": "How many links were dropped before nami stored the span. Absent when none."
               },
               "status": {
                 "type": "object",
@@ -478,194 +650,16 @@
                 "minimum": 0,
                 "maximum": 4294967295,
                 "description": "Span flags"
-              },
-              "resource": {
-                "type": "object",
-                "required": [
-                  "service_name"
-                ],
-                "properties": {
-                  "service_name": {
-                    "type": "string",
-                    "description": "Service name used by the Collector's service queries."
-                  },
-                  "attributes": {
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "required": [
-                        "key",
-                        "value"
-                      ],
-                      "properties": {
-                        "key": {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 256,
-                          "description": "Attribute key (dot-separated namespace)"
-                        },
-                        "value": {
-                          "$ref": "#/$defs/Common.AttributeValue",
-                          "description": "Attribute value"
-                        },
-                        "stability": {
-                          "type": "string",
-                          "enum": [
-                            "stable",
-                            "development",
-                            "alpha",
-                            "beta",
-                            "release_candidate",
-                            "deprecated",
-                            "removed",
-                            "unknown"
-                          ],
-                          "description": "What nami's state of the OpenTelemetry conventions says about this key. deprecated and removed keys are not valid any more; unknown keys are custom, misspelled or newer than that state."
-                        },
-                        "replaced_by": {
-                          "type": "string",
-                          "description": "The valid key to use instead, when this key is deprecated or removed and the conventions declare one successor."
-                        }
-                      },
-                      "description": "Key-value attribute pair following OTel conventions",
-                      "additionalProperties": false
-                    },
-                    "description": "Resource attributes, including service, deployment, host, cloud and process metadata."
-                  },
-                  "schema_url": {
-                    "type": "string",
-                    "description": "Resource schema URL supplied by the producer."
-                  },
-                  "dropped_attributes_count": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 9007199254740991,
-                    "description": "Number of resource attributes dropped by the producer."
-                  },
-                  "entity_refs": {
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "required": [
-                        "type",
-                        "id_keys"
-                      ],
-                      "properties": {
-                        "schema_url": {
-                          "type": "string",
-                          "description": "Schema URL applying to the entity and its referenced Resource attributes, when known."
-                        },
-                        "type": {
-                          "type": "string",
-                          "minLength": 1,
-                          "description": "Stable non-empty entity type, such as service or host."
-                        },
-                        "id_keys": {
-                          "type": "array",
-                          "items": {
-                            "type": "string",
-                            "minLength": 1,
-                            "description": "A non-empty Resource attribute key referenced by an OpenTelemetry entity."
-                          },
-                          "minItems": 1,
-                          "description": "Non-empty set of Resource attribute keys that identify the entity."
-                        },
-                        "description_keys": {
-                          "type": "array",
-                          "items": {
-                            "type": "string",
-                            "minLength": 1,
-                            "description": "A non-empty Resource attribute key referenced by an OpenTelemetry entity."
-                          },
-                          "description": "Resource attribute keys that describe but do not identify the entity."
-                        }
-                      },
-                      "description": "A reference to an OpenTelemetry entity described by attributes on the containing Resource.",
-                      "additionalProperties": false
-                    },
-                    "description": "Entities participating in this resource, keyed by its attributes."
-                  }
-                },
-                "description": "Resource describing the entity that produced this span",
-                "additionalProperties": false
-              },
-              "instrumentation_scope": {
-                "type": "object",
-                "properties": {
-                  "name": {
-                    "type": "string",
-                    "description": "Name of the instrumentation scope (library name)"
-                  },
-                  "version": {
-                    "type": "string",
-                    "description": "Version of the instrumentation scope"
-                  },
-                  "schema_url": {
-                    "type": "string",
-                    "description": "Scope schema URL supplied by the producer."
-                  },
-                  "attributes": {
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "required": [
-                        "key",
-                        "value"
-                      ],
-                      "properties": {
-                        "key": {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 256,
-                          "description": "Attribute key (dot-separated namespace)"
-                        },
-                        "value": {
-                          "$ref": "#/$defs/Common.AttributeValue",
-                          "description": "Attribute value"
-                        },
-                        "stability": {
-                          "type": "string",
-                          "enum": [
-                            "stable",
-                            "development",
-                            "alpha",
-                            "beta",
-                            "release_candidate",
-                            "deprecated",
-                            "removed",
-                            "unknown"
-                          ],
-                          "description": "What nami's state of the OpenTelemetry conventions says about this key. deprecated and removed keys are not valid any more; unknown keys are custom, misspelled or newer than that state."
-                        },
-                        "replaced_by": {
-                          "type": "string",
-                          "description": "The valid key to use instead, when this key is deprecated or removed and the conventions declare one successor."
-                        }
-                      },
-                      "description": "Key-value attribute pair following OTel conventions",
-                      "additionalProperties": false
-                    },
-                    "description": "Additional attributes for the scope"
-                  },
-                  "dropped_attributes_count": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 9007199254740991,
-                    "description": "Dropped attributes count"
-                  }
-                },
-                "description": "Instrumentation scope",
-                "additionalProperties": false
               }
             },
-            "description": "OpenTelemetry Span representing a single operation in a distributed trace",
+            "description": "One operation of a trace. The trace ID stands on the trace, and what sent the span stands once in resources and scopes.",
             "additionalProperties": false
           },
-          "description": "All spans in this trace"
+          "description": "All spans in this trace, by start time"
         },
         "root_missing": {
           "type": "boolean",
-          "description": "True when no stored span of the trace is without a parent and root_span names a parent that has not arrived: the trace is still running or incomplete, so its duration and root_span cover only what arrived. Omitted otherwise."
+          "description": "True when no stored span of the trace is without a parent and the span named by root_span has a parent that has not arrived: the trace is still running or incomplete, so its duration and root_span cover only what arrived. Omitted otherwise."
         },
         "root_count": {
           "type": "integer",
@@ -687,13 +681,8 @@
           "type": "object",
           "required": [
             "span_id",
-            "trace_id",
             "name",
-            "kind",
-            "start_time_unix_nano",
-            "end_time_unix_nano",
-            "status",
-            "resource"
+            "service"
           ],
           "properties": {
             "span_id": {
@@ -701,546 +690,20 @@
               "minLength": 16,
               "maxLength": 16,
               "pattern": "^[a-f0-9]{16}$",
-              "description": "Unique span identifier (16 hex chars)",
+              "description": "Unique span identifier (16 lowercase hex characters)",
               "examples": [
                 "b7ad6b7169203331"
-              ]
-            },
-            "trace_id": {
-              "type": "string",
-              "minLength": 32,
-              "maxLength": 32,
-              "pattern": "^[a-f0-9]{32}$",
-              "description": "Trace identifier (32 hex chars)",
-              "examples": [
-                "0af7651916cd43dd8448eb211c80319c"
-              ]
-            },
-            "parent_span_id": {
-              "type": "string",
-              "minLength": 16,
-              "maxLength": 16,
-              "pattern": "^[a-f0-9]{16}$",
-              "description": "Parent span identifier (null for root spans)",
-              "examples": [
-                "b7ad6b7169203331"
-              ]
-            },
-            "trace_state": {
-              "type": "string",
-              "description": "W3C trace state",
-              "examples": [
-                "rojo=00f067aa0ba902b7,congo=t61rcWkgMzE"
               ]
             },
             "name": {
+              "type": "string"
+            },
+            "service": {
               "type": "string",
-              "minLength": 1,
-              "description": "Human-readable span name"
-            },
-            "kind": {
-              "type": "number",
-              "enum": [
-                0,
-                1,
-                2,
-                3,
-                4,
-                5
-              ],
-              "description": "Span kind as its OTLP number: 0 unspecified, 1 internal, 2 server, 3 client, 4 producer, 5 consumer."
-            },
-            "start_time_unix_nano": {
-              "type": "string",
-              "description": "Start timestamp in nanoseconds since epoch",
-              "pattern": "^(?:[0-9]{1}|(?:1[0-9]{1}|[2-8][0-9]{1}|9[0-9]{1})|(?:1[0-9]{2}|[2-8][0-9]{2}|9[0-9]{2})|(?:1[0-9]{3}|[2-8][0-9]{3}|9[0-9]{3})|(?:1[0-9]{4}|[2-8][0-9]{4}|9[0-9]{4})|(?:1[0-9]{5}|[2-8][0-9]{5}|9[0-9]{5})|(?:1[0-9]{6}|[2-8][0-9]{6}|9[0-9]{6})|(?:1[0-9]{7}|[2-8][0-9]{7}|9[0-9]{7})|(?:1[0-9]{8}|[2-8][0-9]{8}|9[0-9]{8})|(?:1[0-9]{9}|[2-8][0-9]{9}|9[0-9]{9})|(?:1[0-9]{10}|[2-8][0-9]{10}|9[0-9]{10})|(?:1[0-9]{11}|[2-8][0-9]{11}|9[0-9]{11})|(?:1[0-9]{12}|[2-8][0-9]{12}|9[0-9]{12})|(?:1[0-9]{13}|[2-8][0-9]{13}|9[0-9]{13})|(?:1[0-9]{14}|[2-8][0-9]{14}|9[0-9]{14})|(?:1[0-9]{15}|[2-8][0-9]{15}|9[0-9]{15})|(?:1[0-9]{16}|[2-8][0-9]{16}|9[0-9]{16})|(?:1[0-9]{17}|[2-8][0-9]{17}|9[0-9]{17})|(?:1[0-9]{18}|[2-8][0-9]{18}|9[0-9]{18})|1(?:0[0-9]{18}|[1-7][0-9]{18}|8(?:0[0-9]{17}|[1-3][0-9]{17}|4(?:0[0-9]{16}|[1-3][0-9]{16}|4(?:0[0-9]{15}|[1-5][0-9]{15}|6(?:0[0-9]{14}|[1-6][0-9]{14}|7(?:0[0-9]{13}|[1-3][0-9]{13}|4(?:0[0-9]{12}|[1-3][0-9]{12}|40(?:0[0-9]{10}|[1-6][0-9]{10}|7(?:0[0-9]{9}|[1-2][0-9]{9}|3(?:0[0-9]{8}|[1-6][0-9]{8}|70(?:0[0-9]{6}|[1-8][0-9]{6}|9(?:0[0-9]{5}|[1-4][0-9]{5}|5(?:0[0-9]{4}|[1-4][0-9]{4}|5(?:0[0-9]{3}|1(?:0[0-9]{2}|[1-5][0-9]{2}|6(?:0[0-9]{1}|1(?:0|[1-4]|5))))))))))))))))))$",
-              "maxLength": 20
-            },
-            "end_time_unix_nano": {
-              "type": "string",
-              "description": "End timestamp in nanoseconds since epoch",
-              "pattern": "^(?:[0-9]{1}|(?:1[0-9]{1}|[2-8][0-9]{1}|9[0-9]{1})|(?:1[0-9]{2}|[2-8][0-9]{2}|9[0-9]{2})|(?:1[0-9]{3}|[2-8][0-9]{3}|9[0-9]{3})|(?:1[0-9]{4}|[2-8][0-9]{4}|9[0-9]{4})|(?:1[0-9]{5}|[2-8][0-9]{5}|9[0-9]{5})|(?:1[0-9]{6}|[2-8][0-9]{6}|9[0-9]{6})|(?:1[0-9]{7}|[2-8][0-9]{7}|9[0-9]{7})|(?:1[0-9]{8}|[2-8][0-9]{8}|9[0-9]{8})|(?:1[0-9]{9}|[2-8][0-9]{9}|9[0-9]{9})|(?:1[0-9]{10}|[2-8][0-9]{10}|9[0-9]{10})|(?:1[0-9]{11}|[2-8][0-9]{11}|9[0-9]{11})|(?:1[0-9]{12}|[2-8][0-9]{12}|9[0-9]{12})|(?:1[0-9]{13}|[2-8][0-9]{13}|9[0-9]{13})|(?:1[0-9]{14}|[2-8][0-9]{14}|9[0-9]{14})|(?:1[0-9]{15}|[2-8][0-9]{15}|9[0-9]{15})|(?:1[0-9]{16}|[2-8][0-9]{16}|9[0-9]{16})|(?:1[0-9]{17}|[2-8][0-9]{17}|9[0-9]{17})|(?:1[0-9]{18}|[2-8][0-9]{18}|9[0-9]{18})|1(?:0[0-9]{18}|[1-7][0-9]{18}|8(?:0[0-9]{17}|[1-3][0-9]{17}|4(?:0[0-9]{16}|[1-3][0-9]{16}|4(?:0[0-9]{15}|[1-5][0-9]{15}|6(?:0[0-9]{14}|[1-6][0-9]{14}|7(?:0[0-9]{13}|[1-3][0-9]{13}|4(?:0[0-9]{12}|[1-3][0-9]{12}|40(?:0[0-9]{10}|[1-6][0-9]{10}|7(?:0[0-9]{9}|[1-2][0-9]{9}|3(?:0[0-9]{8}|[1-6][0-9]{8}|70(?:0[0-9]{6}|[1-8][0-9]{6}|9(?:0[0-9]{5}|[1-4][0-9]{5}|5(?:0[0-9]{4}|[1-4][0-9]{4}|5(?:0[0-9]{3}|1(?:0[0-9]{2}|[1-5][0-9]{2}|6(?:0[0-9]{1}|1(?:0|[1-4]|5))))))))))))))))))$",
-              "maxLength": 20
-            },
-            "attributes": {
-              "type": "array",
-              "items": {
-                "type": "object",
-                "required": [
-                  "key",
-                  "value"
-                ],
-                "properties": {
-                  "key": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 256,
-                    "description": "Attribute key (dot-separated namespace)"
-                  },
-                  "value": {
-                    "$ref": "#/$defs/Common.AttributeValue",
-                    "description": "Attribute value"
-                  },
-                  "stability": {
-                    "type": "string",
-                    "enum": [
-                      "stable",
-                      "development",
-                      "alpha",
-                      "beta",
-                      "release_candidate",
-                      "deprecated",
-                      "removed",
-                      "unknown"
-                    ],
-                    "description": "What nami's state of the OpenTelemetry conventions says about this key. deprecated and removed keys are not valid any more; unknown keys are custom, misspelled or newer than that state."
-                  },
-                  "replaced_by": {
-                    "type": "string",
-                    "description": "The valid key to use instead, when this key is deprecated or removed and the conventions declare one successor."
-                  }
-                },
-                "description": "Key-value attribute pair following OTel conventions",
-                "additionalProperties": false
-              },
-              "description": "Span attributes"
-            },
-            "dropped_attributes_count": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 9007199254740991,
-              "description": "Dropped attributes count"
-            },
-            "events": {
-              "type": "array",
-              "items": {
-                "type": "object",
-                "required": [
-                  "name",
-                  "time_unix_nano"
-                ],
-                "properties": {
-                  "name": {
-                    "type": "string",
-                    "minLength": 1,
-                    "description": "Event name"
-                  },
-                  "time_unix_nano": {
-                    "type": "string",
-                    "description": "Event timestamp in nanoseconds since epoch",
-                    "pattern": "^(?:[0-9]{1}|(?:1[0-9]{1}|[2-8][0-9]{1}|9[0-9]{1})|(?:1[0-9]{2}|[2-8][0-9]{2}|9[0-9]{2})|(?:1[0-9]{3}|[2-8][0-9]{3}|9[0-9]{3})|(?:1[0-9]{4}|[2-8][0-9]{4}|9[0-9]{4})|(?:1[0-9]{5}|[2-8][0-9]{5}|9[0-9]{5})|(?:1[0-9]{6}|[2-8][0-9]{6}|9[0-9]{6})|(?:1[0-9]{7}|[2-8][0-9]{7}|9[0-9]{7})|(?:1[0-9]{8}|[2-8][0-9]{8}|9[0-9]{8})|(?:1[0-9]{9}|[2-8][0-9]{9}|9[0-9]{9})|(?:1[0-9]{10}|[2-8][0-9]{10}|9[0-9]{10})|(?:1[0-9]{11}|[2-8][0-9]{11}|9[0-9]{11})|(?:1[0-9]{12}|[2-8][0-9]{12}|9[0-9]{12})|(?:1[0-9]{13}|[2-8][0-9]{13}|9[0-9]{13})|(?:1[0-9]{14}|[2-8][0-9]{14}|9[0-9]{14})|(?:1[0-9]{15}|[2-8][0-9]{15}|9[0-9]{15})|(?:1[0-9]{16}|[2-8][0-9]{16}|9[0-9]{16})|(?:1[0-9]{17}|[2-8][0-9]{17}|9[0-9]{17})|(?:1[0-9]{18}|[2-8][0-9]{18}|9[0-9]{18})|1(?:0[0-9]{18}|[1-7][0-9]{18}|8(?:0[0-9]{17}|[1-3][0-9]{17}|4(?:0[0-9]{16}|[1-3][0-9]{16}|4(?:0[0-9]{15}|[1-5][0-9]{15}|6(?:0[0-9]{14}|[1-6][0-9]{14}|7(?:0[0-9]{13}|[1-3][0-9]{13}|4(?:0[0-9]{12}|[1-3][0-9]{12}|40(?:0[0-9]{10}|[1-6][0-9]{10}|7(?:0[0-9]{9}|[1-2][0-9]{9}|3(?:0[0-9]{8}|[1-6][0-9]{8}|70(?:0[0-9]{6}|[1-8][0-9]{6}|9(?:0[0-9]{5}|[1-4][0-9]{5}|5(?:0[0-9]{4}|[1-4][0-9]{4}|5(?:0[0-9]{3}|1(?:0[0-9]{2}|[1-5][0-9]{2}|6(?:0[0-9]{1}|1(?:0|[1-4]|5))))))))))))))))))$",
-                    "maxLength": 20
-                  },
-                  "attributes": {
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "required": [
-                        "key",
-                        "value"
-                      ],
-                      "properties": {
-                        "key": {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 256,
-                          "description": "Attribute key (dot-separated namespace)"
-                        },
-                        "value": {
-                          "$ref": "#/$defs/Common.AttributeValue",
-                          "description": "Attribute value"
-                        },
-                        "stability": {
-                          "type": "string",
-                          "enum": [
-                            "stable",
-                            "development",
-                            "alpha",
-                            "beta",
-                            "release_candidate",
-                            "deprecated",
-                            "removed",
-                            "unknown"
-                          ],
-                          "description": "What nami's state of the OpenTelemetry conventions says about this key. deprecated and removed keys are not valid any more; unknown keys are custom, misspelled or newer than that state."
-                        },
-                        "replaced_by": {
-                          "type": "string",
-                          "description": "The valid key to use instead, when this key is deprecated or removed and the conventions declare one successor."
-                        }
-                      },
-                      "description": "Key-value attribute pair following OTel conventions",
-                      "additionalProperties": false
-                    },
-                    "description": "Event attributes"
-                  },
-                  "dropped_attributes_count": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 9007199254740991,
-                    "description": "Dropped attributes count"
-                  }
-                },
-                "description": "Event occurring during a span's lifetime",
-                "additionalProperties": false
-              },
-              "description": "Span events (logs attached to span)"
-            },
-            "dropped_events_count": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 9007199254740991,
-              "description": "Dropped events count"
-            },
-            "links": {
-              "type": "array",
-              "items": {
-                "type": "object",
-                "required": [
-                  "trace_id",
-                  "span_id"
-                ],
-                "properties": {
-                  "trace_id": {
-                    "type": "string",
-                    "minLength": 32,
-                    "maxLength": 32,
-                    "pattern": "^[a-f0-9]{32}$",
-                    "description": "Linked trace ID",
-                    "examples": [
-                      "0af7651916cd43dd8448eb211c80319c"
-                    ]
-                  },
-                  "span_id": {
-                    "type": "string",
-                    "minLength": 16,
-                    "maxLength": 16,
-                    "pattern": "^[a-f0-9]{16}$",
-                    "description": "Linked span ID",
-                    "examples": [
-                      "b7ad6b7169203331"
-                    ]
-                  },
-                  "trace_state": {
-                    "type": "string",
-                    "description": "Trace state of the linked span",
-                    "examples": [
-                      "rojo=00f067aa0ba902b7,congo=t61rcWkgMzE"
-                    ]
-                  },
-                  "attributes": {
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "required": [
-                        "key",
-                        "value"
-                      ],
-                      "properties": {
-                        "key": {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 256,
-                          "description": "Attribute key (dot-separated namespace)"
-                        },
-                        "value": {
-                          "$ref": "#/$defs/Common.AttributeValue",
-                          "description": "Attribute value"
-                        },
-                        "stability": {
-                          "type": "string",
-                          "enum": [
-                            "stable",
-                            "development",
-                            "alpha",
-                            "beta",
-                            "release_candidate",
-                            "deprecated",
-                            "removed",
-                            "unknown"
-                          ],
-                          "description": "What nami's state of the OpenTelemetry conventions says about this key. deprecated and removed keys are not valid any more; unknown keys are custom, misspelled or newer than that state."
-                        },
-                        "replaced_by": {
-                          "type": "string",
-                          "description": "The valid key to use instead, when this key is deprecated or removed and the conventions declare one successor."
-                        }
-                      },
-                      "description": "Key-value attribute pair following OTel conventions",
-                      "additionalProperties": false
-                    },
-                    "description": "Link attributes"
-                  },
-                  "dropped_attributes_count": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 9007199254740991,
-                    "description": "Dropped attributes count"
-                  },
-                  "flags": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 4294967295,
-                    "description": "Link flags"
-                  }
-                },
-                "description": "Link to another span (e.g., batch processing)",
-                "additionalProperties": false
-              },
-              "description": "Links to other spans"
-            },
-            "omitted": {
-              "type": "object",
-              "properties": {
-                "attributes": {
-                  "type": "integer",
-                  "minimum": 0,
-                  "maximum": 9007199254740991,
-                  "description": "Generic non-negative counter"
-                },
-                "events": {
-                  "type": "integer",
-                  "minimum": 0,
-                  "maximum": 9007199254740991,
-                  "description": "Generic non-negative counter"
-                },
-                "links": {
-                  "type": "integer",
-                  "minimum": 0,
-                  "maximum": 9007199254740991,
-                  "description": "Generic non-negative counter"
-                },
-                "resource_attributes": {
-                  "type": "integer",
-                  "minimum": 0,
-                  "maximum": 9007199254740991,
-                  "description": "Generic non-negative counter"
-                },
-                "scope_attributes": {
-                  "type": "integer",
-                  "minimum": 0,
-                  "maximum": 9007199254740991,
-                  "description": "Generic non-negative counter"
-                }
-              },
-              "description": "How many entries this page leaves out of the span's lists to fit max_bytes; no other call returns them. Absent when nothing is left out.",
-              "additionalProperties": false
-            },
-            "dropped_links_count": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 9007199254740991,
-              "description": "Dropped links count"
-            },
-            "status": {
-              "type": "object",
-              "required": [
-                "code"
-              ],
-              "properties": {
-                "code": {
-                  "type": "number",
-                  "enum": [
-                    0,
-                    1,
-                    2
-                  ],
-                  "description": "Status code as its OTLP number: 0 unset, 1 ok, 2 error."
-                },
-                "message": {
-                  "type": "string",
-                  "description": "Status message (only for ERROR status)"
-                }
-              },
-              "description": "Span status",
-              "additionalProperties": false
-            },
-            "flags": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 4294967295,
-              "description": "Span flags"
-            },
-            "resource": {
-              "type": "object",
-              "required": [
-                "service_name"
-              ],
-              "properties": {
-                "service_name": {
-                  "type": "string",
-                  "description": "Service name used by the Collector's service queries."
-                },
-                "attributes": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "required": [
-                      "key",
-                      "value"
-                    ],
-                    "properties": {
-                      "key": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 256,
-                        "description": "Attribute key (dot-separated namespace)"
-                      },
-                      "value": {
-                        "$ref": "#/$defs/Common.AttributeValue",
-                        "description": "Attribute value"
-                      },
-                      "stability": {
-                        "type": "string",
-                        "enum": [
-                          "stable",
-                          "development",
-                          "alpha",
-                          "beta",
-                          "release_candidate",
-                          "deprecated",
-                          "removed",
-                          "unknown"
-                        ],
-                        "description": "What nami's state of the OpenTelemetry conventions says about this key. deprecated and removed keys are not valid any more; unknown keys are custom, misspelled or newer than that state."
-                      },
-                      "replaced_by": {
-                        "type": "string",
-                        "description": "The valid key to use instead, when this key is deprecated or removed and the conventions declare one successor."
-                      }
-                    },
-                    "description": "Key-value attribute pair following OTel conventions",
-                    "additionalProperties": false
-                  },
-                  "description": "Resource attributes, including service, deployment, host, cloud and process metadata."
-                },
-                "schema_url": {
-                  "type": "string",
-                  "description": "Resource schema URL supplied by the producer."
-                },
-                "dropped_attributes_count": {
-                  "type": "integer",
-                  "minimum": 0,
-                  "maximum": 9007199254740991,
-                  "description": "Number of resource attributes dropped by the producer."
-                },
-                "entity_refs": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "required": [
-                      "type",
-                      "id_keys"
-                    ],
-                    "properties": {
-                      "schema_url": {
-                        "type": "string",
-                        "description": "Schema URL applying to the entity and its referenced Resource attributes, when known."
-                      },
-                      "type": {
-                        "type": "string",
-                        "minLength": 1,
-                        "description": "Stable non-empty entity type, such as service or host."
-                      },
-                      "id_keys": {
-                        "type": "array",
-                        "items": {
-                          "type": "string",
-                          "minLength": 1,
-                          "description": "A non-empty Resource attribute key referenced by an OpenTelemetry entity."
-                        },
-                        "minItems": 1,
-                        "description": "Non-empty set of Resource attribute keys that identify the entity."
-                      },
-                      "description_keys": {
-                        "type": "array",
-                        "items": {
-                          "type": "string",
-                          "minLength": 1,
-                          "description": "A non-empty Resource attribute key referenced by an OpenTelemetry entity."
-                        },
-                        "description": "Resource attribute keys that describe but do not identify the entity."
-                      }
-                    },
-                    "description": "A reference to an OpenTelemetry entity described by attributes on the containing Resource.",
-                    "additionalProperties": false
-                  },
-                  "description": "Entities participating in this resource, keyed by its attributes."
-                }
-              },
-              "description": "Resource describing the entity that produced this span",
-              "additionalProperties": false
-            },
-            "instrumentation_scope": {
-              "type": "object",
-              "properties": {
-                "name": {
-                  "type": "string",
-                  "description": "Name of the instrumentation scope (library name)"
-                },
-                "version": {
-                  "type": "string",
-                  "description": "Version of the instrumentation scope"
-                },
-                "schema_url": {
-                  "type": "string",
-                  "description": "Scope schema URL supplied by the producer."
-                },
-                "attributes": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "required": [
-                      "key",
-                      "value"
-                    ],
-                    "properties": {
-                      "key": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 256,
-                        "description": "Attribute key (dot-separated namespace)"
-                      },
-                      "value": {
-                        "$ref": "#/$defs/Common.AttributeValue",
-                        "description": "Attribute value"
-                      },
-                      "stability": {
-                        "type": "string",
-                        "enum": [
-                          "stable",
-                          "development",
-                          "alpha",
-                          "beta",
-                          "release_candidate",
-                          "deprecated",
-                          "removed",
-                          "unknown"
-                        ],
-                        "description": "What nami's state of the OpenTelemetry conventions says about this key. deprecated and removed keys are not valid any more; unknown keys are custom, misspelled or newer than that state."
-                      },
-                      "replaced_by": {
-                        "type": "string",
-                        "description": "The valid key to use instead, when this key is deprecated or removed and the conventions declare one successor."
-                      }
-                    },
-                    "description": "Key-value attribute pair following OTel conventions",
-                    "additionalProperties": false
-                  },
-                  "description": "Additional attributes for the scope"
-                },
-                "dropped_attributes_count": {
-                  "type": "integer",
-                  "minimum": 0,
-                  "maximum": 9007199254740991,
-                  "description": "Dropped attributes count"
-                }
-              },
-              "description": "Instrumentation scope",
-              "additionalProperties": false
+              "description": "The service that sent it."
             }
           },
-          "description": "Root span of the trace, which is one of the spans as well. A page too small for this copy and a span shortens this copy first.",
+          "description": "The span the trace starts with. Its times, attributes and events stand with the other spans.",
           "additionalProperties": false
         },
         "span_count": {

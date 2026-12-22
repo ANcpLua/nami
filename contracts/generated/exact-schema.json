@@ -47,16 +47,6 @@
         "minimum": "0"
       }
     },
-    "OTel.Logs.LogRecord": {
-      "time_unix_nano": {
-        "kind": "uint64",
-        "minimum": "0"
-      },
-      "observed_time_unix_nano": {
-        "kind": "uint64",
-        "minimum": "0"
-      }
-    },
     "OTel.Metrics.MetricExemplar": {
       "time_unix_nano": {
         "kind": "uint64",

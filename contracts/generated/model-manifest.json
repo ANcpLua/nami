@@ -5636,10 +5636,28 @@
     "json": false,
     "properties": [
       {
+        "code": "scopeId",
+        "json": "scopeId",
+        "optional": false,
+        "nullable": false
+      },
+      {
         "code": "scopeAttributes",
         "json": "scopeAttributes",
         "optional": false,
-        "nullable": false
+        "nullable": true
+      },
+      {
+        "code": "omitted",
+        "json": "omitted",
+        "optional": false,
+        "nullable": true
+      },
+      {
+        "code": "droppedAttributesCount",
+        "json": "droppedAttributesCount",
+        "optional": false,
+        "nullable": true
       }
     ]
   },
@@ -5652,6 +5670,12 @@
     "json": false,
     "properties": [
       {
+        "code": "resourceId",
+        "json": "resourceId",
+        "optional": false,
+        "nullable": false
+      },
+      {
         "code": "serviceName",
         "json": "serviceName",
         "optional": false,
@@ -5661,7 +5685,25 @@
         "code": "attributes",
         "json": "attributes",
         "optional": false,
-        "nullable": false
+        "nullable": true
+      },
+      {
+        "code": "attributesOnEverySpan",
+        "json": "attributesOnEverySpan",
+        "optional": false,
+        "nullable": true
+      },
+      {
+        "code": "omitted",
+        "json": "omitted",
+        "optional": false,
+        "nullable": true
+      },
+      {
+        "code": "droppedAttributesCount",
+        "json": "droppedAttributesCount",
+        "optional": false,
+        "nullable": true
       },
       {
         "code": "entityRefs",
@@ -5683,7 +5725,13 @@
         "code": "attributes",
         "json": "attributes",
         "optional": false,
-        "nullable": false
+        "nullable": true
+      },
+      {
+        "code": "droppedAttributesCount",
+        "json": "droppedAttributesCount",
+        "optional": false,
+        "nullable": true
       }
     ]
   },
@@ -5699,7 +5747,13 @@
         "code": "attributes",
         "json": "attributes",
         "optional": false,
-        "nullable": false
+        "nullable": true
+      },
+      {
+        "code": "droppedAttributesCount",
+        "json": "droppedAttributesCount",
+        "optional": false,
+        "nullable": true
       }
     ]
   },
@@ -5712,6 +5766,18 @@
     "json": false,
     "properties": [
       {
+        "code": "resourceId",
+        "json": "resourceId",
+        "optional": false,
+        "nullable": false
+      },
+      {
+        "code": "scopeId",
+        "json": "scopeId",
+        "optional": false,
+        "nullable": true
+      },
+      {
         "code": "kind",
         "json": "kind",
         "optional": false,
@@ -5721,25 +5787,31 @@
         "code": "attributes",
         "json": "attributes",
         "optional": false,
-        "nullable": false
+        "nullable": true
+      },
+      {
+        "code": "droppedAttributesCount",
+        "json": "droppedAttributesCount",
+        "optional": false,
+        "nullable": true
+      },
+      {
+        "code": "droppedEventsCount",
+        "json": "droppedEventsCount",
+        "optional": false,
+        "nullable": true
+      },
+      {
+        "code": "droppedLinksCount",
+        "json": "droppedLinksCount",
+        "optional": false,
+        "nullable": true
       },
       {
         "code": "status",
         "json": "status",
         "optional": false,
         "nullable": false
-      },
-      {
-        "code": "resource",
-        "json": "resource",
-        "optional": false,
-        "nullable": false
-      },
-      {
-        "code": "instrumentationScope",
-        "json": "instrumentationScope",
-        "optional": false,
-        "nullable": true
       },
       {
         "code": "events",
@@ -5836,6 +5908,12 @@
       {
         "code": "context",
         "json": "context",
+        "optional": false,
+        "nullable": true
+      },
+      {
+        "code": "tables",
+        "json": "tables",
         "optional": false,
         "nullable": true
       }

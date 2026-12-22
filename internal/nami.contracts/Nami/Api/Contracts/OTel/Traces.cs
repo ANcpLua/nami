@@ -22,8 +22,11 @@ public sealed class Span
     public const uint FlagsMaximum = 4294967295;
     [JsonPropertyName("span_id")]
     public required string SpanId { get; init; }
-    [JsonPropertyName("trace_id")]
-    public required string TraceId { get; init; }
+    [JsonPropertyName("resource_id")]
+    public required string ResourceId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("scope_id")]
+    public string? ScopeId { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("parent_span_id")]
     public string? ParentSpanId { get; init; }
@@ -42,7 +45,7 @@ public sealed class Span
     public required ulong EndTimeUnixNano { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("attributes")]
-    public IReadOnlyList<Nami.Api.Contracts.Common.Attribute>? Attributes { get; init; }
+    public IReadOnlyDictionary<string, Nami.Api.Contracts.Common.AttributeValue?>? Attributes { get; init; }
     [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<long>))]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("dropped_attributes_count")]
@@ -70,11 +73,6 @@ public sealed class Span
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("flags")]
     public uint? Flags { get; init; }
-    [JsonPropertyName("resource")]
-    public required Nami.Api.Contracts.OTel.Resource.Resource Resource { get; init; }
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    [JsonPropertyName("instrumentation_scope")]
-    public Nami.Api.Contracts.Common.InstrumentationScope? InstrumentationScope { get; init; }
 }
 
 public sealed class SpanEvent
@@ -89,7 +87,7 @@ public sealed class SpanEvent
     public required ulong TimeUnixNano { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("attributes")]
-    public IReadOnlyList<Nami.Api.Contracts.Common.Attribute>? Attributes { get; init; }
+    public IReadOnlyDictionary<string, Nami.Api.Contracts.Common.AttributeValue?>? Attributes { get; init; }
     [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<long>))]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("dropped_attributes_count")]
@@ -111,7 +109,7 @@ public sealed class SpanLink
     public string? TraceState { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("attributes")]
-    public IReadOnlyList<Nami.Api.Contracts.Common.Attribute>? Attributes { get; init; }
+    public IReadOnlyDictionary<string, Nami.Api.Contracts.Common.AttributeValue?>? Attributes { get; init; }
     [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<long>))]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("dropped_attributes_count")]
@@ -130,10 +128,6 @@ public sealed class SpanOmission
     public const long EventsMaximum = 9007199254740991;
     public const long LinksMinimum = 0;
     public const long LinksMaximum = 9007199254740991;
-    public const long ResourceAttributesMinimum = 0;
-    public const long ResourceAttributesMaximum = 9007199254740991;
-    public const long ScopeAttributesMinimum = 0;
-    public const long ScopeAttributesMaximum = 9007199254740991;
     [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<long>))]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("attributes")]
@@ -146,14 +140,6 @@ public sealed class SpanOmission
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("links")]
     public long? Links { get; init; }
-    [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<long>))]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    [JsonPropertyName("resource_attributes")]
-    public long? ResourceAttributes { get; init; }
-    [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<long>))]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    [JsonPropertyName("scope_attributes")]
-    public long? ScopeAttributes { get; init; }
 }
 
 public sealed class SpanStatus
@@ -165,6 +151,99 @@ public sealed class SpanStatus
     public string? Message { get; init; }
 }
 
+public sealed class RootSpan
+{
+    [JsonPropertyName("span_id")]
+    public required string SpanId { get; init; }
+    [JsonPropertyName("name")]
+    public required string Name { get; init; }
+    [JsonPropertyName("service")]
+    public required string Service { get; init; }
+}
+
+public sealed class OutdatedKey
+{
+    [JsonPropertyName("key")]
+    public required string Key { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("replaced_by")]
+    public string? ReplacedBy { get; init; }
+}
+
+public sealed class ConventionStatus
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("deprecated")]
+    public IReadOnlyList<Nami.Api.Contracts.OTel.Traces.OutdatedKey>? Deprecated { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("removed")]
+    public IReadOnlyList<Nami.Api.Contracts.OTel.Traces.OutdatedKey>? Removed { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("unknown")]
+    public IReadOnlyList<string>? Unknown { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("development")]
+    public IReadOnlyList<string>? Development { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("alpha")]
+    public IReadOnlyList<string>? Alpha { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("beta")]
+    public IReadOnlyList<string>? Beta { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("release_candidate")]
+    public IReadOnlyList<string>? ReleaseCandidate { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("omitted")]
+    public Nami.Api.Contracts.OTel.Traces.ConventionStatusOmission? Omitted { get; init; }
+}
+
+public sealed class ConventionStatusOmission
+{
+    public const long DeprecatedMinimum = 0;
+    public const long DeprecatedMaximum = 9007199254740991;
+    public const long RemovedMinimum = 0;
+    public const long RemovedMaximum = 9007199254740991;
+    public const long UnknownMinimum = 0;
+    public const long UnknownMaximum = 9007199254740991;
+    public const long DevelopmentMinimum = 0;
+    public const long DevelopmentMaximum = 9007199254740991;
+    public const long AlphaMinimum = 0;
+    public const long AlphaMaximum = 9007199254740991;
+    public const long BetaMinimum = 0;
+    public const long BetaMaximum = 9007199254740991;
+    public const long ReleaseCandidateMinimum = 0;
+    public const long ReleaseCandidateMaximum = 9007199254740991;
+    [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<long>))]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("deprecated")]
+    public long? Deprecated { get; init; }
+    [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<long>))]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("removed")]
+    public long? Removed { get; init; }
+    [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<long>))]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("unknown")]
+    public long? Unknown { get; init; }
+    [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<long>))]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("development")]
+    public long? Development { get; init; }
+    [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<long>))]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("alpha")]
+    public long? Alpha { get; init; }
+    [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<long>))]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("beta")]
+    public long? Beta { get; init; }
+    [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<long>))]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("release_candidate")]
+    public long? ReleaseCandidate { get; init; }
+}
+
 public sealed class TraceSummary
 {
     public const ulong DurationNsMinimum = 0;
@@ -172,7 +251,7 @@ public sealed class TraceSummary
     public required string TraceId { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("root_span")]
-    public Nami.Api.Contracts.OTel.Traces.Span? RootSpan { get; init; }
+    public Nami.Api.Contracts.OTel.Traces.RootSpan? RootSpan { get; init; }
     [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<int>))]
     [JsonPropertyName("span_count")]
     public required int SpanCount { get; init; }
@@ -198,7 +277,7 @@ public sealed class Trace
     public required string TraceId { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("root_span")]
-    public Nami.Api.Contracts.OTel.Traces.Span? RootSpan { get; init; }
+    public Nami.Api.Contracts.OTel.Traces.RootSpan? RootSpan { get; init; }
     [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<int>))]
     [JsonPropertyName("span_count")]
     public required int SpanCount { get; init; }
@@ -213,6 +292,14 @@ public sealed class Trace
     public required IReadOnlyList<string> Services { get; init; }
     [JsonPropertyName("has_error")]
     public required bool HasError { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("convention_status")]
+    public Nami.Api.Contracts.OTel.Traces.ConventionStatus? ConventionStatus { get; init; }
+    [JsonPropertyName("resources")]
+    public required IReadOnlyList<Nami.Api.Contracts.OTel.Resource.Resource> Resources { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("scopes")]
+    public IReadOnlyList<Nami.Api.Contracts.Common.InstrumentationScope>? Scopes { get; init; }
     [JsonPropertyName("spans")]
     public required IReadOnlyList<Nami.Api.Contracts.OTel.Traces.Span> Spans { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

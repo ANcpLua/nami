@@ -51,14 +51,11 @@ public sealed class AnswerSizeTests(TestContext context)
 
         Assert.IsGreaterThan(1, pages.Count);
         var expected = Enumerable.Range(0, Commands).Select(static i => $"toolu_{i:D4}").ToArray();
-        foreach (var list in new[] { "commands", "tool_calls" })
-        {
-            Assert.AreSequenceEqual(expected,
-            [
-                .. pages.SelectMany(page => Rows(page.GetProperty("session"), list))
-                    .Select(static row => row.GetProperty("tool_use_id").GetString())
-            ]);
-        }
+        Assert.AreSequenceEqual(expected,
+        [
+            .. pages.SelectMany(static page => Rows(page.GetProperty("session"), "tool_calls"))
+                .Select(static row => row.GetProperty("tool_use_id").GetString())
+        ]);
 
         var revisions = Enumerable.Range(0, Commands / CommitEvery).Select(static i => Revision(i * CommitEvery)).ToArray();
         foreach (var (list, member) in new[] { ("commits", "revision"), ("test_claims", "commit") })
@@ -71,7 +68,7 @@ public sealed class AnswerSizeTests(TestContext context)
         }
 
         // An empty list would say that the session has none.
-        foreach (var list in new[] { "commits", "test_claims", "commands", "tool_calls" })
+        foreach (var list in new[] { "commits", "test_claims", "tool_calls" })
         {
             Assert.DoesNotContain(page => page.GetProperty("session").TryGetProperty(list, out var rows) &&
                                           rows.GetArrayLength() == 0, pages, list);
@@ -97,9 +94,9 @@ public sealed class AnswerSizeTests(TestContext context)
 
         var spans = pages.SelectMany(static page => Rows(page.GetProperty("trace"), "spans")).ToArray();
         Assert.HasCount(3, spans);
-        var values = spans[1].GetProperty("attributes").EnumerateArray()
-            .Where(static attribute => attribute.GetProperty("key").GetString()!.StartsWith("acme.part.", StringComparison.Ordinal))
-            .Select(static attribute => attribute.GetProperty("value").GetString()).ToArray();
+        var values = TraceAnswer.Map(spans[1], "attributes")
+            .Where(static attribute => attribute.Key.StartsWith("acme.part.", StringComparison.Ordinal))
+            .Select(static attribute => attribute.Value.GetString()).ToArray();
         Assert.HasCount(40, values);
         foreach (var value in values)
             Assert.EndsWith($"...[shortened in this answer: {Stored} bytes stored]", value);
@@ -107,30 +104,58 @@ public sealed class AnswerSizeTests(TestContext context)
     }
 
     /// <summary>
-    ///     A root span and a child of 25 KB each: the trace repeats the root span beside the rows, so a page has no room
-    ///     for both. The copy gives way, and both spans are answered whole as rows.
+    ///     Two spans of 25 KB each: a page has room for one of them, and both are answered whole, one page after the
+    ///     other. The root span is named beside the rows and not repeated there.
     /// </summary>
     [TestMethod]
-    public async Task TracesGet_ASpanThatFitsAPage_StaysWhole_AndTheRootSpansCopyGivesWay()
+    public async Task TracesGet_SpansThatFitAPageAlone_StayWhole()
     {
-        var pages = await TraceAsync(ToolReadInput.MaxBytesMaximum, middle => middle["attributes"] = Large(),
-            root => root["attributes"] = Large());
+        var pages = await TraceAsync(ToolReadInput.MaxBytesMaximum, middle => middle["attributes"] = Large("middle"),
+            root => root["attributes"] = Large("root"));
 
         var spans = pages.SelectMany(static page => Rows(page.GetProperty("trace"), "spans")).ToArray();
         Assert.HasCount(3, spans);
-        foreach (var span in spans)
+        Assert.IsGreaterThan(1, pages.Count);
+        foreach (var page in pages)
         {
-            Assert.IsFalse(span.TryGetProperty("omitted", out _));
-            Assert.DoesNotContain("in this answer", span.GetRawText());
+            Assert.DoesNotContain("in this answer", page.GetRawText());
+            Assert.DoesNotContain("omitted", page.GetRawText());
+            Assert.AreEqual("""{"span_id":"0000000000000001","name":"GET /orders","service":"checkout"}""",
+                page.GetProperty("trace").GetProperty("root_span").GetRawText());
         }
 
-        Assert.Contains(static page => page.GetProperty("trace").GetProperty("root_span").GetRawText()
-            .Contains("shortened in this answer", StringComparison.Ordinal), pages);
-
-        static JsonArray Large() =>
+        static JsonArray Large(string part) =>
         [
-            .. Enumerable.Range(0, 7).Select(static i => (JsonNode)OtlpData.Attribute($"acme.part.{i}", new string('a', 3_500)))
+            .. Enumerable.Range(0, 7).Select(i => (JsonNode)OtlpData.Attribute($"acme.{part}.{i}", new string('a', 3_500)))
         ];
+    }
+
+    /// <summary>
+    ///     A resource with more attributes than a page holds: as many as fit are answered beside the span, and the entry
+    ///     itself counts the rest.
+    /// </summary>
+    [TestMethod]
+    public async Task TracesGet_AResourceLargerThanAPage_IsShortenedAndCountsWhatIsMissing()
+    {
+        const int Sent = 400;
+        var query = new string('q', 1_000);
+        var pages = await TraceAsync(ToolReadInput.MaxBytesDefault,
+            middle => middle["attributes"] = new JsonArray(OtlpData.Attribute("db.query.text", query)), resources:
+        [
+            .. Enumerable.Range(0, Sent).Select(static i => OtlpData.Attribute($"acme.part.{i:D3}", new string('a', 400)))
+        ]);
+
+        var spans = pages.SelectMany(static page => Rows(page.GetProperty("trace"), "spans")).ToArray();
+        Assert.HasCount(3, spans);
+        Assert.AreEqual(query, TraceAnswer.Map(spans[1], "attributes")["db.query.text"].GetString(), "The resource gives way, not the span.");
+        foreach (var page in pages)
+        {
+            var resource = Assert.ContainsSingle(Rows(page.GetProperty("trace"), "resources").ToArray());
+            var kept = TraceAnswer.Map(resource, "attributes").Count;
+            Assert.IsGreaterThan(50, kept, "The page is used.");
+            // The resource also carries nami.project.id and service.name.
+            Assert.AreEqual(Sent + 2, kept + resource.GetProperty("omitted").GetProperty("attributes").GetInt32());
+        }
     }
 
     /// <summary>
@@ -164,7 +189,7 @@ public sealed class AnswerSizeTests(TestContext context)
     }
 
     /// <summary>
-    ///     Lists and maps as values, on the resource that every span repeats and on the span itself. A map is the sender's:
+    ///     Lists and maps as values, on the resource that every span points to and on the span itself. A map is the sender's:
     ///     one that looks like nami's own form of bytes is read as any other map.
     /// </summary>
     [TestMethod]
@@ -176,19 +201,21 @@ public sealed class AnswerSizeTests(TestContext context)
             {"key":"acme.map","value":{"kvlistValue":{"values":[{"key":"kind","value":{"stringValue":"bytes"}},{"key":"base64","value":{"boolValue":true}}]}}}
             """);
         var pages = await TraceAsync(ToolReadInput.MaxBytesMaximum, middle => middle["attributes"] = new JsonArray(map),
-            resource: new JsonObject
-            {
-                ["key"] = "process.command_args",
-                ["value"] = new JsonObject { ["arrayValue"] = new JsonObject { ["values"] = arguments } }
-            });
+            resources:
+            [
+                new JsonObject
+                {
+                    ["key"] = "process.command_args",
+                    ["value"] = new JsonObject { ["arrayValue"] = new JsonObject { ["values"] = arguments } }
+                }
+            ]);
 
         var spans = pages.SelectMany(static page => Rows(page.GetProperty("trace"), "spans")).ToArray();
         Assert.HasCount(3, spans);
-        foreach (var span in spans)
+        foreach (var trace in pages.Select(static page => page.GetProperty("trace")))
         {
-            var value = span.GetProperty("resource").GetProperty("attributes").EnumerateArray()
-                .Single(static attribute => attribute.GetProperty("key").GetString() == "process.command_args").GetProperty("value");
-            Assert.StartsWith("[value left out of this answer: ", value.GetString());
+            var resource = Assert.ContainsSingle(Rows(trace, "resources").ToArray());
+            Assert.StartsWith("[value left out of this answer: ", TraceAnswer.Map(resource, "attributes")["process.command_args"].GetString());
         }
 
         Assert.Contains("acme.map", spans[1].GetProperty("attributes").GetRawText());
@@ -222,7 +249,7 @@ public sealed class AnswerSizeTests(TestContext context)
 
     /// <summary>One trace of three spans; <paramref name="grow" /> makes the middle one large.</summary>
     private async Task<List<JsonElement>> TraceAsync(int maxBytes, Action<JsonObject> grow,
-        Action<JsonObject>? growRoot = null, JsonObject? resource = null)
+        Action<JsonObject>? growRoot = null, IReadOnlyList<JsonObject>? resources = null)
     {
         var clock = new FakeTimeProvider(TestData.s_now);
         await using var store = new DuckDbStore(":memory:", timeProvider: clock);
@@ -237,8 +264,8 @@ public sealed class AnswerSizeTests(TestContext context)
 
         grow(spans[1]!.AsObject());
         growRoot?.Invoke(spans[0]!.AsObject());
-        if (resource is not null)
-            payload["resourceSpans"]![0]!["resource"]!["attributes"]!.AsArray().Add((JsonNode)resource);
+        foreach (var attribute in resources ?? [])
+            payload["resourceSpans"]![0]!["resource"]!["attributes"]!.AsArray().Add((JsonNode)attribute);
         await StorageTestData.SeedTraces(store, payload.ToJsonString(), context.CancellationToken);
         clock.Advance(TimeSpan.FromSeconds(1));
         return await PagesAsync(store, "traces_get",

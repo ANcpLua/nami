@@ -101,8 +101,7 @@ public sealed class NativeConformanceTests(TestContext context)
             await response.Content.ReadAsStringAsync(context.CancellationToken));
         var result = Structured(await host.CallAsync("traces_get",
             "{\"trace_id\":\"00000000000000000000000000000001\"}", context.CancellationToken));
-        var references = result.GetProperty("trace").GetProperty("root_span").GetProperty("resource")
-            .GetProperty("entity_refs");
+        var references = result.GetProperty("trace").GetProperty("resources")[0].GetProperty("entity_refs");
         Assert.AreEqual(1, references.GetArrayLength());
         Assert.AreEqual("service", references[0].GetProperty("type").GetString());
         Assert.AreEqual("service.name", references[0].GetProperty("id_keys")[0].GetString());

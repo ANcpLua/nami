@@ -1,6 +1,6 @@
 # Start here: what nami is for, what works, what comes next
 
-As of 2026-12-22, after the bound on what one export comes to in the store (2026-12-22, under "What works"), after the tools were made ready for the Claude Directory (2026-12-22, under "What works"), after nami's own sign-in on `/mcp` (2026-12-22, under "What works"), after the build's NAMI diagnostics over OTLP for an application and the projects it references (Fork 4 B, 2026-12-21 and 2026-12-22, under "What works") and the MCP skill `nami-debug` (2026-12-21, under "What works"), and of 2026-12-18, after `Nami.Instrumentation` packaging and generator/runtime ABI versioning (step 2, now ABI `3`), real-app trials on `ANcpLua/Paperless` (`145b2c8` and `4b5befe`, step 3), and Step 1 Slice 1 through PR #86 (`b5183e7`: `instrumentation_status`, GenAI sessions with `telemetry_source`/`unobserved_fields`, `ILogger` + `UnhandledException` OTLP log export, `Microsoft.Agents.AI` `invoke_agent`, multi-root `root_count`, `session_id` GenAI pivoting, and live dogfooding fixes under Alexander's confirmed forks `1A`–`7A` in [specs/agent-tools.md](specs/agent-tools.md)). Written for the next agent, whichever model it is, so that nobody needs an old chat to go on. When you finish a step, change this file in the same pull request: a list that is wrong is worse than none.
+As of 2026-12-22, after the answers were made to cost fewer tokens (2026-12-22, under "What works"), after the bound on what one export comes to in the store (2026-12-22, under "What works"), after the tools were made ready for the Claude Directory (2026-12-22, under "What works"), after nami's own sign-in on `/mcp` (2026-12-22, under "What works"), after the build's NAMI diagnostics over OTLP for an application and the projects it references (Fork 4 B, 2026-12-21 and 2026-12-22, under "What works") and the MCP skill `nami-debug` (2026-12-21, under "What works"), and of 2026-12-18, after `Nami.Instrumentation` packaging and generator/runtime ABI versioning (step 2, now ABI `3`), real-app trials on `ANcpLua/Paperless` (`145b2c8` and `4b5befe`, step 3), and Step 1 Slice 1 through PR #86 (`b5183e7`: `instrumentation_status`, GenAI sessions with `telemetry_source`/`unobserved_fields`, `ILogger` + `UnhandledException` OTLP log export, `Microsoft.Agents.AI` `invoke_agent`, multi-root `root_count`, `session_id` GenAI pivoting, and live dogfooding fixes under Alexander's confirmed forks `1A`–`7A` in [specs/agent-tools.md](specs/agent-tools.md)). Written for the next agent, whichever model it is, so that nobody needs an old chat to go on. When you finish a step, change this file in the same pull request: a list that is wrong is worse than none.
 
 ## The whole goal: five points Alexander set on 2026-12-16
 
@@ -116,7 +116,7 @@ Alexander prefers a plain list of what works, what does not and what nobody has 
 - Session sources say what they cannot see (2026-12-17): every `sessions_search` row and `sessions_get` session
   carries `telemetry_source` (`claude_code_logs`, `genai_spans`, or `bare_logs` for other logs that carry only
   `session.id`, such as hook or test logs) and `unobserved_fields`, the fields nami does not observe for that source:
-  for `genai_spans` (such as `agy`) `effort`, `efforts`, `cost_usd_micros`, `commands`, `commits` and `test_claims`;
+  for `genai_spans` (such as `agy`) `effort`, `efforts`, `cost_usd_micros`, `command` (`commands` until 2026-12-22), `commits` and `test_claims`;
   for `bare_logs` every model, token, cost, effort and tool field. A `0` or an empty array there means "unobserved",
   not "none". The source describes the whole session, also when its Claude Code events or GenAI spans lie outside the
   window or behind a filter, so both tools name the same source. Bare `session.id` logs still appear without a
@@ -139,7 +139,7 @@ Alexander prefers a plain list of what works, what does not and what nobody has 
   - `conventions_check`: `Vanilla` 85 names (0 findings), `Blazor` 73 names (0 findings), `PaperlessREST` 51/63 names
     (1 deprecated metric `db.client.connection.max` → `db.client.connection.limit` from `Npgsql` `11.0.0`; 0 removed/unknown).
 - Phase 2 live dogfooding fixes, `UnhandledException` crash log, and live re-verification on `nami-mac` (`b5183e7`, measured 2026-12-18T20:58Z, snapshot `9360ac56`, `contract_revision: sha256:d3379c140ea241e4a6be05ae79ac8d8aab9d8e0349fc1cdb86f2566d15c6601e`):
-  - **PR #83 (`9d4b8c9`, Paket A, zero contract change):** `sessions_search` resolves `telemetry_source` against unfiltered snapshot watermarks for parity with `sessions_get` while marking all 15 service-filtered / `bare_logs` fields unobserved; historical `claude_code_logs` sessions without Bash `tool_parameters` list `["commands","commits","test_claims"]` in `unobserved_fields`; `sessions_get` and `traces_get` truncated headlines print `N of M tool_calls/spans (truncated)`; `not_found` errors name active `service`/`session_id`/`attributes` filters; empty-coverage `instrumentation_status` headlines advise widening `since` or dropping filters; and the `unobserved_fields` projection caveat checks the full returned page without firing falsely on all-observed non-zero rows.
+  - **PR #83 (`9d4b8c9`, Paket A, zero contract change):** `sessions_search` resolves `telemetry_source` against unfiltered snapshot watermarks for parity with `sessions_get` while marking all 15 service-filtered / `bare_logs` fields unobserved; historical `claude_code_logs` sessions without Bash `tool_parameters` list `["commands","commits","test_claims"]` (`command` since 2026-12-22) in `unobserved_fields`; `sessions_get` and `traces_get` truncated headlines print `N of M tool_calls/spans (truncated)`; `not_found` errors name active `service`/`session_id`/`attributes` filters; empty-coverage `instrumentation_status` headlines advise widening `since` or dropping filters; and the `unobserved_fields` projection caveat checks the full returned page without firing falsely on all-observed non-zero rows.
   - **PR #84 (`05cd92b`, `Nami.Instrumentation`):** `AppDomain.CurrentDomain.UnhandledException` emits a `LogLevel.Critical` OTLP `exception` log record (`EventId(0, "exception")`, with a type-only fallback if `Exception.Message`/`ToString()` throws) before `try/finally Flush()`, backed by crashing child-process and NativeAOT integration tests.
   - **PR #85 (`7f86133`) & PR #86 (`b5183e7`, contract + storage):** `SlowTrace` and `Trace` expose optional `root_count` when more than one parentless span shares a `trace_id` (MCP headlines print `root_count=N` and `multiple roots (N parentless spans share this trace_id);`, with `duration_ms`/`duration_ns` documented as the full-span envelope across all stored spans); top-level `session_id` matches JSON-string `gen_ai.conversation.id` across read tools while explicit `attributes: [{key: "session.id", ...}]` stays strictly exact-key.
   - Rebuilt local `com.ancplua.nami-mac` on `b5183e7` (with rotated `ingest-key` and `OTEL_LOG_TOOL_DETAILS=1` enabled in `~/.claude/settings.json`) and verified all 9 checks live (F1–F8 + PR #86 exact-key `attributes[{key:"session.id"}]`, 9/9 PASS).
@@ -220,13 +220,24 @@ Alexander prefers a plain list of what works, what does not and what nobody has 
   description says what the tool does and for which question; it names no other tool and tells the model nothing to do
   (`ToolDescriptionTests`). `max_bytes` ends at 49,152, because nami sends a result twice and chat takes about 150,000
   characters; measured with Claude Code `2.1.354`, which reads the structured content alone and moves more than 50,000
-  characters to a file. No row blocks the ones after it: `sessions_get` pages `commits`, `test_claims`, `commands` and
+  characters to a file. No row blocks the ones after it: `sessions_get` pages `commits`, `test_claims` and
   `tool_calls` (before, a session with 300 commands was refused at the default size), and a row larger than a page is
-  shortened, with the size in each cut value and `omitted` counting the entries of a span that were left out
+  shortened, with the size in each cut value and `omitted` counting the entries that were left out
   (`AnswerSizeTests`). An error carries no structured content any more, because MCP Inspector checked it against the
   output schema and showed the mismatch instead of the message; where the input schema refuses the value of an argument,
   the hint is the contract's description of it, and for an unknown argument the accepted ones are listed. All ten ran
   through MCP Inspector `2.20.0` with valid calls and typical mistakes.
+
+- An answer says once what its rows share (2026-12-22, goal 1; policy 5B of the directory asks for it). `traces_get` lists each
+  resource and scope once a page and spans point to them, attributes that all spans of a resource, two or more, carry
+  alike stand on the resource, and the keys that are not stable are listed once. The Claude Code capture's largest trace went from 45,588
+  to 13,925 tokens and from four pages to one, a trace of five services from 153,911 to 32,286. `sessions_get` no longer lists
+  Bash calls a second time under `commands`. What was measured, what the other tools cost and why they stayed as they are:
+  [directory-submission.md](directory-submission.md#what-an-answer-costs); `eng/scripts/answer_tokens.py` measures it again.
+  `TraceTablesTests` puts every span together again from the answer. This changed the shape of both results. A client has to
+  follow that read `resource`, `instrumentation_scope` or `trace_id` of a span, `attributes` as a list with `stability`,
+  attributes of `root_span`, `resource_attributes` or `scope_attributes` in `omitted`, or `commands` of a session. The same day, on one trace of 20,124 spans, the first page took about
+  390 ms instead of 860 and the engine held 1.1 GB instead of 2.2 (JIT build, one run of each).
 
 ## What does not work, or nobody has tried
 
@@ -237,8 +248,8 @@ Alexander prefers a plain list of what works, what does not and what nobody has 
   test project for the reviewers, and no try from Claude's chat. The table "The connector form, field by field" in
   [directory-submission.md](directory-submission.md#the-connector-form-field-by-field) says whose each item is. Not known: which of the
   two copies of a result Claude's chat reads.
-- A span with more than one page of attributes, events or links, those of its resource and scope included (about 48 KB
-  with its texts cut to 128 bytes), is answered with the entries that fit and the count of the rest; no tool returns the
+- A span with more than one page of attributes, events or links, together with its resource and scope (about 48 KB
+  with their texts cut to 128 bytes), is answered with the entries that fit and the count of the rest; no tool returns the
   rest. Stack traces that a logger wrote as log attributes are not returned by any tool either.
 - Claude Code `2.1.354` hands the model the structured content of a result and not the headline, so the headline's
   hints ("Next: …", "N of M (truncated)") reach only clients that read the texts, and errors.

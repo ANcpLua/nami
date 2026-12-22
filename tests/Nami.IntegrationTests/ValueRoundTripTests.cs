@@ -124,13 +124,11 @@ public sealed class ValueRoundTripTests(TestContext context)
             answer = result.Content.Clone();
         }
 
-        var attributes = Assert.ContainsSingle(answer.GetProperty("trace").GetProperty("spans").EnumerateArray().ToArray())
-            .GetProperty("attributes").EnumerateArray()
-            .ToDictionary(static attribute => attribute.GetProperty("key").GetString()!,
-                static attribute => attribute.TryGetProperty("value", out var value) ? value : default, StringComparer.Ordinal);
+        var trace = answer.GetProperty("trace");
+        var attributes = TraceAnswer.Attributes(trace, Assert.ContainsSingle(trace.GetProperty("spans").EnumerateArray().ToArray()));
         context.WriteLine(answer.GetRawText());
 
-        Assert.IsTrue(attributes["acme.empty"].ValueKind is JsonValueKind.Null or JsonValueKind.Undefined, "an empty value stays empty");
+        Assert.AreEqual(JsonValueKind.Null, attributes["acme.empty"].ValueKind, "an empty value stays empty");
         Assert.AreEqual("", attributes["acme.empty_string"].GetString());
         Assert.AreEqual("0", Integer(attributes["acme.zero"]));
         Assert.AreEqual(0, attributes["acme.empty_array"].GetArrayLength());

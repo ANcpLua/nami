@@ -64,6 +64,6 @@ internal static class SessionsGetTool
         }
 
         return new ToolRows("session", [detail], examined, SessionsSearchTool.ResolveSignals(window),
-            ContractFields.For<ProjectedSessionDetail>(), Single: true, PagedLists: ["commits", "test_claims", "commands", "tool_calls"]);
+            ContractFields.For<ProjectedSessionDetail>(), Single: true, PagedLists: ["commits", "test_claims", "tool_calls"]);
     }
 }

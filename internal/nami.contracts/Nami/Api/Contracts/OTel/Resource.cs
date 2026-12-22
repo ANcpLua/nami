@@ -12,11 +12,19 @@ public sealed class Resource
 {
     public const long DroppedAttributesCountMinimum = 0;
     public const long DroppedAttributesCountMaximum = 9007199254740991;
+    [JsonPropertyName("resource_id")]
+    public required string ResourceId { get; init; }
     [JsonPropertyName("service_name")]
     public required string ServiceName { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("attributes")]
-    public IReadOnlyList<Nami.Api.Contracts.Common.Attribute>? Attributes { get; init; }
+    public IReadOnlyDictionary<string, Nami.Api.Contracts.Common.AttributeValue?>? Attributes { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("attributes_on_every_span")]
+    public IReadOnlyDictionary<string, Nami.Api.Contracts.Common.AttributeValue?>? AttributesOnEverySpan { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("omitted")]
+    public Nami.Api.Contracts.OTel.Resource.ResourceOmission? Omitted { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("schema_url")]
     public string? SchemaUrl { get; init; }
@@ -27,4 +35,20 @@ public sealed class Resource
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("entity_refs")]
     public IReadOnlyList<Nami.Api.Contracts.Common.EntityRef>? EntityRefs { get; init; }
+}
+
+public sealed class ResourceOmission
+{
+    public const long AttributesMinimum = 0;
+    public const long AttributesMaximum = 9007199254740991;
+    public const long AttributesOnEverySpanMinimum = 0;
+    public const long AttributesOnEverySpanMaximum = 9007199254740991;
+    [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<long>))]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("attributes")]
+    public long? Attributes { get; init; }
+    [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<long>))]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("attributes_on_every_span")]
+    public long? AttributesOnEverySpan { get; init; }
 }

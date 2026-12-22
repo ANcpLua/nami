@@ -8,8 +8,7 @@ using Nami.Api.Contracts.Common;
 using Nami.Api.Contracts.Tools;
 using Nami.Collector.Storage;
 using Nami.SemanticConventions;
-using Attribute = Nami.Api.Contracts.Common.Attribute;
-using Trace = Nami.Api.Contracts.OTel.Traces.Trace;
+using Resource = Nami.Api.Contracts.OTel.Resource.Resource;
 
 namespace Nami.Tools;
 
@@ -410,10 +409,10 @@ internal static class TracesGetTool
         var root = ToolValues.FindRootSpan(spans);
         var start = spans.Min(static s => s.StartTimeUnixNano);
         var end = spans.Max(static s => s.EndTimeUnixNano);
-        var result = ToolValues.Json(new Trace
+        var result = ToolValues.Json(new ProjectedTrace
         {
             TraceId = traceId,
-            RootSpan = ToolValues.SpanModel(root),
+            RootSpan = new RootSpan { SpanId = root.SpanId, Name = root.Name, Service = root.ServiceName ?? "unknown" },
             SpanCount = spans.Count,
             DurationNs = ToolValues.Elapsed(start, end),
             StartTime = ToolDispatcher.Timestamp(start),
@@ -421,12 +420,13 @@ internal static class TracesGetTool
             Services = [.. spans.Select(static span => span.ServiceName ?? "unknown").Distinct(StringComparer.Ordinal)
                 .Order(StringComparer.Ordinal)],
             HasError = spans.Any(static span => span.StatusCode == 2),
-            Spans = [.. spans.Select(ToolValues.SpanModel)],
             RootMissing = ToolValues.RootMissing(spans, root) ? true : null,
             RootCount = ToolValues.RootCount(spans) is > 1 and var rootCount ? rootCount : null
         });
+        var (tables, rows) = TraceTables.Of(spans);
+        result[TraceTables.Spans] = rows;
         return new ToolRows("trace", [result], spans.Count, ["traces"],
-            ContractFields.For<ProjectedTrace>(), Single: true, PagedLists: ["spans"]);
+            ContractFields.For<ProjectedTrace>(), Single: true, PagedLists: [TraceTables.Spans], Tables: tables);
     }
 }
 
@@ -529,50 +529,76 @@ internal static class ToolValues
         };
     }
 
-    private static IReadOnlyList<Attribute> AttributeModels(string? json)
+    // null for none: an answer leaves an empty map out.
+    private static OrderedDictionary<string, AttributeValue?>? AttributeMap(string? json, string? serviceName = null)
     {
-        return [.. StoredAttributeJson.Attributes(json).Select(static attribute =>
+        var map = new OrderedDictionary<string, AttributeValue?>(StringComparer.Ordinal);
+        foreach (var (key, value) in StoredAttributeJson.Attributes(json))
         {
-            var convention = Conventions.Attribute(attribute.Key);
-            return new Attribute
-            {
-                Key = attribute.Key,
-                Value = attribute.Value,
-                Stability = StabilityOf(convention),
-                ReplacedBy = convention?.ReplacedBy
-            };
-        })];
+            // Ingest copies the resource's service.name into the attributes of its spans; the resource says it already.
+            if (serviceName is not null && key == CollectorSemanticAttributeCatalog.ServiceName && Text(value) == serviceName)
+                continue;
+            map[key] = value;
+        }
+
+        return map.Count == 0 ? null : map;
     }
 
-    // Judged when the answer is made, by the conventions this build carries: what a row recorded at ingest would keep
-    // the verdict of the build that stored it.
-    private static string StabilityOf(ConventionName? attribute) =>
-        attribute is null ? "unknown" : attribute.IsCurrent ? attribute.Stability! : attribute.Status;
+    private static long? Dropped(uint? count) => count is > 0 ? count : null;
 
-    internal static Span SpanModel(SpanStorageRow span)
-    {
-        return ModelMappings.ToModel(span, new SpanApiValues
+    internal static Resource ResourceModel(SpanStorageRow span, string id) =>
+        ModelMappings.ToModel(span, new ResourceApiValues
         {
+            ResourceId = id,
+            ServiceName = span.ServiceName ?? "unknown",
+            Attributes = AttributeMap(span.ResourceJson),
+            AttributesOnEverySpan = null,
+            Omitted = null,
+            DroppedAttributesCount = Dropped(span.ResourceDroppedAttributesCount),
+            EntityRefs = span.ResourceEntityRefsJson is { } json
+                ? JsonSerializer.Deserialize(json, StorageJsonSerializerContext.Default.StoredResourceEntityRefList)
+                    ?.Select(static value => ModelMappings.ToModel(value)).ToArray()
+                : null
+        });
+
+    /// <summary>The scope a span names; null when the sender said nothing about it.</summary>
+    internal static InstrumentationScope? ScopeModel(SpanStorageRow span, string id)
+    {
+        var scope = ModelMappings.ToModel(span, new ScopeApiValues
+        {
+            ScopeId = id,
+            ScopeAttributes = AttributeMap(span.ScopeAttributesJson),
+            Omitted = null,
+            DroppedAttributesCount = Dropped(span.ScopeDroppedAttributesCount)
+        });
+        return scope is { ScopeName: null, ScopeVersion: null, SchemaUrl: null, ScopeAttributes: null, DroppedAttributesCount: null }
+            ? null
+            : scope;
+    }
+
+    internal static Span SpanModel(SpanStorageRow span, string resourceId, string? scopeId) =>
+        ModelMappings.ToModel(span, new SpanApiValues
+        {
+            ResourceId = resourceId,
+            ScopeId = scopeId,
             Kind = (SpanKind)span.Kind,
-            Attributes = AttributeModels(span.AttributesJson),
+            Attributes = AttributeMap(span.AttributesJson, span.ServiceName),
+            DroppedAttributesCount = Dropped(span.DroppedAttributesCount),
+            DroppedEventsCount = Dropped(span.DroppedEventsCount),
+            DroppedLinksCount = Dropped(span.DroppedLinksCount),
             Status = new SpanStatus { Code = (SpanStatusCode)span.StatusCode, Message = span.StatusMessage },
-            Resource = ModelMappings.ToModel(span, new ResourceApiValues
-            {
-                ServiceName = span.ServiceName ?? "unknown",
-                Attributes = AttributeModels(span.ResourceJson),
-                EntityRefs = span.ResourceEntityRefsJson is { } json
-                    ? JsonSerializer.Deserialize(json, StorageJsonSerializerContext.Default.StoredResourceEntityRefList)
-                        ?.Select(static value => ModelMappings.ToModel(value)).ToArray()
-                    : null
-            }),
-            InstrumentationScope = span.ScopeName is not null || span.ScopeVersion is not null || span.ScopeAttributesJson is not null
-                ? ModelMappings.ToModel(span, new ScopeApiValues { ScopeAttributes = AttributeModels(span.ScopeAttributesJson) })
-                : null,
             Events = SpanChildStorage.DeserializeEvents(span.EventsJson)?.Select(static value =>
-                ModelMappings.ToModel(value, new EventApiValues { Attributes = AttributeModels(value.AttributesJson) })).ToArray(),
+                ModelMappings.ToModel(value, new EventApiValues
+                {
+                    Attributes = AttributeMap(value.AttributesJson),
+                    DroppedAttributesCount = Dropped(value.DroppedAttributesCount)
+                })).ToArray(),
             Links = SpanChildStorage.DeserializeLinks(span.LinksJson)?.Select(static value =>
-                ModelMappings.ToModel(value, new LinkApiValues { Attributes = AttributeModels(value.AttributesJson) })).ToArray(),
+                ModelMappings.ToModel(value, new LinkApiValues
+                {
+                    Attributes = AttributeMap(value.AttributesJson),
+                    DroppedAttributesCount = Dropped(value.DroppedAttributesCount)
+                })).ToArray(),
             Omitted = null
         });
-    }
 }

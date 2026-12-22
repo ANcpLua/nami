@@ -48,10 +48,9 @@ public sealed class StoredValueToolTests(TestContext context)
             new JsonObject { ["trace_id"] = 1.ToString("x32", CultureInfo.InvariantCulture) });
 
         var span = Assert.ContainsSingle(trace.GetProperty("trace").GetProperty("spans").EnumerateArray().ToArray());
-        var attribute = Assert.ContainsSingle(span.GetProperty("attributes").EnumerateArray()
-            .Where(static a => a.GetProperty("key").GetString() == "gen_ai.usage.input_tokens").ToArray());
-        Assert.AreEqual("int", attribute.GetProperty("value").GetProperty("kind").GetString());
-        Assert.AreEqual("42", attribute.GetProperty("value").GetProperty("value").GetString());
+        var value = TraceAnswer.Attributes(trace.GetProperty("trace"), span)["gen_ai.usage.input_tokens"];
+        Assert.AreEqual("int", value.GetProperty("kind").GetString());
+        Assert.AreEqual("42", value.GetProperty("value").GetString());
     }
 
     [TestMethod]

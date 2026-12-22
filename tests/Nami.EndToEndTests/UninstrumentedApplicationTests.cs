@@ -120,7 +120,8 @@ public sealed class UninstrumentedApplicationTests(TestContext context)
                 // The tool server is a second process that exports when it ends; ask until its span has arrived.
                 var trace = await ReadTraceAsync(nami, traceIds[0], "tools/call get_forecast", cancellationToken);
                 var spans = trace.GetProperty("spans").EnumerateArray().ToArray();
-                var listing = string.Join('\n', spans.Select(static span => $"{Scope(span)} | {Name(span)} | parent {Parent(span)}"));
+                string? Scope(JsonElement span) => TraceAnswer.Scope(trace, span)?.GetProperty("name").GetString();
+                var listing = string.Join('\n', spans.Select(span => $"{Scope(span)} | {Name(span)} | parent {Parent(span)}"));
                 Assert.AreSequenceEqual(s_application,
                     trace.GetProperty("services").EnumerateArray().Select(static service => service.GetString()).ToArray(), listing);
                 var root = spans.Single(static span => Parent(span) is null);
@@ -129,7 +130,7 @@ public sealed class UninstrumentedApplicationTests(TestContext context)
                 var chats = spans.Where(static span => Name(span) == "chat local-model").ToArray();
                 Assert.HasCount(2, chats, listing);
                 Assert.IsTrue(chats.All(chat => Scope(chat) == Model && Parent(chat) == Id(root)), listing);
-                var requests = spans.Where(static span => Scope(span) == "System.Net.Http").ToArray();
+                var requests = spans.Where(span => Scope(span) == "System.Net.Http").ToArray();
                 Assert.HasCount(2, requests, listing);
                 Assert.IsTrue(requests.All(request => chats.Any(chat => Id(chat) == Parent(request))), listing);
                 // The tool: executed for the model, called over MCP, answered by the server process.
@@ -137,15 +138,12 @@ public sealed class UninstrumentedApplicationTests(TestContext context)
                 Assert.AreEqual(Model, Scope(tool), listing);
                 Assert.AreEqual(Id(root), Parent(tool), listing);
                 // The MCP client adds its attributes to that span and opens none of its own.
-                Assert.Contains(static attribute =>
-                    attribute.GetProperty("key").GetString() == "mcp.method.name" &&
-                    attribute.GetProperty("value").GetString() == "tools/call",
-                    tool.GetProperty("attributes").EnumerateArray(), listing);
+                Assert.AreEqual("tools/call", TraceAnswer.Attributes(trace, tool)["mcp.method.name"].GetString(), listing);
                 var served = spans.Single(static span => Name(span) == "tools/call get_forecast");
                 Assert.AreEqual("Experimental.ModelContextProtocol", Scope(served), listing);
                 Assert.AreEqual(Id(tool), Parent(served), listing);
                 // nami listens and exports; no span is its own.
-                Assert.DoesNotContain(static span => Scope(span)!.StartsWith("Nami", StringComparison.OrdinalIgnoreCase), spans, listing);
+                Assert.DoesNotContain(span => Scope(span)!.StartsWith("Nami", StringComparison.OrdinalIgnoreCase), spans, listing);
             }
             finally
             {
@@ -182,8 +180,6 @@ public sealed class UninstrumentedApplicationTests(TestContext context)
     private static string? Name(JsonElement span) => span.GetProperty("name").GetString();
 
     private static string? Id(JsonElement span) => span.GetProperty("span_id").GetString();
-
-    private static string? Scope(JsonElement span) => span.GetProperty("instrumentation_scope").GetProperty("name").GetString();
 
     private static string? Parent(JsonElement span) =>
         span.TryGetProperty("parent_span_id", out var parent) && parent.ValueKind == JsonValueKind.String ? parent.GetString() : null;

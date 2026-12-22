@@ -88,10 +88,9 @@ public sealed class CutJsonTests(TestContext context)
         var answer = await new NamiToolService(store).InvokeAsync("traces_get", input.RootElement,
             ProjectScope.DefaultProjectId, context.CancellationToken);
         Assert.IsFalse(answer.IsError, answer.Content.GetRawText());
-        var value = Assert.ContainsSingle(Assert.ContainsSingle(answer.Content.GetProperty("trace").GetProperty("spans").EnumerateArray().ToArray())
-                .GetProperty("attributes").EnumerateArray()
-                .Where(static attribute => attribute.GetProperty("key").GetString() == "tool_parameters").ToArray())
-            .GetProperty("value").GetString();
+        var trace = answer.Content.GetProperty("trace");
+        var value = TraceAnswer.Attributes(trace, Assert.ContainsSingle(trace.GetProperty("spans").EnumerateArray().ToArray()))["tool_parameters"]
+            .GetString();
         Assert.StartsWith(sent[..1024], value, "the answer carries the raw text");
         Assert.EndsWith("...[shortened in this answer: 262144 bytes stored]", value, "and says that it is not all of it");
     }

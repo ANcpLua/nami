@@ -196,27 +196,6 @@ model Attribute {
 
   @doc("Attribute value")
   value: AttributeValue;
-
-  @doc("What nami's state of the OpenTelemetry conventions says about this key. deprecated and removed keys are not valid any more; unknown keys are custom, misspelled or newer than that state.")
-  stability?:
-    | "stable"
-    | "development"
-    | "alpha"
-    | "beta"
-    | "release_candidate"
-    | "deprecated"
-    | "removed"
-    | "unknown";
-
-  @doc("The valid key to use instead, when this key is deprecated or removed and the conventions declare one successor.")
-  @encodedName("application/json", "replaced_by")
-  replacedBy?: string;
-}
-
-@doc("Collection of attributes")
-model Attributes {
-  @doc("List of key-value attributes")
-  items: Attribute[];
 }
 
 @doc("A non-empty Resource attribute key referenced by an OpenTelemetry entity.")
@@ -249,6 +228,10 @@ model EntityRef {
 
 @doc("Instrumentation scope identifying the library/component emitting telemetry")
 model InstrumentationScope {
+  @doc("The name by which the spans of the answer point here, such as s1.")
+  @encodedName("application/json", "scope_id")
+  scopeId: string;
+
   @doc("Name of the instrumentation scope (library name)")
   @encodedName("application/json", "name")
   scopeName?: string;
@@ -261,11 +244,19 @@ model InstrumentationScope {
   @encodedName("application/json", "schema_url")
   schemaUrl?: string;
 
-  @doc("Additional attributes for the scope")
+  @doc("Attributes of the scope by key. Absent when there are none.")
   @encodedName("application/json", "attributes")
-  scopeAttributes?: Attribute[];
+  scopeAttributes?: Record<AttributeValue>;
 
-  @doc("Dropped attributes count")
+  @doc("How many entries this page leaves out of attributes to fit max_bytes. Another page or a larger max_bytes can carry more of them. Absent when nothing is left out.")
+  omitted?: ScopeOmission;
+
+  @doc("How many attributes were dropped before nami stored the scope. Absent when none.")
   @encodedName("application/json", "dropped_attributes_count")
   droppedAttributesCount?: Count;
+}
+
+@doc("How many entries of a scope's attributes a page leaves out. The first entries stay.")
+model ScopeOmission {
+  attributes?: Count;
 }

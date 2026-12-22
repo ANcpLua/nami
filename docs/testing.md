@@ -501,7 +501,20 @@ python3 eng/scripts/tool_latency.py --publish ../other-checkout/artifacts/publis
 python3 eng/scripts/tool_latency.py --compare latency.jsonl
 ```
 
-Its first version found on 2026-12-14 that the first export after a tool call copied the whole project into
+[`answer_tokens.py`](../eng/scripts/answer_tokens.py) measures what the answers cost the model that reads them. It starts
+nami with an empty store, sends the signed-in Claude Code capture, a built trace of five services with logs and metrics,
+and a session of 120 Bash commands, calls every tool (with `since` wide enough for that data, all else at its default), reads
+all pages and prints pages, rows, bytes and tokens. For a trace it says which members take the space. Tokens come from Anthropic's token counting endpoint, which generates
+nothing; without `ANTHROPIC_API_KEY` it prints bytes. The numbers of 2026-12-22 are in
+[directory-submission.md](directory-submission.md#what-an-answer-costs). It needs no native publish, only the MCP server's packages and an ordinary build of the engine:
+
+```bash
+(cd src/nami.mcp && bun install --frozen-lockfile)
+dotnet build src/nami/nami.csproj -c Release
+python3 eng/scripts/answer_tokens.py --engine artifacts/bin/nami/release/nami
+```
+
+The first version of `tool_latency.py` found on 2026-12-14 that the first export after a tool call copied the whole project into
 the snapshot, and checked on 2026-12-15 what e00d5bd changed (`VersionedTable.cs`). Two interleaved rounds
 that night, the engine of f4af8a8 against that of a139931, spans only, smallest value of each, at 20,000,
 60,000 and 120,000 spans:

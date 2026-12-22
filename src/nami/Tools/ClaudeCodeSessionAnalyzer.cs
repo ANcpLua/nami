@@ -678,13 +678,13 @@ internal static class ClaudeCodeSessionAnalyzer
     // with session.id carry only the session's existence and its time range.
     private static readonly SessionUnobservedField[] ToolDetailUnobserved =
     [
-        SessionUnobservedField.Commands, SessionUnobservedField.Commits, SessionUnobservedField.TestClaims
+        SessionUnobservedField.Command, SessionUnobservedField.Commits, SessionUnobservedField.TestClaims
     ];
 
     private static readonly SessionUnobservedField[] GenAiSpanUnobserved =
     [
         SessionUnobservedField.Effort, SessionUnobservedField.Efforts, SessionUnobservedField.CostUsdMicros,
-        SessionUnobservedField.Commands, SessionUnobservedField.Commits, SessionUnobservedField.TestClaims
+        SessionUnobservedField.Command, SessionUnobservedField.Commits, SessionUnobservedField.TestClaims
     ];
 
     private static readonly SessionUnobservedField[] BareLogUnobserved =
@@ -693,7 +693,7 @@ internal static class ClaudeCodeSessionAnalyzer
         SessionUnobservedField.Efforts, SessionUnobservedField.InputTokens, SessionUnobservedField.OutputTokens,
         SessionUnobservedField.CacheReadTokens, SessionUnobservedField.CacheCreationTokens,
         SessionUnobservedField.CostUsdMicros, SessionUnobservedField.ToolCallCount,
-        SessionUnobservedField.ToolFailureCount, SessionUnobservedField.ToolCalls, SessionUnobservedField.Commands,
+        SessionUnobservedField.ToolFailureCount, SessionUnobservedField.ToolCalls, SessionUnobservedField.Command,
         SessionUnobservedField.Commits, SessionUnobservedField.TestClaims
     ];
 
@@ -963,7 +963,7 @@ internal static class ClaudeCodeSessionAnalyzer
             if (!isBash)
                 parameters = ParseToolParameters(rawParameters);
             var bashCommand = isBash ? parameters.FullCommand : null;
-            var runInBackground = isBash && IsBackgroundToolInput(GetString(attrs, "tool_input"));
+            var runInBackground = IsBackgroundToolInput(GetString(attrs, "tool_input"));
 
             var explicitRevision = NormalizeCommitSha(GetString(attrs, "vcs.ref.head.revision"))
                                    ?? NormalizeCommitSha(GetResourceAttribute(log.ResourceJson, "vcs.ref.head.revision"))
@@ -1030,7 +1030,6 @@ internal static class ClaudeCodeSessionAnalyzer
                 right.TimeUnixNano, right.HasSequence, right.Sequence, right.LogId));
 
             var toolCalls = new List<SessionToolCall>(_toolResults.Count);
-            var commands = new List<SessionCommand>();
             var commits = new List<SessionCommit>();
             var observedCommits = new List<SessionClaimCheck.ObservedCommit>();
             var ownGateRuns = new List<SessionClaimCheck.ObservedGateRun>();
@@ -1044,6 +1043,7 @@ internal static class ClaudeCodeSessionAnalyzer
                     ToolUseId = item.ToolUseId,
                     ToolName = item.ToolName,
                     Command = item.Command,
+                    RunInBackground = item.RunInBackground ? true : null,
                     Success = item.Success,
                     ErrorType = item.ErrorType,
                     DurationMs = item.DurationMs,
@@ -1052,23 +1052,6 @@ internal static class ClaudeCodeSessionAnalyzer
                     TraceId = item.TraceId,
                     SpanId = item.SpanId
                 });
-
-                if (item.Command is not null)
-                {
-                    commands.Add(new SessionCommand
-                    {
-                        Command = item.Command,
-                        Success = item.Success,
-                        ToolUseId = item.ToolUseId,
-                        ErrorType = item.ErrorType,
-                        DurationMs = item.DurationMs,
-                        FinishedAt = finishedAt,
-                        RunInBackground = item.RunInBackground ? true : null,
-                        SubagentId = item.SubagentId,
-                        TraceId = item.TraceId,
-                        SpanId = item.SpanId
-                    });
-                }
 
                 if (item.IsCommit && item.ExplicitRevision is { } revision)
                 {
@@ -1125,7 +1108,6 @@ internal static class ClaudeCodeSessionAnalyzer
                 FirstSeen = summary.FirstSeen,
                 LastSeen = summary.LastSeen,
                 ToolCalls = toolCalls,
-                Commands = commands,
                 Commits = commits,
                 TestClaims = SessionClaimCheck.Evaluate(SessionId, observedCommits, ownGateRuns, externalRuns)
             };

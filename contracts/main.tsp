@@ -8,7 +8,6 @@ import "./common/telemetry-query.tsp";
 import "./otel/enums.tsp";
 import "./otel/resource.tsp";
 import "./otel/span.tsp";
-import "./otel/logs.tsp";
 import "./models/metric-points.tsp";
 import "./models/health.tsp";
 import "./models/tools.tsp";
