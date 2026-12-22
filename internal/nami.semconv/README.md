@@ -19,7 +19,7 @@ misrepresented as stable.
 
 Per-namespace constant classes (for example `HttpAttributes`, `GenAiAttributes`, `NamiAttributes`)
 include enum-value classes. `Metrics.All` and `Spans.All` expose typed definitions, alongside
-named constants such as `Metrics.HttpServerRequestDuration.Name` and `Spans.HttpServer.Kind`.
+named constants such as `Metrics.HttpServerRequestDuration.Name` and `Spans.HttpServerRequest.Kind`.
 `Spans` includes refinements such as the four database-specific SQL shapes.
 
 The constant of a deprecated attribute key, the value class of a deprecated enum attribute and the
