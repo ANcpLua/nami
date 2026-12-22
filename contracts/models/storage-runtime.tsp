@@ -6,10 +6,7 @@ namespace Nami.Models.Storage.Runtime;
 model ArrivingResource {
   projectId: string;
   serviceName: string | null;
-  attributesJson: string | null;
-  recordAttributesJson?: string;
-  scopeAttributesJson?: string;
-  renames?: Nami.Models.Ingestion.AttributeRename[];
+  resourceJson: string | null;
 }
 
 @csharpForm("internal readonly record struct")

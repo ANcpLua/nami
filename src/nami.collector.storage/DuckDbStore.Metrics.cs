@@ -55,12 +55,10 @@ internal sealed partial class DuckDbStore
                 arriving.TryAdd(new MetricObservationKey(row.ProjectId, row.SeriesId, row.TimeUnixNano), row);
             RefreshMetricProjections(con, tx, [.. arriving.Keys], arriving, token);
 
-            var recordedKeys = RecordIngestion(con, tx, "metrics", version.Sequence,
-                series.Select(static row => new ArrivingResource(row.ProjectId, row.ServiceName,
-                    row.ResourceJson, row.AttributesJson, row.ScopeAttributesJson, row.AttributeRenames)), token);
+            RecordIngestion(con, tx, "metrics", version.Sequence,
+                series.Select(static row => new ArrivingResource(row.ProjectId, row.ServiceName, row.ResourceJson)), token);
             await tx.CommitAsync(token).ConfigureAwait(false);
             CommitWrite(version, kept);
-            CommitRecordedStabilityKeys(recordedKeys);
         }, ct).ConfigureAwait(false);
     }
 

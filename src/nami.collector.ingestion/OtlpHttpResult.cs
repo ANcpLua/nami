@@ -98,6 +98,12 @@ internal sealed class OtlpPayloadTooLargeException(string? message, Exception? i
         new(string.Create(CultureInfo.InvariantCulture, $"OTLP request holds more than {limit} records."), null,
             TooManyMessagesHttpStatus);
 
+    /// <summary>The request comes to more bytes in the store than a request may (<see cref="OtlpStoredSize" />).</summary>
+    public static OtlpPayloadTooLargeException TooMuchToStore(int limit) =>
+        new(string.Create(CultureInfo.InvariantCulture,
+                $"OTLP request would store more than {limit} bytes: every record is stored with its resource and its scope. Send fewer records at once or a smaller resource."),
+            null, TooManyMessagesHttpStatus);
+
     /// <summary>The request holds more scalar elements (repeated scalars; over JSON every scalar value) than a request may hold.</summary>
     public static OtlpPayloadTooLargeException TooManyElements(int limit) =>
         new(string.Create(CultureInfo.InvariantCulture, $"OTLP request holds more than {limit} scalar elements."), null,

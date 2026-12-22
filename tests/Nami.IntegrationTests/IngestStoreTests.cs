@@ -8,6 +8,7 @@ using Nami.Collector.Ingestion;
 using Nami.Collector.Storage;
 using Nami.SemanticConventions;
 using Nami.Tests.Infrastructure;
+using Nami.Tools;
 using OpenTelemetry.Proto.Common.V1;
 
 namespace Nami.IntegrationTests;
@@ -104,9 +105,18 @@ public sealed class IngestStoreTests(TestContext context)
         Assert.AreEqual("POST", attrs.RootElement.GetProperty("http.method").GetString());
         Assert.IsFalse(attrs.RootElement.TryGetProperty("http.request.method", out _), "ingest writes no successor");
         Assert.IsEmpty(snapshot.AttributeDiscoveries, "ingest renames nothing, so it records no rename");
-        var mark = Assert.ContainsSingle(snapshot.AttributeStabilities
-            .Where(static a => a.AttributeKey == "http.method").ToArray());
-        Assert.AreEqual("deprecated", mark.Stability, "the catalog says what the stored key is");
+        Assert.AreEqual("deprecated", await StabilityInTheAnswerAsync(store, snapshot, "http.method"), "the answer says what the stored key is");
+    }
+
+    /// <summary>What traces_get says about an attribute's name: nami judges it when it answers, by the conventions it holds then.</summary>
+    private async Task<string?> StabilityInTheAnswerAsync(DuckDbStore store, TelemetrySnapshot snapshot, string key)
+    {
+        using var input = JsonDocument.Parse($$"""{"trace_id":"{{Assert.ContainsSingle(snapshot.Spans).TraceId}}"}""");
+        var answer = await new NamiToolService(store).InvokeAsync("traces_get", input.RootElement, "default", context.CancellationToken);
+        Assert.IsFalse(answer.IsError, answer.Content.GetRawText());
+        var span = Assert.ContainsSingle(answer.Content.GetProperty("trace").GetProperty("spans").EnumerateArray());
+        return Assert.ContainsSingle(span.GetProperty("attributes").EnumerateArray().Where(attribute => attribute.GetProperty("key").GetString() == key))
+            .GetProperty("stability").GetString();
     }
 
     [DependsOn(nameof(Catalog_EmbeddedConstants_MatchRegistrySnapshot))]
@@ -164,7 +174,7 @@ public sealed class IngestStoreTests(TestContext context)
 
     [DependsOn(nameof(Catalog_EmbeddedConstants_MatchRegistrySnapshot))]
     [TestMethod]
-    public async Task Ingest_DevelopmentKey_StoredWithStabilityMark()
+    public async Task Ingest_DevelopmentKey_AnsweredWithItsStability()
     {
         var clock = new FakeTimeProvider(TestData.s_now);
         await using var store = new DuckDbStore(":memory:", timeProvider: clock);
@@ -173,9 +183,7 @@ public sealed class IngestStoreTests(TestContext context)
         await StorageTestData.SeedTraces(store,
             OtlpData.Traces(TestData.Nanos(TestData.s_now.AddSeconds(-1)), attributes: attrs), context.CancellationToken);
         var snapshot = await store.ReadSnapshotAsync("default", ct: context.CancellationToken);
-        var mark = Assert.ContainsSingle(snapshot.AttributeStabilities
-            .Where(static a => a.AttributeKey == "gen_ai.usage.input_tokens").ToArray());
-        Assert.AreEqual("development", mark.Stability);
+        Assert.AreEqual("development", await StabilityInTheAnswerAsync(store, snapshot, "gen_ai.usage.input_tokens"));
         Assert.Contains("42", Assert.ContainsSingle(snapshot.Spans).AttributesJson!);
     }
 

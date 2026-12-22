@@ -40,7 +40,7 @@ internal static class CollectorEndpointExtensions
             async (batch, token) =>
             {
                 var spans = IngestionStorageMapper.ToSpanStorageRows(batch,
-                    AuthenticatedProject.ForHttpIngest(context));
+                    AuthenticatedProject.ForHttpIngest(context), limits.Value.MaxRequestStoredBytes);
                 if (spans.Count > 0) await store.EnqueueAsync(new SpanBatch(spans), token);
             },
             OtlpExportAck.Create,
@@ -64,7 +64,8 @@ internal static class CollectorEndpointExtensions
             request => OtlpConverter.ConvertLogs(request, timeProvider, limits.Value),
             async (batch, token) =>
             {
-                var logs = IngestionStorageMapper.ToLogStorageRows(batch, AuthenticatedProject.ForHttpIngest(context));
+                var logs = IngestionStorageMapper.ToLogStorageRows(batch, AuthenticatedProject.ForHttpIngest(context),
+                    limits.Value.MaxRequestStoredBytes);
                 if (logs.Count > 0) await store.InsertLogsAsync(logs, token);
             },
             OtlpExportAck.Create,
@@ -88,7 +89,8 @@ internal static class CollectorEndpointExtensions
             request => OtlpConverter.ConvertMetrics(request, timeProvider, limits.Value),
             async (batch, token) =>
             {
-                var write = MetricStorageMapper.ToStorageRows(batch, AuthenticatedProject.ForHttpIngest(context));
+                var write = MetricStorageMapper.ToStorageRows(batch, AuthenticatedProject.ForHttpIngest(context),
+                    limits.Value.MaxRequestStoredBytes);
                 if (write.Observations.Count > 0)
                     await store.InsertMetricsAsync(write.Series, write.Observations, token);
             },
@@ -163,6 +165,11 @@ internal static class CollectorEndpointExtensions
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             throw;
+        }
+        catch (OtlpPayloadTooLargeException ex)
+        {
+            // Its rows came to more than the request may store; the parser's own count is of what was sent.
+            return Failure(ex, ex.HttpStatus, ex.Message);
         }
         catch (Exception ex) when (ex is InvalidDataException or JsonException)
         {

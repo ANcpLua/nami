@@ -240,215 +240,82 @@ internal sealed partial class DuckDbStore
         List<AttributeStabilityRow> Stabilities,
         List<AttributeDiscoveryRow> Discoveries);
 
-    private const int MaxStabilityRowsPerStatement = 300;
+    private const int MaxResourceRowsPerStatement = 100;
 
-    private List<(string Project, string Key)> RecordIngestion(DuckDBConnection connection, DbTransaction transaction,
-        string signal, ulong sequence, IEnumerable<ArrivingResource> arriving, CancellationToken cancellationToken)
+    /// <summary>
+    ///     What an export says about its services: that each was seen now, and each change of its resource. One query for
+    ///     each service reads what the store last saw of it; the changes within the export follow from there.
+    /// </summary>
+    private void RecordIngestion(DuckDBConnection connection, DbTransaction transaction, string signal, ulong sequence,
+        IEnumerable<ArrivingResource> arriving, CancellationToken cancellationToken)
     {
         var received = NamiTimeConversions.ToUnixNanoUnsigned(_timeProvider.GetUtcNow());
-        var seenSignals = new HashSet<(string Project, string Service)>();
-        var seenAttributes = new HashSet<(string Project, string Key)>();
-        var seenJson = new HashSet<(string Project, string Content)>();
-        var seenRenames = new HashSet<(string Project, string Key)>();
-        var lastResources = new Dictionary<(string Project, string Service), string>();
-        var stabilities = new List<AttributeStabilityRow>();
-        var newlyRecordedKeys = new List<(string Project, string Key)>();
-
-        DuckDBCommand? signalCmd = null;
-        DuckDBCommand? discoveryCmd = null;
-        DuckDBCommand? obsLatestCmd = null;
-        DuckDBCommand? obsInsertCmd = null;
-
-        try
+        var latest = new Dictionary<(string Project, string Service), (long Number, string? Json)>();
+        var changes = new List<ResourceObservationRow>();
+        foreach (var resource in arriving)
         {
-            foreach (var resource in arriving)
+            cancellationToken.ThrowIfCancellationRequested();
+            var service = resource.ServiceName ?? "unknown";
+            var key = (resource.ProjectId, service);
+            if (!latest.TryGetValue(key, out var last))
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                var service = resource.ServiceName ?? "unknown";
-                if (seenSignals.Add((resource.ProjectId, service)))
-                {
-                    if (signalCmd is null)
-                    {
-                        signalCmd = connection.CreateCommand();
-                        signalCmd.Transaction = transaction;
-                        signalCmd.CommandText = SignalWatermarkRow.InsertSql;
-                        signalCmd.Prepare();
-                    }
-
-                    signalCmd.Parameters.Clear();
-                    SignalWatermarkRow.AddParameters(signalCmd, new SignalWatermarkRow
-                    {
-                        ProjectId = resource.ProjectId,
-                        Signal = signal,
-                        ServiceName = service,
-                        LastSeenUnixNano = received,
-                        WatermarkUnixNano = received
-                    });
-                    signalCmd.ExecuteNonQuery();
-                }
-
-                ExtractTopLevelKeys(resource.ProjectId, resource.AttributesJson, seenJson, seenAttributes, stabilities,
-                    newlyRecordedKeys);
-                ExtractTopLevelKeys(resource.ProjectId, resource.RecordAttributesJson, seenJson, seenAttributes,
-                    stabilities, newlyRecordedKeys);
-                ExtractTopLevelKeys(resource.ProjectId, resource.ScopeAttributesJson, seenJson, seenAttributes,
-                    stabilities, newlyRecordedKeys);
-
-                if (resource.Renames is { Count: > 0 } renames)
-                {
-                    for (var i = 0; i < renames.Count; i++)
-                    {
-                        var rename = renames[i];
-                        if (!seenRenames.Add((resource.ProjectId, rename.OriginalKey))) continue;
-                        if (discoveryCmd is null)
-                        {
-                            discoveryCmd = connection.CreateCommand();
-                            discoveryCmd.Transaction = transaction;
-                            discoveryCmd.CommandText = AttributeDiscoveryRow.InsertSql;
-                            discoveryCmd.Prepare();
-                        }
-
-                        var firstDot = rename.OriginalKey.IndexOf('.', StringComparison.Ordinal);
-                        discoveryCmd.Parameters.Clear();
-                        AttributeDiscoveryRow.AddParameters(discoveryCmd, new AttributeDiscoveryRow
-                        {
-                            ProjectId = resource.ProjectId,
-                            OriginalKey = rename.OriginalKey,
-                            CanonicalKey = rename.CanonicalKey,
-                            Namespace = firstDot < 0 ? rename.OriginalKey : rename.OriginalKey[..firstDot],
-                            FirstSeenUnixNano = received,
-                            LastSeenUnixNano = received
-                        });
-                        discoveryCmd.ExecuteNonQuery();
-                    }
-                }
-
-                var json = resource.AttributesJson ?? "{}";
-                var resourceKey = (resource.ProjectId, service);
-                if (lastResources.TryGetValue(resourceKey, out var lastResource) && lastResource == json) continue;
-                lastResources[resourceKey] = json;
-
-                if (obsLatestCmd is null)
-                {
-                    obsLatestCmd = connection.CreateCommand();
-                    obsLatestCmd.Transaction = transaction;
-                    obsLatestCmd.CommandText =
-                        "SELECT sequence_number, attributes_json FROM resource_observations WHERE project_id = $1 AND service_name = $2 ORDER BY sequence_number DESC LIMIT 1";
-                    obsLatestCmd.Prepare();
-                }
-
-                obsLatestCmd.Parameters.Clear();
-                AddParameters(obsLatestCmd, resource.ProjectId, service);
-                long observation = 1;
-                string? storedJson = null;
-                using (var latestReader = obsLatestCmd.ExecuteReader())
-                {
-                    if (latestReader.Read())
-                    {
-                        observation = latestReader.GetInt64(0) + 1;
-                        storedJson = DuckDbValueReader.ReadString(latestReader, 1);
-                    }
-                }
-
-                if (storedJson == json) continue;
-
-                if (obsInsertCmd is null)
-                {
-                    obsInsertCmd = connection.CreateCommand();
-                    obsInsertCmd.Transaction = transaction;
-                    obsInsertCmd.CommandText = ResourceObservationRow.InsertSql;
-                    obsInsertCmd.Prepare();
-                }
-
-                obsInsertCmd.Parameters.Clear();
-                ResourceObservationRow.AddParameters(obsInsertCmd, new ResourceObservationRow
+                RecordSignal(connection, transaction, new SignalWatermarkRow
                 {
                     ProjectId = resource.ProjectId,
+                    Signal = signal,
                     ServiceName = service,
-                    ObservationId = Guid.NewGuid().ToString("N"),
-                    ObservedUnixNano = received,
-                    SequenceNumber = observation,
-                    AttributesJson = json,
-                    IngestSeq = sequence
+                    LastSeenUnixNano = received,
+                    WatermarkUnixNano = received
                 });
-                obsInsertCmd.ExecuteNonQuery();
+                latest[key] = last = ReadLatestResource(connection, transaction, resource.ProjectId, service);
             }
 
-            // One statement per key held the single writer for about 50 s on an export carrying 20,000 keys.
-            for (var offset = 0; offset < stabilities.Count; offset += MaxStabilityRowsPerStatement)
+            var json = resource.ResourceJson ?? "{}";
+            if (last.Json == json) continue;
+            latest[key] = (last.Number + 1, json);
+            changes.Add(new ResourceObservationRow
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                var count = Math.Min(MaxStabilityRowsPerStatement, stabilities.Count - offset);
-                using var write = connection.CreateCommand();
-                write.Transaction = transaction;
-                // CA2100: the generated row type's multi-row INSERT of $n placeholders; the keys are parameters.
-                write.CommandText = AttributeStabilityRow.BuildMultiRowInsertSql(count);
-                for (var i = 0; i < count; i++) AttributeStabilityRow.AddParameters(write, stabilities[offset + i]);
-                write.ExecuteNonQuery();
-            }
-        }
-        finally
-        {
-            signalCmd?.Dispose();
-            discoveryCmd?.Dispose();
-            obsLatestCmd?.Dispose();
-            obsInsertCmd?.Dispose();
+                ProjectId = resource.ProjectId,
+                ServiceName = service,
+                ObservationId = Guid.NewGuid().ToString("N"),
+                ObservedUnixNano = received,
+                SequenceNumber = last.Number + 1,
+                AttributesJson = json,
+                IngestSeq = sequence
+            });
         }
 
-        return newlyRecordedKeys;
+        for (var offset = 0; offset < changes.Count; offset += MaxResourceRowsPerStatement)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var count = Math.Min(MaxResourceRowsPerStatement, changes.Count - offset);
+            using var write = connection.CreateCommand();
+            write.Transaction = transaction;
+            // CA2100: the generated row type's multi-row INSERT of $n placeholders; the values are parameters.
+            write.CommandText = ResourceObservationRow.BuildMultiRowInsertSql(count);
+            for (var i = 0; i < count; i++) ResourceObservationRow.AddParameters(write, changes[offset + i]);
+            write.ExecuteNonQuery();
+        }
     }
 
-    private void CommitRecordedStabilityKeys(List<(string Project, string Key)> keys)
+    private static void RecordSignal(DuckDBConnection connection, DbTransaction transaction, SignalWatermarkRow row)
     {
-        for (var i = 0; i < keys.Count; i++)
-            _recordedStabilityKeys.Add(keys[i]);
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = SignalWatermarkRow.InsertSql;
+        SignalWatermarkRow.AddParameters(command, row);
+        command.ExecuteNonQuery();
     }
 
-    private void ExtractTopLevelKeys(
-        string projectId,
-        string? content,
-        HashSet<(string Project, string Content)> seenJson,
-        HashSet<(string Project, string Key)> seenAttributes,
-        List<AttributeStabilityRow> stabilities,
-        List<(string Project, string Key)> newlyRecordedKeys)
+    private static (long Number, string? Json) ReadLatestResource(DuckDBConnection connection, DbTransaction transaction,
+        string projectId, string service)
     {
-        if (content is null || !seenJson.Add((projectId, content)))
-            return;
-
-        var byteCount = Encoding.UTF8.GetByteCount(content);
-        var rented = ArrayPool<byte>.Shared.Rent(byteCount);
-        try
-        {
-            var written = Encoding.UTF8.GetBytes(content, rented);
-            var reader = new Utf8JsonReader(rented.AsSpan(0, written));
-            if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
-                return;
-
-            while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
-            {
-                if (reader.TokenType != JsonTokenType.PropertyName)
-                    continue;
-                var key = reader.GetString()!;
-                var pair = (projectId, key);
-                if (seenAttributes.Add(pair) && !_recordedStabilityKeys.Contains(pair))
-                {
-                    stabilities.Add(new AttributeStabilityRow
-                    {
-                        ProjectId = projectId,
-                        AttributeKey = key,
-                        Stability = AttributeStabilityWire.Name(key)
-                    });
-                    newlyRecordedKeys.Add(pair);
-                }
-
-                if (!reader.Read())
-                    break;
-                reader.Skip();
-            }
-        }
-        finally
-        {
-            ArrayPool<byte>.Shared.Return(rented);
-        }
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText =
+            "SELECT sequence_number, attributes_json FROM resource_observations WHERE project_id = $1 AND service_name = $2 ORDER BY sequence_number DESC LIMIT 1";
+        AddParameters(command, projectId, service);
+        using var reader = command.ExecuteReader();
+        return reader.Read() ? (reader.GetInt64(0), DuckDbValueReader.ReadString(reader, 1)) : (0, null);
     }
 }

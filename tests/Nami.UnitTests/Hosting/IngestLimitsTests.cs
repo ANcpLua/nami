@@ -32,6 +32,7 @@ public class IngestLimitsTests
         Assert.AreEqual(50_000, limits.MaxRequestMessages);
         Assert.AreEqual(3_000, limits.MaxRequestRecords);
         Assert.AreEqual(1_000_000, limits.MaxRequestElements);
+        Assert.AreEqual(32 * 1024 * 1024, limits.MaxRequestStoredBytes);
         Assert.AreEqual(1, limits.MaxConcurrentRequests);
         Assert.AreEqual(5, limits.MaxRequestWaitSeconds);
         Assert.AreEqual(64 * 1024 * 1024, limits.MaxInFlightBytes);
@@ -61,6 +62,7 @@ public class IngestLimitsTests
             ["NAMI_INGEST_MAX_REQUEST_MESSAGES"] = "1007",
             ["NAMI_INGEST_MAX_REQUEST_RECORDS"] = "1008",
             ["NAMI_INGEST_MAX_REQUEST_ELEMENTS"] = "1009",
+            ["NAMI_INGEST_MAX_STORED_BYTES"] = "4096",
             ["NAMI_INGEST_MAX_CONCURRENT_REQUESTS"] = "9",
             ["NAMI_INGEST_MAX_WAIT_SECONDS"] = "10",
             ["NAMI_INGEST_MAX_IN_FLIGHT_BYTES"] = "2048",
@@ -78,6 +80,7 @@ public class IngestLimitsTests
         Assert.AreEqual(1007, limits.MaxRequestMessages);
         Assert.AreEqual(1008, limits.MaxRequestRecords);
         Assert.AreEqual(1009, limits.MaxRequestElements);
+        Assert.AreEqual(4096, limits.MaxRequestStoredBytes);
         Assert.AreEqual(9, limits.MaxConcurrentRequests);
         Assert.AreEqual(10, limits.MaxRequestWaitSeconds);
         Assert.AreEqual(2048, limits.MaxInFlightBytes);
@@ -95,6 +98,7 @@ public class IngestLimitsTests
     [DataRow(IngestLimits.MaxRequestMessagesKey, "0")]
     [DataRow(IngestLimits.MaxRequestRecordsKey, "0")]
     [DataRow(IngestLimits.MaxRequestElementsKey, "0")]
+    [DataRow(IngestLimits.MaxRequestStoredBytesKey, "0")]
     [DataRow(IngestLimits.MaxConcurrentRequestsKey, "0")]
     [DataRow(IngestLimits.MaxRequestWaitSecondsKey, "-1")]
     [DataRow(IngestLimits.MaxInFlightBytesKey, "0")]
@@ -153,6 +157,7 @@ public class IngestLimitsTests
         Assert.AreEqual(expected.MaxRequestMessages, actual.MaxRequestMessages);
         Assert.AreEqual(expected.MaxRequestRecords, actual.MaxRequestRecords);
         Assert.AreEqual(expected.MaxRequestElements, actual.MaxRequestElements);
+        Assert.AreEqual(expected.MaxRequestStoredBytes, actual.MaxRequestStoredBytes);
         Assert.AreEqual(expected.MaxConcurrentRequests, actual.MaxConcurrentRequests);
         Assert.AreEqual(expected.MaxRequestWaitSeconds, actual.MaxRequestWaitSeconds);
         Assert.AreEqual(expected.MaxInFlightBytes, actual.MaxInFlightBytes);

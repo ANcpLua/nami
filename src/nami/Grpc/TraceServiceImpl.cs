@@ -21,7 +21,8 @@ internal sealed class TraceServiceImpl(
             var traceBatch = OtlpConverter.ConvertTraceRequest(request, timeProvider ?? TimeProvider.System,
                 limits?.Value);
             var spans = IngestionStorageMapper.ToSpanStorageRows(
-                traceBatch, AuthenticatedProject.ForGrpcIngest(context, options?.Value));
+                traceBatch, AuthenticatedProject.ForGrpcIngest(context, options?.Value),
+                limits?.Value.MaxRequestStoredBytes ?? IngestLimits.DefaultMaxRequestStoredBytes);
 
             if (spans.Count <= 0) return OtlpExportAck.Create(traceBatch);
 

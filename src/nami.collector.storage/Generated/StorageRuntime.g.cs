@@ -73,7 +73,7 @@ internal sealed partial record MetricSeriesValues
     public required ulong LastSeenUnixNano { get; init; }
 }
 
-internal readonly record struct ArrivingResource(string ProjectId, string? ServiceName, string? AttributesJson, string? RecordAttributesJson = null, string? ScopeAttributesJson = null, IReadOnlyList<Nami.Collector.Ingestion.AttributeRename>? Renames = null);
+internal readonly record struct ArrivingResource(string ProjectId, string? ServiceName, string? ResourceJson);
 internal readonly record struct StorageFileMetrics(long DatabaseFileSizeBytes, long WalFileSizeBytes, long ManagedStorageBytes, long StorageFreeBytes);
 internal readonly record struct MetricRetentionResult(int Points, int Series);
 internal readonly record struct MetricWriteSet(IReadOnlyList<Nami.Collector.Storage.MetricSeriesRow> Series, IReadOnlyList<Nami.Collector.Storage.MetricObservationRow> Observations);

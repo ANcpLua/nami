@@ -21,6 +21,11 @@ internal static class GrpcExport
         {
             throw new RpcException(new Status(StatusCode.Unavailable, "Service is shutting down"));
         }
+        catch (OtlpPayloadTooLargeException refused)
+        {
+            // Like a message over a size bound, and without RetryInfo: the same request would be refused again.
+            throw new RpcException(new Status(StatusCode.ResourceExhausted, refused.Message));
+        }
         catch (Exception error) when (error is InvalidDataException or JsonException)
         {
             // Deliberately no exception detail: collector responses never carry exception messages.

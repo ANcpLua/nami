@@ -49,7 +49,7 @@ public sealed partial class SnapshotVersionTests(TestContext context)
     [
         Storage + "DuckDbStore.cs GetStorageStatsAsync: logs",
         Storage + "DuckDbStore.cs GetStorageStatsAsync: spans",
-        Storage + "DuckDbStore.Snapshots.cs RecordIngestion: resource_observations",
+        Storage + "DuckDbStore.Snapshots.cs ReadLatestResource: resource_observations",
         Storage + "DuckDbStore.Retention.cs (no method): logs",
         Storage + "DuckDbStore.Retention.cs (no method): resource_observations",
         Storage + "DuckDbStore.Retention.cs (no method): spans",

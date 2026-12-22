@@ -20,7 +20,8 @@ internal sealed class MetricsServiceImpl(
         {
             var batch = OtlpConverter.ConvertMetrics(request, timeProvider ?? TimeProvider.System, limits?.Value);
             var write = MetricStorageMapper.ToStorageRows(
-                batch, AuthenticatedProject.ForGrpcIngest(context, options?.Value));
+                batch, AuthenticatedProject.ForGrpcIngest(context, options?.Value),
+                limits?.Value.MaxRequestStoredBytes ?? IngestLimits.DefaultMaxRequestStoredBytes);
 
             if (write.Observations.Count > 0)
             {

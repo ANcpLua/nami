@@ -122,6 +122,7 @@ internal static class OtlpPayloadParser
             ? known.ParseFrom(replaced)
             : known.ParseFrom(payload);
 
+        RefuseTooMuchToStore(message, limits);
         CountReplaced(bounded);
         return message;
     }
@@ -188,6 +189,7 @@ internal static class OtlpPayloadParser
             throw;
         }
 
+        RefuseTooMuchToStore(message, limits);
         CountReplaced(bounded);
         return message;
     }
@@ -200,6 +202,13 @@ internal static class OtlpPayloadParser
             throw OtlpPayloadTooLargeException.TooManyMessages(limits.MaxRequestMessages);
         if (counted.Records > limits.MaxRequestRecords)
             throw OtlpPayloadTooLargeException.TooManyRecords(limits.MaxRequestRecords);
+    }
+
+    // What the request comes to in the store, where each record holds its own copy of what it shared on the wire.
+    private static void RefuseTooMuchToStore(IMessage message, IngestLimits limits)
+    {
+        if (OtlpStoredSize.Of(message) > limits.MaxRequestStoredBytes)
+            throw OtlpPayloadTooLargeException.TooMuchToStore(limits.MaxRequestStoredBytes);
     }
 
     // A value nested deeper than the bound was replaced by an empty value before the parse. Its attribute stays, so

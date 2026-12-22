@@ -3913,28 +3913,10 @@
         "nullable": true
       },
       {
-        "code": "attributesJson",
-        "json": "attributesJson",
+        "code": "resourceJson",
+        "json": "resourceJson",
         "optional": false,
         "nullable": true
-      },
-      {
-        "code": "recordAttributesJson",
-        "json": "recordAttributesJson",
-        "optional": true,
-        "nullable": false
-      },
-      {
-        "code": "scopeAttributesJson",
-        "json": "scopeAttributesJson",
-        "optional": true,
-        "nullable": false
-      },
-      {
-        "code": "renames",
-        "json": "renames",
-        "optional": true,
-        "nullable": false
       }
     ]
   },
