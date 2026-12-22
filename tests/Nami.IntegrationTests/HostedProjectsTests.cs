@@ -470,6 +470,44 @@ public sealed class HostedProjectsTests(TestContext context)
 
     [TestMethod]
     [Timeout(60000, CooperativeCancellation = true)]
+    public async Task Export_ThatWaitedWhileItsProjectWasDeleted_IsNotStored()
+    {
+        string id;
+        await using (var store = Open())
+        {
+            var project = await CreateAsync(store, "gone");
+            id = project.Id;
+            // Its key was good and no limit was in the way when it came. Then it waited for its place.
+            Assert.IsNotNull(await ComeAsync(store, "send gone"));
+            Assert.IsNull(await store.RefuseExportAsync(project));
+            await store.DeleteProjectAsync(project, context.CancellationToken);
+            Assert.Contains("was deleted", (await Assert.ThrowsExactlyAsync<ProjectLimitException>(() => SendAsync(store, id, 1))).Message);
+            await SendAsync(store, "operator", 1);
+        }
+
+        Assert.IsEmpty(RowsOf(id));
+        Assert.AreEqual(1, RowsOf("operator")["logs"], "A project of the operator is none of the hosted ones, and was not deleted.");
+    }
+
+    [TestMethod]
+    [Timeout(60000, CooperativeCancellation = true)]
+    public async Task Round_GoesOn_WhenOneProjectCannotBeDeleted()
+    {
+        var fails = 0;
+        await using var store = DuckDbStore.CreateForTesting(static source => new DuckDBConnection(source), DataPath, timeProvider: _clock, hosted: new HostedOptions { Mode = "on" },
+            beforeWrite: _ => fails-- > 0 ? throw new IOException("The volume does not answer.") : ValueTask.CompletedTask);
+        await CreateAsync(store, "a");
+        await CreateAsync(store, "b");
+        _clock.Advance(TimeSpan.FromDays(7));
+        fails = 1;
+        Assert.AreEqual(1, await store.SweepProjectsAsync(context.CancellationToken), "The other one.");
+        Assert.IsTrue(store.Projects!.All.Single().IsDeleting, "Its keys open nothing, and the next round goes on.");
+        Assert.AreEqual(1, await store.SweepProjectsAsync(context.CancellationToken));
+        Assert.IsEmpty(store.Projects!.All);
+    }
+
+    [TestMethod]
+    [Timeout(60000, CooperativeCancellation = true)]
     public async Task Use_ThatIsStoredAfterTheDeletion_DoesNotBringTheProjectBack()
     {
         DuckDbStore? open = null;

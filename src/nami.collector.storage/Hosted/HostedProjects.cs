@@ -14,6 +14,7 @@ internal readonly record struct ProjectKey(HostedProject Project, bool Reads);
 internal sealed class HostedProjects
 {
     private readonly TimeProvider _clock;
+    private readonly ConcurrentDictionary<string, bool> _deleted = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, ProjectKey> _keys = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, HostedProject> _projects = new(StringComparer.Ordinal);
     private readonly Func<TimeSpan> _processorTime;
@@ -93,6 +94,8 @@ internal sealed class HostedProjects
         // The sample is made anew with the same keys while its deletion still runs; they are the new project's then.
         _keys.TryRemove(KeyValuePair.Create(row.ReadKeyHash, new ProjectKey(project, true)));
         _keys.TryRemove(KeyValuePair.Create(row.IngestKeyHash, new ProjectKey(project, false)));
+        // First: an export of it may still wait for its place, and a project that is simply unknown here is the operator's own.
+        _deleted[row.ProjectId] = true;
         _projects.TryRemove(row.ProjectId, out _);
     }
 
@@ -127,6 +130,7 @@ internal sealed class HostedProjects
     {
         var now = Now;
         var project = Find(projectId);
+        if (project is null && _deleted.ContainsKey(projectId)) throw new ProjectLimitException(HostedRules.Deleted);
         switch (HostedRules.Write(Options, Copy, project?.Count, records, bytes, services, now))
         {
             case Charged charged:

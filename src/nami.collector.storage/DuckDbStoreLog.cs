@@ -52,4 +52,10 @@ internal static partial class DuckDbStoreLog
         Level = LogLevel.Warning,
         Message = "The use of a hosted project, or a gap in its telemetry, could not be stored; the next round of retention tries again")]
     public static partial void ProjectNewsNotStored(ILogger logger, Exception exception);
+
+    [LoggerMessage(
+        EventId = 4111,
+        Level = LogLevel.Error,
+        Message = "A hosted project that is being deleted could not be deleted completely; the next round of retention goes on with it")]
+    public static partial void ProjectNotDeleted(ILogger logger, Exception exception);
 }
