@@ -205,6 +205,11 @@ def verdict(counts, minimum, on_linux):
     return 0, None
 
 
+# How much of a failed test's message the log shows. An assertion of MSTest needs about ten lines, a tool's answer
+# in it one long one.
+REASON_LINES, REASON_WIDTH = 12, 600
+
+
 def failed_test(result, methods):
     """The name the log gives a failed test: its class and method, which the source and --filter know, and after
     them the display name where a test or a data row has one."""
@@ -216,12 +221,27 @@ def failed_test(result, methods):
     return location if name == method.get("name") else f"{location}: {name}"
 
 
+def failure_reason(result, namespace):
+    """Why a test failed, as its report says it: the first lines of the message, then the first place in a source file
+    of the stack trace. The run deletes its report, and the gate's quiet log shows nothing else of the test's output."""
+    def text(element):
+        return (result.findtext(f"t:Output/t:ErrorInfo/t:{element}", "", namespace) or "").splitlines()
+
+    message = [line.strip() for line in text("Message") if line.strip()]
+    shown = [line[:REASON_WIDTH] for line in message[:REASON_LINES]]
+    if len(message) > REASON_LINES:
+        shown.append(f"({len(message) - REASON_LINES} more lines)")
+    place = next((line.strip() for line in text("StackTrace") if re.search(r"\.cs:(line )?\d+", line)), None)
+    return [*shown, *([place[:REASON_WIDTH]] if place else [])]
+
+
 def result_lines(suite, counts, failed, code):
-    """What one suite's report prints: the counts, then one line per failed test. eng/scripts/quiet.sh passes both
-    kinds of line on to the gate's log while the run is quiet."""
+    """What one suite's report prints: the counts, then each failed test with its reason, a "|" before each line of it.
+    eng/scripts/quiet.sh passes lines that start like these on to the gate's log while the run is quiet."""
     return [f"TEST RESULT {suite}: Passed: {counts['passed']}, Failed: {counts['failed']}, "
             f"Skipped: {counts['skipped']}, Total: {counts['total']}, Exit: {code}",
-            *(f"TEST FAILED {suite}: {test}" for test in failed)]
+            *(line for test, reason in failed
+              for line in (f"TEST FAILED {suite}: {test}", *(f"TEST FAILED {suite} | {part}" for part in reason)))]
 
 
 def read_results(directory):
@@ -256,7 +276,7 @@ def read_results(directory):
                 if reason is not None and (reason.text or "").rstrip().endswith(LINUX_ONLY):
                     counts["linuxOnly"] += 1
             elif outcome != "Passed":
-                failed.append(failed_test(result, methods))
+                failed.append((failed_test(result, methods), failure_reason(result, namespace)))
             names.append(result.get("testName"))
     return counts, names, failed
 

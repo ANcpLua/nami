@@ -54,6 +54,7 @@ export class Engine {
   /**
    * @param stopBudgetMs How long a stop may take before the engine is killed (NAMI_STOP_BUDGET_SECONDS).
    * @param keptForProjects Places that tool calls leave free on a hosted copy: each export asks whose key it carries.
+   * Calls are counted against calls alone, so that many such questions at once do not refuse a call for which there is room.
    */
   constructor(path: string, private readonly stopBudgetMs = 8000, private readonly keptForProjects = 0) {
     this.child = spawn(path.endsWith(".dll") ? "dotnet" : path,
@@ -117,10 +118,12 @@ export class Engine {
     // A tool call that would find the table full takes the place of the shared health request, if that holds one:
     // the abort frees the place and writes the cancel frame before this call's frame, as for a caller that left.
     if (ask.method !== "health" && this.pending.size >= ENGINE_LIMITS.max_pending) this.sharedHealth?.withdraw.abort();
-    if (this.pending.size >= ENGINE_LIMITS.max_pending - (ask.method === "call" ? this.keptForProjects : 0)) throw new EngineError("collector_unavailable", "Engine request queue is full.");
     const who = ask.method === "call" && this.keptForProjects > 0 ? ask.signedIn ?? createHash("sha256").update(ask.credential ?? "").digest("hex") : undefined;
+    let calls = 0;
+    if (who !== undefined) for (const held of this.asking.values()) calls += held;
+    if (this.pending.size >= ENGINE_LIMITS.max_pending || calls >= ENGINE_LIMITS.max_pending - this.keptForProjects) throw new EngineError("collector_unavailable", "Engine request queue is full.");
     const others = who === undefined ? 0 : this.asking.get(who) ?? 0;
-    if (others >= CALLS_OF_ONE) throw new EngineError("collector_unavailable", "Engine request queue is full.");
+    if (others >= CALLS_OF_ONE) throw new EngineError("collector_unavailable", "This project asks more at once than nami answers. Wait for the earlier answers.");
     const id = String(++this.sequence);
     const request = { ...ask, id, revision: CONTRACT_REVISION } as EngineCommand;
     // Refuse this request before it owns pending state or can affect the shared child.

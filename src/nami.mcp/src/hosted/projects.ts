@@ -24,6 +24,8 @@ const LONGEST_KEY = 256;
 
 /** The projects of a hosted copy as the host sees them: every question goes to the engine, which alone keeps them. */
 export class Projects {
+  /** The questions for a project that wait for their answer, by the hash of its key. */
+  private readonly looking = new Map<string, Promise<EngineProject | undefined>>();
   constructor(private readonly engine: Engine, readonly limits: HostedLimits) {}
 
   /** The project a key opens, or undefined. */
@@ -31,8 +33,18 @@ export class Projects {
     return key.length === 0 || key.length > LONGEST_KEY ? undefined : this.byHash(keyHash(key));
   }
 
-  async byHash(hash: string): Promise<EngineProject | undefined> {
-    return this.ask({ method: "find_project", keyHash: hash });
+  /**
+   * The project of a key, by the key's hash. Every request asks this first, so requests with one key that wait at the same
+   * time share one question and its answer. Each asked for itself until 2026-12-22: a burst of one project then took the
+   * places in which the others' questions wait for the engine, before the limit on its calls (engine.ts) could count one.
+   */
+  byHash(hash: string): Promise<EngineProject | undefined> {
+    const waiting = this.looking.get(hash);
+    if (waiting) return waiting;
+    const asked = this.ask({ method: "find_project", keyHash: hash })
+      .finally(() => { if (this.looking.get(hash) === asked) this.looking.delete(hash); });
+    this.looking.set(hash, asked);
+    return asked;
   }
 
   /** Makes a project. Its keys say what they are for, so that a person can tell them apart, and carry 256 random bits. */
@@ -48,7 +60,12 @@ export class Projects {
 
   /** Undefined means that there is no such project; an engine that cannot say so is an error, never that answer. */
   private async ask(ask: Parameters<Engine["project"]>[0]): Promise<EngineProject | undefined> {
-    const reply = await this.engine.project(ask);
+    const reply = await this.engine.project(ask).catch((error: unknown) => {
+      // An engine that ended while it was asked leaves its own error. For who asked it is the same as no room: come again.
+      throw error instanceof EngineError ? error : new EngineError("collector_unavailable", "The engine is unavailable.");
+    });
+    // Whoever asks after a project was made or deleted does not get the answer to a question from before.
+    if (ask.method !== "find_project") this.looking.clear();
     if (!reply.isError) return reply.project;
     if (reply.code === "not_found" && ask.method !== "create_project") return undefined;
     if (reply.code === "limit_reached") throw new NoProject(reply.message);

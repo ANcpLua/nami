@@ -249,10 +249,15 @@ export function openSignIn({ origin, path, keys, onRailway, hosted, report }: Si
     const wait = wrongKeys.wait(who);
     if (wait > 0) return projectPage(site, { status: 429, wait, text: `Too many wrong keys. Try again in ${Math.ceil(wait / 60)} minutes.` });
     const hash = keyHash((fields.get("key") ?? "").trim());
-    if (!await hosted.projects.remove(hash)) {
-      wrongKeys.count(who);
+    // Counted before the engine is asked, as for a creation: each of many at once would otherwise find no wrong key yet and hold
+    // a place in front of the engine.
+    wrongKeys.count(who);
+    let removed: boolean;
+    try { removed = await hosted.projects.remove(hash); } catch (error) { wrongKeys.uncount(who); throw error; }
+    if (!removed) {
       return projectPage(site, { status: 403, text: "No project has this read key. The key that sends telemetry cannot delete." });
     }
+    wrongKeys.uncount(who);
     signIns.endAllOf(hash);
     return deletedPage();
   }

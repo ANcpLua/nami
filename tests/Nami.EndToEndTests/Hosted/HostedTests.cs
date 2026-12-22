@@ -594,4 +594,73 @@ public sealed partial class HostedTests(TestContext context)
 
         Assert.IsGreaterThanOrEqualTo(8, answered, "Eight of one project are answered or wait.");
     }
+
+    [TestMethod]
+    [Timeout(90000, CooperativeCancellation = true)]
+    public async Task Questions_OfOneProject_TakeNoPlaceOfTheOthers_WhileTheEngineLooksUpTheirKey()
+    {
+        // In the test above the machine decides whose key the engine looks up first. On a slow runner it was the other project's while
+        // the 24 still held a place each, and the host refused its question (runs 50969389432 and 50976988783, 2026-12-22).
+        // Here the engine stands still until all have arrived.
+        var (host, steps) = await StartAsync();
+        await using var _ = host;
+        using var __ = steps;
+        var engine = LinuxProcess.ChildOf(host.HostProcessId, TestData.HostBinary);
+        var (loud, quiet) = (await CreateAsync(steps), await CreateAsync(steps));
+        await LinuxProcess.SignalAsync(engine, "STOP", context.CancellationToken);
+        // More than the 32 places in front of the engine: if each took one, there would be none for the other project.
+        var asked = Enumerable.Range(0, 40).Select(_ => ToolAsync(steps, null, loud.Read, "sources_status")).ToArray();
+        await ArriveAsync(asked);
+        var other = ToolAsync(steps, null, quiet.Read, "sources_status");
+        var export = SendAsync(steps, quiet.Send, Logs(1));
+        await ArriveAsync(other, export);
+        await LinuxProcess.SignalAsync(engine, "CONT", context.CancellationToken);
+        var answer = await other;
+        Assert.IsFalse(answer.TryGetProperty("code", out var _), answer.GetRawText());
+        Assert.AreEqual(HttpStatusCode.OK, (await export).Status);
+        Assert.IsGreaterThanOrEqualTo(8, (await Task.WhenAll(asked)).Count(static own => !own.TryGetProperty("code", out var _)),
+            "Eight of one project are answered or wait.");
+    }
+
+    [TestMethod]
+    [Timeout(90000, CooperativeCancellation = true)]
+    public async Task UnknownKeys_ManyAtOnce_RefuseNoQuestionThereIsRoomFor_AndWithoutRoomEverybodyIsToldToComeAgain()
+    {
+        var (host, steps) = await StartAsync();
+        await using var _ = host;
+        using var __ = steps;
+        var engine = LinuxProcess.ChildOf(host.HostProcessId, TestData.HostBinary);
+        var project = await CreateAsync(steps);
+        await LinuxProcess.SignalAsync(engine, "STOP", context.CancellationToken);
+        // Each key is a question of its own to the engine: 26 of the 32 places, two more than all tool calls together may take.
+        var strangers = Enumerable.Range(0, 26).Select(key => steps.McpAsync(null, key: "unknown-" + key)).ToArray();
+        await ArriveAsync(strangers);
+        var question = ToolAsync(steps, null, OperatorRead, "sources_status");
+        await ArriveAsync(question);
+        await LinuxProcess.SignalAsync(engine, "CONT", context.CancellationToken);
+        var answer = await question;
+        Assert.IsFalse(answer.TryGetProperty("code", out var _), answer.GetRawText());
+        foreach (var stranger in await Task.WhenAll(strangers)) Assert.AreEqual(HttpStatusCode.Unauthorized, stranger.Status, stranger.Body);
+
+        // Now more than there are places: the first answer is a refusal, because the engine gives none.
+        await LinuxProcess.SignalAsync(engine, "STOP", context.CancellationToken);
+        strangers = [.. Enumerable.Range(0, 40).Select(key => steps.McpAsync(null, key: "unknown-" + key))];
+        var refused = await await Task.WhenAny(strangers).WaitAsync(TimeSpan.FromSeconds(15), context.CancellationToken);
+        Assert.AreEqual(HttpStatusCode.ServiceUnavailable, refused.Status, refused.Body);
+        Assert.AreEqual(TimeSpan.FromSeconds(1), refused.Headers.RetryAfter?.Delta);
+        // An exporter sends again after a 503 and drops its records after a 500.
+        var export = await SendAsync(steps, project.Send, Logs(1));
+        Assert.AreEqual(HttpStatusCode.ServiceUnavailable, export.Status, export.Body);
+        Assert.AreEqual(TimeSpan.FromSeconds(1), export.Headers.RetryAfter?.Delta);
+        await LinuxProcess.SignalAsync(engine, "CONT", context.CancellationToken);
+        foreach (var stranger in await Task.WhenAll(strangers))
+            Assert.IsTrue(stranger.Status is HttpStatusCode.Unauthorized or HttpStatusCode.ServiceUnavailable, stranger.Status.ToString());
+    }
+
+    /// <summary>
+    ///     Gives requests to a host whose engine stands still the time to arrive. The host shows nothing of a request that waits;
+    ///     one that it refuses has its answer at once and ends the wait. A machine that needs longer only makes the test easier.
+    /// </summary>
+    private Task ArriveAsync(params IEnumerable<Task> requests) =>
+        Task.WhenAny([.. requests, Task.Delay(TimeSpan.FromSeconds(1), context.CancellationToken)]);
 }

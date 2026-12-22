@@ -171,8 +171,9 @@ export function createServer(engine: Engine, credential: Credential = null): Mcp
     } catch (failure) {
       context.mcpReq.signal.throwIfAborted();
       const code = failure instanceof EngineError ? failure.code : "collector_unavailable";
-      data = { code, message: code === "invalid_argument" && failure instanceof EngineError ? failure.message : code === "collector_contract_mismatch"
-        ? "The native engine serves a different contract revision." : "The native engine is unavailable.",
+      // An EngineError says in nami's own words why there is no answer. Any other failure may name a path of this machine.
+      data = { code, message: code === "collector_contract_mismatch" ? "The native engine serves a different contract revision."
+        : failure instanceof EngineError ? failure.message : "The native engine is unavailable.",
         retryable: code === "collector_unavailable" };
       error = true;
     }

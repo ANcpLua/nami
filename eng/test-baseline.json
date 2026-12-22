@@ -17,7 +17,7 @@
   "suites": {
     "Unit": 117,
     "Integration": 1163,
-    "EndToEnd": 210
+    "EndToEnd": 212
   },
   "lanes": {
     "live-nami": 1
@@ -33,7 +33,7 @@
   "pythonTests": {
     "eng/scripts/tests/test_artifact_lifetime.py": 16,
     "eng/scripts/tests/test_gate.py": 10,
-    "eng/scripts/tests/test_run_tests.py": 15,
+    "eng/scripts/tests/test_run_tests.py": 16,
     "eng/scripts/tests/test_toolchain_pins.py": 1,
     "eng/scripts/tests/test_update_typespec.py": 20
   }
