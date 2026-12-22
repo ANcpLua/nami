@@ -317,8 +317,8 @@ is wired into DuckDB retention to prune future-dated spans (`end_time_unix_nano`
 `observed_unix_nano < cutoff`). One request of small records at the record bound costs nami about 100 MiB of memory
 while it is stored, and three in a row just under the bound of 32 MiB, one large resource with 3,000 small log
 records, took up to about 750 MiB (macOS arm64, 2026-12-22); the slots times that is what ingest may take. In a small container lower
-`NAMI_INGEST_MAX_STORED_BYTES`: 512 records with a resource of 4 KiB come to 2 MiB for the copies of the resource, and
-the records themselves are added to that.
+`NAMI_INGEST_MAX_STORED_BYTES`: 512 records with a resource of 4 KiB come to 2 MiB for the copies of the resource;
+the records, their scope and, for data points, their metric are added to that.
 
 An OpenTelemetry SDK's default batch of 512 records is inside the bounds: Claude Code's exports of 16 Dec 2026
 (2.1.348) hold about 66 messages per span, 55 per log record and 35 per metric data point, so 512 records are
