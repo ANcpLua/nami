@@ -39,7 +39,7 @@ internal sealed class OtlpApiKeyInterceptor(IOptions<OtlpApiKeyOptions> configur
         if (store.Projects is { } projects && projects.Find(credential.ProjectId) is { } project)
         {
             if (projects.RefusesExport(project) is { } refusal) throw GrpcExport.Refused(refusal);
-            project.Exports.Take(1 + (request is Google.Protobuf.IMessage message ? message.CalculateSize() : 0) / HostedLimits.ExportUnitBytes);
+            projects.CountExport(project, request is Google.Protobuf.IMessage message ? message.CalculateSize() : 0);
         }
 
         AuthenticatedProject.Set(context, credential.ProjectId);

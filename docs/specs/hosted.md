@@ -259,11 +259,13 @@ many calls of the same project run.
   with the same sign-in; and they read the pages: the settings of the copy in the policy, no script, nothing from elsewhere.
 - `SampleShopTests` tells forty days of the sample: its records below the month's limit, the whole story in any 24 hours, and every
   piece told once, also after nami refused it or was off.
-- `HostedProjectsTests` turns the clock: the month, unused projects, a deletion that a stop interrupted, every table empty
+- `HostedRulesTests` holds each limit as the pure function it is in `HostedRules.cs`, without a store and without a clock: the last
+  tick of a month, which refusal comes first, when a gap begins and ends, the units of calls and exports, when a project expires,
+  when the store is full. `Allowance` and `Turns` are tested there too.
+- `HostedProjectsTests` turns the clock over a real store: the month, unused projects, a deletion that a stop interrupted, every table empty
   after a deletion, the month's bytes, the services, the ceiling of the store, the share of processor time.
 - Without a test of their own: the 10 seconds of a call, the 8 MiB of an export in this mode (the bound itself is tested in
-  `StoredSizeBoundTests`), the 256 MiB that stay free on the volume, and the limit of the heap, which `hosted_cost.py` met
-  five times without the engine ending.
+  `StoredSizeBoundTests`), and the limit of the heap, which `hosted_cost.py` met five times without the engine ending.
 - `SignInClockTests` covers the 20 sign-ins of a project and that addresses are forgotten.
 - `eng/scripts/hosted_cost.py` measures; it is no test ([testing.md](../testing.md#measurements-outside-the-gate)).
 - An independent reader in a fresh context attacked a running copy before the merge, on 2026-12-22. It got at nothing of another
