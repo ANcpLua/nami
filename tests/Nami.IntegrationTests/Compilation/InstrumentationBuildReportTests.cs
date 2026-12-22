@@ -167,8 +167,9 @@ public sealed class InstrumentationBuildReportTests(TestContext context)
         Assert.AreEqual(0, clean.ExitCode, clean.Output + clean.Error);
         AssertReport(await ResourceAsync(collector, new ProcessStartInfo(ChildProcess.DotnetHost, [clean.AssemblyPath])), "BuildReportOwnLog");
 
-        // An error log the project names is read as it is, in the compiler's default format (SARIF 1.0).
-        var ownLog = Path.Combine(project.DirectoryPath, "own.sarif");
+        // An error log the project names is read as it is, in the compiler's default format (SARIF 1.0), where it lies in the
+        // project's intermediate folder.
+        var ownLog = Path.Combine(project.DirectoryPath, "obj", "Release", project.Definition.Properties["TargetFramework"], "own.sarif");
         var named = await project.WithProperty("DefineConstants", "UNREACHED").WithProperty("ErrorLog", ownLog)
             .BuildAsync(context.CancellationToken);
 
@@ -191,6 +192,34 @@ public sealed class InstrumentationBuildReportTests(TestContext context)
         Assert.AreEqual(0, off.ExitCode, off.Output + off.Error);
         Assert.DoesNotContain("Nami.Instrumentation.BuildDiagnostic",
             await File.ReadAllTextAsync(Path.Combine(off.OutputDirectory, "BuildReportOwnLog.runtimeconfig.json"), context.CancellationToken));
+    }
+
+    /// <summary>
+    ///     A log that does not prove what it seems to say makes its project unknown, whatever the compiler printed: one that
+    ///     names no rule of nami's analyzer (a clean SARIF 1.0 log, as after an analyzer that could not be loaded), and one
+    ///     outside the project's intermediate folder, which another project may have written.
+    /// </summary>
+    [TestMethod]
+    [Timeout(600_000, CooperativeCancellation = true)]
+    public async Task BuildReport_CallsAProjectUnknown_WhereItsLogProvesNothing()
+    {
+        await using var silent = new FixtureProject("Shop.Silent");
+        InstrumentationGeneratorTests.WithNamiPackage(Library(silent)).WithProperty("ErrorLog", "$(IntermediateOutputPath)own.sarif")
+            .AddSource("Order.cs", "namespace Shop; public sealed class Order;");
+        await using var shared = new FixtureProject("Shop.Shared");
+        InstrumentationGeneratorTests.WithNamiPackage(Library(shared)).WithProperty("ErrorLog", "all.sarif,version=2.1")
+            .AddSource("Assistant.cs", Assistant);
+        await using var project = new FixtureProject("Shop.Api");
+        Application(project).AddProjectReference(silent).AddProjectReference(shared);
+        await using var collector = await OtlpCollector.StartAsync(context.CancellationToken);
+
+        var build = await project.BuildAsync(context.CancellationToken);
+
+        Assert.AreEqual(0, build.ExitCode, build.Output + build.Error);
+        Assert.Contains("warning NAMI002", build.Output);
+        var resource = await ResourceAsync(collector, new ProcessStartInfo(ChildProcess.DotnetHost, [build.AssemblyPath]));
+        Assert.AreEqual(0, Value(resource, Count)?.IntValue, resource.ToString());
+        Assert.AreSequenceEqual(["Shop.Api: 0", "Shop.Shared: unknown", "Shop.Silent: unknown"], List(resource, Projects));
     }
 
     private static FixtureProject Application(FixtureProject project) =>

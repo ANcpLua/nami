@@ -256,8 +256,8 @@ internal static partial class InstrumentationStatusTool
         return names.Length == 0
             ? null
             : $"The build of {service} left nothing about {(more ? "at least " : "")}{names.Length} of {build.ProjectCount} projects: {string.Join(", ", names)}. " +
-              "They were compiled without nami's analyzer or left no readable error log, so their instrumentation gaps are unknown, not none, and projects only they reference may be missing here. " +
-              "Add a PackageReference to Nami.Instrumentation to each of them and build with analyzers.";
+              "Nothing shows that nami's analyzer ran when they were compiled, so their instrumentation gaps are unknown, not none, and projects only they reference may be missing here. " +
+              "Usually a PackageReference to Nami.Instrumentation in each of them closes the gap; the package's README lists the other causes (analyzers off, NamiExport=false, an ErrorLog of the project's own).";
     }
 
     // Goal 2: say which it is. A resource that names Nami.Instrumentation (telemetry.distro.name, set by every version

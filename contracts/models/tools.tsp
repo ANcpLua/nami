@@ -362,10 +362,10 @@ model BuildProject {
   @doc("The project's file name without its extension.")
   name: string;
 
-  @doc("Whether nami's analyzer ran in the compile that made this project's assembly. false: nothing is known about its instrumentation gaps, which is not the same as none.")
+  @doc("Whether the build left proof that nami's analyzer ran in the compile that made this project's assembly. false: nothing is known about its instrumentation gaps, which is not the same as none.")
   checked: boolean;
 
-  @doc("How many diagnostics the build reported in this project; omitted when it was not checked.")
+  @doc("How many diagnostics the build reported in this project; omitted when it was not checked. NAMI005 is looked for in executables only, so a library's 0 says nothing about loggers the library builds itself.")
   count?: Count;
 }
 

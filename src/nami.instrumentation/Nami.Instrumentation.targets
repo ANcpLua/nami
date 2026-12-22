@@ -15,17 +15,17 @@
     What the build says about nami's coverage travels with nami's export (docs/specs/agent-tools.md, Fork 4 B): an agent
     that reads nami over a remote connector never sees the build's output.
 
-    Every project that compiles with nami's analyzer keeps the compiler's error log of its last successful compile
-    (nami.build.sarif beside its intermediate assembly). An application then reads its own log and those of the projects it
+    Every project that compiles with nami's analyzer keeps the compiler's error log, twice in its intermediate folder: the
+    compiled log belongs to the assembly there, the built log to the assembly in the output folder, which is what a project
+    that references it gets. An application then reads its own compiled log and the built logs of the projects it
     references, and NamiBuildDiagnostics hands the NAMI diagnostics to it as runtime settings, which NamiInstrumentation.Start
     puts on the resource (nami.build.*). A runtime setting reaches runtimeconfig.json under the JIT and is compiled into the
     binary under NativeAOT (ILC's runtime knobs); both read it with AppContext.GetData.
 
-    The kept log says what nami's analyzer found in the binary beside it, and its absence that nobody looked: it is written
-    only by a compile that ran and succeeded (TargetsTriggeredByCompilation), and removed by one that ran without the
-    analyzer (no package, RunAnalyzers=false, RunAnalyzersDuringBuild=false, Visual Studio's implicitly triggered builds).
-    So an up-to-date library, a build without dependencies, a publish with NoBuild and two applications that share a library
-    all read the log of the compile that made the binary they use. A referenced project without a kept log is named as
+    A log changes only with its assembly. The compiled log is written by a compile that ran and succeeded
+    (TargetsTriggeredByCompilation) and removed by one without nami's analyzer; the built log follows when the assembly has
+    been copied. So an up-to-date library, a build without dependencies, a publish with NoBuild and two applications that
+    share a library read what was reported about the binary they use. A referenced project without such a log is named as
     unknown, never counted as clean. Every project with these targets answers for the projects it references too, so a
     project missing from the report can only lie behind one the report calls unknown.
   -->
@@ -38,23 +38,26 @@
   </UsingTask>
 
   <ItemGroup Condition="'$(IsGraphBuild)' == 'true'">
-    <!-- A graph build schedules the calls _NamiGetBuildLogs makes; with isolation they would fail undeclared. -->
-    <ProjectReferenceTargets Include="Build;_NamiGetBuildLogs" Targets="_NamiGetBuildLogs" SkipNonexistentTargets="true"/>
+    <!-- A graph build schedules the calls _NamiAskReferencedProjects makes; with isolation they would fail undeclared. A
+         publish asks after the referenced projects are built, not before. -->
+    <ProjectReferenceTargets Include="Publish" Targets="$(_MainReferenceTargetForBuild)" Condition="'$(NoBuild)' != 'true'"/>
+    <ProjectReferenceTargets Include="Build;Publish;_NamiGetBuildLogs" Targets="_NamiGetBuildLogs" SkipNonexistentTargets="true"/>
   </ItemGroup>
 
   <PropertyGroup>
     <!-- The compiler's target calls these only when it has compiled, and only when that succeeded. -->
-    <TargetsTriggeredByCompilation>$(TargetsTriggeredByCompilation);_NamiKeepBuildLog</TargetsTriggeredByCompilation>
+    <TargetsTriggeredByCompilation>$(TargetsTriggeredByCompilation);_NamiKeepCompiledLog</TargetsTriggeredByCompilation>
   </PropertyGroup>
 
-  <!-- Where nami never exports, nobody reads a log: NamiExport false, and a test project unless NamiExport is true. -->
+  <!-- The project's file name keeps apart two projects that share an intermediate folder. -->
   <Target Name="_NamiDescribeBuildLog">
     <PropertyGroup>
+      <!-- Where nami never exports, nobody reads a log: NamiExport false, and a test project unless NamiExport is true. -->
       <_NamiWantsBuildLog Condition="'$(DesignTimeBuild)' != 'true' and '$(SkipCompilerExecution)' != 'true' and '$(NamiExport)' != 'false' and
                                      ('$(NamiExport)' == 'true' or ('$(IsTestProject)' != 'true' and '$(IsTestingPlatformApplication)' != 'true'))">true</_NamiWantsBuildLog>
-      <_NamiBuildLogPath>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'nami.build.sarif'))</_NamiBuildLogPath>
-      <!-- The Compile items of that compile, by which a diagnostic's file is named. -->
-      <_NamiBuildSourcesPath>$(_NamiBuildLogPath).sources</_NamiBuildSourcesPath>
+      <_NamiIntermediateFolder>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)'))</_NamiIntermediateFolder>
+      <_NamiCompiledLogPath>$(_NamiIntermediateFolder)$(MSBuildProjectFile).nami.compiled.sarif</_NamiCompiledLogPath>
+      <_NamiBuiltLogPath>$(_NamiIntermediateFolder)$(MSBuildProjectFile).nami.built.sarif</_NamiBuiltLogPath>
     </PropertyGroup>
   </Target>
 
@@ -63,45 +66,56 @@
       <_NamiAnalyzer Include="@(Analyzer)" Condition="'%(Filename)' == 'Nami.Instrumentation.Generators'"/>
     </ItemGroup>
     <PropertyGroup>
-      <!-- As Roslyn's _ComputeSkipAnalyzers decides. -->
-      <_NamiKeepsBuildLog Condition="'$(_NamiWantsBuildLog)' == 'true' and '@(_NamiAnalyzer)' != '' and
-                                     '$(_SkipAnalyzers)' != 'true' and '$(RunAnalyzers)' != 'false' and
-                                     !('$(RunAnalyzers)' == '' and '$(RunAnalyzersDuringBuild)' == 'false')">true</_NamiKeepsBuildLog>
-      <!-- A log the project names is read as it is; otherwise nami asks for one in the intermediate folder. -->
-      <_NamiOwnsErrorLog Condition="'$(_NamiKeepsBuildLog)' == 'true' and '$(ErrorLog)' == ''">true</_NamiOwnsErrorLog>
-      <ErrorLog Condition="'$(_NamiOwnsErrorLog)' == 'true'">$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'nami.sarif')),version=2.1</ErrorLog>
+      <!-- As Roslyn's _ComputeSkipAnalyzers decides. Whether the analyzer then ran is read from the log. -->
+      <_NamiAnalyzes Condition="'$(_NamiWantsBuildLog)' == 'true' and '@(_NamiAnalyzer)' != '' and
+                                '$(_SkipAnalyzers)' != 'true' and '$(RunAnalyzers)' != 'false' and
+                                !('$(RunAnalyzers)' == '' and '$(RunAnalyzersDuringBuild)' == 'false')">true</_NamiAnalyzes>
+      <_NamiOwnsErrorLog Condition="'$(_NamiAnalyzes)' == 'true' and '$(ErrorLog)' == ''">true</_NamiOwnsErrorLog>
+      <ErrorLog Condition="'$(_NamiOwnsErrorLog)' == 'true'">$(_NamiIntermediateFolder)$(MSBuildProjectFile).nami.sarif,version=2.1</ErrorLog>
       <!-- The file the compiler writes: ErrorLog without Roslyn's ",version=" suffix, relative to the project. -->
-      <_NamiErrorLogPath Condition="'$(_NamiKeepsBuildLog)' == 'true'">$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', $([System.Text.RegularExpressions.Regex]::Replace('$(ErrorLog)', '(?i),version=.*$', '').Trim())))</_NamiErrorLogPath>
+      <_NamiErrorLogPath Condition="'$(_NamiAnalyzes)' == 'true'">$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', $([System.Text.RegularExpressions.Regex]::Replace('$(ErrorLog)', '(?i),version=.*$', '').Trim())))</_NamiErrorLogPath>
+      <!-- A log the project names is read only in its own intermediate folder: another project may write one elsewhere
+           (one ErrorLog in Directory.Build.props), and nothing in the file says whose it is. -->
+      <_NamiKeepsBuildLog Condition="'$(_NamiAnalyzes)' == 'true' and $(_NamiErrorLogPath.StartsWith('$(_NamiIntermediateFolder)'))">true</_NamiKeepsBuildLog>
     </PropertyGroup>
     <ItemGroup>
       <!-- A missing log makes the compile run again, so an up-to-date build still has its report. -->
-      <CustomAdditionalCompileOutputs Include="$(_NamiBuildLogPath)" Condition="'$(_NamiKeepsBuildLog)' == 'true'"/>
-      <!-- The build's own outputs: a clean removes them, and an up-to-date build that does not ask for a log keeps the one
-           its binary has. A log the project names is the project's. -->
-      <FileWrites Include="$(_NamiBuildLogPath);$(_NamiBuildSourcesPath)" Condition="'$(_NamiKeepsBuildLog)' == 'true' or Exists('$(_NamiBuildLogPath)')"/>
-      <FileWrites Include="$(_NamiErrorLogPath)" Condition="'$(_NamiOwnsErrorLog)' == 'true'"/>
+      <CustomAdditionalCompileOutputs Include="$(_NamiCompiledLogPath)" Condition="'$(_NamiKeepsBuildLog)' == 'true'"/>
+      <!-- The build's own outputs: a clean removes them, and an up-to-date build that does not ask for a log keeps those its
+           binary has. A log the project names is the project's. -->
+      <FileWrites Include="$(_NamiCompiledLogPath);$(_NamiCompiledLogPath).sources;$(_NamiBuiltLogPath);$(_NamiBuiltLogPath).sources"
+                  Condition="'$(_NamiKeepsBuildLog)' == 'true' or Exists('$(_NamiCompiledLogPath)') or Exists('$(_NamiBuiltLogPath)')"/>
     </ItemGroup>
   </Target>
 
-  <!-- Copied at once: a log the project names may be shared, and a later compile that fails overwrites it but no binary. -->
-  <Target Name="_NamiKeepBuildLog" DependsOnTargets="_NamiDescribeBuildLog" Condition="'$(DesignTimeBuild)' != 'true' and '$(SkipCompilerExecution)' != 'true'">
-    <Delete Files="$(_NamiBuildLogPath);$(_NamiBuildSourcesPath)" ContinueOnError="true"/>
-    <WriteLinesToFile File="$(_NamiBuildSourcesPath)" Lines="@(Compile)" Overwrite="true" ContinueOnError="true"
+  <!-- Beside each log lie the Compile items of that compile, by which a diagnostic's file is named. A later compile that
+       fails overwrites the compiler's log, but no assembly: hence the copy. -->
+  <Target Name="_NamiKeepCompiledLog" DependsOnTargets="_NamiDescribeBuildLog" Condition="'$(DesignTimeBuild)' != 'true' and '$(SkipCompilerExecution)' != 'true'">
+    <Delete Files="$(_NamiCompiledLogPath);$(_NamiCompiledLogPath).sources" ContinueOnError="true"/>
+    <WriteLinesToFile File="$(_NamiCompiledLogPath).sources" Lines="@(Compile)" Overwrite="true" ContinueOnError="true"
                       Condition="'$(_NamiKeepsBuildLog)' == 'true'"/>
-    <Copy SourceFiles="$(_NamiErrorLogPath)" DestinationFiles="$(_NamiBuildLogPath)" ContinueOnError="true"
-          Condition="'$(_NamiKeepsBuildLog)' == 'true' and Exists('$(_NamiErrorLogPath)')"/>
+    <Move SourceFiles="$(_NamiErrorLogPath)" DestinationFiles="$(_NamiCompiledLogPath)" ContinueOnError="true"
+          Condition="'$(_NamiKeepsBuildLog)' == 'true' and '$(_NamiOwnsErrorLog)' == 'true' and Exists('$(_NamiErrorLogPath)')"/>
+    <Copy SourceFiles="$(_NamiErrorLogPath)" DestinationFiles="$(_NamiCompiledLogPath)" ContinueOnError="true"
+          Condition="'$(_NamiKeepsBuildLog)' == 'true' and '$(_NamiOwnsErrorLog)' != 'true' and Exists('$(_NamiErrorLogPath)')"/>
+  </Target>
+
+  <!-- The assembly of the last compile is in the output folder now, and so is what was reported about it. -->
+  <Target Name="_NamiKeepBuiltLog" AfterTargets="CopyFilesToOutputDirectory" DependsOnTargets="_NamiDescribeBuildLog" Condition="'$(DesignTimeBuild)' != 'true'">
+    <Delete Files="$(_NamiBuiltLogPath);$(_NamiBuiltLogPath).sources" ContinueOnError="true" Condition="!Exists('$(_NamiCompiledLogPath)')"/>
+    <Copy SourceFiles="$(_NamiCompiledLogPath);$(_NamiCompiledLogPath).sources" DestinationFiles="$(_NamiBuiltLogPath);$(_NamiBuiltLogPath).sources"
+          SkipUnchangedFiles="true" ContinueOnError="true" Condition="Exists('$(_NamiCompiledLogPath)')"/>
   </Target>
 
   <!--
-    What a project answers an application that references it: itself with its kept log, if it has one, and the projects it
-    references with what they answered. Asked as ResolveProjectReferences asks them, so that MSBuild answers from the build it
-    already did. A project without nami's targets has no _NamiGetBuildLogs and answers nothing: it stays a name without a log.
-    ReferenceOutputAssembly=false (an analyzer, a build tool, an Aspire resource) is not part of the application.
+    Asks the projects this one references for their logs, as ResolveProjectReferences asks them for their assemblies, so
+    that MSBuild answers from the build it already did. ReferenceOutputAssembly=false (an analyzer, a build tool, an Aspire
+    resource) is not part of the application. A project without nami's targets has no _NamiGetBuildLogs and answers nothing.
     The SDK adds the projects behind a reference to ProjectReference, but its list alone is not enough:
-    DisableTransitiveProjectReferences switches it off (_TransitiveProjectReferences still names them), PrivateAssets hides a
-    project from it, and a restore through a symbolic link (macOS /tmp) leaves it empty (NuGet of SDK 11.0.101, 2026-12-22).
+    DisableTransitiveProjectReferences switches it off, PrivateAssets hides a project from it, and a restore through a
+    symbolic link (macOS /tmp) leaves it empty (NuGet of SDK 11.0.101, 2026-12-22). So each project answers for its own.
   -->
-  <Target Name="_NamiGetBuildLogs" DependsOnTargets="_NamiDescribeBuildLog;PrepareProjectReferences" Returns="@(_NamiBuildLog)">
+  <Target Name="_NamiAskReferencedProjects" DependsOnTargets="PrepareProjectReferences">
     <ItemGroup>
       <_NamiReferencedProject Include="@(_MSBuildProjectReferenceExistent)" Condition="'%(_MSBuildProjectReferenceExistent.ReferenceOutputAssembly)' != 'false'"/>
     </ItemGroup>
@@ -112,35 +126,42 @@
       <Output TaskParameter="TargetOutputs" ItemName="_NamiReferencedBuildLog"/>
     </MSBuild>
     <ItemGroup>
-      <_NamiWithLog Include="$(MSBuildProjectFullPath)" BuildLog="$(_NamiBuildLogPath)" Condition="Exists('$(_NamiBuildLogPath)')"/>
-      <_NamiWithLog Include="@(_NamiReferencedBuildLog)" Condition="'%(_NamiReferencedBuildLog.BuildLog)' != ''" KeepMetadata="BuildLog"/>
-      <_NamiNamed Include="$(MSBuildProjectFullPath);@(_NamiReferencedBuildLog);@(_NamiReferencedProject->'%(FullPath)');@(_TransitiveProjectReferences->'%(FullPath)')"
-                  KeepMetadata="BuildLog"/>
+      <!-- Asked and no answer: named by the project file in place of a log. -->
+      <_NamiAnswered Include="%(_NamiReferencedBuildLog.ProjectFile)" Condition="'%(_NamiReferencedBuildLog.Own)' == 'true'"/>
+      <_NamiUnanswered Include="@(_NamiReferencedProject->'%(FullPath)')" KeepMetadata="None"/>
+      <_NamiUnanswered Remove="@(_NamiAnswered)"/>
+      <_NamiReferencedBuildLog Include="@(_NamiUnanswered)" ProjectFile="%(Identity)"/>
     </ItemGroup>
-    <!-- Each project once: several references lead to the same one. -->
-    <RemoveDuplicates Inputs="@(_NamiWithLog)">
-      <Output TaskParameter="Filtered" ItemName="_NamiBuildLog"/>
-    </RemoveDuplicates>
-    <RemoveDuplicates Inputs="@(_NamiNamed)">
-      <Output TaskParameter="Filtered" ItemName="_NamiWithoutLog"/>
-    </RemoveDuplicates>
+  </Target>
+
+  <!--
+    A project's answer: its built log (Own), and what the projects it references answered. A log's path stands for one
+    project in one target framework, whether the file exists (Checked) or not.
+  -->
+  <Target Name="_NamiGetBuildLogs" DependsOnTargets="_NamiDescribeBuildLog;_NamiAskReferencedProjects" Returns="@(_NamiBuildLogAnswer)">
     <ItemGroup>
-      <_NamiWithoutLog Remove="@(_NamiBuildLog)"/>
-      <_NamiBuildLog Include="@(_NamiWithoutLog)"/>
+      <_NamiBuildLogOfProject Include="$(_NamiBuiltLogPath)" ProjectFile="$(MSBuildProjectFullPath)" Own="true"/>
+      <_NamiBuildLogOfProject Checked="true" Condition="Exists('$(_NamiBuiltLogPath)')"/>
+      <_NamiBuildLogOfProject Include="@(_NamiReferencedBuildLog)" KeepMetadata="ProjectFile;Checked"/>
     </ItemGroup>
+    <!-- Several references lead to the same project. -->
+    <RemoveDuplicates Inputs="@(_NamiBuildLogOfProject)">
+      <Output TaskParameter="Filtered" ItemName="_NamiBuildLogAnswer"/>
+    </RemoveDuplicates>
   </Target>
 
   <!-- A publish with NoBuild compiles nothing: the report is then read before PrepareForPublish from the build's logs.
        Only an application exports. The other conditions sit on the steps: MSBuild judges a target's own condition before its
        DependsOnTargets run. -->
-  <Target Name="_NamiFindBuildLogs" DependsOnTargets="_NamiGetBuildLogs" Condition="'$(_NamiWantsBuildLog)' == 'true'"/>
+  <Target Name="_NamiFindBuildLogs" DependsOnTargets="_NamiAskReferencedProjects" Condition="'$(_NamiWantsBuildLog)' == 'true'"/>
   <Target Name="_NamiReadBuildDiagnostics" AfterTargets="CoreCompile" BeforeTargets="PrepareForPublish"
           DependsOnTargets="_NamiDescribeBuildLog;_NamiFindBuildLogs" Condition="'$(OutputType)' == 'Exe' or '$(OutputType)' == 'WinExe'">
-    <NamiBuildDiagnostics Condition="'$(_NamiWantsBuildLog)' == 'true'" ApplicationProject="$(MSBuildProjectFullPath)" Projects="@(_NamiBuildLog)">
+    <NamiBuildDiagnostics Condition="'$(_NamiWantsBuildLog)' == 'true'" ApplicationProject="$(MSBuildProjectFullPath)" ApplicationLog="$(_NamiCompiledLogPath)"
+                          ReferencedLogs="@(_NamiReferencedBuildLog)" ResolvedProjects="@(_TransitiveProjectReferences->'%(FullPath)')">
       <Output TaskParameter="Count" PropertyName="_NamiBuildDiagnosticCount"/>
       <Output TaskParameter="Diagnostics" PropertyName="_NamiBuildDiagnostics"/>
       <Output TaskParameter="ProjectCount" PropertyName="_NamiBuildProjectCount"/>
-      <Output TaskParameter="ProjectReports" PropertyName="_NamiBuildProjects"/>
+      <Output TaskParameter="Projects" PropertyName="_NamiBuildProjects"/>
     </NamiBuildDiagnostics>
     <ItemGroup Condition="'$(_NamiWantsBuildLog)' == 'true' and '$(_NamiBuildDiagnosticCount)' != ''">
       <RuntimeHostConfigurationOption Include="Nami.Instrumentation.BuildDiagnosticCount" Value="$(_NamiBuildDiagnosticCount)"/>

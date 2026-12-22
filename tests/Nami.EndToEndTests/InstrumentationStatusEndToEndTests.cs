@@ -346,8 +346,8 @@ public sealed class InstrumentationStatusEndToEndTests(TestContext context)
         await using var host = await McpHarness.StartAsync(TestData.HostBinary, false,
             context.TestTempDirectory ?? throw new InvalidOperationException("Missing test temp directory"),
             context.CancellationToken);
-        const string Unreached = "Program.cs(5,23): warning NAMI005: Logs not reported by nami: a LoggerFactory made with new keeps the providers it is given. Make it with LoggerFactory.Create, or take it from a host [Report.Lib]";
-        const string Untried = "warning NAMI001: A2A 9.9.9 has not been tried with nami (tried: 1.0.0-preview4 on 2026-12-16); its telemetry is passed on as the library reports it, unverified";
+        const string Unreached = "Program.cs(5,23): warning NAMI005: Logs not reported by nami: a LoggerFactory made with new keeps the providers it is given. Make it with LoggerFactory.Create, or take it from a host [Report.App]";
+        const string Untried = "warning NAMI001: A2A 9.9.9 has not been tried with nami (tried: 1.0.0-preview4 on 2026-12-16); its telemetry is passed on as the library reports it, unverified [Report.Lib]";
         var payload = JsonNode.Parse(OtlpData.Traces(TestData.Nanos(TimeProvider.System.GetUtcNow().AddSeconds(-2)), service: "Report.App"))!;
         var resource = payload["resourceSpans"]![0]!["resource"]!["attributes"]!.AsArray();
         resource.Add((JsonNode)OtlpData.Attribute("telemetry.sdk.language", "dotnet"));
@@ -399,7 +399,7 @@ public sealed class InstrumentationStatusEndToEndTests(TestContext context)
         Assert.AreEqual("Program.cs(5,23)", diagnostics[1].GetProperty("location").GetString());
         Assert.AreEqual("warning", diagnostics[1].GetProperty("level").GetString());
         Assert.EndsWith("or take it from a host", diagnostics[1].GetProperty("message").GetString());
-        Assert.AreEqual("Report.Lib", diagnostics[1].GetProperty("project").GetString());
+        Assert.AreSequenceEqual(["Report.Lib", "Report.App"], diagnostics.Select(static d => d.GetProperty("project").GetString()).ToArray());
         Assert.AreSequenceEqual([true, false, true],
             build.GetProperty("projects").EnumerateArray().Select(static project => project.GetProperty("checked").GetBoolean()).ToArray());
 
