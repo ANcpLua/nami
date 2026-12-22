@@ -93,6 +93,7 @@ internal sealed record ErrorLogCandidate(
     string? EventName,
     string? AttributesJson,
     string? SpanName,
+    string? ServiceName,
     bool VerifiedInSql = true,
     string? SessionId = null,
     string? ResourceJson = null);
@@ -105,6 +106,7 @@ internal sealed record ErrorSpanCandidate(
     byte StatusCode,
     string? AttributesJson,
     string? EventsJson,
+    string? ServiceName,
     bool VerifiedInSql = true,
     string? SessionId = null,
     string? ResourceJson = null);

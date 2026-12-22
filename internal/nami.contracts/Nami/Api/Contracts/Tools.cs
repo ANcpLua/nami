@@ -190,6 +190,9 @@ public sealed class ProjectedErrorGroup
     public const long CountMinimum = 0;
     public const long CountMaximum = 9007199254740991;
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("service")]
+    public string? Service { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("error_type")]
     public string? ErrorType { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -217,6 +220,8 @@ public sealed class ErrorGroup
 {
     public const long CountMinimum = 0;
     public const long CountMaximum = 9007199254740991;
+    [JsonPropertyName("service")]
+    public required string Service { get; init; }
     [JsonPropertyName("error_type")]
     public required string ErrorType { get; init; }
     [JsonPropertyName("operation")]

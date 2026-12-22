@@ -394,6 +394,7 @@ export interface ErrorsRecentResult extends ToolResult {
 }
 
 export interface ProjectedErrorGroup {
+  "service"?: string;
   "errorType"?: string;
   "operation"?: string;
   "firstSeen"?: string;
@@ -404,6 +405,7 @@ export interface ProjectedErrorGroup {
 }
 
 export interface ErrorGroup {
+  "service": string;
   "errorType": string;
   "operation": string;
   "firstSeen": string;

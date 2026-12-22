@@ -135,6 +135,10 @@
       "items": {
         "type": "object",
         "properties": {
+          "service": {
+            "type": "string",
+            "description": "The service.name of the program that recorded these errors, or unknown when it sent none."
+          },
           "error_type": {
             "type": "string"
           },

@@ -182,7 +182,8 @@ internal sealed partial class DuckDbStore
             l.received_time_unix_nano,
             l.event_name,
             l.attributes_json,
-            s.name
+            s.name,
+            l.service_name
         FROM logs_at($1, $5) l
         LEFT JOIN spans_at($1, $5) s
           ON s.project_id = l.project_id
@@ -200,7 +201,7 @@ internal sealed partial class DuckDbStore
 
     private const string ErrorsLogsFilteredSql =
         "SELECT l.trace_id, l.span_id, l.time_unix_nano, l.observed_time_unix_nano, l.received_time_unix_nano, " +
-        "l.event_name, l.attributes_json, s.name, " +
+        "l.event_name, l.attributes_json, s.name, l.service_name, " +
         LogAliasDefiniteP5 + " AS verified_in_sql, " +
         "CASE WHEN " + LogAliasDefiniteP5 + " THEN NULL ELSE l.session_id END, " +
         "CASE WHEN " + LogAliasDefiniteP5 + " THEN NULL ELSE l.resource_json END " +
@@ -223,7 +224,8 @@ internal sealed partial class DuckDbStore
             start_time_unix_nano,
             status_code,
             attributes_json,
-            events_json
+            events_json,
+            service_name
         FROM spans_at($1, $5)
         WHERE project_id = $1
           AND ($2 IS NULL OR service_name = $2)
@@ -236,7 +238,7 @@ internal sealed partial class DuckDbStore
         """;
 
     private const string ErrorsSpansFilteredSql =
-        "SELECT trace_id, span_id, name, start_time_unix_nano, status_code, attributes_json, events_json, " +
+        "SELECT trace_id, span_id, name, start_time_unix_nano, status_code, attributes_json, events_json, service_name, " +
         RecordDefiniteP5 + " AS verified_in_sql, " +
         "CASE WHEN " + RecordDefiniteP5 + " THEN NULL ELSE session_id END, " +
         "CASE WHEN " + RecordDefiniteP5 + " THEN NULL ELSE resource_json END " +
@@ -867,9 +869,10 @@ internal sealed partial class DuckDbStore
                     DuckDbValueReader.ReadString(reader, 5),
                     DuckDbValueReader.ReadString(reader, 6),
                     DuckDbValueReader.ReadString(reader, 7),
-                    hasFilter ? reader.GetBoolean(8) : true,
-                    hasFilter ? DuckDbValueReader.ReadString(reader, 9) : null,
-                    hasFilter ? DuckDbValueReader.ReadString(reader, 10) : null));
+                    DuckDbValueReader.ReadString(reader, 8),
+                    hasFilter ? reader.GetBoolean(9) : true,
+                    hasFilter ? DuckDbValueReader.ReadString(reader, 10) : null,
+                    hasFilter ? DuckDbValueReader.ReadString(reader, 11) : null));
             }
         }
 
@@ -897,9 +900,10 @@ internal sealed partial class DuckDbStore
                     DuckDbValueReader.Read<byte>(reader, 4, 0),
                     DuckDbValueReader.ReadString(reader, 5),
                     DuckDbValueReader.ReadString(reader, 6),
-                    hasFilter ? reader.GetBoolean(7) : true,
-                    hasFilter ? DuckDbValueReader.ReadString(reader, 8) : null,
-                    hasFilter ? DuckDbValueReader.ReadString(reader, 9) : null));
+                    DuckDbValueReader.ReadString(reader, 7),
+                    hasFilter ? reader.GetBoolean(8) : true,
+                    hasFilter ? DuckDbValueReader.ReadString(reader, 9) : null,
+                    hasFilter ? DuckDbValueReader.ReadString(reader, 10) : null));
             }
         }
 

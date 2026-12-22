@@ -510,7 +510,7 @@ function headline(
     const unobserved = new Set(signalNames(row.unobserved_fields));
     return Object.entries(row)
       .filter(([key]) => keys.includes(key))
-      .slice(0, isSession ? 6 : 4)
+      .slice(0, isSession ? 6 : 5)
       // Cut by code points: a cut inside a surrogate pair would leave text that is not valid Unicode.
       .map(([key, value]) => `${key}=${unobserved.has(key) ? "unobserved" : [...JSON.stringify(value)].slice(0, 96).join("")}`).join(", ");
   }).filter(Boolean);
