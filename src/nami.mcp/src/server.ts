@@ -460,8 +460,9 @@ function rowHasUnqualifiedZero(
       : row.telemetry_source === "genai_spans" && (hasStructuredData || name === "sessions_get")
         ? SESSION_GENAI_UNOBSERVED_FIELDS
         : SESSION_OBSERVED_FIELDS;
-  // A paged list that is absent has its rows on other pages; one that nami does not observe is there and empty.
-  return candidates.some((key) => key in row ? isEmptyOrZero(row[key])
+  // A paged list that is absent has its rows on other pages; one that nami does not observe is there and empty. A note
+  // beside an empty list says why it is empty.
+  return candidates.some((key) => key in row ? isEmptyOrZero(row[key]) && !(`${key}_note` in row)
     : requestedFields?.has(key) === true && !(SESSION_PAGED_LISTS as readonly string[]).includes(key));
 }
 

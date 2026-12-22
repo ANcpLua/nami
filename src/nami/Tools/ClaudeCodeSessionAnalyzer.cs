@@ -117,7 +117,6 @@ internal static class ClaudeCodeSessionAnalyzer
     internal static (JsonObject? Detail, long Examined) BuildDetail(
         string sessionId,
         IEnumerable<SessionLogCandidate> sessionLogs,
-        IEnumerable<SessionLogCandidate> externalGateLogs,
         IEnumerable<SessionSpanCandidate> sessionSpans,
         ToolWindow window)
     {
@@ -168,21 +167,7 @@ internal static class ClaudeCodeSessionAnalyzer
         if (count == 0 || !matchedAnyFilter)
             return (null, count);
 
-        var externalRuns = new List<SessionClaimCheck.ObservedGateRun>();
-        foreach (var log in externalGateLogs)
-        {
-            if (string.Equals(log.SessionId, sessionId, StringComparison.Ordinal) ||
-                !IsValidSessionId(log.SessionId) ||
-                !whole.Contains(log.EffectiveTimeUnixNano, "logs"))
-            {
-                continue;
-            }
-
-            if (TryExtractExternalGateRun(log) is { } externalRun)
-                externalRuns.Add(externalRun);
-        }
-
-        return (ToolValues.Json(accumulator.ToDetail(externalRuns)), count);
+        return (ToolValues.Json(accumulator.ToDetail()), count);
     }
 
     /// <summary>Matches the wire <c>Common.SessionId</c> grammar: 1..128 URL-safe chars, not solely dots.</summary>
@@ -256,37 +241,6 @@ internal static class ClaudeCodeSessionAnalyzer
         if (end > 0 && char.IsHighSurrogate(value[end - 1]))
             end--;
         return value[..end];
-    }
-
-    private static SessionClaimCheck.ObservedGateRun? TryExtractExternalGateRun(SessionLogCandidate log)
-    {
-        if (!IsEventKind(log, ToolResultEvent, ToolResultBody)) return null;
-        var attrs = ParseAttributes(log.AttributesJson);
-        if (!string.Equals(GetString(attrs, "tool_name"), "Bash", StringComparison.Ordinal)) return null;
-
-        var parameters = ParseToolParameters(GetString(attrs, "tool_parameters"));
-        if (parameters.FullCommand is not { } command || !SessionClaimCheck.IsExactGateCommand(command)) return null;
-        if (IsBackgroundToolInput(GetString(attrs, "tool_input"))) return null;
-
-        var revision = NormalizeCommitSha(GetString(attrs, "vcs.ref.head.revision"))
-                       ?? NormalizeCommitSha(GetResourceAttribute(log.ResourceJson, "vcs.ref.head.revision"));
-        if (revision is null) return null;
-
-        var toolUseId = SanitizeToolUseId(GetString(attrs, "tool_use_id"), log.LogId);
-        var success = GetBool(attrs, "success") ?? false;
-        var sequenceValue = GetInt64(attrs, "event.sequence");
-        return new SessionClaimCheck.ObservedGateRun(
-            log.SessionId,
-            toolUseId,
-            ValidHex(log.TraceId, 32),
-            ValidHex(log.SpanId, 16),
-            command,
-            success,
-            log.EffectiveTimeUnixNano,
-            sequenceValue.HasValue,
-            sequenceValue ?? 0L,
-            log.LogId,
-            revision);
     }
 
     internal static bool IsClaudeCodeEvent(SessionLogCandidate log) =>
@@ -422,7 +376,9 @@ internal static class ClaudeCodeSessionAnalyzer
             return new ToolParametersInfo(
                 ReadJsonString(root, "full_command"),
                 ReadJsonString(root, "git_commit_id"),
-                ReadJsonString(root, "git_branch"));
+                ReadJsonString(root, "git_branch"),
+                root.TryGetProperty("timeout", out var timeout) && timeout.ValueKind == JsonValueKind.Number &&
+                timeout.TryGetDouble(out var milliseconds) ? milliseconds : null);
         }
         catch (JsonException)
         {
@@ -565,7 +521,11 @@ internal static class ClaudeCodeSessionAnalyzer
         return true;
     }
 
-    private static List<List<string>> SplitShellSegments(string command)
+    /// <summary>The word that stands for a redirection or a parenthesis outside quotes in <see cref="SplitShellSegments" />.</summary>
+    internal const string OutsideTheWords = ">";
+
+    /// <summary>The words of each command in a shell line, without their quotes and without comments.</summary>
+    internal static List<List<string>> SplitShellSegments(string command)
     {
         var segments = new List<List<string>>();
         var currentSegment = new List<string>();
@@ -659,6 +619,26 @@ internal static class ClaudeCodeSessionAnalyzer
                 continue;
             }
 
+            if (c == '#' && !inToken)
+            {
+                while (i + 1 < command.Length && command[i + 1] != '\n') i++;
+                continue;
+            }
+
+            // One stream into the other, as in 2>&1, writes no file.
+            if (command.AsSpan(i) is ['>', '&', '1' or '2', ..])
+            {
+                i += 2;
+                continue;
+            }
+
+            if (c is '>' or '(')
+            {
+                FlushToken();
+                currentSegment.Add(OutsideTheWords);
+                continue;
+            }
+
             inToken = true;
             currentToken.Append(c);
         }
@@ -670,11 +650,12 @@ internal static class ClaudeCodeSessionAnalyzer
     private readonly record struct ToolParametersInfo(
         string? FullCommand,
         string? GitCommitId,
-        string? GitBranch);
+        string? GitBranch,
+        double? TimeoutMs);
 
-    // Claude Code logs export every session field; Bash commands, and the commits and gate runs read from them, only
+    // Claude Code logs export every session field; Bash commands, and the commits and test runs read from them, only
     // with OTEL_LOG_TOOL_DETAILS=1, which adds tool_parameters to each tool_result. GenAI conversation spans carry
-    // models, tokens and tool calls, but no effort, no cost and no Bash command, commit or gate payloads. Other logs
+    // models, tokens and tool calls, but no effort, no cost and no Bash command, commit or test run. Other logs
     // with session.id carry only the session's existence and its time range.
     private static readonly SessionUnobservedField[] ToolDetailUnobserved =
     [
@@ -902,6 +883,7 @@ internal static class ClaudeCodeSessionAnalyzer
                 false,
                 null,
                 null,
+                null,
                 false));
         }
 
@@ -939,7 +921,7 @@ internal static class ClaudeCodeSessionAnalyzer
             if (!success) _toolFailureCount = SaturatingAdd(_toolFailureCount, 1);
 
             // Searched and read alike: a Bash result without full_command/git_commit_id in tool_parameters means
-            // Claude Code ran without OTEL_LOG_TOOL_DETAILS, so its commands, commits and gate runs were not sent.
+            // Claude Code ran without OTEL_LOG_TOOL_DETAILS, so its commands, commits and test runs were not sent.
             var toolName = NonEmpty(GetString(attrs, "tool_name")) ?? "unknown";
             var isBash = string.Equals(toolName, "Bash", StringComparison.Ordinal);
             var rawParameters = GetString(attrs, "tool_parameters");
@@ -991,6 +973,7 @@ internal static class ClaudeCodeSessionAnalyzer
                 traceId,
                 spanId,
                 runInBackground,
+                parameters.TimeoutMs,
                 explicitRevision,
                 branch,
                 isCommit));
@@ -1023,7 +1006,7 @@ internal static class ClaudeCodeSessionAnalyzer
             };
         }
 
-        internal SessionDetail ToDetail(IReadOnlyList<SessionClaimCheck.ObservedGateRun> externalRuns)
+        internal SessionDetail ToDetail()
         {
             _toolResults.Sort(static (left, right) => SessionClaimCheck.CompareIntraSessionOrder(
                 left.TimeUnixNano, left.HasSequence, left.Sequence, left.LogId,
@@ -1031,8 +1014,6 @@ internal static class ClaudeCodeSessionAnalyzer
 
             var toolCalls = new List<SessionToolCall>(_toolResults.Count);
             var commits = new List<SessionCommit>();
-            var observedCommits = new List<SessionClaimCheck.ObservedCommit>();
-            var ownGateRuns = new List<SessionClaimCheck.ObservedGateRun>();
 
             for (var i = 0; i < _toolResults.Count; i++)
             {
@@ -1063,29 +1044,10 @@ internal static class ClaudeCodeSessionAnalyzer
                         CommittedAt = finishedAt,
                         SpanId = item.SpanId
                     });
-                    observedCommits.Add(new SessionClaimCheck.ObservedCommit(
-                        revision, item.TimeUnixNano, item.HasSequence, item.Sequence, item.LogId));
-                }
-                else if (string.Equals(item.ToolName, "Bash", StringComparison.Ordinal) &&
-                         !item.RunInBackground &&
-                         item.Command is { } command &&
-                         SessionClaimCheck.IsExactGateCommand(command))
-                {
-                    ownGateRuns.Add(new SessionClaimCheck.ObservedGateRun(
-                        SessionId,
-                        item.ToolUseId,
-                        item.TraceId,
-                        item.SpanId,
-                        command,
-                        item.Success,
-                        item.TimeUnixNano,
-                        item.HasSequence,
-                        item.Sequence,
-                        item.LogId,
-                        item.ExplicitRevision));
                 }
             }
 
+            var (claims, note) = SessionClaimCheck.Evaluate(_toolResults);
             var summary = ToSummary();
             return new SessionDetail
             {
@@ -1109,7 +1071,8 @@ internal static class ClaudeCodeSessionAnalyzer
                 LastSeen = summary.LastSeen,
                 ToolCalls = toolCalls,
                 Commits = commits,
-                TestClaims = SessionClaimCheck.Evaluate(SessionId, observedCommits, ownGateRuns, externalRuns)
+                TestClaims = claims,
+                TestClaimsNote = note
             };
         }
 
@@ -1154,7 +1117,7 @@ internal static class ClaudeCodeSessionAnalyzer
         private static long NonNegative(long? value) => value is > 0 ? value.Value : 0;
     }
 
-    private sealed record ObservedToolResult(
+    internal sealed record ObservedToolResult(
         string LogId,
         ulong TimeUnixNano,
         bool HasSequence,
@@ -1169,6 +1132,7 @@ internal static class ClaudeCodeSessionAnalyzer
         string? TraceId,
         string? SpanId,
         bool RunInBackground,
+        double? TimeoutMs,
         string? ExplicitRevision,
         string? Branch,
         bool IsCommit);

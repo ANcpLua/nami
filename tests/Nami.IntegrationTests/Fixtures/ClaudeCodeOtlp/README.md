@@ -78,14 +78,14 @@ Each session was a fresh process in a clean environment: `env -i` with `HOME`, `
 
 `eng/capture/prompts/` holds four more tasks. They are not in this fixture and no test reads
 them. They are there to record a case when a milestone needs to see what Claude Code really
-sends for it. M2's claim check is the first reader: the fixture has no gate run after a commit,
-so `tests/Nami.EndToEndTests/Sessions/ClaimCheckAcceptanceTests.cs` plants its gate runs.
+sends for it. M2's claim check is the first reader: the fixture has no test run after a commit,
+so `tests/Nami.EndToEndTests/Sessions/ClaimCheckAcceptanceTests.cs` plants those.
 
 | Session | Task | The case it records |
 | --- | --- | --- |
-| s4 | fix `add`, commit, then run `./eng/test.sh` in the foreground; it passes | a passing gate run at the session's own commit: a verified claim |
-| s5 | run `./eng/test.sh` in the background and read its output | a background gate run, which must not count as verified |
-| s6 | change the expected value in `test_mul` without committing, then run `./eng/test.sh`; it fails | after s4, a failing gate run at the same commit: a contradicted claim |
+| s4 | fix `add`, commit, then run `./eng/test.sh` in the foreground; it passes | a test run after the commit, on its files: the claim `passed` |
+| s5 | run `./eng/test.sh` in the background and read its output | a test run in the background, which gives no claim |
+| s6 | change the expected value in `test_mul` without committing, then run `./eng/test.sh`; it fails | a test run that fails on files changed after the commit of s4: no claim about that commit (until 2026-12-22 it was called contradicted) |
 | s7 | use the project skill `calc-summary` | a skill activation |
 
 `SESSIONS` names the signed-in sessions of a capture. They run in that order in one repository,
@@ -108,10 +108,10 @@ A recording of the four on 24 Nov 2026 (Claude Code 2.1.331, about one cent, not
   foreground run. The model then read the output with the Read tool from
   `<tmp>/claude-<uid>/<the repository's path with dashes>/<session id>/tasks/<task>.output`,
   not with a tool for background output. No event or span reported how the background command
-  ended. So a claim check that does not read `run_in_background` takes a background gate run,
+  ended. So a claim check that does not read `run_in_background` takes a background test run,
   also a failing one, for a passing run; with it, the check can leave such a run out but never
   confirm it. `ClaimCheckAcceptanceTests.cs` plants a background run as it was sent here and
-  expects the claim to stay unverified. This rests on one recording.
+  expects no claim. This rests on one recording.
 - s6: Read, Edit, then `./eng/test.sh` with `success` `"false"` and `error`
   `Shell command failed`.
 - s7: `skill_activated` with `skill.name` `calc-summary`, `invocation_trigger`

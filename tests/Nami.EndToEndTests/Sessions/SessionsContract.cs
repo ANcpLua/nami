@@ -58,14 +58,16 @@ internal static class SessionsContract
     internal const string Revision = "revision";
 
     /// <summary>
-    ///     The session's test claims: one per commit the session made, naming that commit, with the status of the claim
-    ///     check (finish-line item 4).
+    ///     What test runs say about the session's commits: one claim for each commit nami recognized a test run for, with
+    ///     the outcome of its last run (finish-line item 4).
     /// </summary>
     internal const string TestClaims = "test_claims";
 
     internal const string ClaimCommit = "commit";
     internal const string ClaimStatus = "status";
-    internal const string Verified = "verified";
-    internal const string Contradicted = "contradicted";
-    internal const string Unverified = "unverified";
+    internal const string Passed = "passed";
+    internal const string Failed = "failed";
+
+    /// <summary>The one sentence that counts the commits without a claim; absent when every commit has one.</summary>
+    internal const string TestClaimsNote = "test_claims_note";
 }

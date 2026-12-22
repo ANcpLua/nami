@@ -209,7 +209,6 @@ internal sealed record SessionsSearchQueryResult(
 internal sealed record SessionsGetQueryResult(
     SnapshotHandle Snapshot,
     IReadOnlyList<SessionLogCandidate> SessionLogs,
-    IReadOnlyList<SessionLogCandidate> ExternalGateLogs,
     IReadOnlyList<SessionSpanCandidate> SessionSpans);
 
 /// <summary>How many spans, log records or metric series (<paramref name="Signal" />) of one service carried a name, and the latest.</summary>

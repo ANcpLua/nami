@@ -35,7 +35,7 @@ public sealed class ClaudeCodeCaptureTests
     }
 
     [TestMethod]
-    public void PlantRun_FailingGateRun_IsALaterToolCallOfSessionOneAfterItsCommit()
+    public void PlantRun_FailingTestRun_IsALaterToolCallOfSessionOneAfterItsCommit()
     {
         var capture = ClaudeCodeCapture.SignedIn();
         var planted = ClaudeCodeCapture.PlantRun(capture, PassingTestRun,
@@ -75,7 +75,7 @@ public sealed class ClaudeCodeCaptureTests
     }
 
     [TestMethod]
-    public void PlantRun_BackgroundGateRun_DiffersFromAForegroundRunOnlyInItsToolInput()
+    public void PlantRun_BackgroundTestRun_DiffersFromAForegroundRunOnlyInItsToolInput()
     {
         var capture = ClaudeCodeCapture.SignedIn();
         var run = new PlantedRun("./eng/test.sh", true, TimeSpan.FromSeconds(2), 101, "toolu_01PLANTED0000000000101");

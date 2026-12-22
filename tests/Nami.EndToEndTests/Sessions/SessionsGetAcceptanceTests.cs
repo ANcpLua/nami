@@ -43,9 +43,10 @@ public sealed partial class SessionsGetAcceptanceTests(TestContext context)
             .Select(commit => SessionTools.Text(commit, Revision) ?? "(no revision)").ToArray();
         Assert.AreSequenceEqual(expected.Commits.ToArray(), revisions, where + " commits");
         Assert.IsTrue(revisions.All(static r => FullRevision().IsMatch(r)), where + ": a revision is 40 lowercase hex digits.");
-        // The capture's sessions ran python3 -m unittest, never the gate, so each commit's claim is unverified.
-        Assert.AreSequenceEqual(expected.Commits.Select(static c => (c, Unverified)).ToArray(),
+        // As agents work: python3 -m unittest passed, then the session committed those files.
+        Assert.AreSequenceEqual(expected.Commits.Select(static c => (c, Passed)).ToArray(),
             Claims(session, where), where + " test claims");
+        Assert.IsFalse(session.TryGetProperty(TestClaimsNote, out _), where + ": no commit is without a claim.");
     }
 
     [TestMethod]

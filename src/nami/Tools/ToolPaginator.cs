@@ -50,6 +50,8 @@ internal static class ToolPaginator
                 throw new ToolInputException("fields", "Unknown projected field: " + field, result.AllowedFields);
         }
 
+        if (result.Noted is { } noted && fields.Contains(noted, StringComparer.Ordinal)) fields = [.. fields, noted + "_note"];
+
         // The rows a cursor counts: the items, or the entries of a single item's paged lists, one list after the other.
         var entity = result.Single ? ToolAnswerRedactor.Project(result.Items[0], fields) : null;
         var lists = (entity is null ? [result.Member] : result.PagedLists ?? [])

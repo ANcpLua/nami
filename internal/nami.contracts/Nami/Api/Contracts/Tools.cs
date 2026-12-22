@@ -1289,6 +1289,9 @@ public sealed class ProjectedSessionDetail
     [JsonPropertyName("test_claims")]
     public IReadOnlyList<Nami.Api.Contracts.Tools.TestClaim>? TestClaims { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("test_claims_note")]
+    public string? TestClaimsNote { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("session_id")]
     public string? SessionId { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -1407,13 +1410,11 @@ public sealed class TestClaim
     [JsonPropertyName("status")]
     public required string Status { get; init; }
     [JsonPropertyName("evidence")]
-    public required IReadOnlyList<Nami.Api.Contracts.Tools.GateRun> Evidence { get; init; }
+    public required IReadOnlyList<Nami.Api.Contracts.Tools.TestRun> Evidence { get; init; }
 }
 
-public sealed class GateRun
+public sealed class TestRun
 {
-    [JsonPropertyName("session_id")]
-    public required string SessionId { get; init; }
     [JsonPropertyName("tool_use_id")]
     public required string ToolUseId { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -1499,6 +1500,9 @@ public sealed class SessionDetail
     public required IReadOnlyList<Nami.Api.Contracts.Tools.SessionCommit> Commits { get; init; }
     [JsonPropertyName("test_claims")]
     public required IReadOnlyList<Nami.Api.Contracts.Tools.TestClaim> TestClaims { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("test_claims_note")]
+    public string? TestClaimsNote { get; init; }
 }
 
 [JsonConverter(typeof(global::Nami.Api.Contracts.StringEnumConverter<CoverageLimitKind>))]

@@ -25,6 +25,9 @@ model ToolRows {
   /** The lists of a single item whose rows are paged, in the order in which the pages carry them. */
   pagedLists: string[] | null = null;
 
+  /** The member of a single item that `<member>_note` explains; the note comes with it, asked for or not. */
+  noted: string | null = null;
+
   /** Further members of the answer beside the rows; every page carries them. */
   context: ProjectedJsonObject | null = null;
 
