@@ -231,7 +231,8 @@ Alexander prefers a plain list of what works, what does not and what nobody has 
   `NAMI_HOSTED=on` somebody who found it in the Claude Directory creates a project on nami's page, sends Claude Code's
   telemetry to the same address over HTTPS and asks Claude about it. No account, no email address, no payment. The
   engine holds every limit, for a project and for the whole copy, and an answer over a time in which telemetry was refused
-  says so (`not_recorded`). Proved by `HostedTests` against the published native binary and by a session of Claude Code
+  says so (`not_recorded`), also after a stop. A project that nobody uses goes by itself, and time in which nami was off does not count
+  against it. No answer says yet that nami was off in its window. Proved by `HostedTests` against the published native binary and by a session of Claude Code
   `2.1.354`; an independent reader attacked it. Off by default, and deployed nowhere yet.
 - What a stranger, an administrator and a reviewer read and try is part of the hosted mode (2026-12-22, goal 1): a start page, a
   privacy page written from the list of what nami keeps, with the settings of the copy in it, a support page and the icon. "Try it with

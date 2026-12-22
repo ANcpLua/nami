@@ -142,7 +142,7 @@ has the settings, the limits and what is kept. It also needs `NAMI_OTLP_AUTH_MOD
 - Give it a replica limit of 1 GB of memory and 1 vCPU (service settings, Deploy, Replica Limits). nami keeps below them by
   itself; they are the second line.
 - Leave Serverless off for a copy that the directory lists: the sample project is filled while nami runs, and a copy that slept dates
-  the sample's releases by the moment it woke. Elsewhere switch it on if a first request after a quiet time may wait: Railway stops a service 5 to 10 minutes after it last
+  the sample's releases by the moment it woke. A copy that sleeps also deletes unused projects later, because it counts only the time in which it runs. Elsewhere switch it on if a first request after a quiet time may wait: Railway stops a service 5 to 10 minutes after it last
   sent anything, and the docs say the first request afterwards may be answered `502`
   ([Serverless](https://docs.railway.com/deployments/serverless), read 2026-12-22). They do not say what a sleeping
   service with a volume costs.

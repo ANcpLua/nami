@@ -2800,6 +2800,87 @@
     ]
   },
   {
+    "type": "Nami.Models.Storage.Rows.RunningTimeRow",
+    "project": "src/nami.collector.storage/Generated",
+    "file": "StorageRows.g.cs",
+    "namespace": "Nami.Collector.Storage",
+    "form": "internal sealed partial record",
+    "json": false,
+    "properties": [
+      {
+        "code": "id",
+        "json": "id",
+        "optional": false,
+        "nullable": false,
+        "column": {
+          "order": 0,
+          "primaryKeyOrdinal": 0
+        }
+      },
+      {
+        "code": "runningNano",
+        "json": "runningNano",
+        "optional": false,
+        "nullable": false,
+        "column": {
+          "order": 1,
+          "merge": "replace"
+        }
+      }
+    ]
+  },
+  {
+    "type": "Nami.Models.Storage.Rows.RefusedTimeRow",
+    "project": "src/nami.collector.storage/Generated",
+    "file": "StorageRows.g.cs",
+    "namespace": "Nami.Collector.Storage",
+    "form": "internal sealed partial record",
+    "json": false,
+    "properties": [
+      {
+        "code": "projectId",
+        "json": "projectId",
+        "optional": false,
+        "nullable": false,
+        "column": {
+          "order": 0,
+          "primaryKeyOrdinal": 0,
+          "sqlType": "VARCHAR(128)"
+        }
+      },
+      {
+        "code": "fromUnixNano",
+        "json": "fromUnixNano",
+        "optional": false,
+        "nullable": false,
+        "column": {
+          "order": 1,
+          "primaryKeyOrdinal": 1
+        }
+      },
+      {
+        "code": "reason",
+        "json": "reason",
+        "optional": false,
+        "nullable": false,
+        "column": {
+          "order": 2,
+          "primaryKeyOrdinal": 2
+        }
+      },
+      {
+        "code": "untilUnixNano",
+        "json": "untilUnixNano",
+        "optional": false,
+        "nullable": false,
+        "column": {
+          "order": 3,
+          "merge": "replace"
+        }
+      }
+    ]
+  },
+  {
     "type": "Nami.Models.Storage.Rows.ProjectRow",
     "project": "src/nami.collector.storage/Generated",
     "file": "StorageRows.g.cs",
@@ -2846,12 +2927,21 @@
         }
       },
       {
+        "code": "createdRunningNano",
+        "json": "createdRunningNano",
+        "optional": false,
+        "nullable": false,
+        "column": {
+          "order": 4
+        }
+      },
+      {
         "code": "lastAskedDay",
         "json": "lastAskedDay",
         "optional": false,
         "nullable": false,
         "column": {
-          "order": 4,
+          "order": 5,
           "merge": "replace"
         }
       },
@@ -2861,7 +2951,7 @@
         "optional": false,
         "nullable": false,
         "column": {
-          "order": 5,
+          "order": 6,
           "merge": "replace"
         }
       },
@@ -2871,7 +2961,7 @@
         "optional": false,
         "nullable": false,
         "column": {
-          "order": 6,
+          "order": 7,
           "merge": "replace"
         }
       },
@@ -2881,7 +2971,7 @@
         "optional": false,
         "nullable": false,
         "column": {
-          "order": 7,
+          "order": 8,
           "merge": "replace"
         }
       },
@@ -2891,37 +2981,7 @@
         "optional": false,
         "nullable": false,
         "column": {
-          "order": 8,
-          "merge": "replace"
-        }
-      },
-      {
-        "code": "refusedFromUnixNano",
-        "json": "refusedFromUnixNano",
-        "optional": false,
-        "nullable": false,
-        "column": {
           "order": 9,
-          "merge": "replace"
-        }
-      },
-      {
-        "code": "refusedUntilUnixNano",
-        "json": "refusedUntilUnixNano",
-        "optional": false,
-        "nullable": false,
-        "column": {
-          "order": 10,
-          "merge": "replace"
-        }
-      },
-      {
-        "code": "refusedReason",
-        "json": "refusedReason",
-        "optional": false,
-        "nullable": false,
-        "column": {
-          "order": 11,
           "merge": "replace"
         }
       },
@@ -2931,7 +2991,7 @@
         "optional": false,
         "nullable": false,
         "column": {
-          "order": 12,
+          "order": 10,
           "merge": "replace"
         }
       }

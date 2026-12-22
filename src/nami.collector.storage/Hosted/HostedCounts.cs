@@ -2,33 +2,37 @@ using System.Collections.Immutable;
 
 namespace Nami.Collector.Storage;
 
-/// <summary>One reading of the clock for a whole decision: the date, and a time that only ever grows.</summary>
-internal readonly record struct Moment(DateTimeOffset Utc, TimeSpan Steady)
+/// <summary>One reading of the clock for a whole decision: the date, and how long this copy has been running.</summary>
+/// <param name="Running">
+///     All its runs together. It only grows, stands still while nami is off, and does not follow a date that jumps.
+/// </param>
+internal readonly record struct Moment(DateTimeOffset Utc, TimeSpan Running)
 {
     internal ulong UnixNano => NamiTimeConversions.ToUnixNanoUnsigned(Utc);
+
+    internal ulong RunningNano => (ulong)Running.Ticks * 100;
 
     /// <summary>The calendar month as one number; the next month is the next number.</summary>
     internal int Month => Utc.Year * 12 + Utc.Month;
 
-    /// <summary>The day (UTC), counted from 1970-01-01.</summary>
-    internal int Day => (Utc - DateTimeOffset.UnixEpoch).Days;
-
-    internal static Moment Of(TimeProvider clock) => new(clock.GetUtcNow(), clock.GetElapsedTime(0));
+    /// <summary>The day of <see cref="Running" />, 24 hours each. The first is 1, because a row says 0 for never.</summary>
+    internal int Day => Running.Days + 1;
 }
 
 /// <summary>What is counted for one project of a hosted copy: its stored row, and what memory alone knows.</summary>
 /// <param name="Services">The services that sent telemetry.</param>
+/// <param name="Gaps">The times in which nami refused its telemetry, the earliest first, each because of one limit.</param>
 /// <param name="Calls">Its tool calls: a fifth of a unit each, one for a second of work, four for a megabyte answered.</param>
 /// <param name="Exports">Its exports, those without a record included: one unit each and one for each 64 KiB.</param>
-internal sealed record ProjectCount(ProjectRow Row, ImmutableHashSet<string> Services, Allowance Calls, Allowance Exports)
+internal sealed record ProjectCount(ProjectRow Row, ImmutableHashSet<string> Services, ImmutableArray<RefusedTimeRow> Gaps, Allowance Calls, Allowance Exports)
 {
-    internal static ProjectCount Of(ProjectRow row, IEnumerable<string> services, Moment now) => new(row, [.. services],
+    internal static ProjectCount Of(ProjectRow row, IEnumerable<string> services, IEnumerable<RefusedTimeRow> gaps, Moment now) => new(row, [.. services], [.. gaps],
         Allowance.Full(HostedLimits.CallUnits, HostedLimits.CallUnitsAnHour, now),
         Allowance.Full(HostedLimits.ExportUnits, HostedLimits.ExportUnitsAnHour, now));
 
-    public bool Equals(ProjectCount? other) => other is not null && (Row, Calls, Exports) == (other.Row, other.Calls, other.Exports) && Services.SetEquals(other.Services);
+    public bool Equals(ProjectCount? other) => other is not null && (Row, Calls, Exports) == (other.Row, other.Calls, other.Exports) && Services.SetEquals(other.Services) && Gaps.AsSpan().SequenceEqual(other.Gaps.AsSpan());
 
-    public override int GetHashCode() => HashCode.Combine(Row, Calls, Exports, Services.Count);
+    public override int GetHashCode() => HashCode.Combine(Row, Calls, Exports, Services.Count, Gaps.Length);
 }
 
 /// <summary>What is counted for a whole hosted copy, in memory alone.</summary>
@@ -50,5 +54,8 @@ internal sealed record CopyCount(Allowance Answers, Allowance Processor, TimeSpa
     public override int GetHashCode() => HashCode.Combine(Answers, Processor, ProcessorTime, IsFull, Created.Length);
 }
 
-/// <summary>What a write comes to: the project's row after it, or the limit it would pass.</summary>
-internal readonly union Charge(ProjectRow, Refusal);
+/// <summary>A write that nami takes: the project's row after it, and the gaps that end with it.</summary>
+internal sealed record Charged(ProjectRow Row, IReadOnlyList<RefusedTimeRow> Closed);
+
+/// <summary>What a write comes to: what is counted for it, or the limit it would pass.</summary>
+internal readonly union Charge(Charged, Refusal);

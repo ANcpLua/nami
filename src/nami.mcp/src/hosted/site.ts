@@ -33,7 +33,7 @@ const page = (title: string, body: string) => html(200, title, `${body}
 /** When nami deletes a project by itself: the rule of HostedRules.IsExpired in words, the same on every page. */
 export const whenAProjectGoes = ({ idleDays, unusedDays, sendingDays }: HostedLimits) =>
   `nami deletes a project ${idleDays} days after the day it was last used. Asking with the read key is use, and so is sending with the other key, also when nami refuses what is sent.
-But sending alone keeps a project for at most ${sendingDays} days after the day somebody last asked, or after its creation if nobody ever did. A project that was never used goes ${unusedDays} days after its creation.`;
+But sending alone keeps a project for at most ${sendingDays} days after the day somebody last asked, or after its creation if nobody ever did. A project that was never used goes ${unusedDays} days after its creation. Only time in which nami itself was running counts: after an outage a project stays that much longer.`;
 
 /** The three questions the sample project answers; the directory's form names the same (docs/directory-submission.md). */
 export const QUESTIONS = [
@@ -130,8 +130,9 @@ ID, your email address, the ID of your organization, session IDs, models, tokens
 ${kept("The names of your programs", "Which programs sent something, when each last did, and the last description each sent of itself.", "to tell you what arrived and what did not.", "you delete the project, or nami does.")}
 ${kept("The time of a question", "When Claude looked something up, and which programs had sent something by then. Not the question and not the answer.", "so that the next page of a long answer fits the first.",
     "30 minutes later. It is removed with the next question, or when nami looks for expired records.")}
-${kept("Your project", "A random ID, a fingerprint (SHA-256) of each of its two keys, when it was created, the day somebody last asked about it, the day something was last sent to it, how much it sent this month, and when and why nami last refused its telemetry.", "to open the project for whoever has the key, to hold its limits, and to see when nobody uses it any more.",
+${kept("Your project", "A random ID, a fingerprint (SHA-256) of each of its two keys, when it was created, the day somebody last asked about it and the day something was last sent to it, both counted in the time nami has been running, and how much it sent this month.", "to open the project for whoever has the key, to hold its limits, and to see when nobody uses it any more.",
     `you delete the project, or nobody uses it any more. ${whenAProjectGoes(limits)}`)}
+${kept("When nami refused your telemetry", "From when to when, and why.", "to tell you what is missing from an answer.", `${limits.days} days after nami took your telemetry again, or until the project is deleted.`)}
 ${kept("Claude’s connection to your project", "Which project it may read, the name of the program and the address it is sent back to after the sign-in, fingerprints of its sign-in code and tokens, one encrypted answer that is given again if it got lost on the way, and when the connection ends.", "so that Claude does not have to ask you for the key each time.",
     `30 days without use, or until you sign out in Claude Code or delete the project. When nami or ${who} deletes the project, the connection opens nothing from then on, and what is left of it goes when Claude next calls nami, or 30 days after its last use.`)}
 ${kept("Your IP address, for a short time and only in memory", "nami remembers it when you create a project, open the sample or type a wrong key, and never writes it to disk. Of an IPv6 address it remembers the first half. The company that runs the server keeps records of its own, <a href='#server'>below</a>.", "to stop people who create projects in bulk or guess keys.",

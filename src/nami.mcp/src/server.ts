@@ -237,8 +237,9 @@ function signalNames(value: unknown): string[] {
 /** Distinguishes never-sent signals ("nothing arrived") from observed signals lagging behind the window end. */
 /** What a hosted copy refused of the project's telemetry in the window; it comes before every other note on silence. */
 function refusedNote(freshness: Record<string, unknown>): string {
-  const refused = isRecord(freshness.not_recorded) ? freshness.not_recorded : undefined;
-  return refused ? `INCOMPLETE: nami refused this project's telemetry from ${refused.since} ${refused.until ? `to ${refused.until}` : "until now"}, so what happened then is missing here. ${refused.reason}` : "";
+  const refused = (Array.isArray(freshness.not_recorded) ? freshness.not_recorded : []).filter(isRecord);
+  const each = refused.map(({ since, until, reason }) => `From ${since} ${until ? `to ${until}` : "until now"}: ${reason}`);
+  return each.length > 0 ? `INCOMPLETE: nami refused this project's telemetry, and what it refused is missing here. ${each.join(" ")}` : "";
 }
 function windowStatus(freshness: Record<string, unknown>): string {
   if (freshness.complete === true) return "complete window";

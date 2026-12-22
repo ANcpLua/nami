@@ -607,6 +607,44 @@ model MetricExemplarRow {
 }
 
 /**
+ * How long a hosted copy has been running, all its runs together. It is one row, written every hour and at a stop. The
+ * days of a project count in this time, so what nami could not see is not held against it: neither the time in which it
+ * was off nor a clock that jumps (docs/specs/hosted.md, "When a project goes").
+ */
+@duckDbTable(#{ name: "running_time", hosted: true, conflict: "update" })
+model RunningTimeRow {
+  /** Always 1. */
+  @duckDbColumn(#{ order: 0, primaryKeyOrdinal: 0 })
+  id: uint8;
+
+  @duckDbColumn(#{ order: 1, merge: "replace" })
+  runningNano: uint64;
+}
+
+/**
+ * A stretch of time in which nami refused telemetry of a hosted project because of one limit. It is stored before the
+ * refusal that begins it is answered, so that a stop does not forget it, and goes when no telemetry of that time is kept
+ * any more.
+ */
+@duckDbTable(#{ name: "refused_times", hosted: true, conflict: "update" })
+model RefusedTimeRow {
+  @duckDbColumn(#{ order: 0, primaryKeyOrdinal: 0, sqlType: "VARCHAR(128)" })
+  projectId: Nami.Models.Values.ProjectId;
+
+  /** When the first export was refused. */
+  @duckDbColumn(#{ order: 1, primaryKeyOrdinal: 1 })
+  fromUnixNano: uint64;
+
+  /** The limit that was reached. */
+  @duckDbColumn(#{ order: 2, primaryKeyOrdinal: 2 })
+  reason: string;
+
+  /** When nami took an export again; 0 while it refuses. */
+  @duckDbColumn(#{ order: 3, merge: "replace" })
+  untilUnixNano: uint64;
+}
+
+/**
  * A project a stranger created on a hosted copy (docs/specs/hosted.md), with what it used of its limits. Its keys are
  * kept as SHA-256 only. The table exists on hosted copies alone and is no part of the schema identity, so a store
  * moves between the two modes.
@@ -625,38 +663,33 @@ model ProjectRow {
   @duckDbColumn(#{ order: 3 })
   createdUnixNano: uint64;
 
+  /** How long the copy had been running when the project was created. */
+  @duckDbColumn(#{ order: 4 })
+  createdRunningNano: uint64;
+
   /**
-   * The day (UTC, counted from 1970-01-01) on which somebody last came with the read key; 0 when nobody ever did.
-   * A day and not a time: one write a day is then enough, and a stop forgets no use.
+   * The day on which somebody last came with the read key; 0 when nobody ever did. The days are 24 hours each of the time
+   * the copy has been running, and the first is 1. A day and not a time: one write a day is then enough, and a stop
+   * forgets no use.
    */
-  @duckDbColumn(#{ order: 4, merge: "replace" })
+  @duckDbColumn(#{ order: 5, merge: "replace" })
   lastAskedDay: int32;
 
   /** The same for the sending key, whether nami took what was sent or refused it. */
-  @duckDbColumn(#{ order: 5, merge: "replace" })
+  @duckDbColumn(#{ order: 6, merge: "replace" })
   lastSentDay: int32;
 
   /** The calendar month the two counts below belong to, as year times 12 plus month. */
-  @duckDbColumn(#{ order: 6, merge: "replace" })
+  @duckDbColumn(#{ order: 7, merge: "replace" })
   usageMonth: int32;
 
-  @duckDbColumn(#{ order: 7, merge: "replace" })
+  @duckDbColumn(#{ order: 8, merge: "replace" })
   monthRecords: int64;
 
-  @duckDbColumn(#{ order: 8, merge: "replace" })
+  @duckDbColumn(#{ order: 9, merge: "replace" })
   monthBytes: int64;
 
-  /** The latest stretch of refused exports: its start, its end (0 while it lasts) and the reason. */
-  @duckDbColumn(#{ order: 9, merge: "replace" })
-  refusedFromUnixNano: uint64;
-
-  @duckDbColumn(#{ order: 10, merge: "replace" })
-  refusedUntilUnixNano: uint64;
-
-  @duckDbColumn(#{ order: 11, merge: "replace" })
-  refusedReason: string;
-
   /** 1 from the moment its deletion was asked for: its keys open nothing, and a restart goes on deleting. */
-  @duckDbColumn(#{ order: 12, merge: "replace" })
+  @duckDbColumn(#{ order: 10, merge: "replace" })
   deleting: uint8;
 }

@@ -85,7 +85,7 @@ internal static class HostedCommands
                     : Answer(created, true, null);
             case EngineFindProject find:
                 return await store.OpenProjectAsync(find.KeyHash).ConfigureAwait(false) is { } opened
-                    ? Answer(opened.Project, opened.Reads, opened.Reads ? null : projects.RefusesExport(opened.Project))
+                    ? Answer(opened.Project, opened.Reads, opened.Reads ? null : await store.RefuseExportAsync(opened.Project).ConfigureAwait(false))
                     : Refused("not_found", "No project has this key.");
             case EngineDeleteProject delete:
                 if (projects.FindByReadKey(delete.ReadKeyHash) is not { } owned) return Refused("not_found", "No project has this read key.");

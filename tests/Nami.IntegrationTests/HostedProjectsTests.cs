@@ -1,6 +1,9 @@
+using System.Text.Json;
 using DuckDB.NET.Data;
 using Microsoft.Extensions.Time.Testing;
 using Nami.Collector.Storage;
+using Nami.Tests.Infrastructure;
+using Nami.Tools;
 
 namespace Nami.IntegrationTests;
 
@@ -15,12 +18,33 @@ namespace Nami.IntegrationTests;
 public sealed class HostedProjectsTests(TestContext context)
 {
     private static readonly DateTimeOffset s_now = new(2026, 12, 10, 12, 0, 0, TimeSpan.Zero);
-    private readonly FakeTimeProvider _clock = new(s_now);
+    private readonly Clock _clock = new();
+
+    /// <summary>The test's clock. Its date can jump, as a system's does when it is set, while the time that passes does not.</summary>
+    private sealed class Clock() : FakeTimeProvider(s_now)
+    {
+        internal TimeSpan Jumped { get; set; }
+
+        public override DateTimeOffset GetUtcNow() => base.GetUtcNow() + Jumped;
+
+        public override long GetTimestamp() => base.GetUtcNow().Ticks;
+    }
 
     private string DataPath => Path.Combine(context.TestTempDirectory ?? throw new InvalidOperationException("No test directory"), "hosted.duckdb");
 
-    private DuckDbStore Open(HostedOptions? options = null) =>
-        new(DataPath, timeProvider: _clock, hosted: options ?? new HostedOptions { Mode = "on" });
+    private DuckDbStore Open(HostedOptions? options = null, string? path = null) =>
+        new(path ?? DataPath, timeProvider: _clock, hosted: options ?? new HostedOptions { Mode = "on" });
+
+    /// <summary>What a hard stop leaves on the volume at this moment: a copy of the files while the store is open.</summary>
+    private async Task<string> HardStopAsync()
+    {
+        var path = Path.Combine(Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(DataPath)!, "stopped-" + Guid.NewGuid().ToString("N"))).FullName, "hosted.duckdb");
+        // Not File.Copy: .NET asks for a lock of its own, and DuckDB has locked the file.
+        foreach (var suffix in (string[])["", ".wal"])
+            if (File.Exists(DataPath + suffix))
+                Assert.AreEqual(0, (await ProcessRunner.RunAsync("cp", [DataPath + suffix, path + suffix], Path.GetDirectoryName(path)!, context.CancellationToken)).ExitCode);
+        return path;
+    }
 
     private async Task<HostedProject> CreateAsync(DuckDbStore store, string name)
     {
@@ -111,7 +135,7 @@ public sealed class HostedProjectsTests(TestContext context)
             Assert.AreEqual(8, project.Row.MonthRecords, "Nothing of the refused export was stored or counted.");
             Assert.HasCount(8, (await store.ReadSnapshotAsync(id, ct: context.CancellationToken)).Logs);
             await SendAsync(store, id, 2, id: "y");
-            Assert.IsNotNull(store.Projects!.RefusesExport(project), "At the limit an export is refused before it is read.");
+            Assert.IsNotNull(await store.RefuseExportAsync(project), "At the limit an export is refused before it is read.");
         }
 
         // The count is part of the store: a restart gives nobody a new month.
@@ -120,7 +144,7 @@ public sealed class HostedProjectsTests(TestContext context)
         Assert.AreEqual(10, kept.Row.MonthRecords);
         await Assert.ThrowsExactlyAsync<ProjectLimitException>(() => SendAsync(again, id, 1, id: "z"));
         _clock.SetUtcNow(new DateTimeOffset(2027, 1, 1, 0, 0, 1, TimeSpan.Zero));
-        Assert.IsNull(again.Projects!.RefusesExport(kept));
+        Assert.IsNull(await again.RefuseExportAsync(kept));
         await SendAsync(again, id, 1);
         Assert.AreEqual(1, kept.Row.MonthRecords);
     }
@@ -179,12 +203,12 @@ public sealed class HostedProjectsTests(TestContext context)
             foreach (var id in (string[])[gone, stays])
             {
                 var clock = _clock;
-                await StorageTestData.SeedTraces(store, Nami.Tests.Infrastructure.OtlpData.Traces(Nanos(), 3, project: id), context.CancellationToken);
-                await StorageTestData.SeedLogs(store, Nami.Tests.Infrastructure.OtlpData.Logs(Nanos(), project: id), clock, context.CancellationToken);
-                await StorageTestData.SeedMetrics(store, Nami.Tests.Infrastructure.OtlpData.Metrics(Nanos(), project: id), context.CancellationToken);
+                await StorageTestData.SeedTraces(store, OtlpData.Traces(Nanos(), 3, project: id), context.CancellationToken);
+                await StorageTestData.SeedLogs(store, OtlpData.Logs(Nanos(), project: id), clock, context.CancellationToken);
+                await StorageTestData.SeedMetrics(store, OtlpData.Metrics(Nanos(), project: id), context.CancellationToken);
                 // A live snapshot and a span sent again with another name: the replaced version goes to the history.
                 Assert.IsNotNull(await store.QueryAnalyticsAsync(id, null, new SourcesStatusQuery(new WindowSpec(null, TimeSpan.FromHours(1), null)), context.CancellationToken));
-                await StorageTestData.SeedTraces(store, Nami.Tests.Infrastructure.OtlpData.Traces(Nanos(), 3, project: id).Replace("\"name\":\"", "\"name\":\"again ", StringComparison.Ordinal), context.CancellationToken);
+                await StorageTestData.SeedTraces(store, OtlpData.Traces(Nanos(), 3, project: id).Replace("\"name\":\"", "\"name\":\"again ", StringComparison.Ordinal), context.CancellationToken);
             }
         }
 
@@ -261,7 +285,7 @@ public sealed class HostedProjectsTests(TestContext context)
         {
             _clock.Advance(TimeSpan.FromDays(1));
             Assert.AreSame(project, await ComeAsync(store, "send busy"), $"January {day}");
-            Assert.Contains("again on 2027-02-01", store.Projects!.RefusesExport(project)!.Value.Message);
+            Assert.Contains("again on 2027-02-01", (await store.RefuseExportAsync(project))!.Value.Message);
             Assert.AreEqual(0, await store.SweepProjectsAsync(context.CancellationToken), $"It sends every day, also on January {day}.");
         }
 
@@ -390,10 +414,58 @@ public sealed class HostedProjectsTests(TestContext context)
             Assert.AreEqual(0, await store.SweepProjectsAsync(context.CancellationToken));
         }
 
-        _clock.Advance(TimeSpan.FromDays(8));
         await using var again = Open();
+        _clock.Advance(TimeSpan.FromDays(8));
         Assert.AreEqual(0, await again.SweepProjectsAsync(context.CancellationToken));
         Assert.IsNotNull(again.Projects!.Find(id));
+    }
+
+    [TestMethod]
+    [Timeout(60000, CooperativeCancellation = true)]
+    public async Task WhatCouldNotBeStored_WhenItHappened_IsNotLostAtACleanStop()
+    {
+        var options = new HostedOptions { Mode = "on", ProjectRecords = 5 };
+        var broken = false;
+        string asks, refused, deleted;
+        await using (var store = DuckDbStore.CreateForTesting(static source => new DuckDBConnection(source), DataPath, timeProvider: _clock, hosted: options,
+                         beforeWrite: _ => broken ? throw new IOException("The volume does not answer.") : ValueTask.CompletedTask))
+        {
+            asks = (await CreateAsync(store, "asks")).Id;
+            var project = await CreateAsync(store, "refused");
+            refused = project.Id;
+            await SendAsync(store, refused, 5);
+            var unwanted = await CreateAsync(store, "deleted");
+            deleted = unwanted.Id;
+            _clock.Advance(TimeSpan.FromDays(6));
+            broken = true;
+            await Assert.ThrowsExactlyAsync<IOException>(() => store.DeleteProjectAsync(unwanted, context.CancellationToken));
+            Assert.IsNotNull(await ComeAsync(store, "read asks"));
+            Assert.IsNotNull(await store.RefuseExportAsync(project));
+        }
+
+        await using var again = Open(options);
+        Assert.IsNull(await ComeAsync(again, "read deleted"), "Its deletion was asked for.");
+        Assert.AreEqual(1, await again.SweepProjectsAsync(context.CancellationToken));
+        Assert.IsNull(again.Projects!.Find(deleted));
+        _clock.Advance(TimeSpan.FromDays(2));
+        Assert.AreEqual(0, await again.SweepProjectsAsync(context.CancellationToken), "It was used on its sixth day.");
+        Assert.IsNotNull(again.Projects!.Find(asks));
+        Assert.AreEqual(1, (await NotRecordedAsync(again, refused, "-3d")).GetArrayLength());
+    }
+
+    [TestMethod]
+    [Timeout(60000, CooperativeCancellation = true)]
+    public async Task Gap_AfterTheClockWasSetBack_IsInTheAnswerAtOnce()
+    {
+        await using var store = Open(new HostedOptions { Mode = "on", ProjectRecords = 5 });
+        var project = await CreateAsync(store, "gap");
+        await SendAsync(store, project.Id, 5);
+        _clock.Jumped = TimeSpan.FromHours(2);
+        Assert.IsNotNull(await store.RefuseExportAsync(project));
+        _clock.Jumped = TimeSpan.Zero;
+        Assert.IsNotNull(await store.RefuseExportAsync(project));
+        _clock.Advance(TimeSpan.FromMinutes(1));
+        Assert.AreEqual(1, (await NotRecordedAsync(store, project.Id, "-1h")).GetArrayLength());
     }
 
     [TestMethod]
@@ -417,6 +489,191 @@ public sealed class HostedProjectsTests(TestContext context)
         }
 
         Assert.IsEmpty(RowsOf(project.Id));
+    }
+
+    [TestMethod]
+    [Timeout(60000, CooperativeCancellation = true)]
+    [DataRow(true, ArgumentsDisplayName = "Refused before it is read")]
+    [DataRow(false, ArgumentsDisplayName = "Refused by the write it would have been")]
+    public async Task Gap_OfRefusedTelemetry_IsKnownAfterAHardStop_FromTheFirstRefusalOn(bool beforeItIsRead)
+    {
+        var options = new HostedOptions { Mode = "on", ProjectRecords = 5 };
+        await using var store = Open(options);
+        var project = await CreateAsync(store, "gap");
+        await SendAsync(store, project.Id, 5);
+        _clock.Advance(TimeSpan.FromMinutes(5));
+        var from = Nanos();
+        if (beforeItIsRead) Assert.IsNotNull(await store.RefuseExportAsync(project), "The month is spent.");
+        else await Assert.ThrowsExactlyAsync<ProjectLimitException>(() => SendAsync(store, project.Id, 1, id: "lost"));
+
+        // No round and no clean stop came in between.
+        await using var again = Open(options, await HardStopAsync());
+        _clock.Advance(TimeSpan.FromMinutes(5));
+        var said = Assert.ContainsSingle((await NotRecordedAsync(again, project.Id, "-1h")).EnumerateArray().ToArray());
+        Assert.AreEqual(from, (ulong)(said.GetProperty("since").GetDateTimeOffset() - DateTimeOffset.UnixEpoch).Ticks * 100);
+        Assert.AreEqual(JsonValueKind.Null, said.GetProperty("until").ValueKind);
+        Assert.Contains("limit for the month", said.GetProperty("reason").GetString()!);
+    }
+
+    /// <summary>What an answer of a tool over this window says nami refused; an undefined element when it says nothing.</summary>
+    private async Task<JsonElement> NotRecordedAsync(DuckDbStore store, string project, string since)
+    {
+        using var input = JsonDocument.Parse($$"""{"since":"{{since}}"}""");
+        var answer = await new NamiToolService(store).InvokeAsync("errors_recent", input.RootElement, project, context.CancellationToken);
+        Assert.IsFalse(answer.IsError, answer.Content.GetRawText());
+        var freshness = answer.Content.GetProperty("freshness");
+        if (freshness.TryGetProperty("not_recorded", out var said)) Assert.IsFalse(freshness.GetProperty("complete").GetBoolean());
+        return said;
+    }
+
+    [TestMethod]
+    [Timeout(60000, CooperativeCancellation = true)]
+    public async Task Gaps_OfTwoDays_AreBothInAnAnswer_UntilTheTelemetryOfTheirTimeIsGone()
+    {
+        var options = new HostedOptions { Mode = "on", ProjectRecords = 10 };
+        string id;
+        await using (var store = Open(options))
+        {
+            id = (await CreateAsync(store, "gaps")).Id;
+            for (var gap = 0; gap < 2; gap++)
+            {
+                await Assert.ThrowsExactlyAsync<ProjectLimitException>(() => SendAsync(store, id, 11));
+                _clock.Advance(TimeSpan.FromHours(1));
+                await SendAsync(store, id, 1);
+                _clock.Advance(TimeSpan.FromDays(3));
+            }
+        }
+
+        await using (var store = Open(options))
+        {
+            Assert.AreEqual(2, (await NotRecordedAsync(store, id, "-7d")).GetArrayLength(), "The later gap does not hide the earlier one.");
+            Assert.AreEqual(1, (await NotRecordedAsync(store, id, "-4d")).GetArrayLength());
+            Assert.AreEqual(JsonValueKind.Undefined, (await NotRecordedAsync(store, id, "-2d")).ValueKind);
+
+            // The round of a copy that keeps five days.
+            await store.DeleteExpiredAsync(Nanos() - 5UL * 86_400 * 1_000_000_000, context.CancellationToken);
+            Assert.AreEqual(1, (await NotRecordedAsync(store, id, "-7d")).GetArrayLength());
+        }
+
+        Assert.AreEqual(1, RowsOf(id)["refused_times"]);
+        await using (var store = Open(options)) await store.DeleteProjectAsync(store.Projects!.Find(id)!, context.CancellationToken);
+        Assert.IsEmpty(RowsOf(id));
+    }
+
+    [TestMethod]
+    [Timeout(60000, CooperativeCancellation = true)]
+    public async Task Use_WhileNamiItselfWasOff_CouldNotBeSeen_SoNothingGoesAtTheStart()
+    {
+        string id;
+        await using (var store = Open())
+        {
+            id = (await CreateAsync(store, "daily")).Id;
+            _clock.Advance(TimeSpan.FromDays(1));
+            await SendAsync(store, id, 1);
+            Assert.IsNotNull(await store.OpenProjectAsync(HostedProjects.Hash("read daily")));
+            await store.SweepProjectsAsync(context.CancellationToken);
+        }
+
+        // The host switched everything off for a month. Its program went on sending every day, and nobody was there.
+        _clock.Advance(TimeSpan.FromDays(33));
+        await using (var store = Open())
+        {
+            Assert.AreEqual(0, await store.SweepProjectsAsync(context.CancellationToken), "nami was off, not the project.");
+            Assert.IsNotNull(await store.OpenProjectAsync(HostedProjects.Hash("read daily")));
+        }
+    }
+
+    [TestMethod]
+    [Timeout(60000, CooperativeCancellation = true)]
+    public async Task Outage_RightBeforeTheDeadline_MovesItByAsLong()
+    {
+        string id;
+        await using (var store = Open())
+        {
+            id = (await CreateAsync(store, "unused")).Id;
+            _clock.Advance(TimeSpan.FromDays(7) - TimeSpan.FromMinutes(10));
+        }
+
+        _clock.Advance(TimeSpan.FromHours(2));
+        await using (var store = Open())
+        {
+            Assert.AreEqual(0, await store.SweepProjectsAsync(context.CancellationToken), "Two hours in which nobody could come.");
+            _clock.Advance(TimeSpan.FromMinutes(10) - TimeSpan.FromSeconds(1));
+            Assert.AreEqual(0, await store.SweepProjectsAsync(context.CancellationToken), "One second before");
+            _clock.Advance(TimeSpan.FromSeconds(1));
+            Assert.AreEqual(1, await store.SweepProjectsAsync(context.CancellationToken), "A clean stop forgets none of the time nami was there.");
+        }
+
+        Assert.IsEmpty(RowsOf(id));
+    }
+
+    [TestMethod]
+    [Timeout(60000, CooperativeCancellation = true)]
+    public async Task HardStop_ForgetsTheTimeSinceTheLastRound_WhichKeepsAProjectLonger()
+    {
+        await using var store = Open();
+        await CreateAsync(store, "unused");
+        _clock.Advance(TimeSpan.FromDays(6));
+        await store.SweepProjectsAsync(context.CancellationToken);
+        _clock.Advance(TimeSpan.FromMinutes(59));
+
+        await using var again = Open(path: await HardStopAsync());
+        _clock.Advance(TimeSpan.FromDays(1) - TimeSpan.FromSeconds(1));
+        Assert.AreEqual(0, await again.SweepProjectsAsync(context.CancellationToken), "Seven days and 59 minutes, of which nami knows seven days less a second.");
+        _clock.Advance(TimeSpan.FromSeconds(1));
+        Assert.AreEqual(1, await again.SweepProjectsAsync(context.CancellationToken));
+    }
+
+    [TestMethod]
+    [Timeout(60000, CooperativeCancellation = true)]
+    public async Task Clock_ThatJumpsWhileNamiRuns_DeletesNothing_AndKeepsNothingForEver()
+    {
+        await using var store = Open();
+        await CreateAsync(store, "unused");
+        var asked = await CreateAsync(store, "asked");
+        Assert.IsNotNull(await ComeAsync(store, "read asked"));
+        foreach (var days in (int[])[60, -60, -60, 60])
+        {
+            _clock.Jumped += TimeSpan.FromDays(days);
+            Assert.AreEqual(0, await store.SweepProjectsAsync(context.CancellationToken), $"{days} days");
+            Assert.IsNotNull(await ComeAsync(store, "read asked"));
+        }
+
+        _clock.Advance(TimeSpan.FromDays(7));
+        Assert.AreEqual(1, await store.SweepProjectsAsync(context.CancellationToken), "Seven days that nami was there.");
+        Assert.AreSame(asked, store.Projects!.All.Single());
+        _clock.Advance(TimeSpan.FromDays(24));
+        Assert.AreEqual(1, await store.SweepProjectsAsync(context.CancellationToken));
+    }
+
+    [TestMethod]
+    [Timeout(60000, CooperativeCancellation = true)]
+    public async Task Store_InWhichNoTimeWasEverNoted_LosesNothingAtTheStart()
+    {
+        await using (var store = Open())
+        {
+            await CreateAsync(store, "unused");
+            _clock.Advance(TimeSpan.FromDays(6));
+            Assert.IsNotNull(await CreateAsync(store, "asks"));
+            Assert.IsNotNull(await ComeAsync(store, "read asks"));
+        }
+
+        using (var connection = new DuckDBConnection("DataSource=" + DataPath))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "DELETE FROM running_time";
+            Assert.AreEqual(1, command.ExecuteNonQuery());
+        }
+
+        _clock.Advance(TimeSpan.FromDays(33));
+        await using (var store = Open())
+        {
+            Assert.AreEqual(0, await store.SweepProjectsAsync(context.CancellationToken));
+            _clock.Advance(TimeSpan.FromDays(7));
+            Assert.AreEqual(1, await store.SweepProjectsAsync(context.CancellationToken), "The time begins anew, and then it counts.");
+            Assert.IsNotNull(await ComeAsync(store, "read asks"));
+        }
     }
 
     [TestMethod]
@@ -493,12 +750,13 @@ public sealed class HostedProjectsTests(TestContext context)
         var from = Nanos();
         _clock.Advance(TimeSpan.FromMinutes(1));
         await Assert.ThrowsExactlyAsync<ProjectLimitException>(() => SendAsync(store, project.Id, 2, id: "y"));
-        Assert.AreEqual((from, 0UL), (project.Row.RefusedFromUnixNano, project.Row.RefusedUntilUnixNano));
+        Assert.AreEqual((from, 0UL), Gap());
         await SendAsync(store, project.Id, 1, id: "fits");
-        Assert.AreEqual((from, Nanos()), (project.Row.RefusedFromUnixNano, project.Row.RefusedUntilUnixNano));
+        Assert.AreEqual((from, Nanos()), Gap());
         _clock.Advance(TimeSpan.FromMinutes(1));
         await Assert.ThrowsExactlyAsync<ProjectLimitException>(() => SendAsync(store, project.Id, 1, id: "z"));
-        Assert.AreEqual((from, 0UL), (project.Row.RefusedFromUnixNano, project.Row.RefusedUntilUnixNano), "The same gap goes on.");
+        Assert.AreEqual((from, 0UL), Gap(), "The same gap goes on.");
+        (ulong, ulong) Gap() => Assert.ContainsSingle(project.Count.Gaps) is var gap ? (gap.FromUnixNano, gap.UntilUnixNano) : default;
     }
 
     [TestMethod]
@@ -528,17 +786,17 @@ public sealed class HostedProjectsTests(TestContext context)
         await using var store = Open();
         var project = await CreateAsync(store, "a");
         var used = TimeSpan.FromHours(5);
-        var projects = new HostedProjects(new HostedOptions { Mode = "on", CpuPercent = 10 }, [project], _clock, () => used);
-        Assert.IsNull(projects.RefusesExport(project), "What was used before nami started is not counted.");
+        var projects = new HostedProjects(new HostedOptions { Mode = "on", CpuPercent = 10 }, [project], _clock, processorTime: () => used);
+        Assert.IsNull(projects.RefusesExport(project, out _), "What was used before nami started is not counted.");
         used += TimeSpan.FromSeconds(359);
         Assert.IsNull(projects.RefusesCall(project), "A tenth of a core, saved up for an hour, is 360 seconds.");
         used += TimeSpan.FromSeconds(31);
-        var export = projects.RefusesExport(project)!.Value;
+        var export = projects.RefusesExport(project, out var isNews)!.Value;
         Assert.Contains("has used the computing time it has for now. Try again in 6 minutes", export.Message);
         Assert.AreEqual(301, export.RetryAfterSeconds);
         Assert.AreEqual(export.Message, projects.RefusesCall(project)!.Value.Message);
-        Assert.AreNotEqual(0UL, project.Row.RefusedFromUnixNano, "Five minutes are longer than an exporter waits: this telemetry is lost.");
+        Assert.IsTrue(isNews, "Five minutes are longer than an exporter waits: this telemetry is lost.");
         _clock.Advance(TimeSpan.FromMinutes(6));
-        Assert.IsNull(projects.RefusesExport(project));
+        Assert.IsNull(projects.RefusesExport(project, out _));
     }
 }

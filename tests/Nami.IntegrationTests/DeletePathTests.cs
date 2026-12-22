@@ -26,7 +26,7 @@ public sealed partial class DeletePathTests(TestContext context)
 
     /// <summary>
     ///     Every statement in src/ and internal/ that removes rows or tables, as file, method and statement. The first
-    ///     seven are retention: methods that only <c>DuckDbStore.DeleteExpiredAsync</c> calls (see
+    ///     eight are retention: methods that only <c>DuckDbStore.DeleteExpiredAsync</c> calls (see
     ///     <see cref="s_retentionCalls" />). The rest never touch recorded telemetry: a history table of a
     ///     <see cref="VersionedTable" /> holds row versions that a write replaced or retention removed, kept for
     ///     the snapshots that had read them, and loses them when no live snapshot can read them (BuildPurge) or
@@ -45,6 +45,7 @@ public sealed partial class DeletePathTests(TestContext context)
         Storage + "DuckDbStore.Retention.cs DeleteExpiredSpansBatchInternalAsync: DELETE FROM spans",
         Storage + "DuckDbStore.Retention.cs DeleteExpiredMetadataAsync: DELETE FROM resource_observations",
         Storage + "DuckDbStore.Retention.cs DeleteExpiredMetadataAsync: DELETE FROM read_snapshots",
+        Storage + "DuckDbStore.Retention.cs DeleteExpiredMetadataAsync: DELETE FROM refused_times",
         Storage + "DuckDbStore.Metrics.cs DeleteExpiredMetricsBatchAsync: DELETE FROM metric_observations",
         Storage + "DuckDbStore.Metrics.cs DeleteExpiredMetricsBatchAsync: DELETE FROM metric_exemplars",
         Storage + "DuckDbStore.Metrics.cs DeleteExpiredMetricsBatchAsync: DELETE FROM metric_series",

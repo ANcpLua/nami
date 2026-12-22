@@ -175,8 +175,12 @@
                     "description": "Observed signals this tool reads whose watermark is still behind the end of the requested window. Omitted when no observed signal lags."
                 },
                 "notRecorded": {
-                    "$ref": "#/$defs/NotRecorded",
-                    "description": "Telemetry this project sent and nami refused because a limit of this copy was reached, when it overlaps the window: it is missing from the answer. Omitted when nothing was refused."
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/NotRecorded"
+                    },
+                    "minItems": 1,
+                    "description": "Each stretch of time that overlaps the window and in which nami refused telemetry of this project because a limit of this copy was reached, the earliest first: what was refused is missing from the answer. Omitted when nothing was refused."
                 },
                 "examined": {
                     "anyOf": [
@@ -259,7 +263,7 @@
                 },
                 "reason": {
                     "type": "string",
-                    "description": "The limit that was reached and when it opens again."
+                    "description": "The limit that was reached, with the date from which nami takes telemetry again where there is one."
                 }
             },
             "required": [
@@ -270,7 +274,7 @@
             "unevaluatedProperties": {
                 "not": {}
             },
-            "description": "A stretch of time in which nami refused telemetry of the project."
+            "description": "A stretch of time in which nami refused telemetry of the project because of one limit. When the same limit refuses again less than a day after a stretch ended, the stretch goes on, so nami may have taken some within it."
         }
     }
 }

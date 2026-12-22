@@ -11,11 +11,11 @@ internal sealed partial class DuckDbStore
 {
     private static readonly TimeSpan s_storeLook = TimeSpan.FromSeconds(10);
 
-    /// <summary>Every table that holds rows of a project, from the generated schema; the snapshots go last.</summary>
+    /// <summary>Every table that holds rows of a project beside its own, from the generated schema; the snapshots go last.</summary>
     private static readonly string[] s_projectTables =
     [
-        .. DuckDbGeneratedSchema.AuthoritativeTables.Concat(DuckDbGeneratedSchema.DerivedTables)
-            .Where(static table => table.Columns.Any(static column => column.Name == "project_id"))
+        .. DuckDbGeneratedSchema.AuthoritativeTables.Concat(DuckDbGeneratedSchema.DerivedTables).Concat(DuckDbGeneratedSchema.HostedTables)
+            .Where(static table => table.Name != ProjectRow.TableName && table.Columns.Any(static column => column.Name == "project_id"))
             .Select(static table => table.Name)
             .OrderBy(static name => name == ReadSnapshotRow.TableName)
     ];
@@ -52,7 +52,19 @@ internal sealed partial class DuckDbStore
             }
         }
 
-        var now = Moment.Of(_timeProvider);
+        command.CommandText = "SELECT " + RefusedTimeRow.SelectColumnList + " FROM " + RefusedTimeRow.TableName + " ORDER BY project_id, from_unix_nano";
+        ILookup<string, RefusedTimeRow> gaps;
+        using (var reader = command.ExecuteReader())
+        {
+            var rows = new List<RefusedTimeRow>();
+            while (reader.Read()) rows.Add(RefusedTimeRow.MapFromReader(reader));
+            gaps = rows.ToLookup(static row => row.ProjectId, StringComparer.Ordinal);
+        }
+
+        // A copy that never noted its time begins at nothing. Its projects stay for longer then, which is the side to err on.
+        command.CommandText = "SELECT coalesce(max(running_nano), 0) FROM " + RunningTimeRow.TableName;
+        var ran = TimeSpan.FromTicks((long)(Convert.ToUInt64(command.ExecuteScalar(), CultureInfo.InvariantCulture) / 100));
+        var now = new Moment(_timeProvider.GetUtcNow(), ran);
         var stored = new List<HostedProject>();
         command.CommandText = "SELECT " + ProjectRow.SelectColumnList + " FROM " + ProjectRow.TableName;
         using (var reader = command.ExecuteReader())
@@ -60,7 +72,8 @@ internal sealed partial class DuckDbStore
             while (reader.Read())
             {
                 var row = ProjectRow.MapFromReader(reader);
-                stored.Add(new HostedProject(ProjectCount.Of(row, services.GetValueOrDefault(row.ProjectId) ?? [], now)));
+                var count = ProjectCount.Of(row, services.GetValueOrDefault(row.ProjectId) ?? [], gaps[row.ProjectId], now);
+                stored.Add(new HostedProject(count) { Stored = count });
             }
         }
 
@@ -68,7 +81,7 @@ internal sealed partial class DuckDbStore
         var removed = (options.Remove ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         foreach (var project in stored)
             if (removed.Contains(project.Id, StringComparer.Ordinal)) project.MarkDeleting();
-        return new HostedProjects(options, stored, _timeProvider);
+        return new HostedProjects(options, stored, _timeProvider, ran);
     }
 
     /// <summary>Creates a project whose keys have these hashes, or says why nami takes no more.</summary>
@@ -84,19 +97,18 @@ internal sealed partial class DuckDbStore
             ReadKeyHash = readKeyHash,
             IngestKeyHash = ingestKeyHash,
             CreatedUnixNano = now.UnixNano,
+            CreatedRunningNano = now.RunningNano,
             LastAskedDay = 0,
             LastSentDay = 0,
             UsageMonth = 0,
             MonthRecords = 0,
             MonthBytes = 0,
-            RefusedFromUnixNano = 0,
-            RefusedUntilUnixNano = 0,
-            RefusedReason = "",
             Deleting = 0
-        }, [], now));
+        }, [], [], now));
         await ExecutePriorityWriteAsync<int>((connection, _) =>
         {
             StoreProject(connection, null, project.Row);
+            project.Stored = project.Count;
             return new ValueTask<int>(0);
         }, ct: ct).ConfigureAwait(false);
         projects.Add(project);
@@ -111,23 +123,38 @@ internal sealed partial class DuckDbStore
     public async ValueTask<ProjectKey?> OpenProjectAsync(string keyHash)
     {
         if (Projects is not { } projects || projects.Open(keyHash, out var isNews) is not { } key) return null;
-        if (!isNews) return key;
+        if (isNews) await StoreNewsAsync(key.Project).ConfigureAwait(false);
+        return key;
+    }
+
+    /// <summary>
+    ///     What stands in the way of an export of this project before anything of it is read. When telemetry is lost with it,
+    ///     the store knows since when before the sender does, so that no stop turns the gap into silence.
+    /// </summary>
+    public async ValueTask<Refusal?> RefuseExportAsync(HostedProject project)
+    {
+        if (Projects is not { } projects) return null;
+        var refusal = projects.RefusesExport(project, out var isNews);
+        if (isNews) await StoreNewsAsync(project).ConfigureAwait(false);
+        return refusal;
+    }
+
+    /// <summary>Stores what just happened to a project, before anybody is answered.</summary>
+    private async Task StoreNewsAsync(HostedProject project)
+    {
         try
         {
             await ExecutePriorityWriteAsync<int>((connection, _) =>
             {
-                // A deletion that began meanwhile stores the row itself, and one that is over must not get it back.
-                if (key.Project.Row is { Deleting: 0 } row) StoreProject(connection, null, row);
+                StoreCounts(connection, [project]);
                 return new ValueTask<int>(0);
             }).ConfigureAwait(false);
         }
         catch (Exception error) when (error is not (OperationCanceledException or ObjectDisposedException))
         {
-            // Memory knows of the use, and the hourly round stores it. What they came for may still work, as reads do without a writer.
-            DuckDbStoreLog.ProjectUseNotStored(_logger, error);
+            // Memory knows it, and the hourly round stores it. What they came for may still work, as reads do without a writer.
+            DuckDbStoreLog.ProjectNewsNotStored(_logger, error);
         }
-
-        return key;
     }
 
     /// <summary>
@@ -140,15 +167,19 @@ internal sealed partial class DuckDbStore
         project.MarkDeleting();
         await ExecutePriorityWriteAsync<int>((connection, _) =>
         {
-            StoreProject(connection, null, project.Row);
+            StoreCounts(connection, [project]);
             return new ValueTask<int>(0);
         }, ct: ct).ConfigureAwait(false);
         // One statement a job, so that exports of other projects are taken in between.
         foreach (var table in s_projectTables)
             await ExecuteMaintenanceWriteAsync((connection, _) => new ValueTask<long>(DeleteRowsOf(connection, table, project.Id)), ct)
                 .ConfigureAwait(false);
-        await ExecuteMaintenanceWriteAsync(
-            (connection, _) => new ValueTask<long>(DeleteRowsOf(connection, ProjectRow.TableName, project.Id)), ct).ConfigureAwait(false);
+        await ExecuteMaintenanceWriteAsync((connection, _) =>
+        {
+            var rows = DeleteRowsOf(connection, ProjectRow.TableName, project.Id);
+            project.Stored = null;
+            return new ValueTask<long>(rows);
+        }, ct).ConfigureAwait(false);
         projects.Remove(project);
     }
 
@@ -171,8 +202,8 @@ internal sealed partial class DuckDbStore
         if (deleted > 0) await CheckpointAsync(ct).ConfigureAwait(false);
         await ExecuteMaintenanceWriteAsync((connection, _) =>
         {
-            foreach (var project in projects.All)
-                if (!project.IsDeleting) StoreProject(connection, null, project.Row);
+            StoreCounts(connection, projects.All);
+            StoreRunningTime(connection, projects);
             LookAtTheStore(connection, null, projects);
             return new ValueTask<int>(0);
         }, ct).ConfigureAwait(false);
@@ -210,16 +241,23 @@ internal sealed partial class DuckDbStore
         if (Projects is not { } projects) return default;
         if (_storeLookedAt is 0 || _timeProvider.GetElapsedTime(_storeLookedAt) > s_storeLook)
             LookAtTheStore(connection, transaction, projects);
-        if (projects.Charge(weight.ProjectId, weight.Records, weight.Bytes, weight.Services) is not { } row) return default;
-        StoreProject(connection, transaction, row);
-        return new ProjectCharge(projects.Find(weight.ProjectId), row, weight.Services);
+        if (projects.Charge(weight.ProjectId, weight.Records, weight.Bytes, weight.Services) is not { } charged) return default;
+        StoreProject(connection, transaction, charged.Row);
+        foreach (var gap in charged.Closed) StoreGap(connection, transaction, gap);
+        return new ProjectCharge(projects.Find(weight.ProjectId), charged, weight.Services);
     }
 
     private static void CommitCharge(in ProjectCharge charge)
     {
-        if (charge.Project is not { } project || charge.Row is not { } row) return;
+        if (charge.Project is not { } project || charge.Charged is not { } charged) return;
         var services = charge.Services ?? ImmutableHashSet<string>.Empty;
-        project.Change(count => HostedRules.Stored(count, row, services));
+        project.Change(count => HostedRules.Stored(count, charged, services));
+        if (project.Stored is not { } stored) return;
+        project.Stored = stored with
+        {
+            Row = charged.Row,
+            Gaps = [.. stored.Gaps.Where(gap => !charged.Closed.Any(closed => (closed.FromUnixNano, closed.Reason) == (gap.FromUnixNano, gap.Reason))), .. charged.Closed]
+        };
     }
 
     /// <summary>What a write weighs, counted on the caller's thread and on hosted copies alone.</summary>
@@ -258,6 +296,71 @@ internal sealed partial class DuckDbStore
         projects.IsFull = full;
     }
 
+    /// <summary>
+    ///     Stores what memory alone knows of these projects: right when it happened, and with every round and at a clean stop
+    ///     what could not be stored then. A project whose deletion is over does not come back.
+    /// </summary>
+    private static void StoreCounts(DuckDBConnection connection, IEnumerable<HostedProject> projects)
+    {
+        List<(HostedProject Project, ProjectCount Count)> news = [];
+        foreach (var project in projects)
+        {
+            var count = project.Count;
+            if (project.Stored is { } stored && (stored.Row != count.Row || count.Gaps.Any(gap => !stored.Gaps.Contains(gap)))) news.Add((project, count));
+        }
+
+        if (news.Count is 0) return;
+        using (var transaction = connection.BeginTransaction())
+        using (WriterInterrupt.EndBeforeTheTransactionDoes())
+        {
+            foreach (var (project, count) in news)
+            {
+                StoreProject(connection, transaction, count.Row);
+                foreach (var gap in count.Gaps)
+                    if (!project.Stored!.Gaps.Contains(gap)) StoreGap(connection, transaction, gap);
+            }
+
+            transaction.Commit();
+        }
+
+        foreach (var (project, count) in news) project.Stored = count;
+    }
+
+    /// <summary>
+    ///     At a clean stop: what could not be stored when it happened, and the time since the last round. In this order, because
+    ///     time in which a use was lost must not count against its project. Returns what went wrong; the stop goes on.
+    /// </summary>
+    private static Exception? StoreLastCounts(DuckDBConnection connection, HostedProjects projects)
+    {
+        try
+        {
+            StoreCounts(connection, projects.All);
+            StoreRunningTime(connection, projects);
+            return null;
+        }
+        catch (Exception error)
+        {
+            return error;
+        }
+    }
+
+    private static void StoreRunningTime(DuckDBConnection connection, HostedProjects projects)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = RunningTimeRow.InsertSql;
+        RunningTimeRow.AddParameters(command, new RunningTimeRow { Id = 1, RunningNano = projects.Now.RunningNano });
+        command.ExecuteNonQuery();
+    }
+
+    private static void StoreGap(DuckDBConnection connection, DbTransaction? transaction, RefusedTimeRow gap)
+    {
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = RefusedTimeRow.InsertSql;
+        RefusedTimeRow.AddParameters(command, gap);
+        command.ExecuteNonQuery();
+    }
+
     private static void StoreProject(DuckDBConnection connection, DbTransaction? transaction, ProjectRow row)
     {
         using var command = connection.CreateCommand();
@@ -278,5 +381,5 @@ internal sealed partial class DuckDbStore
 
     private readonly record struct WriteWeight(string ProjectId, long Records, long Bytes, IReadOnlySet<string> Services);
 
-    private readonly record struct ProjectCharge(HostedProject? Project, ProjectRow? Row, IReadOnlySet<string>? Services);
+    private readonly record struct ProjectCharge(HostedProject? Project, Charged? Charged, IReadOnlySet<string>? Services);
 }

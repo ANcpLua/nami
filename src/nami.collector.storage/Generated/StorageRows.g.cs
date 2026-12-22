@@ -445,7 +445,27 @@ internal sealed partial record MetricExemplarRow
     public required string TraceId { get; init; }
 }
 
-[DuckDbTable("projects", Hosted = true, OnConflict = "ON CONFLICT (\"project_id\") DO UPDATE SET\n    \"last_asked_day\" = EXCLUDED.\"last_asked_day\",\n    \"last_sent_day\" = EXCLUDED.\"last_sent_day\",\n    \"usage_month\" = EXCLUDED.\"usage_month\",\n    \"month_records\" = EXCLUDED.\"month_records\",\n    \"month_bytes\" = EXCLUDED.\"month_bytes\",\n    \"refused_from_unix_nano\" = EXCLUDED.\"refused_from_unix_nano\",\n    \"refused_until_unix_nano\" = EXCLUDED.\"refused_until_unix_nano\",\n    \"refused_reason\" = EXCLUDED.\"refused_reason\",\n    \"deleting\" = EXCLUDED.\"deleting\"")]
+[DuckDbTable("running_time", Hosted = true, OnConflict = "ON CONFLICT (\"id\") DO UPDATE SET\n    \"running_nano\" = EXCLUDED.\"running_nano\"")]
+internal sealed partial record RunningTimeRow
+{
+    [DuckDbColumn(PrimaryKeyOrdinal = 0)]
+    public required byte Id { get; init; }
+    public required ulong RunningNano { get; init; }
+}
+
+[DuckDbTable("refused_times", Hosted = true, OnConflict = "ON CONFLICT (\"project_id\", \"from_unix_nano\", \"reason\") DO UPDATE SET\n    \"until_unix_nano\" = EXCLUDED.\"until_unix_nano\"")]
+internal sealed partial record RefusedTimeRow
+{
+    [DuckDbColumn(PrimaryKeyOrdinal = 0, SqlType = "VARCHAR(128)")]
+    public required string ProjectId { get; init; }
+    [DuckDbColumn(PrimaryKeyOrdinal = 1)]
+    public required ulong FromUnixNano { get; init; }
+    [DuckDbColumn(PrimaryKeyOrdinal = 2)]
+    public required string Reason { get; init; }
+    public required ulong UntilUnixNano { get; init; }
+}
+
+[DuckDbTable("projects", Hosted = true, OnConflict = "ON CONFLICT (\"project_id\") DO UPDATE SET\n    \"last_asked_day\" = EXCLUDED.\"last_asked_day\",\n    \"last_sent_day\" = EXCLUDED.\"last_sent_day\",\n    \"usage_month\" = EXCLUDED.\"usage_month\",\n    \"month_records\" = EXCLUDED.\"month_records\",\n    \"month_bytes\" = EXCLUDED.\"month_bytes\",\n    \"deleting\" = EXCLUDED.\"deleting\"")]
 internal sealed partial record ProjectRow
 {
     [DuckDbColumn(PrimaryKeyOrdinal = 0, SqlType = "VARCHAR(128)")]
@@ -453,13 +473,11 @@ internal sealed partial record ProjectRow
     public required string ReadKeyHash { get; init; }
     public required string IngestKeyHash { get; init; }
     public required ulong CreatedUnixNano { get; init; }
+    public required ulong CreatedRunningNano { get; init; }
     public required int LastAskedDay { get; init; }
     public required int LastSentDay { get; init; }
     public required int UsageMonth { get; init; }
     public required long MonthRecords { get; init; }
     public required long MonthBytes { get; init; }
-    public required ulong RefusedFromUnixNano { get; init; }
-    public required ulong RefusedUntilUnixNano { get; init; }
-    public required string RefusedReason { get; init; }
     public required byte Deleting { get; init; }
 }
