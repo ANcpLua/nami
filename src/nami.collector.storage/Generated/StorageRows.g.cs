@@ -445,7 +445,7 @@ internal sealed partial record MetricExemplarRow
     public required string TraceId { get; init; }
 }
 
-[DuckDbTable("projects", Hosted = true, OnConflict = "ON CONFLICT (\"project_id\") DO UPDATE SET\n    \"last_used_unix_nano\" = EXCLUDED.\"last_used_unix_nano\",\n    \"usage_month\" = EXCLUDED.\"usage_month\",\n    \"month_records\" = EXCLUDED.\"month_records\",\n    \"month_bytes\" = EXCLUDED.\"month_bytes\",\n    \"refused_from_unix_nano\" = EXCLUDED.\"refused_from_unix_nano\",\n    \"refused_until_unix_nano\" = EXCLUDED.\"refused_until_unix_nano\",\n    \"refused_reason\" = EXCLUDED.\"refused_reason\",\n    \"deleting\" = EXCLUDED.\"deleting\"")]
+[DuckDbTable("projects", Hosted = true, OnConflict = "ON CONFLICT (\"project_id\") DO UPDATE SET\n    \"last_asked_day\" = EXCLUDED.\"last_asked_day\",\n    \"last_sent_day\" = EXCLUDED.\"last_sent_day\",\n    \"usage_month\" = EXCLUDED.\"usage_month\",\n    \"month_records\" = EXCLUDED.\"month_records\",\n    \"month_bytes\" = EXCLUDED.\"month_bytes\",\n    \"refused_from_unix_nano\" = EXCLUDED.\"refused_from_unix_nano\",\n    \"refused_until_unix_nano\" = EXCLUDED.\"refused_until_unix_nano\",\n    \"refused_reason\" = EXCLUDED.\"refused_reason\",\n    \"deleting\" = EXCLUDED.\"deleting\"")]
 internal sealed partial record ProjectRow
 {
     [DuckDbColumn(PrimaryKeyOrdinal = 0, SqlType = "VARCHAR(128)")]
@@ -453,7 +453,8 @@ internal sealed partial record ProjectRow
     public required string ReadKeyHash { get; init; }
     public required string IngestKeyHash { get; init; }
     public required ulong CreatedUnixNano { get; init; }
-    public required ulong LastUsedUnixNano { get; init; }
+    public required int LastAskedDay { get; init; }
+    public required int LastSentDay { get; init; }
     public required int UsageMonth { get; init; }
     public required long MonthRecords { get; init; }
     public required long MonthBytes { get; init; }

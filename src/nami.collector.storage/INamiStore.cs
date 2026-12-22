@@ -52,6 +52,9 @@ internal interface INamiStore : IAsyncDisposable
     Task<(HostedProject? Project, Refusal? Refusal)> CreateProjectAsync(string readKeyHash, string ingestKeyHash,
         CancellationToken ct = default) => throw new NotSupportedException();
 
+    /// <summary>The hosted project a key opens, by the key's hash, or null. Whoever comes with a key uses the project.</summary>
+    ValueTask<ProjectKey?> OpenProjectAsync(string keyHash) => new((ProjectKey?)null);
+
     /// <summary>Deletes a hosted project with everything in it; its keys open nothing from the first moment on.</summary>
     Task DeleteProjectAsync(HostedProject project, CancellationToken ct = default) => throw new NotSupportedException();
 

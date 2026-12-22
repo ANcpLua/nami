@@ -84,14 +84,14 @@ internal static class HostedCommands
                     ? Refused("limit_reached", refusal?.Message ?? "nami takes no more projects.")
                     : Answer(created, true, null);
             case EngineFindProject find:
-                return projects.Open(find.KeyHash) is { } opened
+                return await store.OpenProjectAsync(find.KeyHash).ConfigureAwait(false) is { } opened
                     ? Answer(opened.Project, opened.Reads, opened.Reads ? null : projects.RefusesExport(opened.Project))
                     : Refused("not_found", "No project has this key.");
             case EngineDeleteProject delete:
-                if (projects.Open(delete.ReadKeyHash) is not { Reads: true } owned) return Refused("not_found", "No project has this read key.");
+                if (projects.FindByReadKey(delete.ReadKeyHash) is not { } owned) return Refused("not_found", "No project has this read key.");
                 // Not the caller's to stop once it has begun: a browser that goes away does not keep half a project.
-                await store.DeleteProjectAsync(owned.Project, CancellationToken.None).ConfigureAwait(false);
-                return Answer(owned.Project, true, null);
+                await store.DeleteProjectAsync(owned, CancellationToken.None).ConfigureAwait(false);
+                return Answer(owned, true, null);
             case EngineCall or EngineHealth or EngineCancel or null:
                 throw new UnreachableException();
         }

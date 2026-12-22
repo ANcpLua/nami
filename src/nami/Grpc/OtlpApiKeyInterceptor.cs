@@ -18,15 +18,15 @@ internal sealed class OtlpApiKeyInterceptor(IOptions<OtlpApiKeyOptions> configur
 {
     private readonly OtlpApiKeyOptions _options = configured.Value;
 
-    public override Task<TResponse> UnaryServerHandler<TRequest, TResponse>(
+    public override async Task<TResponse> UnaryServerHandler<TRequest, TResponse>(
         TRequest request,
         ServerCallContext context,
         UnaryServerMethod<TRequest, TResponse> continuation)
     {
         if (!_options.IsApiKeyMode)
-            return continuation(request, context);
-        if (OtlpApiKeyValidator.Resolve(
-                context.RequestHeaders.GetValue(OtlpConstants.ApiKeyHeaderName), _options, store.Projects) is not { } credential)
+            return await continuation(request, context).ConfigureAwait(false);
+        if (await OtlpApiKeyValidator.ResolveAsync(
+                context.RequestHeaders.GetValue(OtlpConstants.ApiKeyHeaderName), _options, store).ConfigureAwait(false) is not { } credential)
             throw new RpcException(new Status(StatusCode.Unauthenticated, "Missing or invalid API key."));
 
         if ((credential.Roles & ApiKeyRoles.Ingest) is ApiKeyRoles.None)
@@ -44,6 +44,6 @@ internal sealed class OtlpApiKeyInterceptor(IOptions<OtlpApiKeyOptions> configur
 
         AuthenticatedProject.Set(context, credential.ProjectId);
 
-        return continuation(request, context);
+        return await continuation(request, context).ConfigureAwait(false);
     }
 }

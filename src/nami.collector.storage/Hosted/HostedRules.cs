@@ -57,7 +57,7 @@ internal static class HostedRules
         var sameMonth = row.UsageMonth == now.Month;
         var charged = row with
         {
-            LastUsedUnixNano = Math.Max(now.UnixNano, row.LastUsedUnixNano),
+            LastSentDay = Math.Max(now.Day, row.LastSentDay),
             UsageMonth = now.Month,
             MonthRecords = (sameMonth ? row.MonthRecords : 0) + records,
             MonthBytes = (sameMonth ? row.MonthBytes : 0) + bytes,
@@ -78,7 +78,7 @@ internal static class HostedRules
             Services = project.Services.Union(services),
             Row = row with
             {
-                LastUsedUnixNano = Math.Max(charged.LastUsedUnixNano, row.LastUsedUnixNano),
+                LastSentDay = Math.Max(charged.LastSentDay, row.LastSentDay),
                 UsageMonth = charged.UsageMonth,
                 MonthRecords = charged.MonthRecords,
                 MonthBytes = charged.MonthBytes,
@@ -119,8 +119,8 @@ internal static class HostedRules
     /// <summary>The megabytes an answer sends: the host sends each twice, as text and as structured content.</summary>
     internal static double AnswerMegabytes(long bytes) => bytes * 2 / 1e6;
 
-    /// <summary>The project after a tool call that took so long and sent so much. Asking counts as use.</summary>
-    internal static ProjectCount Called(ProjectCount project, TimeSpan took, double megabytes, Moment now) => Used(project, now) with
+    /// <summary>The project after a tool call that took so long and sent so much.</summary>
+    internal static ProjectCount Called(ProjectCount project, TimeSpan took, double megabytes, Moment now) => project with
     {
         Calls = project.Calls.Take(HostedLimits.CallUnit + took.TotalSeconds * HostedLimits.CallUnitsASecond +
                                    megabytes * HostedLimits.CallUnitsAMegabyte, now)
@@ -130,8 +130,21 @@ internal static class HostedRules
     internal static ProjectCount Exported(ProjectCount project, long bytes, Moment now) =>
         project with { Exports = project.Exports.Take(1 + bytes / HostedLimits.ExportUnitBytes, now) };
 
-    internal static ProjectCount Used(ProjectCount project, Moment now) =>
-        project with { Row = project.Row with { LastUsedUnixNano = Math.Max(now.UnixNano, project.Row.LastUsedUnixNano) } };
+    /// <summary>
+    ///     The project once somebody came with one of its keys, whatever nami then answers; null when it is being deleted.
+    ///     Only the day counts, so whoever comes again on the same day changes nothing.
+    /// </summary>
+    internal static ProjectCount? Used(ProjectCount project, bool asks, Moment now)
+    {
+        var row = project.Row;
+        if (row.Deleting is not 0) return null;
+        if ((asks ? row.LastAskedDay : row.LastSentDay) >= now.Day) return project;
+        return project with { Row = asks ? row with { LastAskedDay = now.Day } : row with { LastSentDay = now.Day } };
+    }
+
+    /// <summary>The project with its deletion begun, or null while it stays.</summary>
+    internal static ProjectCount? Ended(HostedOptions options, ProjectCount project, Moment now) =>
+        IsExpired(options, project.Row, now) ? project with { Row = project.Row with { Deleting = 1 } } : null;
 
     /// <summary>The copy once its processor time is known. Of two measures that cross, the later one counts.</summary>
     internal static CopyCount Worked(CopyCount copy, TimeSpan processorTime, Moment now) => processorTime <= copy.ProcessorTime
@@ -139,15 +152,36 @@ internal static class HostedRules
         : copy with { Processor = copy.Processor.Take((processorTime - copy.ProcessorTime).TotalSeconds, now), ProcessorTime = processorTime };
 
     /// <summary>Whether nobody used a project for as long as nami keeps one, or a stop interrupted its deletion.</summary>
-    internal static bool IsExpired(HostedOptions options, ProjectRow row, Moment now)
-    {
-        var days = row.LastUsedUnixNano == row.CreatedUnixNano ? Math.Min(HostedLimits.UnusedDays, options.IdleDays) : options.IdleDays;
-        return row.Deleting is not 0 || row.LastUsedUnixNano + (ulong)days * Day <= now.UnixNano;
-    }
+    internal static bool IsExpired(HostedOptions options, ProjectRow row, Moment now) => row.Deleting is not 0 || KeptUntil(options, row) <= now.UnixNano;
+
+    /// <summary>The days nami keeps a project that nobody ever used.</summary>
+    internal static int UnusedDays(HostedOptions options) => Math.Min(HostedLimits.UnusedDays, options.IdleDays);
+
+    /// <summary>The days that sending alone keeps a project after somebody last asked; never fewer than asking does.</summary>
+    internal static int SendingDays(HostedOptions options) => Math.Max(HostedLimits.SendingDays, options.IdleDays);
 
     /// <summary>Whether a store of so many bytes takes nothing more, or its volume has too little left.</summary>
     internal static bool IsFull(HostedOptions options, long usedBytes, long freeBytes) =>
         usedBytes >= options.StoreMegabytes * 1_000_000 || freeBytes < HostedLimits.FreeBytes;
+
+    /// <summary>
+    ///     When a project goes if nobody comes any more. The days count from the end of the day of a use, so none is cut
+    ///     short; without a question the days of sending count from the creation.
+    /// </summary>
+    private static ulong KeptUntil(HostedOptions options, ProjectRow row)
+    {
+        var idle = (ulong)options.IdleDays * Day;
+        var asked = row.LastAskedDay is 0 ? row.CreatedUnixNano : EndOf(row.LastAskedDay);
+        var bySending = Math.Min(EndOf(row.LastSentDay) + idle, asked + (ulong)SendingDays(options) * Day);
+        return row switch
+        {
+            { LastAskedDay: 0, LastSentDay: 0 } => row.CreatedUnixNano + (ulong)UnusedDays(options) * Day,
+            { LastAskedDay: 0 } => bySending,
+            _ => Math.Max(asked + idle, bySending)
+        };
+    }
+
+    private static ulong EndOf(int day) => (ulong)(day + 1) * Day;
 
     private static bool IsRefusing(ProjectRow row) => row is { RefusedFromUnixNano: not 0, RefusedUntilUnixNano: 0 };
 

@@ -25,7 +25,7 @@ public class HostedRulesTests(TestContext context)
     {
         var row = new ProjectRow
         {
-            ProjectId = "p", ReadKeyHash = "r", IngestKeyHash = "s", CreatedUnixNano = s_now.UnixNano, LastUsedUnixNano = s_now.UnixNano, UsageMonth = s_now.Month,
+            ProjectId = "p", ReadKeyHash = "r", IngestKeyHash = "s", CreatedUnixNano = s_now.UnixNano, LastAskedDay = 0, LastSentDay = 0, UsageMonth = s_now.Month,
             MonthRecords = 0, MonthBytes = 0, RefusedFromUnixNano = 0, RefusedUntilUnixNano = 0, RefusedReason = "", Deleting = 0
         };
         return ProjectCount.Of(change is null ? row : change(row), ["known"], s_now);
@@ -115,14 +115,14 @@ public class HostedRulesTests(TestContext context)
     }
 
     [TestMethod]
-    public void Stored_LeavesARefusalThatArrivedMeanwhile_AndTheLaterUse()
+    public void Stored_LeavesARefusalAndAQuestionThatArrivedMeanwhile()
     {
         var charged = Charged(Write(Project(), 3, s_now, services: "new"));
         var later = After(TimeSpan.FromSeconds(1));
-        var meanwhile = HostedRules.Used(HostedRules.Refused(Project(), new Refusal("spent", null), later), later);
+        var meanwhile = HostedRules.Used(HostedRules.Refused(Project(), new Refusal("spent", null), later), asks: true, After(TimeSpan.FromDays(1)))!;
         var stored = HostedRules.Stored(meanwhile, charged, ["new"]);
         Assert.AreEqual((3L, later.UnixNano, 0UL), (stored.Row.MonthRecords, stored.Row.RefusedFromUnixNano, stored.Row.RefusedUntilUnixNano));
-        Assert.AreEqual(later.UnixNano, stored.Row.LastUsedUnixNano);
+        Assert.AreEqual((s_now.Day + 1, s_now.Day), (stored.Row.LastAskedDay, stored.Row.LastSentDay));
         Assert.IsTrue(stored.Services.SetEquals(["known", "new"]));
     }
 
@@ -170,15 +170,79 @@ public class HostedRulesTests(TestContext context)
     [TestMethod]
     [DataRow(30, false, 7, -1, false, ArgumentsDisplayName = "Unused, one second before 7 days")]
     [DataRow(30, false, 7, 0, true, ArgumentsDisplayName = "Unused, at 7 days")]
+    [DataRow(3, false, 3, -1, false, ArgumentsDisplayName = "Unused, one second before a shorter IdleDays")]
     [DataRow(3, false, 3, 0, true, ArgumentsDisplayName = "Unused, shorter IdleDays applies")]
     [DataRow(30, true, 30, -1, false, ArgumentsDisplayName = "Used, one second before IdleDays")]
     [DataRow(30, true, 30, 0, true, ArgumentsDisplayName = "Used, at IdleDays")]
     public void Project_ExpiresUnused(int idleDays, bool wasUsed, int elapsedDays, int offsetSeconds, bool expired)
     {
-        var lastUsed = wasUsed ? After(TimeSpan.FromSeconds(1)) : s_now;
-        var project = wasUsed ? HostedRules.Used(Project(), lastUsed) : Project();
-        var now = At(lastUsed.Utc + TimeSpan.FromDays(elapsedDays) + TimeSpan.FromSeconds(offsetSeconds));
+        var project = wasUsed ? HostedRules.Used(Project(), asks: true, After(TimeSpan.FromSeconds(1)))! : Project();
+        // From the creation, or from the end of the day on which it was used.
+        var from = wasUsed ? After(TimeSpan.FromHours(12)) : s_now;
+        var now = At(from.Utc + TimeSpan.FromDays(elapsedDays) + TimeSpan.FromSeconds(offsetSeconds));
         Assert.AreEqual(expired, HostedRules.IsExpired(new HostedOptions { IdleDays = idleDays }, project.Row, now));
+    }
+
+    // Days after the creation, which was at noon: the end of the first day is 0.5.
+    [TestMethod]
+    [DataRow(30, null, 0, 30.5, ArgumentsDisplayName = "Sent once and never again")]
+    [DataRow(30, null, 89, 90.0, ArgumentsDisplayName = "A forgotten program: it sends every day, nobody ever asked")]
+    [DataRow(30, 10, 100, 100.5, ArgumentsDisplayName = "A forgotten program: it sends every day, somebody asked on day 10")]
+    [DataRow(30, 10, 50, 80.5, ArgumentsDisplayName = "It stopped sending before the 90 days were over")]
+    [DataRow(30, 10, 5, 40.5, ArgumentsDisplayName = "Asked after it stopped sending")]
+    [DataRow(120, null, 119, 120.0, ArgumentsDisplayName = "Sending keeps no shorter than asking does")]
+    public void Sending_KeepsAProject_ButNotForEver(int idleDays, int? askedOnDay, int lastSentOnDay, double goesAfterDays)
+    {
+        var options = new HostedOptions { IdleDays = idleDays };
+        var project = HostedRules.Used(Project(), asks: false, After(TimeSpan.FromDays(lastSentOnDay)))!;
+        if (askedOnDay is { } day) project = HostedRules.Used(project, asks: true, After(TimeSpan.FromDays(day)))!;
+        Assert.IsFalse(HostedRules.IsExpired(options, project.Row, After(TimeSpan.FromDays(goesAfterDays) - TimeSpan.FromSeconds(1))), "One second before");
+        Assert.IsTrue(HostedRules.IsExpired(options, project.Row, After(TimeSpan.FromDays(goesAfterDays))), "At that time");
+    }
+
+    [TestMethod]
+    [DataRow(true, ArgumentsDisplayName = "Asking")]
+    [DataRow(false, ArgumentsDisplayName = "Sending")]
+    public void Use_ChangesAProjectOnceADay(bool asks)
+    {
+        var first = HostedRules.Used(Project(), asks, s_now)!;
+        Assert.AreEqual(asks ? (s_now.Day, 0) : (0, s_now.Day), (first.Row.LastAskedDay, first.Row.LastSentDay));
+        Assert.AreSame(first, HostedRules.Used(first, asks, After(TimeSpan.FromHours(12) - TimeSpan.FromTicks(1))), "The same day: nothing to store.");
+        Assert.AreNotSame(first, HostedRules.Used(first, asks, After(TimeSpan.FromHours(12))), "Midnight, UTC.");
+        Assert.AreSame(first, HostedRules.Used(first, asks, After(TimeSpan.FromDays(-3))), "A clock that was set back takes no day away.");
+    }
+
+    [TestMethod]
+    public void UseAndDeletion_AtTheSameTime_TheFirstHolds()
+    {
+        var late = After(TimeSpan.FromDays(8));
+
+        // Somebody comes after the round has looked at the project and before it has marked it.
+        var used = new HostedProject(Project());
+        var came = false;
+        Assert.IsNull(used.TryChange(count =>
+        {
+            var ended = HostedRules.Ended(s_options, count, late);
+            if (came) return ended;
+            came = true;
+            Assert.IsNotNull(ended, "Its time was over.");
+            Assert.IsTrue(used.TryChange(other => HostedRules.Used(other, asks: true, late)));
+            return ended;
+        }));
+        Assert.IsFalse(used.IsDeleting);
+
+        // The round marks the project after its key was found and before the use is noted.
+        var ends = new HostedProject(Project());
+        var marked = false;
+        Assert.IsNull(ends.TryChange(count =>
+        {
+            var use = HostedRules.Used(count, asks: true, late);
+            if (marked) return use;
+            marked = true;
+            Assert.IsNotNull(ends.TryChange(other => HostedRules.Ended(s_options, other, late)));
+            return use;
+        }));
+        Assert.IsTrue(ends.IsDeleting);
     }
 
     [TestMethod]

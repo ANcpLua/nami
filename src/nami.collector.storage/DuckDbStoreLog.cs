@@ -46,4 +46,10 @@ internal static partial class DuckDbStoreLog
         long ceilingBytes,
         long freeBytes,
         string largestProjects);
+
+    [LoggerMessage(
+        EventId = 4110,
+        Level = LogLevel.Warning,
+        Message = "The use of a hosted project could not be stored; the next round of retention tries again")]
+    public static partial void ProjectUseNotStored(ILogger logger, Exception exception);
 }

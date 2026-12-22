@@ -116,7 +116,10 @@ namespace Nami.Models.Configuration.Hosted {
     @maxValue(300)
     callSeconds: int32 = 10;
 
-    /** Days without an export or a tool call after which a project is deleted with everything in it. */
+    /**
+     * Days after which a project that nobody uses is deleted with everything in it. Sending alone keeps one for a limited
+     * time (docs/specs/hosted.md, "When a project goes").
+     */
     @configuredBy(CollectorConfigurationKeys.hostedIdleDays)
     @minValue(1)
     @maxValue(3650)

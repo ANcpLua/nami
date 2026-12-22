@@ -10,6 +10,9 @@ internal readonly record struct Moment(DateTimeOffset Utc, TimeSpan Steady)
     /// <summary>The calendar month as one number; the next month is the next number.</summary>
     internal int Month => Utc.Year * 12 + Utc.Month;
 
+    /// <summary>The day (UTC), counted from 1970-01-01.</summary>
+    internal int Day => (Utc - DateTimeOffset.UnixEpoch).Days;
+
     internal static Moment Of(TimeProvider clock) => new(clock.GetUtcNow(), clock.GetElapsedTime(0));
 }
 

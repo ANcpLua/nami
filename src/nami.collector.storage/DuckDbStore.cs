@@ -100,10 +100,11 @@ internal sealed partial class DuckDbStore : INamiStore
         Action<DuckDBConnection>? rollBack = null,
         TimeSpan? maxFutureClockSkew = null,
         bool lockDataDirectory = false,
-        bool applyCgroupMemoryDefault = false) =>
+        bool applyCgroupMemoryDefault = false,
+        HostedOptions? hosted = null) =>
         new(connectionFactory, databasePath, jobQueueCapacity, maxConcurrentReads, readQueueCapacity,
             memoryLimit, threads, tempDirectory, beforeWrite, loggerFactory, timeProvider, snapshotLifetime,
-            maxFutureClockSkew, lockDataDirectory, applyCgroupMemoryDefault, beforeWriterLoop, beforeQueue, rollBack);
+            maxFutureClockSkew, lockDataDirectory, applyCgroupMemoryDefault, beforeWriterLoop, beforeQueue, rollBack, hosted);
 
     private DuckDbStore(
         Func<string, DuckDBConnection> connectionFactory,

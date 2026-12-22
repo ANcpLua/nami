@@ -202,10 +202,10 @@ internal sealed class EngineProtocol(
                 null => throw new UnreachableException()
             };
             var options = services.GetRequiredService<IOptions<OtlpApiKeyOptions>>().Value;
-            var hosted = services.GetRequiredService<INamiStore>().Projects;
-            var credential = request is null ? null : ResolveCaller(request, options, hosted);
+            var store = services.GetRequiredService<INamiStore>();
+            var credential = request is null ? null : await ResolveCallerAsync(request, options, store);
             // A hosted project waits for its own earlier call before it takes a worker from the others.
-            turn = await HostedTurn.WaitAsync(hosted, credential?.ProjectId, cancellation.Token);
+            turn = await HostedTurn.WaitAsync(store.Projects, credential?.ProjectId, cancellation.Token);
             await _execution.WaitAsync(cancellation.Token);
             entered = true;
             if (request is null)
@@ -214,7 +214,7 @@ internal sealed class EngineProtocol(
                 {
                     EngineHealth => (await HealthAsync(services, cancellation.Token), false),
                     EngineCreateProject or EngineFindProject or EngineDeleteProject =>
-                        await HostedCommands.RunAsync(services.GetRequiredService<INamiStore>(), command, cancellation.Token),
+                        await HostedCommands.RunAsync(store, command, cancellation.Token),
                     EngineCall or EngineCancel or null => throw new UnreachableException()
                 };
                 await Reply(id, cancellation, answer, refused);
@@ -301,10 +301,10 @@ internal sealed class EngineProtocol(
     }
 
     // A caller who signed in on a hosted copy is named by the hash of the read key the sign-in stands for.
-    private static ProjectApiKey? ResolveCaller(EngineCall request, OtlpApiKeyOptions options, HostedProjects? hosted) =>
+    private static ValueTask<ProjectApiKey?> ResolveCallerAsync(EngineCall request, OtlpApiKeyOptions options, INamiStore store) =>
         request.SignedIn is { } keyHash
-            ? hosted is null ? null : OtlpApiKeyValidator.ResolveHash(keyHash, hosted)
-            : OtlpApiKeyValidator.Resolve(request.Credential, options, hosted);
+            ? OtlpApiKeyValidator.ResolveHashAsync(keyHash, store)
+            : OtlpApiKeyValidator.ResolveAsync(request.Credential, options, store);
 
     /// <summary>
     ///     Frees the call's slot, then writes its reply: the host frees its own slot when it reads the reply, so the

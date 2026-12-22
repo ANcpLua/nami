@@ -29,6 +29,9 @@ public sealed class HostedProjectsTests(TestContext context)
         return project!;
     }
 
+    /// <summary>Somebody comes with a key, "read" or "send" and the project's name: the project it opens, or null.</summary>
+    private static async Task<HostedProject?> ComeAsync(DuckDbStore store, string key) => (await store.OpenProjectAsync(HostedProjects.Hash(key)))?.Project;
+
     private Task SendAsync(DuckDbStore store, string project, int records, string service = "app", string body = "text", string id = "") =>
         store.InsertLogsAsync([.. Enumerable.Range(0, records).Select(index => new LogStorageRow
         {
@@ -53,16 +56,16 @@ public sealed class HostedProjectsTests(TestContext context)
         string second;
         await using (var store = Open(new HostedOptions { Mode = "on", Remove = first }))
         {
-            Assert.IsNull(store.Projects!.Open(HostedProjects.Hash("read sample")));
+            Assert.IsNull(await ComeAsync(store, "read sample"));
             second = (await CreateAsync(store, "sample")).Id;
         }
 
         await using (var store = Open(new HostedOptions { Mode = "on", Remove = first }))
         {
-            Assert.AreEqual(second, store.Projects!.Open(HostedProjects.Hash("read sample"))?.Project.Id, "Both rows are in the store.");
+            Assert.AreEqual(second, (await ComeAsync(store, "read sample"))?.Id, "Both rows are in the store.");
             Assert.AreEqual(1, await store.SweepProjectsAsync(context.CancellationToken));
-            Assert.AreEqual(second, store.Projects.Open(HostedProjects.Hash("read sample"))?.Project.Id);
-            Assert.AreEqual(second, store.Projects.Open(HostedProjects.Hash("send sample"))?.Project.Id);
+            Assert.AreEqual(second, (await ComeAsync(store, "read sample"))?.Id);
+            Assert.AreEqual(second, (await ComeAsync(store, "send sample"))?.Id);
         }
 
         Assert.IsEmpty(RowsOf(first));
@@ -191,12 +194,12 @@ public sealed class HostedProjectsTests(TestContext context)
         var others = RowsOf(stays);
         await using (var store = Open())
         {
-            var project = store.Projects!.Open(HostedProjects.Hash("read gone"))!.Value.Project;
+            var project = (await ComeAsync(store, "read gone"))!;
             await store.DeleteProjectAsync(project, context.CancellationToken);
-            Assert.IsNull(store.Projects!.Open(HostedProjects.Hash("read gone")));
-            Assert.IsNull(store.Projects!.Open(HostedProjects.Hash("send gone")));
+            Assert.IsNull(await ComeAsync(store, "read gone"));
+            Assert.IsNull(await ComeAsync(store, "send gone"));
             Assert.IsNull(store.Projects!.Find(gone));
-            Assert.IsNotNull(store.Projects!.Open(HostedProjects.Hash("send stays")));
+            Assert.IsNotNull(await ComeAsync(store, "send stays"));
         }
 
         Assert.IsEmpty(RowsOf(gone), string.Join(", ", RowsOf(gone)));
@@ -224,11 +227,9 @@ public sealed class HostedProjectsTests(TestContext context)
             _clock.Advance(TimeSpan.FromDays(0.2));
             Assert.AreEqual(1, await store.SweepProjectsAsync(context.CancellationToken), "Seven days without a first use.");
             Assert.IsNull(store.Projects!.Find(unused));
-            // Reading counts as use, and the sweep stores it.
-            var now = store.Projects!.Now;
-            busy.Change(count => HostedRules.Used(count, now));
+            Assert.AreSame(busy, await ComeAsync(store, "read used"), "Asking is use.");
             half.MarkDeleting();
-            Assert.IsNull(store.Projects!.Open(HostedProjects.Hash("send interrupted")), "Its keys open nothing from the first moment on.");
+            Assert.IsNull(await ComeAsync(store, "send interrupted"), "Its keys open nothing from the first moment on.");
             await Assert.ThrowsExactlyAsync<ProjectLimitException>(() => SendAsync(store, interrupted, 1, id: "late"));
             await store.SweepProjectsAsync(context.CancellationToken);
         }
@@ -243,6 +244,179 @@ public sealed class HostedProjectsTests(TestContext context)
         }
 
         Assert.IsEmpty(RowsOf(used));
+    }
+
+    // Alexander's sentence of 2026-12-22: "nie etwas löschen das benutzt ist". Whoever comes with a key of a project uses it.
+
+    [TestMethod]
+    [Timeout(60000, CooperativeCancellation = true)]
+    public async Task Use_ThatIsRefused_KeepsAProject_WhoseMonthWasSpentOnItsFirstDay()
+    {
+        _clock.SetUtcNow(new DateTimeOffset(2027, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        await using var store = Open(new HostedOptions { Mode = "on", ProjectRecords = 10 });
+        var project = await CreateAsync(store, "busy");
+        _clock.Advance(TimeSpan.FromSeconds(1));
+        await SendAsync(store, project.Id, 10);
+        for (var day = 2; day <= 31; day++)
+        {
+            _clock.Advance(TimeSpan.FromDays(1));
+            Assert.AreSame(project, await ComeAsync(store, "send busy"), $"January {day}");
+            Assert.Contains("again on 2027-02-01", store.Projects!.RefusesExport(project)!.Value.Message);
+            Assert.AreEqual(0, await store.SweepProjectsAsync(context.CancellationToken), $"It sends every day, also on January {day}.");
+        }
+
+        _clock.Advance(TimeSpan.FromDays(1));
+        Assert.AreEqual(0, await store.SweepProjectsAsync(context.CancellationToken), "nami took nothing for 31 days, and every day it was used.");
+        await SendAsync(store, project.Id, 1);
+    }
+
+    [TestMethod]
+    [Timeout(60000, CooperativeCancellation = true)]
+    public async Task Use_WhileTheRoundDeletesAnotherProject_KeepsTheOneThatIsUsed()
+    {
+        DuckDbStore? open = null;
+        string? used = null;
+        var names = new Dictionary<string, string>();
+        await using (var store = DuckDbStore.CreateForTesting(static source => new DuckDBConnection(source), DataPath, timeProvider: _clock, hosted: new HostedOptions { Mode = "on" }, beforeQueue: async () =>
+                     {
+                         // The round is at its first deletion: now somebody comes back to the other project, whose time is over too.
+                         if (used is null && open?.Projects is { } projects && projects.All.Any(static project => project.IsDeleting))
+                         {
+                             used = projects.All.Single(static project => !project.IsDeleting).Id;
+                             Assert.IsNotNull(await ComeAsync(open, "read " + names[used]));
+                         }
+                     }))
+        {
+            foreach (var name in (string[])["a", "b"])
+            {
+                var project = await CreateAsync(store, name);
+                names[project.Id] = name;
+                _clock.Advance(TimeSpan.FromSeconds(1));
+                await SendAsync(store, project.Id, 3);
+            }
+
+            _clock.Advance(TimeSpan.FromDays(31));
+            open = store;
+            Assert.AreEqual(1, await store.SweepProjectsAsync(context.CancellationToken));
+            Assert.IsNotNull(await ComeAsync(store, "read " + names[used!]));
+        }
+
+        Assert.AreEqual(3, RowsOf(used!)["logs"]);
+        Assert.IsEmpty(RowsOf(names.Keys.Single(id => id != used)));
+    }
+
+    [TestMethod]
+    [DataRow(false, 0, 8, ArgumentsDisplayName = "Its first use, and then a week")]
+    [DataRow(true, 29, 2, ArgumentsDisplayName = "A question after 29 days, and then two more")]
+    [Timeout(60000, CooperativeCancellation = true)]
+    public async Task Use_RightBeforeAStop_IsNotForgotten(bool sent, int silentDays, int daysAfter)
+    {
+        string id;
+        await using (var store = Open())
+        {
+            id = (await CreateAsync(store, "asks")).Id;
+            _clock.Advance(TimeSpan.FromSeconds(1));
+            if (sent) await SendAsync(store, id, 1);
+            _clock.Advance(TimeSpan.FromDays(silentDays));
+            Assert.IsNotNull(await ComeAsync(store, "read asks"));
+        }
+
+        await using (var store = Open())
+        {
+            _clock.Advance(TimeSpan.FromDays(daysAfter));
+            Assert.AreEqual(0, await store.SweepProjectsAsync(context.CancellationToken));
+            Assert.IsNotNull(store.Projects!.Find(id));
+        }
+    }
+
+    [TestMethod]
+    [Timeout(60000, CooperativeCancellation = true)]
+    public async Task Sending_ByAForgottenProgram_KeepsAProjectFor90Days_AndNotForEver()
+    {
+        await using var store = Open();
+        var project = await CreateAsync(store, "forgotten");
+        for (var day = 0; day < 90; day++)
+        {
+            Assert.AreSame(project, await ComeAsync(store, "send forgotten"), $"Day {day}");
+            await SendAsync(store, project.Id, 1);
+            _clock.Advance(TimeSpan.FromDays(1) - TimeSpan.FromSeconds(1));
+            Assert.AreEqual(0, await store.SweepProjectsAsync(context.CancellationToken), $"One second before the end of day {day}");
+            _clock.Advance(TimeSpan.FromSeconds(1));
+        }
+
+        Assert.AreEqual(1, await store.SweepProjectsAsync(context.CancellationToken), "It sent a day ago, and nobody has asked for 90.");
+        Assert.IsNull(await ComeAsync(store, "send forgotten"));
+        Assert.IsNull(await ComeAsync(store, "read forgotten"));
+    }
+
+    [TestMethod]
+    [Timeout(60000, CooperativeCancellation = true)]
+    public async Task Use_IsWrittenOnceADay_ForEachKey()
+    {
+        var writes = 0;
+        await using var store = DuckDbStore.CreateForTesting(static source => new DuckDBConnection(source), DataPath, timeProvider: _clock, hosted: new HostedOptions { Mode = "on" }, beforeWrite: _ =>
+        {
+            writes++;
+            return ValueTask.CompletedTask;
+        });
+        await CreateAsync(store, "often");
+        for (var day = 0; day < 3; day++)
+        {
+            writes = 0;
+            for (var request = 0; request < 20; request++)
+            {
+                Assert.IsNotNull(await ComeAsync(store, "read often"));
+                Assert.IsNotNull(await ComeAsync(store, "send often"));
+            }
+
+            Assert.AreEqual(2, writes, $"Day {day}");
+            _clock.Advance(TimeSpan.FromDays(1));
+        }
+    }
+
+    [TestMethod]
+    [Timeout(60000, CooperativeCancellation = true)]
+    public async Task Use_ThatCannotBeStored_StillOpensTheProject_AndTheRoundStoresIt()
+    {
+        var broken = false;
+        string id;
+        await using (var store = DuckDbStore.CreateForTesting(static source => new DuckDBConnection(source), DataPath, timeProvider: _clock, hosted: new HostedOptions { Mode = "on" },
+                         beforeWrite: _ => broken ? throw new IOException("The volume does not answer.") : ValueTask.CompletedTask))
+        {
+            id = (await CreateAsync(store, "asks")).Id;
+            broken = true;
+            Assert.IsNotNull(await ComeAsync(store, "read asks"));
+            broken = false;
+            Assert.AreEqual(0, await store.SweepProjectsAsync(context.CancellationToken));
+        }
+
+        _clock.Advance(TimeSpan.FromDays(8));
+        await using var again = Open();
+        Assert.AreEqual(0, await again.SweepProjectsAsync(context.CancellationToken));
+        Assert.IsNotNull(again.Projects!.Find(id));
+    }
+
+    [TestMethod]
+    [Timeout(60000, CooperativeCancellation = true)]
+    public async Task Use_ThatIsStoredAfterTheDeletion_DoesNotBringTheProjectBack()
+    {
+        DuckDbStore? open = null;
+        HostedProject? project = null;
+        await using (var store = DuckDbStore.CreateForTesting(static source => new DuckDBConnection(source), DataPath, timeProvider: _clock, hosted: new HostedOptions { Mode = "on" }, beforeQueue: async () =>
+                     {
+                         // The use is decided and about to be stored. Its owner deletes the project before that.
+                         if (open is not { } waiting) return;
+                         open = null;
+                         await waiting.DeleteProjectAsync(project!, context.CancellationToken);
+                     }))
+        {
+            project = await CreateAsync(store, "gone");
+            open = store;
+            await ComeAsync(store, "read gone");
+            Assert.IsNull(await ComeAsync(store, "read gone"));
+        }
+
+        Assert.IsEmpty(RowsOf(project.Id));
     }
 
     [TestMethod]
@@ -276,7 +450,7 @@ public sealed class HostedProjectsTests(TestContext context)
 
         await using (var store = Open(new HostedOptions { Mode = "on", Remove = "p_other, " + id }))
         {
-            Assert.IsNull(store.Projects!.Open(HostedProjects.Hash("read abuse")));
+            Assert.IsNull(await ComeAsync(store, "read abuse"));
             Assert.AreEqual(1, await store.SweepProjectsAsync(context.CancellationToken));
         }
 

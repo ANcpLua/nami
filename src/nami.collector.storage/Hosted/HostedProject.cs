@@ -24,5 +24,20 @@ internal sealed class HostedProject(ProjectCount count)
     /// <summary>Counts anew. When another thread was faster, <paramref name="next" /> runs again on what that one left.</summary>
     internal void Change(Func<ProjectCount, ProjectCount> next) => ImmutableInterlocked.Update(ref _count, next);
 
+    /// <summary>
+    ///     Counts anew unless <paramref name="next" /> says no with null. Of two threads that decide at the same time the
+    ///     second decides on what the first left, so a use and a deletion never both hold.
+    /// </summary>
+    /// <returns>Null when it said no, otherwise whether anything changed.</returns>
+    internal bool? TryChange(Func<ProjectCount, ProjectCount?> next)
+    {
+        while (true)
+        {
+            var count = Count;
+            if (next(count) is not { } changed) return null;
+            if (ReferenceEquals(Interlocked.CompareExchange(ref _count, changed, count), count)) return !ReferenceEquals(changed, count);
+        }
+    }
+
     internal void MarkDeleting() => Change(static count => count with { Row = count.Row with { Deleting = 1 } });
 }
