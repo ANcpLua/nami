@@ -6,8 +6,9 @@ namespace Nami.IntegrationTests;
 
 /// <summary>
 ///     The projects of a hosted copy in the store (docs/specs/hosted.md): what is counted and when it is refused, what a
-///     deletion removes, and what time does to a project. The clock is the test's; the whole way of a person runs
-///     against the published binary in Nami.EndToEndTests/Hosted.
+///     deletion removes, and what time does to a project. The clock is the test's. Each limit by itself, as a pure rule, is
+///     in Nami.UnitTests/Hosting/HostedRulesTests; the whole way of a person runs against the published binary in
+///     Nami.EndToEndTests/Hosted.
 /// </summary>
 [TestClass]
 [TestCategory("Integration")]
@@ -224,7 +225,8 @@ public sealed class HostedProjectsTests(TestContext context)
             Assert.AreEqual(1, await store.SweepProjectsAsync(context.CancellationToken), "Seven days without a first use.");
             Assert.IsNull(store.Projects!.Find(unused));
             // Reading counts as use, and the sweep stores it.
-            busy.Used(store.Projects!.Now);
+            var now = store.Projects!.Now;
+            busy.Change(count => HostedRules.Used(count, now));
             half.MarkDeleting();
             Assert.IsNull(store.Projects!.Open(HostedProjects.Hash("send interrupted")), "Its keys open nothing from the first moment on.");
             await Assert.ThrowsExactlyAsync<ProjectLimitException>(() => SendAsync(store, interrupted, 1, id: "late"));
@@ -343,40 +345,6 @@ public sealed class HostedProjectsTests(TestContext context)
             ProjectId = project.Id, TraceId = "trace", SpanId = id, ParentSpanId = parent, Name = id, Kind = 1, StartTimeUnixNano = at, EndTimeUnixNano = at, DurationNs = 0,
             StatusCode = 0, ServiceName = "app"
         };
-    }
-
-    [TestMethod]
-    [Timeout(30000, CooperativeCancellation = true)]
-    public async Task Turns_AreTakenInOrder_AndACallerThatLeftIsPassedOver()
-    {
-        var turns = new Turns(3);
-        Assert.IsTrue(await turns.EnterAsync(context.CancellationToken));
-        using var leaves = new CancellationTokenSource();
-        var second = turns.EnterAsync(leaves.Token);
-        var third = turns.EnterAsync(context.CancellationToken);
-        Assert.IsFalse(await turns.EnterAsync(context.CancellationToken), "A fourth is told at once.");
-        Assert.IsFalse(second.IsCompleted);
-        await leaves.CancelAsync();
-        await Assert.ThrowsAsync<OperationCanceledException>(() => second);
-        turns.Leave();
-        Assert.IsTrue(await third);
-        turns.Leave();
-        Assert.IsTrue(await turns.EnterAsync(context.CancellationToken));
-    }
-
-    [TestMethod]
-    public void Allowance_IsUsedUpAndGrowsBack()
-    {
-        var allowance = new Allowance(100, 60, _clock);
-        allowance.Take(99);
-        Assert.AreEqual(0, allowance.SecondsToWait());
-        allowance.Take(31);
-        Assert.AreEqual(1801, allowance.SecondsToWait(), "Thirty units at sixty an hour.");
-        _clock.Advance(TimeSpan.FromMinutes(31));
-        Assert.AreEqual(0, allowance.SecondsToWait());
-        _clock.Advance(TimeSpan.FromDays(10));
-        allowance.Take(101);
-        Assert.IsGreaterThan(0, allowance.SecondsToWait(), "Nobody saves up more than the most.");
     }
 
     [TestMethod]

@@ -69,9 +69,8 @@ internal sealed class CollectorApiKeyMiddleware(
             }
             finally
             {
-                // By what it came to once it was unpacked, stored or not: a small gzip body can hold megabytes to read.
-                var bytes = context.Items[OtlpPayloadParser.ReceivedBytes] as long? ?? context.Request.ContentLength ?? 0;
-                project.Exports.Take(1 + bytes / HostedLimits.ExportUnitBytes);
+                // Once it was unpacked: a small gzip body can hold megabytes to read.
+                projects.CountExport(project, context.Items[OtlpPayloadParser.ReceivedBytes] as long? ?? context.Request.ContentLength ?? 0);
             }
 
             return;

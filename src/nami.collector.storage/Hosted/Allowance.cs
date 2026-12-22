@@ -4,43 +4,15 @@ namespace Nami.Collector.Storage;
 ///     So much of something at once and so much an hour after that. What is used is taken afterwards, once it is known,
 ///     so the balance may fall below zero and has to grow back above it.
 /// </summary>
-internal sealed class Allowance
+/// <param name="Left">What was left at <paramref name="At" />, a <see cref="Moment.Steady" />.</param>
+internal readonly record struct Allowance(double Most, double AnHour, double Left, TimeSpan At)
 {
-    private readonly double _anHour;
-    private readonly TimeProvider _clock;
-    private readonly Lock _gate = new();
-    private readonly double _most;
-    private long _at;
-    private double _left;
+    internal static Allowance Full(double most, double anHour, Moment now) => new(most, anHour, most, now.Steady);
 
-    internal Allowance(double most, double anHour, TimeProvider clock)
-    {
-        (_most, _anHour, _clock, _left, _at) = (most, anHour, clock, most, clock.GetTimestamp());
-    }
+    internal Allowance Take(double used, Moment now) => this with { Left = LeftAt(now) - used, At = now.Steady };
 
     /// <summary>The whole seconds until something is left again; 0 when something is.</summary>
-    internal int SecondsToWait()
-    {
-        lock (_gate)
-        {
-            Grow();
-            return _left > 0 ? 0 : (int)Math.Ceiling(-_left / _anHour * 3600) + 1;
-        }
-    }
+    internal int SecondsToWait(Moment now) => LeftAt(now) is var left and <= 0 ? (int)Math.Ceiling(-left / AnHour * 3600) + 1 : 0;
 
-    internal void Take(double used)
-    {
-        lock (_gate)
-        {
-            Grow();
-            _left -= used;
-        }
-    }
-
-    private void Grow()
-    {
-        var now = _clock.GetTimestamp();
-        _left = Math.Min(_most, _left + _clock.GetElapsedTime(_at, now).TotalHours * _anHour);
-        _at = now;
-    }
+    private double LeftAt(Moment now) => Math.Min(Most, Left + (now.Steady - At).TotalHours * AnHour);
 }

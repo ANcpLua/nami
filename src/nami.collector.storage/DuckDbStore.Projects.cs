@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using DuckDB.NET.Data;
 
 namespace Nami.Collector.Storage;
@@ -51,6 +52,7 @@ internal sealed partial class DuckDbStore
             }
         }
 
+        var now = Moment.Of(_timeProvider);
         var stored = new List<HostedProject>();
         command.CommandText = "SELECT " + ProjectRow.SelectColumnList + " FROM " + ProjectRow.TableName;
         using (var reader = command.ExecuteReader())
@@ -58,7 +60,7 @@ internal sealed partial class DuckDbStore
             while (reader.Read())
             {
                 var row = ProjectRow.MapFromReader(reader);
-                stored.Add(new HostedProject(row, services.GetValueOrDefault(row.ProjectId) ?? [], _timeProvider));
+                stored.Add(new HostedProject(ProjectCount.Of(row, services.GetValueOrDefault(row.ProjectId) ?? [], now)));
             }
         }
 
@@ -76,13 +78,13 @@ internal sealed partial class DuckDbStore
         var projects = Projects ?? throw new InvalidOperationException("This copy is not hosted.");
         if (projects.RefusesCreation() is { } refusal) return (null, refusal);
         var now = projects.Now;
-        var project = new HostedProject(new ProjectRow
+        var project = new HostedProject(ProjectCount.Of(new ProjectRow
         {
             ProjectId = "p_" + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(12)),
             ReadKeyHash = readKeyHash,
             IngestKeyHash = ingestKeyHash,
-            CreatedUnixNano = now,
-            LastUsedUnixNano = now,
+            CreatedUnixNano = now.UnixNano,
+            LastUsedUnixNano = now.UnixNano,
             UsageMonth = 0,
             MonthRecords = 0,
             MonthBytes = 0,
@@ -90,7 +92,7 @@ internal sealed partial class DuckDbStore
             RefusedUntilUnixNano = 0,
             RefusedReason = "",
             Deleting = 0
-        }, [], _timeProvider);
+        }, [], now));
         await ExecutePriorityWriteAsync<int>((connection, _) =>
         {
             StoreProject(connection, null, project.Row);
@@ -181,8 +183,8 @@ internal sealed partial class DuckDbStore
     private static void CommitCharge(in ProjectCharge charge)
     {
         if (charge.Project is not { } project || charge.Row is not { } row) return;
-        project.Commit(row);
-        if (charge.Services is { } services) project.Services.UnionWith(services);
+        var services = charge.Services ?? ImmutableHashSet<string>.Empty;
+        project.Change(count => HostedRules.Stored(count, row, services));
     }
 
     /// <summary>What a write weighs, counted on the caller's thread and on hosted copies alone.</summary>
@@ -210,11 +212,10 @@ internal sealed partial class DuckDbStore
         // Blocks in use, not the size of the file: DuckDB uses freed blocks again before the file grows.
         command.CommandText = "SELECT coalesce(max(used_blocks * block_size), 0) FROM pragma_database_size()";
         var used = Convert.ToInt64(command.ExecuteScalar(), CultureInfo.InvariantCulture) + files.WalFileSizeBytes;
-        var ceiling = projects.Options.StoreMegabytes * 1_000_000;
-        var full = used >= ceiling || files.StorageFreeBytes < HostedLimits.FreeBytes;
+        var full = HostedRules.IsFull(projects.Options, used, files.StorageFreeBytes);
         if (full && !projects.IsFull)
         {
-            DuckDbStoreLog.HostedStoreFull(_logger, used, ceiling, files.StorageFreeBytes, string.Join(", ", projects.All
+            DuckDbStoreLog.HostedStoreFull(_logger, used, projects.Options.StoreMegabytes * 1_000_000, files.StorageFreeBytes, string.Join(", ", projects.All
                 .OrderByDescending(static project => project.Row.MonthBytes).Take(5)
                 .Select(static project => project.Id)));
         }
