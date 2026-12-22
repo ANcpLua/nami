@@ -23,10 +23,10 @@ public sealed class IngressLimitTests(TestContext context)
 
     [TestMethod]
     [Timeout(120000, CooperativeCancellation = true)]
-    [DataRow(false, false, DisplayName = "Content-Length")]
-    [DataRow(false, true, DisplayName = "chunked, no Content-Length")]
-    [DataRow(true, false, DisplayName = "gzip, Content-Length")]
-    [DataRow(true, true, DisplayName = "gzip, chunked")]
+    [DataRow(false, false, ArgumentsDisplayName = "Content-Length")]
+    [DataRow(false, true, ArgumentsDisplayName = "chunked, no Content-Length")]
+    [DataRow(true, false, ArgumentsDisplayName = "gzip, Content-Length")]
+    [DataRow(true, true, ArgumentsDisplayName = "gzip, chunked")]
     public async Task Http_ABodyAtSixteenMebibytesIsAccepted_AndOneByteOverIsRefusedWith413(bool gzip, bool chunked)
     {
         await using var host = await StartAsync();
@@ -186,8 +186,8 @@ public sealed class IngressLimitTests(TestContext context)
     /// <summary>Engine audit A15: gRPC kept the library's 4 MiB beside HTTP's 16 MiB. Both hold one bound now.</summary>
     [TestMethod]
     [Timeout(120000, CooperativeCancellation = true)]
-    [DataRow(false, DisplayName = "identity")]
-    [DataRow(true, DisplayName = "gzip")]
+    [DataRow(false, ArgumentsDisplayName = "identity")]
+    [DataRow(true, ArgumentsDisplayName = "gzip")]
     public async Task Grpc_AMessageAtSixteenMebibytesIsAccepted_AndOneByteOverIsRefusedWithResourceExhausted(bool gzip)
     {
         await using var host = await StartAsync();
@@ -220,10 +220,10 @@ public sealed class IngressLimitTests(TestContext context)
     /// </summary>
     [TestMethod]
     [Timeout(120000, CooperativeCancellation = true)]
-    [DataRow("1024", "4096", false, DisplayName = "wire bound smaller, identity")]
-    [DataRow("1024", "4096", true, DisplayName = "wire bound smaller, gzip")]
-    [DataRow("4096", "1024", false, DisplayName = "decompressed bound smaller, identity")]
-    [DataRow("4096", "1024", true, DisplayName = "decompressed bound smaller, gzip")]
+    [DataRow("1024", "4096", false, ArgumentsDisplayName = "wire bound smaller, identity")]
+    [DataRow("1024", "4096", true, ArgumentsDisplayName = "wire bound smaller, gzip")]
+    [DataRow("4096", "1024", false, ArgumentsDisplayName = "decompressed bound smaller, identity")]
+    [DataRow("4096", "1024", true, ArgumentsDisplayName = "decompressed bound smaller, gzip")]
     public async Task Grpc_ConfiguredBounds_TheSmallerOneHolds(string wire, string decompressed, bool gzip)
     {
         await using var host = await StartAsync(new Dictionary<string, string?>

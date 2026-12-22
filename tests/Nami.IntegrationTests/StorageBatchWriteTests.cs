@@ -22,8 +22,8 @@ public sealed class StorageBatchWriteTests(TestContext context)
     ///     that was given no limit has the one DuckDB gives any database; an operator's limit replaces it.
     /// </summary>
     [TestMethod]
-    [DataRow(null, DisplayName = "No limit configured: DuckDB's own default")]
-    [DataRow("256MB", DisplayName = "A configured limit is the limit")]
+    [DataRow(null, ArgumentsDisplayName = "No limit configured: DuckDB's own default")]
+    [DataRow("256MB", ArgumentsDisplayName = "A configured limit is the limit")]
     public async Task Open_MemoryLimit_IsTheConfiguredOneOrDuckDbsOwn(string? configured)
     {
         var path = DatabasePath("limit.duckdb");
@@ -71,8 +71,8 @@ public sealed class StorageBatchWriteTests(TestContext context)
     ///     later one when they did not.
     /// </summary>
     [TestMethod]
-    [DataRow(1, DisplayName = "The repeat is the next row")]
-    [DataRow(150, DisplayName = "The repeat is 150 rows later")]
+    [DataRow(1, ArgumentsDisplayName = "The repeat is the next row")]
+    [DataRow(150, ArgumentsDisplayName = "The repeat is 150 rows later")]
     public async Task Enqueue_BatchRepeatingASpan_StoresTheLaterOccurrence(int distance)
     {
         var path = DatabasePath("repeat.duckdb");
@@ -179,9 +179,9 @@ public sealed class StorageBatchWriteTests(TestContext context)
     ///     N108). It is now a fixed number of statements a request.
     /// </summary>
     [TestMethod]
-    [DataRow(1, DisplayName = "One series of 3,000 points")]
-    [DataRow(30, DisplayName = "30 series of 100 points")]
-    [DataRow(IngestLimits.DefaultMaxRequestRecords, DisplayName = "3,000 series of one point")]
+    [DataRow(1, ArgumentsDisplayName = "One series of 3,000 points")]
+    [DataRow(30, ArgumentsDisplayName = "30 series of 100 points")]
+    [DataRow(IngestLimits.DefaultMaxRequestRecords, ArgumentsDisplayName = "3,000 series of one point")]
     public async Task InsertMetrics_RequestAtTheRecordBound_IsStoredUnderASmallLimitInAnExportersTime(int series)
     {
         var path = DatabasePath("metrics-bound.duckdb");
@@ -293,8 +293,8 @@ public sealed class StorageBatchWriteTests(TestContext context)
     ///     and the store writes the next one.
     /// </summary>
     [TestMethod]
-    [DataRow(1, DisplayName = "One row")]
-    [DataRow(3, DisplayName = "A batch")]
+    [DataRow(1, ArgumentsDisplayName = "One row")]
+    [DataRow(3, ArgumentsDisplayName = "A batch")]
     public async Task Enqueue_RowWhoseJsonColumnIsNotJson_IsRefusedWholeAndTheStoreGoesOn(int count)
     {
         var path = DatabasePath("json.duckdb");
@@ -316,9 +316,9 @@ public sealed class StorageBatchWriteTests(TestContext context)
     ///     so a row that carries another number is refused before it is queued, and its batch with it.
     /// </summary>
     [TestMethod]
-    [DataRow(1L, DisplayName = "One nanosecond more")]
-    [DataRow(-1L, DisplayName = "One nanosecond less")]
-    [DataRow(-1_000_000_000L, DisplayName = "Zero")]
+    [DataRow(1L, ArgumentsDisplayName = "One nanosecond more")]
+    [DataRow(-1L, ArgumentsDisplayName = "One nanosecond less")]
+    [DataRow(-1_000_000_000L, ArgumentsDisplayName = "Zero")]
     public async Task Enqueue_DurationThatIsNotEndMinusStart_IsRefusedWhole(long difference)
     {
         var path = DatabasePath("duration.duckdb");

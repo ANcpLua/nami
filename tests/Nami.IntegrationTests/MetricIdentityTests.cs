@@ -12,12 +12,12 @@ namespace Nami.IntegrationTests;
 public sealed class MetricIdentityTests
 {
     [TestMethod]
-    [DataRow(0L, -0d, DisplayName = "Negative zero matches integer zero")]
-    [DataRow(42L, 42d, DisplayName = "Positive integral double matches integer")]
-    [DataRow(-42L, -42d, DisplayName = "Negative integral double matches integer")]
-    [DataRow(long.MinValue, -9_223_372_036_854_775_808d, DisplayName = "Inclusive Int64 lower bound")]
+    [DataRow(0L, -0d, ArgumentsDisplayName = "Negative zero matches integer zero")]
+    [DataRow(42L, 42d, ArgumentsDisplayName = "Positive integral double matches integer")]
+    [DataRow(-42L, -42d, ArgumentsDisplayName = "Negative integral double matches integer")]
+    [DataRow(long.MinValue, -9_223_372_036_854_775_808d, ArgumentsDisplayName = "Inclusive Int64 lower bound")]
     [DataRow(9_223_372_036_854_774_784L, 9_223_372_036_854_774_784d,
-        DisplayName = "Largest double below Int64 upper bound")]
+        ArgumentsDisplayName = "Largest double below Int64 upper bound")]
     public void MeasurementIdentity_ExactIntegralDouble_MatchesInteger(long referenceValue, double number)
     {
         var integerRow = Encode(new AttributeIntValue { Value = referenceValue });
@@ -28,16 +28,16 @@ public sealed class MetricIdentityTests
     }
 
     [TestMethod]
-    [DataRow(long.MinValue, 9_223_372_036_854_775_808d, DisplayName = "Exclusive Int64 upper bound")]
-    [DataRow(long.MaxValue, 9_223_372_036_854_775_808d, DisplayName = "Rounded Int64 maximum stays distinct")]
-    [DataRow(long.MinValue, -9_223_372_036_854_777_856d, DisplayName = "Double below Int64 lower bound")]
-    [DataRow(1L, 1.5d, DisplayName = "Fraction stays distinct")]
-    [DataRow(1L, 1.0000000000000002d, DisplayName = "Adjacent double above one stays distinct")]
-    [DataRow(1L, 0.9999999999999999d, DisplayName = "Adjacent double below one stays distinct")]
-    [DataRow(0L, double.Epsilon, DisplayName = "Smallest positive double stays distinct")]
-    [DataRow(long.MinValue, double.NaN, DisplayName = "NaN stays distinct")]
-    [DataRow(long.MinValue, double.PositiveInfinity, DisplayName = "Positive infinity stays distinct")]
-    [DataRow(long.MinValue, double.NegativeInfinity, DisplayName = "Negative infinity stays distinct")]
+    [DataRow(long.MinValue, 9_223_372_036_854_775_808d, ArgumentsDisplayName = "Exclusive Int64 upper bound")]
+    [DataRow(long.MaxValue, 9_223_372_036_854_775_808d, ArgumentsDisplayName = "Rounded Int64 maximum stays distinct")]
+    [DataRow(long.MinValue, -9_223_372_036_854_777_856d, ArgumentsDisplayName = "Double below Int64 lower bound")]
+    [DataRow(1L, 1.5d, ArgumentsDisplayName = "Fraction stays distinct")]
+    [DataRow(1L, 1.0000000000000002d, ArgumentsDisplayName = "Adjacent double above one stays distinct")]
+    [DataRow(1L, 0.9999999999999999d, ArgumentsDisplayName = "Adjacent double below one stays distinct")]
+    [DataRow(0L, double.Epsilon, ArgumentsDisplayName = "Smallest positive double stays distinct")]
+    [DataRow(0L, double.NaN, ArgumentsDisplayName = "NaN stays distinct")]
+    [DataRow(long.MaxValue, double.PositiveInfinity, ArgumentsDisplayName = "Positive infinity stays distinct")]
+    [DataRow(long.MinValue, double.NegativeInfinity, ArgumentsDisplayName = "Negative infinity stays distinct")]
     public void MeasurementIdentity_NonEquivalentDouble_StaysDistinct(long referenceValue, double number)
     {
         var integerRow = Encode(new AttributeIntValue { Value = referenceValue });

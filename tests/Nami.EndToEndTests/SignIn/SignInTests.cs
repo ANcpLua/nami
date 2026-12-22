@@ -71,12 +71,12 @@ public sealed class SignInTests(TestContext context)
 
     [TestMethod]
     [Timeout(60000, CooperativeCancellation = true)]
-    [DataRow("yes", "ApiKey", Keys, "NAMI_SIGN_IN must be on or off", DisplayName = "A value that is neither on nor off")]
-    [DataRow("on", "Unsecured", Keys, "needs NAMI_OTLP_AUTH_MODE=ApiKey", DisplayName = "No keys asked at all")]
+    [DataRow("yes", "ApiKey", Keys, "NAMI_SIGN_IN must be on or off", ArgumentsDisplayName = "A value that is neither on nor off")]
+    [DataRow("on", "Unsecured", Keys, "needs NAMI_OTLP_AUTH_MODE=ApiKey", ArgumentsDisplayName = "No keys asked at all")]
     [DataRow("on", "ApiKey", """{"alpha":[{"key":"fake-alpha-ingest-key-0123456789abcdef","roles":["ingest"]}]}""", "needs a key with the role read",
-        DisplayName = "No read key")]
+        ArgumentsDisplayName = "No read key")]
     [DataRow("on", "ApiKey", """{"alpha":[{"key":"fake-short-read-key-0123456789","roles":["read"]}]}""", "at least 32 characters; project 'alpha'",
-        DisplayName = "A read key short enough to be guessed")]
+        ArgumentsDisplayName = "A read key short enough to be guessed")]
     public async Task Start_WithoutWhatTheSignInNeeds_RefusedInOneLine(string signIn, string mode, string keys, string reason)
     {
         var failure = await Assert.ThrowsExactlyAsync<InvalidOperationException>(async () =>
@@ -137,8 +137,8 @@ public sealed class SignInTests(TestContext context)
 
     [TestMethod]
     [Timeout(90000, CooperativeCancellation = true)]
-    [DataRow(false, DisplayName = "By dynamic registration")]
-    [DataRow(true, DisplayName = "By its metadata document")]
+    [DataRow(false, ArgumentsDisplayName = "By dynamic registration")]
+    [DataRow(true, ArgumentsDisplayName = "By its metadata document")]
     public async Task McpClient_SignsInByItself_AndReadsTheProjectOfTheKey(bool byDocument)
     {
         // The client is the .NET MCP SDK with its own OAuth code: discovery, client identity, PKCE, state, issuer and
@@ -445,8 +445,8 @@ public sealed class SignInTests(TestContext context)
 
     [TestMethod]
     [Timeout(90000, CooperativeCancellation = true)]
-    [DataRow(true, DisplayName = "With the refresh token")]
-    [DataRow(false, DisplayName = "With the access token")]
+    [DataRow(true, ArgumentsDisplayName = "With the refresh token")]
+    [DataRow(false, ArgumentsDisplayName = "With the access token")]
     public async Task Revoke_EndsTheWholeSignIn(bool withRefreshToken)
     {
         var (host, steps) = await StartAsync();

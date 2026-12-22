@@ -204,6 +204,10 @@ class FailedTestNameTests(unittest.TestCase):
                                  'testId="b" testName="A window that ends at the watermark"')
         self.assertEqual("TEST FAILED Integration: " + FAILED_TEST + ": A window that ends at the watermark",
                          self.report(row)[1])
+        # ArgumentsDisplayName keeps the method's name in the row's, so it is not printed twice.
+        row = FAILED_TRX.replace('testId="b" testName="Since_Boundaries_HalfOpenAgainstWatermark"',
+                                 'testId="b" testName="Since_Boundaries_HalfOpenAgainstWatermark (At the watermark)"')
+        self.assertEqual("TEST FAILED Integration: " + FAILED_TEST + " (At the watermark)", self.report(row)[1])
         # A timeout or an error is no pass either, and a report without definitions still has the result's name.
         bare = FAILED_TRX[:FAILED_TRX.index("  <TestDefinitions>")] + FAILED_TRX[FAILED_TRX.index("  <ResultSummary"):]
         self.assertEqual(["TEST FAILED Integration: Since_Boundaries_HalfOpenAgainstWatermark", *REASON],

@@ -30,21 +30,21 @@ public sealed class ConventionsCheckTests(TestContext context)
 
     /// <summary>Names agents know from their training, each gone from the registry in another way.</summary>
     [TestMethod]
-    [DataRow("http.method", "attribute", "deprecated", "http.request.method", "1.21.0", DisplayName = "Deprecated in the registry")]
-    [DataRow("gen_ai.system", "attribute", "deprecated", "gen_ai.provider.name", "1.37.0", DisplayName = "Moved to another registry")]
-    [DataRow("gen_ai.usage.prompt_tokens", "attribute", "deprecated", "gen_ai.usage.input_tokens", "1.27.0", DisplayName = "Moved and renamed")]
-    [DataRow("http.server.duration", "metric", "removed", "http.server.request.duration", "1.22.0", DisplayName = "Only in the rename history")]
-    [DataRow("messaging.protocol", "attribute", "removed", "network.protocol.name", "1.17.0", DisplayName = "Renamed four times")]
-    [DataRow("gen_ai.usage.cache_creation.input_tokens", "attribute", "removed", "gen_ai.usage.cache_write.input_tokens", null, DisplayName = "Only in the GenAI changelog")]
-    [DataRow("openai.response.service_tier", "attribute", "removed", "gen_ai.response.service_tier", null, DisplayName = "One of a pair in a changelog sentence")]
-    [DataRow("gen_ai.openai.request.service_tier", "attribute", "removed", "gen_ai.request.service_tier", null, DisplayName = "Behind a successor that is gone too")]
-    [DataRow("gen_ai.client.token.usage", "metric", "removed", null, null, DisplayName = "Replaced by two names")]
-    [DataRow("gen_ai.choice", "event", "deprecated", null, null, DisplayName = "Replaced by an attribute or an event")]
-    [DataRow("enduser.id", "attribute", "deprecated", null, null, DisplayName = "An old rename that was taken back")]
-    [DataRow("gen_ai.prompt.variable.city", "attribute", "removed", null, "2026-12-15", DisplayName = "Key of a removed template")]
-    [DataRow("rpc.grpc.request.metadata.tenant", "attribute", "deprecated", "rpc.request.header.tenant", "1.45.0", DisplayName = "Key of a renamed template")]
-    [DataRow("gen_ai.tool.name", "attribute", "current", null, null, DisplayName = "Valid")]
-    [DataRow("acme.order.id", null, "unknown", null, null, DisplayName = "Custom")]
+    [DataRow("http.method", "attribute", "deprecated", "http.request.method", "1.21.0", ArgumentsDisplayName = "Deprecated in the registry")]
+    [DataRow("gen_ai.system", "attribute", "deprecated", "gen_ai.provider.name", "1.37.0", ArgumentsDisplayName = "Moved to another registry")]
+    [DataRow("gen_ai.usage.prompt_tokens", "attribute", "deprecated", "gen_ai.usage.input_tokens", "1.27.0", ArgumentsDisplayName = "Moved and renamed")]
+    [DataRow("http.server.duration", "metric", "removed", "http.server.request.duration", "1.22.0", ArgumentsDisplayName = "Only in the rename history")]
+    [DataRow("messaging.protocol", "attribute", "removed", "network.protocol.name", "1.17.0", ArgumentsDisplayName = "Renamed four times")]
+    [DataRow("gen_ai.usage.cache_creation.input_tokens", "attribute", "removed", "gen_ai.usage.cache_write.input_tokens", null, ArgumentsDisplayName = "Only in the GenAI changelog")]
+    [DataRow("openai.response.service_tier", "attribute", "removed", "gen_ai.response.service_tier", null, ArgumentsDisplayName = "One of a pair in a changelog sentence")]
+    [DataRow("gen_ai.openai.request.service_tier", "attribute", "removed", "gen_ai.request.service_tier", null, ArgumentsDisplayName = "Behind a successor that is gone too")]
+    [DataRow("gen_ai.client.token.usage", "metric", "removed", null, null, ArgumentsDisplayName = "Replaced by two names")]
+    [DataRow("gen_ai.choice", "event", "deprecated", null, null, ArgumentsDisplayName = "Replaced by an attribute or an event")]
+    [DataRow("enduser.id", "attribute", "deprecated", null, null, ArgumentsDisplayName = "An old rename that was taken back")]
+    [DataRow("gen_ai.prompt.variable.city", "attribute", "removed", null, "2026-12-15", ArgumentsDisplayName = "Key of a removed template")]
+    [DataRow("rpc.grpc.request.metadata.tenant", "attribute", "deprecated", "rpc.request.header.tenant", "1.45.0", ArgumentsDisplayName = "Key of a renamed template")]
+    [DataRow("gen_ai.tool.name", "attribute", "current", null, null, ArgumentsDisplayName = "Valid")]
+    [DataRow("acme.order.id", null, "unknown", null, null, ArgumentsDisplayName = "Custom")]
     public async Task Name_AnAgentAsksFor_IsJudgedByThePinnedConventions(string name, string? kind, string status,
         string? replacedBy, string? changedIn)
     {
@@ -131,10 +131,10 @@ public sealed class ConventionsCheckTests(TestContext context)
     ///     The source is built here, so the next GenAI release, which registry/upstream.json will learn of, changes nothing.
     /// </summary>
     [TestMethod]
-    [DataRow(0, ConventionTrust.Current, DisplayName = "On the day of the pin")]
-    [DataRow(14, ConventionTrust.Current, DisplayName = "The last trusted day")]
-    [DataRow(15, ConventionTrust.CheckUpstream, DisplayName = "One day later")]
-    [DataRow(365, ConventionTrust.CheckUpstream, DisplayName = "A year later")]
+    [DataRow(0, ConventionTrust.Current, ArgumentsDisplayName = "On the day of the pin")]
+    [DataRow(14, ConventionTrust.Current, ArgumentsDisplayName = "The last trusted day")]
+    [DataRow(15, ConventionTrust.CheckUpstream, ArgumentsDisplayName = "One day after the last trusted day")]
+    [DataRow(365, ConventionTrust.CheckUpstream, ArgumentsDisplayName = "A year later")]
     public void Source_WithNoNewerRelease_IsDoubtedOnceItIsOld(int days, ConventionTrust expected)
     {
         var pinned = new DateOnly(2026, 12, 15);
@@ -148,9 +148,9 @@ public sealed class ConventionsCheckTests(TestContext context)
 
     /// <summary>The answer states what its sources say on the day of the snapshot, whatever upstream.json holds.</summary>
     [TestMethod]
-    [DataRow(0, DisplayName = "On the day of the pin")]
-    [DataRow(15, DisplayName = "One day after the GenAI trust")]
-    [DataRow(365, DisplayName = "A year later")]
+    [DataRow(0, ArgumentsDisplayName = "On the day of the pin")]
+    [DataRow(15, ArgumentsDisplayName = "One day after the GenAI trust")]
+    [DataRow(365, ArgumentsDisplayName = "A year later")]
     public async Task Specifications_StateWhatTheirSourceSaysOnTheDay(int days)
     {
         foreach (var source in Conventions.Sources)
@@ -208,9 +208,9 @@ public sealed class ConventionsCheckTests(TestContext context)
     /// <summary>A release after the pinned state makes it superseded at once; the pinned release itself, published a
     /// day after its commit, and an older release do not.</summary>
     [TestMethod]
-    [DataRow("v1.46.0", "2026-12-14", ConventionTrust.Superseded, DisplayName = "A newer release")]
-    [DataRow("v1.45.0", "2026-11-02", ConventionTrust.Current, DisplayName = "The pinned release")]
-    [DataRow("v0.1.0", "2026-10-01", ConventionTrust.Current, DisplayName = "A release before the pinned commit")]
+    [DataRow("v1.46.0", "2026-12-14", ConventionTrust.Superseded, ArgumentsDisplayName = "A newer release")]
+    [DataRow("v1.45.0", "2026-11-02", ConventionTrust.Current, ArgumentsDisplayName = "The pinned release")]
+    [DataRow("v0.1.0", "2026-10-01", ConventionTrust.Current, ArgumentsDisplayName = "A release before the pinned commit")]
     public void Source_IsSupersededByANewerReleaseOnly(string latest, string released, ConventionTrust expected)
     {
         var source = new ConventionSource("core", "open-telemetry/semantic-conventions", "1.45.0", "fb30ca17", new DateOnly(2026, 11, 1),

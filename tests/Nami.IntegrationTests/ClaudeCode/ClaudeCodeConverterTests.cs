@@ -36,8 +36,8 @@ public sealed class ClaudeCodeConverterTests
 
     /// <summary>The record's own EventName field is stored as sent, and so is the deprecated attribute next to it.</summary>
     [TestMethod]
-    [DataRow(EventsScope, DisplayName = "On Claude Code's events scope")]
-    [DataRow(ForeignScope, DisplayName = "On another scope")]
+    [DataRow(EventsScope, ArgumentsDisplayName = "On Claude Code's events scope")]
+    [DataRow(ForeignScope, ArgumentsDisplayName = "On another scope")]
     public void EventName_TheFieldAndTheDeprecatedAttribute_AreBothStoredAsSent(string scope)
     {
         var log = ConvertLog(scope, new LogRecord
@@ -50,18 +50,18 @@ public sealed class ClaudeCodeConverterTests
     }
 
     [TestMethod]
-    [DataRow("success", "yes", DisplayName = "A boolean that is neither true nor false")]
-    [DataRow("success", "True", DisplayName = "A boolean in another spelling")]
-    [DataRow("duration_ms", "12ms", DisplayName = "An int with a unit")]
-    [DataRow("duration_ms", " 12", DisplayName = "An int with a space")]
-    [DataRow("duration_ms", "1e3", DisplayName = "An int in exponent form")]
-    [DataRow("duration_ms", "99999999999999999999", DisplayName = "An int beyond 64 bits")]
-    [DataRow("cost_usd", "NaN", DisplayName = "A double that is not a number")]
-    [DataRow("cost_usd", "1,5", DisplayName = "A double with a comma")]
-    [DataRow("model", "123", DisplayName = "A string key that looks like a number")]
-    [DataRow("duration_ms", "4011", DisplayName = "An int sent as a string")]
-    [DataRow("success", "true", DisplayName = "A boolean sent as a string")]
-    [DataRow("cost_usd", "0.00332877", DisplayName = "A double sent as a string")]
+    [DataRow("success", "yes", ArgumentsDisplayName = "A boolean that is neither true nor false")]
+    [DataRow("success", "True", ArgumentsDisplayName = "A boolean in another spelling")]
+    [DataRow("duration_ms", "12ms", ArgumentsDisplayName = "An int with a unit")]
+    [DataRow("duration_ms", " 12", ArgumentsDisplayName = "An int with a space")]
+    [DataRow("duration_ms", "1e3", ArgumentsDisplayName = "An int in exponent form")]
+    [DataRow("duration_ms", "99999999999999999999", ArgumentsDisplayName = "An int beyond 64 bits")]
+    [DataRow("cost_usd", "NaN", ArgumentsDisplayName = "A double that is not a number")]
+    [DataRow("cost_usd", "1,5", ArgumentsDisplayName = "A double with a comma")]
+    [DataRow("model", "123", ArgumentsDisplayName = "A string key whose value looks like a number")]
+    [DataRow("duration_ms", "4011", ArgumentsDisplayName = "An int sent as a string")]
+    [DataRow("success", "true", ArgumentsDisplayName = "A boolean sent as a string")]
+    [DataRow("cost_usd", "0.00332877", ArgumentsDisplayName = "A double sent as a string")]
     public void StringValues_OfProducerKeys_StayTheStringsThatWereSent(string key, string sent)
     {
         var log = ConvertLog(EventsScope, new LogRecord { Attributes = { Text(key, sent) } });
@@ -92,11 +92,11 @@ public sealed class ClaudeCodeConverterTests
     ///     it, and a record that carries it is kept.
     /// </summary>
     [TestMethod]
-    [DataRow("""{"bash_command":"python3","full_command":"python3 -m unittest -q","timeout":120000}""", DisplayName = "A JSON object")]
-    [DataRow("not json at all", DisplayName = "Text that is not JSON")]
-    [DataRow("""["full_command","python3"]""", DisplayName = "A JSON array")]
-    [DataRow("""{"full_command":"\ud800"}""", DisplayName = "A member with an unpaired surrogate escape")]
-    [DataRow("""{"full_command":"python3" """, DisplayName = "A truncated object")]
+    [DataRow("""{"bash_command":"python3","full_command":"python3 -m unittest -q","timeout":120000}""", ArgumentsDisplayName = "A JSON object")]
+    [DataRow("not json at all", ArgumentsDisplayName = "Text that is not JSON")]
+    [DataRow("""["full_command","python3"]""", ArgumentsDisplayName = "A JSON array")]
+    [DataRow("""{"full_command":"\ud800"}""", ArgumentsDisplayName = "A member with an unpaired surrogate escape")]
+    [DataRow("""{"full_command":"python3" """, ArgumentsDisplayName = "A truncated object")]
     public void ToolParameters_AreStoredAsTheTextTheyAre(string parameters)
     {
         var request = Logs(EventsScope, new LogRecord
@@ -133,8 +133,8 @@ public sealed class ClaudeCodeConverterTests
     ///     is then cut at 1024 UTF-8 bytes with the marker (observer's ruling, 15 Nov, for every sender).
     /// </summary>
     [TestMethod]
-    [DataRow(TracingScope, DisplayName = "On Claude Code's tracing scope")]
-    [DataRow(ForeignScope, DisplayName = "On another scope")]
+    [DataRow(TracingScope, ArgumentsDisplayName = "On Claude Code's tracing scope")]
+    [DataRow(ForeignScope, ArgumentsDisplayName = "On another scope")]
     public void SpanStatusMessage_OfEverySender_LosesItsCredentials_AndIsKeptUpTo1024Bytes(string scope)
     {
         const string failure = "Shell command failed";

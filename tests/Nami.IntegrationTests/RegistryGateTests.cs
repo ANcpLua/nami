@@ -209,9 +209,9 @@ public sealed partial class RegistryGateTests(TestContext context)
 
     [DependsOn(nameof(Catalog_MatchesResolvedRegistry))]
     [TestMethod]
-    [DataRow("exception.escaped", null, DisplayName = "Dropped exception flag")]
-    [DataRow("http.method", "http.request.method", DisplayName = "Renamed HTTP method")]
-    [DataRow("http.status_code", "http.response.status_code", DisplayName = "Renamed HTTP status")]
+    [DataRow("exception.escaped", null, ArgumentsDisplayName = "Dropped exception flag")]
+    [DataRow("http.method", "http.request.method", ArgumentsDisplayName = "Renamed HTTP method")]
+    [DataRow("http.status_code", "http.response.status_code", ArgumentsDisplayName = "Renamed HTTP status")]
     public void DeprecatedKeys_HaveSuccessorOrDrop(string key, string? successor)
     {
         Assert.AreEqual(Stability.Deprecated, AttributeStability.Of(key));
@@ -467,10 +467,10 @@ public sealed partial class RegistryGateTests(TestContext context)
     }
 
     [TestMethod]
-    [DataRow("core", "current registry CHANGELOG")]
-    [DataRow("genai", "current registry CHANGELOG")]
-    [DataRow("weaver", "current registry CHANGELOG")]
-    [DataRow("dependency", "Registry dependencies")]
+    [DataRow("core", "current registry CHANGELOG", ArgumentsDisplayName = "core: CHANGELOG entry lacks the core commit, fails at the CHANGELOG")]
+    [DataRow("genai", "current registry CHANGELOG", ArgumentsDisplayName = "genai: CHANGELOG entry lacks the genai commit, fails at the CHANGELOG")]
+    [DataRow("weaver", "current registry CHANGELOG", ArgumentsDisplayName = "weaver: CHANGELOG entry lacks the weaver version, fails at the CHANGELOG")]
+    [DataRow("dependency", "Registry dependencies", ArgumentsDisplayName = "dependency: manifest genai commit is not the pinned one, fails at Registry dependencies")]
     [Timeout(60000, CooperativeCancellation = true)]
     public async Task CurrentPins_MismatchedMetadata_FailsBeforeSourceResolution(string field, string expectedError)
     {

@@ -218,6 +218,8 @@ def failed_test(result, methods):
     if method is None:
         return name
     location = f"{method.get('className')}.{method.get('name')}"
+    if name.startswith(f"{method.get('name')} ("):  # a data row: its name follows the method's
+        return location + name.removeprefix(method.get("name"))
     return location if name == method.get("name") else f"{location}: {name}"
 
 

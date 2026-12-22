@@ -31,8 +31,8 @@ public sealed class Utf8ReplacementCostTests(TestContext context)
     ///     strings and bytes that stay as they were sent.
     /// </summary>
     [TestMethod]
-    [DataRow(false, DisplayName = "OTLP/HTTP")]
-    [DataRow(true, DisplayName = "OTLP/gRPC")]
+    [DataRow(false, ArgumentsDisplayName = "OTLP/HTTP")]
+    [DataRow(true, ArgumentsDisplayName = "OTLP/gRPC")]
     public async Task Protobuf_InvalidSequences_BecomeWhatEncodingUtf8MakesOfThem_AtEveryLevel(bool grpc)
     {
         // A lone continuation byte, sequences cut short after one, two and three bytes, an overlong form, an encoded
@@ -93,12 +93,12 @@ public sealed class Utf8ReplacementCostTests(TestContext context)
     ///     with the bytes that arrive, and one over gRPC.
     /// </summary>
     [TestMethod]
-    [DataRow(Transport.HttpProtobuf, true, 8.5, DisplayName = "every byte invalid, OTLP/HTTP protobuf: 3 read + 3 replaced + 2 string")]
-    [DataRow(Transport.Grpc, true, 6.5, DisplayName = "every byte invalid, OTLP/gRPC: 1 read + 3 replaced + 2 string")]
-    [DataRow(Transport.HttpJson, true, 7.5, DisplayName = "every byte invalid, OTLP/HTTP JSON: 3 read + 4 builder and string, normalized while read")]
-    [DataRow(Transport.HttpProtobuf, false, 6.5, DisplayName = "the last byte invalid, OTLP/HTTP protobuf: 3 read + 1 replaced + 2 string")]
-    [DataRow(Transport.Grpc, false, 4.5, DisplayName = "the last byte invalid, OTLP/gRPC: 1 read + 1 replaced + 2 string")]
-    [DataRow(Transport.HttpJson, false, 7.5, DisplayName = "the last byte invalid, OTLP/HTTP JSON: 3 read + 4 builder and string, normalized while read")]
+    [DataRow(Transport.HttpProtobuf, true, 8.5, ArgumentsDisplayName = "every byte invalid, OTLP/HTTP protobuf: 3 read + 3 replaced + 2 string")]
+    [DataRow(Transport.Grpc, true, 6.5, ArgumentsDisplayName = "every byte invalid, OTLP/gRPC: 1 read + 3 replaced + 2 string")]
+    [DataRow(Transport.HttpJson, true, 7.5, ArgumentsDisplayName = "every byte invalid, OTLP/HTTP JSON: 3 read + 4 builder and string, normalized while read")]
+    [DataRow(Transport.HttpProtobuf, false, 6.5, ArgumentsDisplayName = "the last byte invalid, OTLP/HTTP protobuf: 3 read + 1 replaced + 2 string")]
+    [DataRow(Transport.Grpc, false, 4.5, ArgumentsDisplayName = "the last byte invalid, OTLP/gRPC: 1 read + 1 replaced + 2 string")]
+    [DataRow(Transport.HttpJson, false, 7.5, ArgumentsDisplayName = "the last byte invalid, OTLP/HTTP JSON: 3 read + 4 builder and string, normalized while read")]
     public async Task OneLargeStringOfInvalidUtf8_CostsOneCopyMore(Transport transport, bool everyByte, double timesTheRequest)
     {
         var payload = LargeString(transport);
@@ -146,8 +146,8 @@ public sealed class Utf8ReplacementCostTests(TestContext context)
 
     /// <summary>A valid protobuf request is checked on its bytes and not copied: the read and the string.</summary>
     [TestMethod]
-    [DataRow(Transport.HttpProtobuf, 5.5, DisplayName = "OTLP/HTTP protobuf: 3 read + 2 string")]
-    [DataRow(Transport.Grpc, 3.5, DisplayName = "OTLP/gRPC: 1 read + 2 string")]
+    [DataRow(Transport.HttpProtobuf, 5.5, ArgumentsDisplayName = "OTLP/HTTP protobuf: 3 read + 2 string")]
+    [DataRow(Transport.Grpc, 3.5, ArgumentsDisplayName = "OTLP/gRPC: 1 read + 2 string")]
     public async Task Protobuf_AValidRequest_IsNotCopied(Transport transport, double timesTheRequest)
     {
         var payload = LargeString(transport);

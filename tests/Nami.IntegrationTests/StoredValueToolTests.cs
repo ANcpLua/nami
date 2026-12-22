@@ -24,8 +24,8 @@ public sealed class StoredValueToolTests(TestContext context)
         "{\"key\":\"gen_ai.usage.input_tokens\",\"value\":{\"intValue\":\"3\"}}]}}";
 
     [TestMethod]
-    [DataRow("{\"stringValue\":\"order accepted\"}", "order accepted", DisplayName = "String body")]
-    [DataRow("{\"boolValue\":true}", "true", DisplayName = "Boolean body")]
+    [DataRow("{\"stringValue\":\"order accepted\"}", "order accepted", ArgumentsDisplayName = "String body")]
+    [DataRow("{\"boolValue\":true}", "true", ArgumentsDisplayName = "Boolean body")]
     public async Task LogsSearch_StringOrBooleanBody_ReadsAsItsText(string body, string expected)
     {
         var record = Assert.ContainsSingle((await SearchAsync(body, expected)).EnumerateArray().ToArray());
@@ -54,8 +54,8 @@ public sealed class StoredValueToolTests(TestContext context)
     }
 
     [TestMethod]
-    [DataRow("{\"intValue\":\"42\"}", "42", DisplayName = "Integer body")]
-    [DataRow("{\"doubleValue\":1.5}", "1.5", DisplayName = "Double body")]
+    [DataRow("{\"intValue\":\"42\"}", "42", ArgumentsDisplayName = "Integer body")]
+    [DataRow("{\"doubleValue\":1.5}", "1.5", ArgumentsDisplayName = "Double body")]
     public async Task LogsSearch_NumberBody_ReadsAsTheNumber(string body, string expected)
     {
         var record = Assert.ContainsSingle((await SearchAsync(body, expected)).EnumerateArray().ToArray());
@@ -63,8 +63,8 @@ public sealed class StoredValueToolTests(TestContext context)
     }
 
     [TestMethod]
-    [DataRow("{\"intValue\":\"42\"}", DisplayName = "Integer body")]
-    [DataRow(MapBody, DisplayName = "Map body")]
+    [DataRow("{\"intValue\":\"42\"}", ArgumentsDisplayName = "Integer body")]
+    [DataRow(MapBody, ArgumentsDisplayName = "Map body")]
     public async Task LogsSearch_StoredEncodingTag_MatchesNothing(string body)
     {
         // Storage tags a stored number or map with "type"; the record itself does not contain the word.

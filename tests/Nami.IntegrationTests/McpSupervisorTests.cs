@@ -396,10 +396,10 @@ public sealed class McpSupervisorTests(TestContext context)
 
     [TestMethod]
     [Timeout(30000, CooperativeCancellation = true)]
-    [DataRow("unsecured-http", DisplayName = "Streamable HTTP on every interface, as the image binds")]
-    [DataRow("unsecured-http-ipv6", DisplayName = "Streamable HTTP on every IPv6 interface")]
-    [DataRow("unsecured-http-nic", DisplayName = "Streamable HTTP on one network interface")]
-    [DataRow("unsecured-stdio", DisplayName = "Stdio, with the engine's OTLP listeners on every interface")]
+    [DataRow("unsecured-http", ArgumentsDisplayName = "Streamable HTTP on every interface, as the image binds")]
+    [DataRow("unsecured-http-ipv6", ArgumentsDisplayName = "Streamable HTTP on every IPv6 interface")]
+    [DataRow("unsecured-http-nic", ArgumentsDisplayName = "Streamable HTTP on one network interface")]
+    [DataRow("unsecured-stdio", ArgumentsDisplayName = "Stdio, with the engine's OTLP listeners on every interface")]
     public async Task Unsecured_OnAnAddressThatIsNotLoopback_RefusedAtStartWithWhatToSet(string scenario)
     {
         using var result = await RunAsync(scenario);

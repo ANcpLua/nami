@@ -44,46 +44,46 @@ public sealed class CredentialRedactionTests
     [TestMethod]
     [DataRow("curl -H \"Authorization: Bearer " + Opaque + "\" https://api.example.test/v1/items",
         "curl -H \"Authorization: Bearer " + R + "\" https://api.example.test/v1/items",
-        DisplayName = "Bearer value in a command")]
+        ArgumentsDisplayName = "Bearer value in a command")]
     [DataRow("Authorization: Basic dXNlcjpwYXNzd29yZA==\nretry in 5 s", "Authorization: Basic " + R + "\nretry in 5 s",
-        DisplayName = "Basic value after its header name")]
+        ArgumentsDisplayName = "Basic value after its header name")]
     [DataRow("proxy got Basic dXNlcjpwYXNzd29yZA== and refused", "proxy got Basic " + R + " and refused",
-        DisplayName = "Basic value alone")]
+        ArgumentsDisplayName = "Basic value alone")]
     [DataRow("upstream sent Bearer " + Opaque + " twice", "upstream sent Bearer " + R + " twice",
-        DisplayName = "Bearer value alone")]
+        ArgumentsDisplayName = "Bearer value alone")]
     [DataRow("git clone https://builder:" + Opaque + "@git.example.test/nami.git && cd nami",
-        "git clone https://" + R + "@git.example.test/nami.git && cd nami", DisplayName = "URL user information")]
+        "git clone https://" + R + "@git.example.test/nami.git && cd nami", ArgumentsDisplayName = "URL user information")]
     [DataRow("GET https://api.example.test/v1/items?api_key=" + Opaque + "&page=2 failed",
-        "GET https://api.example.test/v1/items?" + R + " failed", DisplayName = "URL query")]
+        "GET https://api.example.test/v1/items?" + R + " failed", ArgumentsDisplayName = "URL query")]
     [DataRow("connect mongodb://svc:" + Opaque + "@db1.example.test:27017,db2.example.test:27017/orders failed",
-        "connect mongodb://" + R + " failed", DisplayName = "URL the stage cannot take apart")]
+        "connect mongodb://" + R + " failed", ArgumentsDisplayName = "URL the stage cannot take apart")]
     [DataRow("level=error msg=\"login failed\" password=" + Opaque + " attempt=3",
-        "level=error msg=\"login failed\" password=" + R + " attempt=3", DisplayName = "password= in a logfmt line")]
+        "level=error msg=\"login failed\" password=" + R + " attempt=3", ArgumentsDisplayName = "password= in a logfmt line")]
     [DataRow("retrying with token=" + Opaque + " after 2 s", "retrying with token=" + R + " after 2 s",
-        DisplayName = "token= in a sentence")]
+        ArgumentsDisplayName = "token= in a sentence")]
     [DataRow("OPENAI_API_KEY=" + Opaque + " python3 run.py --fast", "OPENAI_API_KEY=" + R + " python3 run.py --fast",
-        DisplayName = "api_key= as an environment prefix of a command")]
+        ArgumentsDisplayName = "api_key= as an environment prefix of a command")]
     [DataRow("export DB_PASSWORD='" + Opaque + "' && ./migrate.sh", "export DB_PASSWORD='" + R + "' && ./migrate.sh",
-        DisplayName = "quoted password in a longer variable name")]
+        ArgumentsDisplayName = "quoted password in a longer variable name")]
     [DataRow("{\"client_secret\":\"" + Opaque + "\",\"grant_type\":\"client_credentials\"}",
-        "{\"client_secret\":\"" + R + "\",\"grant_type\":\"client_credentials\"}", DisplayName = "secret in JSON text")]
-    [DataRow("secret=" + Opaque, "secret=" + R, DisplayName = "secret= alone")]
+        "{\"client_secret\":\"" + R + "\",\"grant_type\":\"client_credentials\"}", ArgumentsDisplayName = "secret in JSON text")]
+    [DataRow("secret=" + Opaque, "secret=" + R, ArgumentsDisplayName = "secret= alone")]
     [DataRow("password: " + Opaque + " and more\nnext line", "password: " + R + "\nnext line",
-        DisplayName = "value after a colon runs to the end of its line")]
+        ArgumentsDisplayName = "value after a colon runs to the end of its line")]
     [DataRow("Server=db.example.test;Database=orders;User Id=svc;Password=two words " + Opaque + ";Encrypt=true",
         "Server=db.example.test;Database=orders;User Id=svc;Password=" + R + ";Encrypt=true",
-        DisplayName = "connection-string password with a blank")]
+        ArgumentsDisplayName = "connection-string password with a blank")]
     [DataRow("Server=db.example.test;Encrypt=true;Password=two words " + Opaque,
-        "Server=db.example.test;Encrypt=true;Password=" + R, DisplayName = "connection-string password in the last pair")]
-    [DataRow("session " + Jwt + " expired", "session " + R + " expired", DisplayName = "JSON Web Token")]
-    [DataRow("key " + Anthropic + " rejected", "key " + R + " rejected", DisplayName = "sk-ant- token")]
-    [DataRow("push with " + GitHub + " failed", "push with " + R + " failed", DisplayName = "ghp_ token")]
-    [DataRow("push with " + GitHubPat + " failed", "push with " + R + " failed", DisplayName = "github_pat_ token")]
-    [DataRow("push with " + GitLab + " failed", "push with " + R + " failed", DisplayName = "glpat- token")]
-    [DataRow("posted as " + SlackBot + " to #ops", "posted as " + R + " to #ops", DisplayName = "xoxb- token")]
-    [DataRow("posted as " + SlackUser + " to #ops", "posted as " + R + " to #ops", DisplayName = "xoxp- token")]
+        "Server=db.example.test;Encrypt=true;Password=" + R, ArgumentsDisplayName = "connection-string password in the last pair")]
+    [DataRow("session " + Jwt + " expired", "session " + R + " expired", ArgumentsDisplayName = "JSON Web Token")]
+    [DataRow("key " + Anthropic + " rejected", "key " + R + " rejected", ArgumentsDisplayName = "sk-ant- token")]
+    [DataRow("push with " + GitHub + " failed", "push with " + R + " failed", ArgumentsDisplayName = "ghp_ token")]
+    [DataRow("push with " + GitHubPat + " failed", "push with " + R + " failed", ArgumentsDisplayName = "github_pat_ token")]
+    [DataRow("push with " + GitLab + " failed", "push with " + R + " failed", ArgumentsDisplayName = "glpat- token")]
+    [DataRow("posted as " + SlackBot + " to #ops", "posted as " + R + " to #ops", ArgumentsDisplayName = "xoxb- token")]
+    [DataRow("posted as " + SlackUser + " to #ops", "posted as " + R + " to #ops", ArgumentsDisplayName = "xoxp- token")]
     [DataRow("signed with " + Aws + " in eu-central-1", "signed with " + R + " in eu-central-1",
-        DisplayName = "AKIA access key id")]
+        ArgumentsDisplayName = "AKIA access key id")]
     public void Redact_ACredential_IsReplaced_AndTheRestStays(string text, string expected)
     {
         var redacted = CredentialRedaction.Redact(text);
@@ -94,42 +94,42 @@ public sealed class CredentialRedactionTests
 
     [TestMethod]
     [DataRow("SELECT id, total FROM orders WHERE status = 'open' AND created_at > $1 ORDER BY created_at DESC LIMIT 20",
-        DisplayName = "SQL")]
-    [DataRow("https://api.example.test/v1/orders/42", DisplayName = "URL without credentials")]
-    [DataRow("fetched http://localhost:8080/health in 3 ms", DisplayName = "URL in a sentence")]
-    [DataRow("https://opentelemetry.io/schemas/1.45.0", DisplayName = "schema URL")]
-    [DataRow("/home/builder/src/nami/OtlpConverter.cs:412", DisplayName = "file path")]
-    [DataRow("C:\\Users\\builder\\src\\app.cs", DisplayName = "Windows path")]
-    [DataRow("GET /api/orders/{id}", DisplayName = "span name of a route")]
-    [DataRow("claude_code.tool", DisplayName = "span name of Claude Code")]
-    [DataRow("gen_ai.usage.input_tokens", DisplayName = "attribute name with tokens")]
-    [DataRow("tokens=5", DisplayName = "token counter")]
-    [DataRow("input_tokens: 1200, output_tokens: 87, cache_read_tokens: 0", DisplayName = "token counters in a line")]
-    [DataRow("claude_code.tool_result", DisplayName = "Claude Code event name")]
-    [DataRow("claude_code.api_request", DisplayName = "Claude Code event name of a request")]
-    [DataRow("4185b11a38b2a139176df82c0e9f068a2af2e41c", DisplayName = "git SHA")]
-    [DataRow("0f8fad5b-d9cb-469f-a165-70867728950e", DisplayName = "UUID")]
-    [DataRow("2026-11-16T01:15:00.000Z", DisplayName = "timestamp")]
-    [DataRow("10.0.0.5", DisplayName = "IP address")]
+        ArgumentsDisplayName = "SQL")]
+    [DataRow("https://api.example.test/v1/orders/42", ArgumentsDisplayName = "URL without credentials")]
+    [DataRow("fetched http://localhost:8080/health in 3 ms", ArgumentsDisplayName = "URL in a sentence")]
+    [DataRow("https://opentelemetry.io/schemas/1.45.0", ArgumentsDisplayName = "schema URL")]
+    [DataRow("/home/builder/src/nami/OtlpConverter.cs:412", ArgumentsDisplayName = "file path")]
+    [DataRow("C:\\Users\\builder\\src\\app.cs", ArgumentsDisplayName = "Windows path")]
+    [DataRow("GET /api/orders/{id}", ArgumentsDisplayName = "span name of a route")]
+    [DataRow("claude_code.tool", ArgumentsDisplayName = "span name of Claude Code")]
+    [DataRow("gen_ai.usage.input_tokens", ArgumentsDisplayName = "attribute name with tokens")]
+    [DataRow("tokens=5", ArgumentsDisplayName = "token counter")]
+    [DataRow("input_tokens: 1200, output_tokens: 87, cache_read_tokens: 0", ArgumentsDisplayName = "token counters in a line")]
+    [DataRow("claude_code.tool_result", ArgumentsDisplayName = "Claude Code event name")]
+    [DataRow("claude_code.api_request", ArgumentsDisplayName = "Claude Code event name of a request")]
+    [DataRow("4185b11a38b2a139176df82c0e9f068a2af2e41c", ArgumentsDisplayName = "git SHA")]
+    [DataRow("0f8fad5b-d9cb-469f-a165-70867728950e", ArgumentsDisplayName = "UUID")]
+    [DataRow("2026-11-16T01:15:00.000Z", ArgumentsDisplayName = "timestamp")]
+    [DataRow("10.0.0.5", ArgumentsDisplayName = "IP address")]
     [DataRow("at Nami.Collector.Ingestion.OtlpConverter.ConvertLogs(ExportLogsServiceRequest otlp)",
-        DisplayName = "stack frame")]
-    [DataRow("Basic authentication failed for the bearer token request", DisplayName = "prose about schemes")]
-    [DataRow("exemplar.map.key and example.com.au and exception.type.name", DisplayName = "dotted names whose first part decodes like a JOSE header")]
-    [DataRow("//button[text()='Submit']", DisplayName = "XPath step")]
-    [DataRow("cache key=orders:42 hit after 3 ms", DisplayName = "an assignment to a name that is no credential")]
-    [DataRow("ls -la /tmp && git status --short", DisplayName = "command without credentials")]
-    [DataRow("{\"status\":\"ok\",\"items\":3,\"author\":\"Jane\",\"tokenizer\":\"bpe\"}", DisplayName = "JSON text")]
-    [DataRow("rojo=00f067aa0ba902b7,congo=t61rcWkgMzE", DisplayName = "trace state")]
-    [DataRow("{ \"max_tokens\": 1024,  \"model\": \"claude-haiku-5-5\", \"stream\": true }", DisplayName = "JSON text with its own spacing")]
-    [DataRow("SELECT * FROM orders WHERE user_id = 42 AND total > 10", DisplayName = "SQL that compares a user column")]
-    [DataRow("user=svc uid=1000 username=builder logged in", DisplayName = "user names and ids are no credentials")]
-    [DataRow("ssh -p 2222 builder@host.example.test uptime", DisplayName = "-p as a port of ssh")]
-    [DataRow("nc -l -p 8080", DisplayName = "-p as a port of another tool")]
-    [DataRow("mysql -h db.example.test -P 3306 -u root -p orders", DisplayName = "mysql asking for its password, and its port")]
-    [DataRow("curl -u svc https://api.example.test/v1/items", DisplayName = "curl with a user name alone")]
-    [DataRow("curl --user-agent probe:1.0 https://api.example.test/v1/items", DisplayName = "curl's user agent")]
-    [DataRow("run --max-tokens 100 --token-file /run/secrets/t --bypass cache --password", DisplayName = "flags that carry no credential")]
-    [DataRow("", DisplayName = "empty text")]
+        ArgumentsDisplayName = "stack frame")]
+    [DataRow("Basic authentication failed for the bearer token request", ArgumentsDisplayName = "prose about schemes")]
+    [DataRow("exemplar.map.key and example.com.au and exception.type.name", ArgumentsDisplayName = "dotted names whose first part decodes like a JOSE header")]
+    [DataRow("//button[text()='Submit']", ArgumentsDisplayName = "XPath step")]
+    [DataRow("cache key=orders:42 hit after 3 ms", ArgumentsDisplayName = "an assignment to a name that is no credential")]
+    [DataRow("ls -la /tmp && git status --short", ArgumentsDisplayName = "command without credentials")]
+    [DataRow("{\"status\":\"ok\",\"items\":3,\"author\":\"Jane\",\"tokenizer\":\"bpe\"}", ArgumentsDisplayName = "JSON text")]
+    [DataRow("rojo=00f067aa0ba902b7,congo=t61rcWkgMzE", ArgumentsDisplayName = "trace state")]
+    [DataRow("{ \"max_tokens\": 1024,  \"model\": \"claude-haiku-5-5\", \"stream\": true }", ArgumentsDisplayName = "JSON text with its own spacing")]
+    [DataRow("SELECT * FROM orders WHERE user_id = 42 AND total > 10", ArgumentsDisplayName = "SQL that compares a user column")]
+    [DataRow("user=svc uid=1000 username=builder logged in", ArgumentsDisplayName = "user names and ids are no credentials")]
+    [DataRow("ssh -p 2222 builder@host.example.test uptime", ArgumentsDisplayName = "-p as a port of ssh")]
+    [DataRow("nc -l -p 8080", ArgumentsDisplayName = "-p as a port of another tool")]
+    [DataRow("mysql -h db.example.test -P 3306 -u root -p orders", ArgumentsDisplayName = "mysql asking for its password, and its port")]
+    [DataRow("curl -u svc https://api.example.test/v1/items", ArgumentsDisplayName = "curl with a user name alone")]
+    [DataRow("curl --user-agent probe:1.0 https://api.example.test/v1/items", ArgumentsDisplayName = "curl's user agent")]
+    [DataRow("run --max-tokens 100 --token-file /run/secrets/t --bypass cache --password", ArgumentsDisplayName = "flags that carry no credential")]
+    [DataRow("", ArgumentsDisplayName = "empty text")]
     public void Redact_OrdinaryTelemetry_ComesThroughAsSent(string text)
     {
         Assert.AreSame(text, CredentialRedaction.Redact(text));
@@ -143,12 +143,12 @@ public sealed class CredentialRedactionTests
     [TestMethod]
     [DataRow("{\"full_command\":\"curl -H \\\"Authorization: Bearer " + Opaque + "\\\" https://api.example.test/v1\",\"timeout\":120000}",
         "{\"full_command\":\"curl -H \\\"Authorization: Bearer " + R + "\\\" https://api.example.test/v1\",\"timeout\":120000}",
-        DisplayName = "a command inside tool_parameters")]
+        ArgumentsDisplayName = "a command inside tool_parameters")]
     [DataRow("{\"headers\":{\"Authorization\":\"Bearer " + Opaque + "\",\"cookie\":\"sid=" + Opaque + "\"},\"password\":\"two words\",\"retries\":3}",
         "{\"headers\":{\"Authorization\":\"" + R + "\",\"cookie\":\"" + R + "\"},\"password\":\"" + R + "\",\"retries\":3}",
-        DisplayName = "members named like credentials")]
+        ArgumentsDisplayName = "members named like credentials")]
     [DataRow("[{\"role\":\"user\",\"content\":\"my key is " + Anthropic + ", use it\"}]",
-        "[{\"role\":\"user\",\"content\":\"my key is " + R + ", use it\"}]", DisplayName = "a token inside a message")]
+        "[{\"role\":\"user\",\"content\":\"my key is " + R + ", use it\"}]", ArgumentsDisplayName = "a token inside a message")]
     public void Redact_JsonText_IsRedactedLeafByLeaf_AndStaysJson(string text, string expected)
     {
         var redacted = CredentialRedaction.Redact(text);
@@ -182,26 +182,26 @@ public sealed class CredentialRedactionTests
     ///     mariadb and mysqldump; the value of <c>sshpass -p</c>. The rest of the command stays as sent.
     /// </summary>
     [TestMethod]
-    [DataRow("psql --password " + Opaque + " -h db.example.test", "psql --password " + R + " -h db.example.test", DisplayName = "--password and a blank")]
-    [DataRow("tool --PASSWORD " + Opaque, "tool --PASSWORD " + R, DisplayName = "upper case")]
-    [DataRow("tool --passwd " + Opaque + " run", "tool --passwd " + R + " run", DisplayName = "--passwd")]
-    [DataRow("tool --pass " + Opaque + " run", "tool --pass " + R + " run", DisplayName = "--pass and a blank")]
-    [DataRow("tool --pass=" + Opaque + " run", "tool --pass=" + R + " run", DisplayName = "--pass=")]
-    [DataRow("deploy --token " + Opaque + " --env prod", "deploy --token " + R + " --env prod", DisplayName = "--token")]
-    [DataRow("deploy --api-key " + Opaque, "deploy --api-key " + R, DisplayName = "--api-key")]
-    [DataRow("deploy --apikey " + Opaque, "deploy --apikey " + R, DisplayName = "--apikey")]
-    [DataRow("deploy --secret " + Opaque, "deploy --secret " + R, DisplayName = "--secret")]
-    [DataRow("login --client-secret " + Opaque + " --tenant t1", "login --client-secret " + R + " --tenant t1", DisplayName = "--client-secret")]
-    [DataRow("migrate --db-password \"two words " + Opaque + "\" up", "migrate --db-password \"" + R + "\" up", DisplayName = "a quoted value of a longer flag")]
-    [DataRow("--password " + Opaque, "--password " + R, DisplayName = "the flag at the start of the text")]
-    [DataRow("curl -u svc:" + Opaque + " https://api.example.test/v1/items", "curl -u svc:" + R + " https://api.example.test/v1/items", DisplayName = "curl -u")]
-    [DataRow("curl -s --user svc:" + Opaque + " https://api.example.test/", "curl -s --user svc:" + R + " https://api.example.test/", DisplayName = "curl --user")]
-    [DataRow("curl --user=svc:" + Opaque + " https://api.example.test/", "curl --user=svc:" + R + " https://api.example.test/", DisplayName = "curl --user=")]
-    [DataRow("curl -u \"svc:" + Opaque + "\" https://api.example.test/", "curl -u \"svc:" + R + "\" https://api.example.test/", DisplayName = "curl -u with quotes")]
-    [DataRow("mysql -h db.example.test -u root -p" + Opaque + " orders", "mysql -h db.example.test -u root -p" + R + " orders", DisplayName = "mysql -p with its value attached")]
-    [DataRow("mariadb -u root -p" + Opaque, "mariadb -u root -p" + R, DisplayName = "mariadb -p")]
-    [DataRow("mysqldump -u root -p'" + Opaque + "' orders > dump.sql", "mysqldump -u root -p'" + R + "' orders > dump.sql", DisplayName = "mysqldump -p with quotes")]
-    [DataRow("sshpass -p " + Opaque + " ssh builder@host.example.test", "sshpass -p " + R + " ssh builder@host.example.test", DisplayName = "sshpass -p")]
+    [DataRow("psql --password " + Opaque + " -h db.example.test", "psql --password " + R + " -h db.example.test", ArgumentsDisplayName = "--password and a blank")]
+    [DataRow("tool --PASSWORD " + Opaque, "tool --PASSWORD " + R, ArgumentsDisplayName = "upper case")]
+    [DataRow("tool --passwd " + Opaque + " run", "tool --passwd " + R + " run", ArgumentsDisplayName = "--passwd")]
+    [DataRow("tool --pass " + Opaque + " run", "tool --pass " + R + " run", ArgumentsDisplayName = "--pass and a blank")]
+    [DataRow("tool --pass=" + Opaque + " run", "tool --pass=" + R + " run", ArgumentsDisplayName = "--pass=")]
+    [DataRow("deploy --token " + Opaque + " --env prod", "deploy --token " + R + " --env prod", ArgumentsDisplayName = "--token")]
+    [DataRow("deploy --api-key " + Opaque, "deploy --api-key " + R, ArgumentsDisplayName = "--api-key")]
+    [DataRow("deploy --apikey " + Opaque, "deploy --apikey " + R, ArgumentsDisplayName = "--apikey")]
+    [DataRow("deploy --secret " + Opaque, "deploy --secret " + R, ArgumentsDisplayName = "--secret")]
+    [DataRow("login --client-secret " + Opaque + " --tenant t1", "login --client-secret " + R + " --tenant t1", ArgumentsDisplayName = "--client-secret")]
+    [DataRow("migrate --db-password \"two words " + Opaque + "\" up", "migrate --db-password \"" + R + "\" up", ArgumentsDisplayName = "a quoted value of a longer flag")]
+    [DataRow("--password " + Opaque, "--password " + R, ArgumentsDisplayName = "the flag at the start of the text")]
+    [DataRow("curl -u svc:" + Opaque + " https://api.example.test/v1/items", "curl -u svc:" + R + " https://api.example.test/v1/items", ArgumentsDisplayName = "curl -u")]
+    [DataRow("curl -s --user svc:" + Opaque + " https://api.example.test/", "curl -s --user svc:" + R + " https://api.example.test/", ArgumentsDisplayName = "curl --user")]
+    [DataRow("curl --user=svc:" + Opaque + " https://api.example.test/", "curl --user=svc:" + R + " https://api.example.test/", ArgumentsDisplayName = "curl --user=")]
+    [DataRow("curl -u \"svc:" + Opaque + "\" https://api.example.test/", "curl -u \"svc:" + R + "\" https://api.example.test/", ArgumentsDisplayName = "curl -u with quotes")]
+    [DataRow("mysql -h db.example.test -u root -p" + Opaque + " orders", "mysql -h db.example.test -u root -p" + R + " orders", ArgumentsDisplayName = "mysql -p with its value attached")]
+    [DataRow("mariadb -u root -p" + Opaque, "mariadb -u root -p" + R, ArgumentsDisplayName = "mariadb -p")]
+    [DataRow("mysqldump -u root -p'" + Opaque + "' orders > dump.sql", "mysqldump -u root -p'" + R + "' orders > dump.sql", ArgumentsDisplayName = "mysqldump -p with quotes")]
+    [DataRow("sshpass -p " + Opaque + " ssh builder@host.example.test", "sshpass -p " + R + " ssh builder@host.example.test", ArgumentsDisplayName = "sshpass -p")]
     public void Redact_ACredentialOnACommandLine_IsReplaced_AndTheRestStays(string text, string expected)
     {
         var redacted = CredentialRedaction.Redact(text);
@@ -300,9 +300,9 @@ public sealed class CredentialRedactionTests
     /// </summary>
     [TestMethod]
     [DataRow("see https://docs.example.test/guide?lang=en#install", "see https://docs.example.test/guide?" + R + "#" + R,
-        DisplayName = "query and fragment without a secret")]
-    [DataRow("Unexpected token: } at line 3", "Unexpected token: " + R, DisplayName = "parser message")]
-    [DataRow("PWD=/home/builder", "PWD=" + R, DisplayName = "the shell's working directory")]
+        ArgumentsDisplayName = "query and fragment without a secret")]
+    [DataRow("Unexpected token: } at line 3", "Unexpected token: " + R, ArgumentsDisplayName = "parser message")]
+    [DataRow("PWD=/home/builder", "PWD=" + R, ArgumentsDisplayName = "the shell's working directory")]
     public void Redact_AcceptedFalsePositives_AreTheseOnes(string text, string expected)
     {
         Assert.AreEqual(expected, CredentialRedaction.Redact(text));

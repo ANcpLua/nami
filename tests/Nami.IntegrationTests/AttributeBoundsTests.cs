@@ -60,9 +60,9 @@ public sealed class AttributeBoundsTests
     ///     pair) that straddles the last byte of the payload goes whole, and one that just fits stays.
     /// </summary>
     [TestMethod]
-    [DataRow("é", 2, DisplayName = "A two-byte character")]
-    [DataRow("€", 3, DisplayName = "A three-byte character")]
-    [DataRow("😀", 4, DisplayName = "A four-byte character, a surrogate pair")]
+    [DataRow("é", 2, ArgumentsDisplayName = "A two-byte character")]
+    [DataRow("€", 3, ArgumentsDisplayName = "A three-byte character")]
+    [DataRow("😀", 4, ArgumentsDisplayName = "A four-byte character, a surrogate pair")]
     public void Value_ACharacterAcrossTheCut_GoesWhole_AndOneThatFitsStays(string character, int bytes)
     {
         Assert.AreEqual(bytes, Encoding.UTF8.GetByteCount(character));
@@ -251,8 +251,8 @@ public sealed class AttributeBoundsTests
     ///     over is dropped whole and counted; half a structure is no structure. One that fits is kept as sent.
     /// </summary>
     [TestMethod]
-    [DataRow(false, DisplayName = "An array of three strings of 100 KiB")]
-    [DataRow(true, DisplayName = "A map of three strings of 100 KiB")]
+    [DataRow(false, ArgumentsDisplayName = "An array of three strings of 100 KiB")]
+    [DataRow(true, ArgumentsDisplayName = "A map of three strings of 100 KiB")]
     public void Value_AnArrayOrMapOverTheCap_IsDroppedWholeAndCounted(bool map)
     {
         var part = new string('a', 100 * 1024);
@@ -506,8 +506,8 @@ public sealed class AttributeBoundsTests
     ///     counted without being read to its end, and the span and its sibling are kept.
     /// </summary>
     [TestMethod]
-    [DataRow(false, 1_000_000, DisplayName = "An array of a million empty values")]
-    [DataRow(true, 300_000, DisplayName = "A key-value list of 300,000 keys")]
+    [DataRow(false, 1_000_000, ArgumentsDisplayName = "An array of a million empty values")]
+    [DataRow(true, 300_000, ArgumentsDisplayName = "A key-value list of 300,000 keys")]
     public void Record_AValueThatExpandsWithoutBound_IsDroppedAndCounted_AndItsSpanIsKept(bool keyed, int count)
     {
         var value = new AnyValue();

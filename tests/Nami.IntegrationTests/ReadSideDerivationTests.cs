@@ -68,8 +68,8 @@ public sealed class ReadSideDerivationTests(TestContext context)
     ///     holds such a value is still answered: the answer carries the first 4096 bytes and says how many are stored.
     /// </summary>
     [TestMethod]
-    [DataRow(32768, DisplayName = "max_bytes 32768, the default")]
-    [DataRow(49152, DisplayName = "max_bytes 49152, the maximum")]
+    [DataRow(32768, ArgumentsDisplayName = "max_bytes 32768, the default")]
+    [DataRow(49152, ArgumentsDisplayName = "max_bytes 49152, the maximum")]
     public async Task TracesGet_ASpanWithAValueOfTheCap_IsAnswered_WithTheValueShortenedAndMarked(int maxBytes)
     {
         var clock = new FakeTimeProvider(TestData.s_now);

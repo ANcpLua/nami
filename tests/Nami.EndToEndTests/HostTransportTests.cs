@@ -47,15 +47,15 @@ public sealed class HostTransportTests(TestContext context)
 
     [TestMethod]
     [Timeout(90000, CooperativeCancellation = true)]
-    [DataRow("json", "traces", DisplayName = "Traces HTTP JSON")]
-    [DataRow("protobuf", "traces", DisplayName = "Traces HTTP protobuf")]
-    [DataRow("grpc", "traces", DisplayName = "Traces gRPC")]
-    [DataRow("json", "logs", DisplayName = "Logs HTTP JSON")]
-    [DataRow("protobuf", "logs", DisplayName = "Logs HTTP protobuf")]
-    [DataRow("grpc", "logs", DisplayName = "Logs gRPC")]
-    [DataRow("json", "metrics", DisplayName = "Metrics HTTP JSON")]
-    [DataRow("protobuf", "metrics", DisplayName = "Metrics HTTP protobuf")]
-    [DataRow("grpc", "metrics", DisplayName = "Metrics gRPC")]
+    [DataRow("json", "traces", ArgumentsDisplayName = "Traces HTTP JSON")]
+    [DataRow("protobuf", "traces", ArgumentsDisplayName = "Traces HTTP protobuf")]
+    [DataRow("grpc", "traces", ArgumentsDisplayName = "Traces gRPC")]
+    [DataRow("json", "logs", ArgumentsDisplayName = "Logs HTTP JSON")]
+    [DataRow("protobuf", "logs", ArgumentsDisplayName = "Logs HTTP protobuf")]
+    [DataRow("grpc", "logs", ArgumentsDisplayName = "Logs gRPC")]
+    [DataRow("json", "metrics", ArgumentsDisplayName = "Metrics HTTP JSON")]
+    [DataRow("protobuf", "metrics", ArgumentsDisplayName = "Metrics HTTP protobuf")]
+    [DataRow("grpc", "metrics", ArgumentsDisplayName = "Metrics gRPC")]
     public async Task Ingest_ThreeTransports_SameRows(string transport, string signal)
     {
         var dir = context.TestTempDirectory ?? throw new InvalidOperationException("Missing test temp directory");
@@ -186,7 +186,7 @@ public sealed class HostTransportTests(TestContext context)
             foreach (var transport in new[] { "json", "protobuf", "grpc" })
             {
                 yield return new TestDataRow<(string Tool, string Transport)>((tool, transport))
-                { DisplayName = tool + " via " + transport };
+                { ArgumentsDisplayName = tool + " via " + transport };
             }
     }
 
@@ -309,8 +309,8 @@ public sealed class HostTransportTests(TestContext context)
 
     [TestMethod]
     [Timeout(90000, CooperativeCancellation = true)]
-    [DataRow(false, DisplayName = "HTTP MCP result")]
-    [DataRow(true, DisplayName = "stdio MCP result")]
+    [DataRow(false, ArgumentsDisplayName = "HTTP MCP result")]
+    [DataRow(true, ArgumentsDisplayName = "stdio MCP result")]
     public async Task Result_ThreeParts_OneSource(bool stdio)
     {
         await using var host = await McpHarness.StartAsync(TestData.HostBinary, stdio,
@@ -556,8 +556,8 @@ public sealed class HostTransportTests(TestContext context)
 
     [TestMethod]
     [Timeout(90000, CooperativeCancellation = true)]
-    [DataRow(false, DisplayName = "Missing traceparent")]
-    [DataRow(true, DisplayName = "Malformed traceparent")]
+    [DataRow(false, ArgumentsDisplayName = "Missing traceparent")]
+    [DataRow(true, ArgumentsDisplayName = "Malformed traceparent")]
     public async Task IncomingMeta_AbsentOrInvalid_StartsRoot(bool invalid)
     {
         const string Keys = "{\"nami\":[{\"key\":\"self-read\",\"roles\":[\"read\"]}]}";

@@ -22,9 +22,9 @@ public sealed class ClaimCheckAcceptanceTests(TestContext context)
 
     [TestMethod]
     [Timeout(120000, CooperativeCancellation = true)]
-    [DataRow("dotnet test", DisplayName = "dotnet test")]
-    [DataRow("npm test", DisplayName = "npm test")]
-    [DataRow("./eng/build.sh Check --Configuration Release", DisplayName = "./eng/build.sh Check --Configuration Release")]
+    [DataRow("dotnet test", ArgumentsDisplayName = "dotnet test")]
+    [DataRow("npm test", ArgumentsDisplayName = "npm test")]
+    [DataRow("./eng/build.sh Check --Configuration Release", ArgumentsDisplayName = "./eng/build.sh Check --Configuration Release")]
     public async Task ClaimCheck_TestsPassedBeforeTheCommit_TheClaimIsPassed(string command)
     {
         await AssertClaimAsync(Passed, command);
@@ -56,13 +56,13 @@ public sealed class ClaimCheckAcceptanceTests(TestContext context)
     /// <summary>nami does not know what these say about the tests, so it says nothing about the commit.</summary>
     [TestMethod]
     [Timeout(120000, CooperativeCancellation = true)]
-    [DataRow("dotnet test 2>&1 | tail -n 5", DisplayName = "Piped into tail")]
-    [DataRow("npm test && echo done", DisplayName = "Chained with &&")]
-    // A display name becomes the test's temp directory, and nami's DuckDB connection string breaks on a ';' in it.
-    [DataRow("./eng/test.sh; echo done", DisplayName = "Chained with a semicolon")]
-    [DataRow("./eng/test.sh || true", DisplayName = "Failure masked with || true")]
-    [DataRow("dotnet test --filter Name=Order", DisplayName = "A part of the tests")]
-    [DataRow(UnknownCommand, DisplayName = "A command nami does not know")]
+    [DataRow("dotnet test 2>&1 | tail -n 5", ArgumentsDisplayName = "Piped into tail")]
+    [DataRow("npm test && echo done", ArgumentsDisplayName = "Chained with &&")]
+    // A row's name is part of the test's temp directory, and nami's DuckDB connection string breaks on a ';' in it.
+    [DataRow("./eng/test.sh; echo done", ArgumentsDisplayName = "Chained with a semicolon")]
+    [DataRow("./eng/test.sh || true", ArgumentsDisplayName = "Failure masked with || true")]
+    [DataRow("dotnet test --filter Name=Order", ArgumentsDisplayName = "A part of the tests")]
+    [DataRow(UnknownCommand, ArgumentsDisplayName = "A command nami does not know")]
     public async Task ClaimCheck_NoRecognizedTestRun_TheCommitHasNoClaimAndTheAnswerSaysSoOnce(string command)
     {
         await AssertClaimAsync(null, command);

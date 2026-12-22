@@ -61,9 +61,9 @@ public sealed class RedeliveryTests(TestContext context)
         """;
 
     [TestMethod]
-    [DataRow(Signals.Traces, Traces, "spans", 2, DisplayName = "Spans: one row a trace and span id")]
-    [DataRow(Signals.Logs, Logs, "logs", 4, DisplayName = "Log records: one row a content and place in the request")]
-    [DataRow(Signals.Metrics, Metrics, "metric_observations", 4, DisplayName = "Data points: one row a series, time and content")]
+    [DataRow(Signals.Traces, Traces, "spans", 2, ArgumentsDisplayName = "Spans: one row a trace and span id")]
+    [DataRow(Signals.Logs, Logs, "logs", 4, ArgumentsDisplayName = "Log records: one row a content and place in the request")]
+    [DataRow(Signals.Metrics, Metrics, "metric_observations", 4, ArgumentsDisplayName = "Data points: one row a series, time and content")]
     public async Task Redelivery_OfAStoredExport_AddsNoRowAndChangesNone(string signal, string export, string table,
         int rows)
     {

@@ -16,8 +16,8 @@ public sealed class InstrumentationStatusEndToEndTests(TestContext context)
 {
     [TestMethod]
     [Timeout(90000, CooperativeCancellation = true)]
-    [DataRow(false, DisplayName = "HTTP MCP instrumentation_status")]
-    [DataRow(true, DisplayName = "stdio MCP instrumentation_status")]
+    [DataRow(false, ArgumentsDisplayName = "HTTP MCP instrumentation_status")]
+    [DataRow(true, ArgumentsDisplayName = "stdio MCP instrumentation_status")]
     public async Task InstrumentationStatus_OverHttpAndStdio_ReportsObservedScopesSdksLimitsAndPlaybookInstructions(bool stdio)
     {
         await using var host = await McpHarness.StartAsync(TestData.HostBinary, stdio,

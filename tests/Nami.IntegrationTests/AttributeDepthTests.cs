@@ -31,10 +31,10 @@ public sealed class AttributeDepthTests(TestContext context)
     private static readonly DateTimeOffset s_now = DateTimeOffset.Parse("2026-11-16T00:00:00Z", CultureInfo.InvariantCulture);
 
     [TestMethod]
-    [DataRow(false, 17, DisplayName = "Key-value lists one past the bound")]
-    [DataRow(false, 29, DisplayName = "Key-value lists 29 deep, which traces_get could not render")]
-    [DataRow(false, 31, DisplayName = "Key-value lists 31 deep, which the store refused with a retryable 503")]
-    [DataRow(true, 47, DisplayName = "Arrays 47 deep, protobuf's limit")]
+    [DataRow(false, 17, ArgumentsDisplayName = "Key-value lists one past the bound")]
+    [DataRow(false, 29, ArgumentsDisplayName = "Key-value lists 29 deep, which traces_get could not render")]
+    [DataRow(false, 31, ArgumentsDisplayName = "Key-value lists 31 deep, which the store refused with a retryable 503")]
+    [DataRow(true, 47, ArgumentsDisplayName = "Arrays 47 deep, protobuf's limit")]
     public async Task Export_AttributeNestedPastTheBound_KeepsTheSpan_WithAnEmptyValueBelowTheBound(bool arrays, int depth)
     {
         var batch = OtlpConverter.ConvertTraceRequest(Export(Nested(depth, arrays)));
@@ -62,8 +62,8 @@ public sealed class AttributeDepthTests(TestContext context)
     }
 
     [TestMethod]
-    [DataRow(false, 16, DisplayName = "Key-value lists at the bound")]
-    [DataRow(true, 16, DisplayName = "Arrays at the bound")]
+    [DataRow(false, 16, ArgumentsDisplayName = "Key-value lists at the bound")]
+    [DataRow(true, 16, ArgumentsDisplayName = "Arrays at the bound")]
     public async Task Export_AttributeNestedToTheBound_StoredAndReadable(bool arrays, int depth)
     {
         var batch = OtlpConverter.ConvertTraceRequest(Export(Nested(depth, arrays)));

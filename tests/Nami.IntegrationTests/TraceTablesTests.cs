@@ -32,9 +32,9 @@ public sealed class TraceTablesTests(TestContext context)
     ///     comes back with all it had.
     /// </summary>
     [TestMethod]
-    [DataRow(ToolReadInput.MaxBytesMaximum, DisplayName = "The largest page")]
-    [DataRow(6_000, DisplayName = "Several pages")]
-    [DataRow(2_500, DisplayName = "Pages of a few spans")]
+    [DataRow(ToolReadInput.MaxBytesMaximum, ArgumentsDisplayName = "Pages of the largest size: one page")]
+    [DataRow(6_000, ArgumentsDisplayName = "Pages of 6000 bytes: several pages")]
+    [DataRow(2_500, ArgumentsDisplayName = "Pages of 2500 bytes: a few spans each")]
     public async Task EachResourceAndScope_StandsOncePerPage_AndEverySpanIsWhole(int maxBytes)
     {
         await using var store = await StoreAsync(Shop());
@@ -109,12 +109,12 @@ public sealed class TraceTablesTests(TestContext context)
     ///     describe the whole trace.
     /// </summary>
     [TestMethod]
-    [DataRow("spans", "resources,scopes,spans")]
-    [DataRow("trace_id,spans", "trace_id,resources,scopes,spans")]
-    [DataRow("spans,convention_status", "convention_status,resources,scopes,spans")]
-    [DataRow("resources", "resources")]
-    [DataRow("scopes,convention_status", "convention_status,scopes")]
-    [DataRow("trace_id,span_count", "trace_id,span_count")]
+    [DataRow("spans", "resources,scopes,spans", ArgumentsDisplayName = "spans: resources and scopes come with them")]
+    [DataRow("trace_id,spans", "trace_id,resources,scopes,spans", ArgumentsDisplayName = "trace_id and spans: resources and scopes come with them")]
+    [DataRow("spans,convention_status", "convention_status,resources,scopes,spans", ArgumentsDisplayName = "spans and convention_status: resources and scopes come with them")]
+    [DataRow("resources", "resources", ArgumentsDisplayName = "resources alone: no pointer leaves it")]
+    [DataRow("scopes,convention_status", "convention_status,scopes", ArgumentsDisplayName = "scopes and convention_status: no spans, so no resources")]
+    [DataRow("trace_id,span_count", "trace_id,span_count", ArgumentsDisplayName = "trace_id and span_count: no pointer, no table")]
     public async Task Fields_NeverLeaveAPointerWithoutItsTarget(string fields, string expected)
     {
         await using var store = await StoreAsync(Shop());
@@ -167,8 +167,8 @@ public sealed class TraceTablesTests(TestContext context)
     ///     own size, with and without keys that are not current.
     /// </summary>
     [TestMethod]
-    [DataRow("url.path", DisplayName = "Every key is stable")]
-    [DataRow("acme.custom", DisplayName = "One key is unknown")]
+    [DataRow("url.path", ArgumentsDisplayName = "Every key is stable")]
+    [DataRow("acme.custom", ArgumentsDisplayName = "One key is unknown")]
     public async Task ABudgetOfExactlyTheAnswersSize_HoldsTheWholeAnswer(string key)
     {
         await using var store = await StoreAsync(Export(("app", "lib", [
@@ -191,9 +191,9 @@ public sealed class TraceTablesTests(TestContext context)
     ///     that redact to the same text stay two.
     /// </summary>
     [TestMethod]
-    [DataRow("", DisplayName = "The whole trace")]
-    [DataRow("resources", DisplayName = "Resources alone")]
-    [DataRow("convention_status", DisplayName = "The status alone")]
+    [DataRow("", ArgumentsDisplayName = "The whole trace")]
+    [DataRow("resources", ArgumentsDisplayName = "Resources alone")]
+    [DataRow("convention_status", ArgumentsDisplayName = "The status alone")]
     public async Task ACredentialInAnOldRow_IsNotShownByTheTables(string field)
     {
         const string Token = "gh" + "p_" + "SYNTHETICsyntheticSYNTHETIC012345678";

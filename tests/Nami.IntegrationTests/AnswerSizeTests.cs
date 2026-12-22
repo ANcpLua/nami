@@ -37,9 +37,9 @@ public sealed class AnswerSizeTests(TestContext context)
     }
 
     [TestMethod]
-    [DataRow(ToolReadInput.MaxBytesDefault, DisplayName = "The default budget")]
-    [DataRow(ToolReadInput.MaxBytesMaximum, DisplayName = "The largest budget")]
-    [DataRow(4096, DisplayName = "A small budget")]
+    [DataRow(ToolReadInput.MaxBytesDefault, ArgumentsDisplayName = "The default budget")]
+    [DataRow(ToolReadInput.MaxBytesMaximum, ArgumentsDisplayName = "The largest budget")]
+    [DataRow(4096, ArgumentsDisplayName = "A small budget")]
     public async Task SessionsGet_ALongSession_IsReadInPages_WithEveryRowOfItsListsOnce(int maxBytes)
     {
         var clock = new FakeTimeProvider(TestData.s_now);
@@ -82,8 +82,8 @@ public sealed class AnswerSizeTests(TestContext context)
     ///     the spans after it are read as ever.
     /// </summary>
     [TestMethod]
-    [DataRow(ToolReadInput.MaxBytesDefault, DisplayName = "The default budget")]
-    [DataRow(ToolReadInput.MaxBytesMaximum, DisplayName = "The largest budget")]
+    [DataRow(ToolReadInput.MaxBytesDefault, ArgumentsDisplayName = "The default budget")]
+    [DataRow(ToolReadInput.MaxBytesMaximum, ArgumentsDisplayName = "The largest budget")]
     public async Task TracesGet_ASpanLargerThanAPage_IsAnsweredShortened_AndTheSpansAfterItFollow(int maxBytes)
     {
         const int Stored = 9_000;
@@ -223,15 +223,15 @@ public sealed class AnswerSizeTests(TestContext context)
 
     [TestMethod]
     [DataRow("traces_get", """{"trace_id":"00000000000000000000000000000009"}""", "trace_id",
-        "Check the ID, which is matched exactly", DisplayName = "An unknown trace")]
+        "Check the ID, which is matched exactly", ArgumentsDisplayName = "An unknown trace")]
     [DataRow("sources_status", """{"snapshot_id":"nope"}""", "snapshot_id",
-        "Omit snapshot_id and cursor", DisplayName = "An unknown snapshot")]
+        "Omit snapshot_id and cursor", ArgumentsDisplayName = "An unknown snapshot")]
     [DataRow("sources_status", """{"cursor":"abc"}""", "cursor", "omit cursor for the first page",
-        DisplayName = "No cursor of nami")]
+        ArgumentsDisplayName = "No cursor of nami")]
     [DataRow("sources_status", """{"cursor":"not base64!"}""", "cursor", "omit cursor for the first page",
-        DisplayName = "No base64")]
+        ArgumentsDisplayName = "No base64")]
     [DataRow("sources_status", """{"since":"PT1Y"}""", "since", "use weeks (P2W), days (P1D)",
-        DisplayName = "A unit durations do not have")]
+        ArgumentsDisplayName = "A unit durations do not have")]
     public async Task ARefusal_NamesTheArgumentAndWhatToChange(string tool, string input, string field, string repair)
     {
         await using var store = new DuckDbStore(":memory:", timeProvider: new FakeTimeProvider(TestData.s_now));

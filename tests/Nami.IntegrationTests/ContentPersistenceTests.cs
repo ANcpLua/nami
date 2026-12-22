@@ -18,19 +18,19 @@ public sealed class ContentPersistenceTests(TestContext context)
     private const string OrdinaryKey = "http.request.method";
 
     [TestMethod]
-    [DataRow("gen_ai.input.messages", DisplayName = "Prompt: gen_ai.input.messages")]
-    [DataRow("gen_ai.output.messages", DisplayName = "Response: gen_ai.output.messages")]
-    [DataRow("gen_ai.system_instructions", DisplayName = "System prompt: gen_ai.system_instructions")]
-    [DataRow("gen_ai.tool.call.arguments", DisplayName = "Tool input: gen_ai.tool.call.arguments")]
-    [DataRow("gen_ai.tool.call.result", DisplayName = "Tool output: gen_ai.tool.call.result")]
-    [DataRow("gen_ai.tool.definitions", DisplayName = "Tool definitions: gen_ai.tool.definitions")]
-    [DataRow("gen_ai.retrieval.documents", DisplayName = "Retrieved documents: gen_ai.retrieval.documents")]
-    [DataRow("gen_ai.retrieval.query.text", DisplayName = "Retrieval query: gen_ai.retrieval.query.text")]
-    [DataRow("gen_ai.memory.query.text", DisplayName = "Memory query: gen_ai.memory.query.text")]
-    [DataRow("gen_ai.memory.records", DisplayName = "Memory records: gen_ai.memory.records")]
-    [DataRow("gen_ai.prompt.variables", DisplayName = "Prompt variables: gen_ai.prompt.variables")]
-    [DataRow("http.request.body.content", DisplayName = "Request body: http.request.body.content")]
-    [DataRow("http.response.body.content", DisplayName = "Response body: http.response.body.content")]
+    [DataRow("gen_ai.input.messages", ArgumentsDisplayName = "Prompt: gen_ai.input.messages")]
+    [DataRow("gen_ai.output.messages", ArgumentsDisplayName = "Response: gen_ai.output.messages")]
+    [DataRow("gen_ai.system_instructions", ArgumentsDisplayName = "System prompt: gen_ai.system_instructions")]
+    [DataRow("gen_ai.tool.call.arguments", ArgumentsDisplayName = "Tool input: gen_ai.tool.call.arguments")]
+    [DataRow("gen_ai.tool.call.result", ArgumentsDisplayName = "Tool output: gen_ai.tool.call.result")]
+    [DataRow("gen_ai.tool.definitions", ArgumentsDisplayName = "Tool definitions: gen_ai.tool.definitions")]
+    [DataRow("gen_ai.retrieval.documents", ArgumentsDisplayName = "Retrieved documents: gen_ai.retrieval.documents")]
+    [DataRow("gen_ai.retrieval.query.text", ArgumentsDisplayName = "Retrieval query: gen_ai.retrieval.query.text")]
+    [DataRow("gen_ai.memory.query.text", ArgumentsDisplayName = "Memory query: gen_ai.memory.query.text")]
+    [DataRow("gen_ai.memory.records", ArgumentsDisplayName = "Memory records: gen_ai.memory.records")]
+    [DataRow("gen_ai.prompt.variables", ArgumentsDisplayName = "Prompt variables: gen_ai.prompt.variables")]
+    [DataRow("http.request.body.content", ArgumentsDisplayName = "Request body: http.request.body.content")]
+    [DataRow("http.response.body.content", ArgumentsDisplayName = "Response body: http.response.body.content")]
     public async Task Ingest_ContentKey_IsStoredAsSent(string key)
     {
         var clock = new FakeTimeProvider(TestData.s_now);

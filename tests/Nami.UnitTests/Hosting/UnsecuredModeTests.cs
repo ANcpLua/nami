@@ -21,9 +21,9 @@ public class UnsecuredModeTests
     private const string Keys = """{"default":[{"key":"synthetic-read-key","roles":["read"]}]}""";
 
     [TestMethod]
-    [DataRow("0.0.0.0", DisplayName = "Every IPv4 interface, as the image binds")]
-    [DataRow("::", DisplayName = "Every IPv6 interface")]
-    [DataRow("192.0.2.10", DisplayName = "One network interface")]
+    [DataRow("0.0.0.0", ArgumentsDisplayName = "Every IPv4 interface, as the image binds")]
+    [DataRow("::", ArgumentsDisplayName = "Every IPv6 interface")]
+    [DataRow("192.0.2.10", ArgumentsDisplayName = "One network interface")]
     public async Task Should_RefuseUnsecuredAndSayWhatToSet_When_TheBindAddressIsNotLoopback(string address)
     {
         var refused = await Assert.ThrowsExactlyAsync<OptionsValidationException>(() => AuthOfAsync(new()
@@ -39,9 +39,9 @@ public class UnsecuredModeTests
     }
 
     [TestMethod]
-    [DataRow(null, DisplayName = "The default bind address")]
-    [DataRow("127.0.0.1", DisplayName = "IPv4 loopback")]
-    [DataRow("::1", DisplayName = "IPv6 loopback")]
+    [DataRow(null, ArgumentsDisplayName = "The default bind address")]
+    [DataRow("127.0.0.1", ArgumentsDisplayName = "IPv4 loopback")]
+    [DataRow("::1", ArgumentsDisplayName = "IPv6 loopback")]
     public async Task Should_AcceptUnsecured_When_TheBindAddressIsLoopback(string? address)
     {
         var auth = await AuthOfAsync(new()

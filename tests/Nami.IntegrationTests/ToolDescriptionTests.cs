@@ -35,13 +35,13 @@ public sealed class ToolDescriptionTests(TestContext context)
     ///     and the span with only the error status is ingested first.
     /// </summary>
     [TestMethod]
-    [DataRow(false, false, true, "span_status", DisplayName = "Status alone")]
-    [DataRow(false, true, false, "span_event", DisplayName = "Span event alone")]
-    [DataRow(true, false, false, "log_event", DisplayName = "Log event alone")]
-    [DataRow(false, true, true, "span_event", DisplayName = "Span event before status")]
-    [DataRow(true, false, true, "log_event", DisplayName = "Log event before status")]
-    [DataRow(true, true, false, "log_event", DisplayName = "Log event before span event")]
-    [DataRow(true, true, true, "log_event", DisplayName = "Log event before both")]
+    [DataRow(false, false, true, "span_status", ArgumentsDisplayName = "Status alone")]
+    [DataRow(false, true, false, "span_event", ArgumentsDisplayName = "Span event alone")]
+    [DataRow(true, false, false, "log_event", ArgumentsDisplayName = "Log event alone")]
+    [DataRow(false, true, true, "span_event", ArgumentsDisplayName = "Span event before status")]
+    [DataRow(true, false, true, "log_event", ArgumentsDisplayName = "Log event before status")]
+    [DataRow(true, true, false, "log_event", ArgumentsDisplayName = "Log event before span event")]
+    [DataRow(true, true, true, "log_event", ArgumentsDisplayName = "Log event before both")]
     public async Task ErrorsRecent_GroupSource_IsTheFirstOfLogEventSpanEventSpanStatus(bool logEvent, bool spanEvent,
         bool spanStatus, string expected)
     {
@@ -88,12 +88,12 @@ public sealed class ToolDescriptionTests(TestContext context)
     ///     unset." The codes are the OTLP status codes of one trace's spans, the root span first.
     /// </summary>
     [TestMethod]
-    [DataRow(new[] { 0, 0 }, "unset", DisplayName = "No span has a status")]
-    [DataRow(new[] { 0, 1 }, "ok", DisplayName = "Ok on a child")]
-    [DataRow(new[] { 1, 0 }, "ok", DisplayName = "Ok on the root")]
-    [DataRow(new[] { 0, 2 }, "error", DisplayName = "Error on a child")]
-    [DataRow(new[] { 1, 2 }, "error", DisplayName = "Error after ok")]
-    [DataRow(new[] { 2, 1 }, "error", DisplayName = "Error before ok")]
+    [DataRow(new[] { 0, 0 }, "unset", ArgumentsDisplayName = "No span has a status")]
+    [DataRow(new[] { 0, 1 }, "ok", ArgumentsDisplayName = "Ok on a child")]
+    [DataRow(new[] { 1, 0 }, "ok", ArgumentsDisplayName = "Ok on the root")]
+    [DataRow(new[] { 0, 2 }, "error", ArgumentsDisplayName = "Error on a child")]
+    [DataRow(new[] { 1, 2 }, "error", ArgumentsDisplayName = "Error after ok")]
+    [DataRow(new[] { 2, 1 }, "error", ArgumentsDisplayName = "Error before ok")]
     public async Task TracesSlowest_TraceStatus_IsErrorThenOkThenUnsetOverAllSpans(int[] codes, string expected)
     {
         var clock = new FakeTimeProvider(TestData.s_now);

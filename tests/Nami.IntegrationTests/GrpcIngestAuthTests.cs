@@ -24,9 +24,9 @@ public sealed class GrpcIngestAuthTests(TestContext context)
 
     [TestMethod]
     [Timeout(60000, CooperativeCancellation = true)]
-    [DataRow(Signals.Traces, DisplayName = "gRPC trace export")]
-    [DataRow(Signals.Logs, DisplayName = "gRPC logs export")]
-    [DataRow(Signals.Metrics, DisplayName = "gRPC metrics export")]
+    [DataRow(Signals.Traces)]
+    [DataRow(Signals.Logs)]
+    [DataRow(Signals.Metrics)]
     public async Task Grpc_KeyRolesAndResourceConflict_AreEnforced(string signal)
     {
         var path = Path.Combine(
