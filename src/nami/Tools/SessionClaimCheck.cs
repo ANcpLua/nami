@@ -45,10 +45,13 @@ internal static class SessionClaimCheck
         foreach (var call in calls)
         {
             if (call is { IsCommit: true, ExplicitRevision: { } revision }) claims.TryAdd(revision, null);
-            if (IsTestRun(call))
+            // A change that ended while the tests or the commit ran leaves open which files they saw.
+            var sawOneState = StartOf(call) >= changedAt;
+            if (IsTestRun(call, out var decided))
             {
-                // A change that ended while the tests ran leaves open which files they saw.
-                if (StartOf(call) >= changedAt) runs.Add(call);
+                // How this one ended nobody knows, so an earlier one no longer says how the last one did.
+                if (!decided) runs.Clear();
+                else if (sawOneState) runs.Add(call);
             }
             else if (!LeavesFilesAlone(call))
             {
@@ -57,7 +60,7 @@ internal static class SessionClaimCheck
             }
             else if (call.IsCommit)
             {
-                commit = call;
+                commit = sawOneState ? call : null;
             }
         }
 
@@ -123,9 +126,15 @@ internal static class SessionClaimCheck
     }
 
     // heavy waits for its turn on a shared machine and passes the status on, except for its own when no turn came.
-    private static bool IsTestRun(ObservedToolResult call) =>
-        call is { ToolName: "Bash", Command: { } command } && Ended(call) &&
-        (IsTestCommand(command) || (call.Success && command.StartsWith("heavy ", StringComparison.Ordinal) && IsTestCommand(command[6..])));
+    private static bool IsTestRun(ObservedToolResult call, out bool decided)
+    {
+        decided = false;
+        if (call is not { ToolName: "Bash", Command: { } command }) return false;
+        var queued = command.StartsWith("heavy ", StringComparison.Ordinal);
+        if (!IsTestCommand(queued ? command[6..] : command)) return false;
+        decided = Ended(call) && (call.Success || !queued);
+        return true;
+    }
 
     // A command in the background reports its launch: success, whatever becomes of it. So does one that Claude Code moves
     // there when its time is up, and only the time says so (measured with 2.1.354 on 2026-12-22). By its documentation that
@@ -134,10 +143,10 @@ internal static class SessionClaimCheck
         !call.RunInBackground &&
         call.DurationMs < Math.Min(call.TimeoutMs ?? 120_000, call.SubagentId is null ? 600_000 : 180_000);
 
-    // A commit that failed may have been stopped by a hook that rewrote the files.
+    // A git commit that recorded none may have been stopped by a hook that rewrote the files; behind a pipe it succeeds.
     private static bool LeavesFilesAlone(ObservedToolResult call) => call.ToolName == "Bash"
         ? call.Command is { } command && !call.RunInBackground && OnlyReadsOrCommits(command) &&
-          (call.Success || !ClaudeCodeSessionAnalyzer.IsGitCommitCommand(command))
+          (call.IsCommit || !ClaudeCodeSessionAnalyzer.IsGitCommitCommand(command))
         : s_readingTools.Contains(call.ToolName);
 
     internal static bool OnlyReadsOrCommits(string command)

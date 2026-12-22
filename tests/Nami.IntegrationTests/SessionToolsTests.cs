@@ -144,7 +144,10 @@ public sealed class SessionToolsTests(TestContext context)
     [DataRow("Edit, +dotnet test, Agent, A", "A passed +", DisplayName = "An agent whose own calls changed nothing")]
     [DataRow("Edit, +heavy dotnet test, A", "A passed +", DisplayName = "Behind heavy")]
     [DataRow("Edit, +dotnet test, -heavy dotnet test, A", "1 of 1", DisplayName = "heavy failed, perhaps without a turn")]
+    [DataRow("Edit, +heavy dotnet test, A, -heavy dotnet test", "1 of 1", DisplayName = "heavy failed after the commit")]
+    [DataRow("Edit, A, -heavy dotnet test, +heavy dotnet test", "A passed +", DisplayName = "heavy got its turn the second time")]
     [DataRow("Edit, +npm test, -git commit -am x, A", "1 of 1", DisplayName = "A hook may have rewritten the files and refused the commit")]
+    [DataRow("Edit, +npm test, +git commit -am x 2>&1 | tail -n 5, A", "1 of 1", DisplayName = "The same behind a pipe, which succeeds")]
     [DataRow("Edit, +dotnet test, Edit, A", "1 of 1", DisplayName = "Changed after the run")]
     [DataRow("Edit, +dotnet test, +sed -i s/a/b/ Order.cs, A", "1 of 1", DisplayName = "Perhaps changed by a command")]
     [DataRow("Edit, +dotnet test, mcp__editor__apply, A", "1 of 1", DisplayName = "Perhaps changed by an unknown tool")]
@@ -176,6 +179,10 @@ public sealed class SessionToolsTests(TestContext context)
         Assert.IsEmpty(SessionClaimCheck.Evaluate([calls[0], calls[1] with { SubagentId = "tester" }, calls[2]]).Claims);
         // The run began before the edit ended, a second earlier.
         Assert.IsEmpty(SessionClaimCheck.Evaluate([calls[0], calls[1] with { DurationMs = 1500 }, calls[2]]).Claims);
+        // Another agent's edit ended while the commit ran, and the tests ran on both.
+        var afterwards = Session("Edit, A, +dotnet test");
+        Assert.HasCount(1, SessionClaimCheck.Evaluate(afterwards).Claims);
+        Assert.IsEmpty(SessionClaimCheck.Evaluate([afterwards[0], afterwards[1] with { DurationMs = 1500 }, afterwards[2]]).Claims);
         // Another agent's command began before the run and ended after the commit.
         Assert.IsEmpty(SessionClaimCheck.Evaluate([.. calls, calls[0] with { SubagentId = "formatter", TimeUnixNano = 4_000_000_000, DurationMs = 2500 }]).Claims);
     }
@@ -203,6 +210,41 @@ public sealed class SessionToolsTests(TestContext context)
         ];
         calls[1] = calls[1] with { DurationMs = durationMs, TimeoutMs = timeoutMs };
         Assert.HasCount(claims, SessionClaimCheck.Evaluate(calls).Claims);
+    }
+
+    /// <summary>The same as it arrives: the timeout of the call is in <c>tool_parameters</c>.</summary>
+    [TestMethod]
+    [DataRow(3000, 0, DisplayName = "The timeout was up")]
+    [DataRow(4000, 1, DisplayName = "Ended in time")]
+    public async Task SessionsGet_ATestRunWithATimeout_CountsOnlyWhenItEndedInTime(int timeout, int claims)
+    {
+        var clock = new FakeTimeProvider(DateTimeOffset.Parse("2026-12-22T00:00:00Z", CultureInfo.InvariantCulture));
+        await using var store = new DuckDbStore(":memory:", timeProvider: clock);
+        var time = TestData.Nanos(clock.GetUtcNow().AddMinutes(-1));
+        await store.InsertLogsAsync(
+        [
+            .. new[]
+            {
+                $$"""{\"full_command\":\"dotnet test\",\"timeout\":{{timeout}}}""",
+                $$"""{\"full_command\":\"git commit -am x\",\"git_commit_id\":\"{{CommitA}}\"}"""
+            }.Select((parameters, i) => new LogStorageRow
+            {
+                ProjectId = ProjectScope.DefaultProjectId, LogId = $"log-{i}", SessionId = "in-time", SeverityNumber = 9,
+                TimeUnixNano = time + (ulong)i * 5_000_000_000, ObservedTimeUnixNano = time + (ulong)i * 5_000_000_000,
+                EventName = "tool_result", Body = "\"claude_code.tool_result\"", ServiceName = "claude-code",
+                ResourceJson = """{"service.name":"claude-code"}""",
+                AttributesJson = $$"""{"tool_use_id":"toolu_{{i}}","tool_name":"Bash","success":"true","duration_ms":"3106","tool_parameters":"{{parameters}}"}"""
+            })
+        ], context.CancellationToken);
+        clock.Advance(TimeSpan.FromSeconds(1));
+        using var input = JsonDocument.Parse("""{"session_id":"in-time"}""");
+
+        var answer = await new NamiToolService(store).InvokeAsync("sessions_get", input.RootElement,
+            ProjectScope.DefaultProjectId, context.CancellationToken);
+
+        var session = answer.Content.GetProperty("session");
+        Assert.HasCount(1, session.GetProperty("commits").EnumerateArray().ToArray());
+        Assert.HasCount(claims, session.GetProperty("test_claims").EnumerateArray().ToArray());
     }
 
     [TestMethod]
