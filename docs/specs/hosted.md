@@ -71,11 +71,12 @@ hours always hold the whole of it:
 | 10:39 | Somebody repairs it with Claude Code, in a session of about four minutes with a failed test run, a commit and a failed push |
 | 12:00 | That commit is released: under 0.1 seconds |
 | 15:00 to 17:00 | The card gateway does not answer in time: most checkouts fail |
+| Every 45 minutes | The price job of `shop-web` gets no price for one product: an error that is always there, so that the last hour, the window of a tool when nobody names one, has one too |
 
 **It stays fresh by itself.** nami tells the story in pieces of 15 minutes, each once it is over, over the same way as every
 export, so nothing outside nami has to run. A new sample begins with the three days before it, and a copy that was off fills its
-gap up to three days back. Older telemetry goes after 14 days as everywhere. A day has 1,078 records, a month of 31 days with
-those first three 36,652, below the 40,000 a project may send; a copy with a lower
+gap up to three days back. Older telemetry goes after 14 days as everywhere. A day has 1,142 records, a month of 31 days with
+those first three 38,828, below the 40,000 a project may send; a copy with a lower
 `NAMI_HOSTED_PROJECT_RECORDS` has a sample that stops before the month ends. `changes_recent` dates a release by its arrival, so for
 the first day, and after a copy was off, it names the moment nami filled the gap; the requests carry the right times.
 

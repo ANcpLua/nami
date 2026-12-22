@@ -552,7 +552,7 @@ Good to know
 
 | Use case | Example prompt | A good answer says |
 | --- | --- | --- |
-| Find out what broke | Which errors did the shop have in the last 24 hours, and what caused them? | A handful of checkouts failed between 15:00 and 17:00 UTC, because the card gateway did not answer within 4 seconds; the three error groups are the same requests seen in three places. |
+| Find out what broke | Which errors did the shop have in the last 24 hours, and what caused them? | A handful of checkouts failed between 15:00 and 17:00 UTC, because the card gateway did not answer within 4 seconds; three of the error groups are the same requests seen in three places. Beside them a job of the shop fails for one product every 45 minutes, which harms no customer. |
 | Find out why something is slow | The order page was slow in the last 24 hours. Where did the time go, and what changed before it began? | From 07:00 to 12:00 UTC `shop-orders` read the 12 lines of an order with 12 queries, one after the other; it began with the day's first release and ended with the second. |
 | Look back at a Claude Code session | What did the last Claude Code session do, what did it cost, and which commands failed? | It repaired that query in about four minutes for about a cent; a test run and a `git push` failed and were repeated. |
 
@@ -589,11 +589,16 @@ On 22 December 2026 against the published native binary in hosted mode on loopba
 
 | Prompt | Tool calls | Time | What the answer said |
 | --- | --- | --- | --- |
-| Find out what broke | 13 | 23 s | Six checkouts, 15:10 to 16:37 UTC, each with its order number: the call to the card gateway timed out after 4 s, `shop-payments` threw `System.TimeoutException` and answered 504, `shop-web` 502. It saw that the three groups of six are the same six requests, and said that why the gateway was silent is not in the data. |
-| Find out why something is slow | 15 | 36 s | 12 queries of 210 to 310 ms, 99 % of 3.3 s, against one of 33 ms; begun with release `2026.12.21-1`, ended with `-2`, whose commit it matched to the Claude Code session that made it. It also noticed that the same happens every morning. |
-| Look back at a Claude Code session | 2 | 9 s | 13 tool calls in 3 min 48 s, the commit, 0.0102 USD with the tokens, and both failed commands with what followed each. It said that the output of the commands is not recorded. |
+| Find out what broke | 10 | 25 s | Two separate problems. Six checkouts, 15:10 to 16:37 UTC, by order number: the call to the card gateway timed out after 4 s, `shop-payments` threw `System.TimeoutException` and answered 504, `shop-web` 502; why the gateway was silent, it said, is not in the data. And 31 price refreshes that miss product 118, still going on. |
+| Find out why something is slow | 14 | 33 s | 12 queries of 190 to 310 ms, 99 % of 3.3 s, against one of 33 ms; the switch to release `2026.12.21-1` between 06:49:52 and 07:02:14, the end with `-2`, whose commit it matched to the Claude Code session that made it. |
+| Look back at a Claude Code session | 2 | 8 s | 13 tool calls in 3 min 48 s, the commit, 0.0102 USD with the tokens, and both failed commands with what followed each. It said that the output of the commands is not recorded. |
 
-Two things a reviewer may notice. The shop has the same day every day, and a question over several days shows it. And
+Claude Haiku 5.5 answered all three rightly too, on an earlier state of the sample. All ten tools return something without a
+time being named except `sessions_search`, whose last hour is empty for most of the day; Claude asks it for days by itself.
+
+Three things a reviewer may notice. The shop has the same day every day, and a question over several days shows it. The commit of the
+session has the test claim `unverified` although `dotnet test` passed, because nami counts only its own repository's test commands
+(`src/nami/Tools/SessionClaimCheck.cs`); for anybody else's repository no commit is ever verified. And
 `changes_recent` dates a release by its arrival: on a copy that began to run less than a day ago all releases carry the moment nami
 filled the past, which the second answer said and worked around. So the copy should run for a day before the submission, and
 without Serverless: a copy that sleeps fills its gap when it wakes.
