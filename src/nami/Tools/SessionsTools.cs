@@ -45,17 +45,16 @@ internal static class SessionsSearchTool
 internal static class SessionsGetTool
 {
     public static ToolRows RunFromQuery(SessionsGetQueryResult query, ToolWindow window, string sessionId) =>
-        BuildResult(sessionId, query.SessionLogs, query.ExternalGateLogs, query.SessionSpans, window);
+        BuildResult(sessionId, query.SessionLogs, query.SessionSpans, window);
 
     internal static ToolRows BuildResult(
         string sessionId,
         IReadOnlyList<SessionLogCandidate> sessionLogs,
-        IReadOnlyList<SessionLogCandidate> externalGateLogs,
         IReadOnlyList<SessionSpanCandidate> sessionSpans,
         ToolWindow window)
     {
         var (detail, examined) =
-            ClaudeCodeSessionAnalyzer.BuildDetail(sessionId, sessionLogs, externalGateLogs, sessionSpans, window);
+            ClaudeCodeSessionAnalyzer.BuildDetail(sessionId, sessionLogs, sessionSpans, window);
         if (detail is null)
         {
             throw examined == 0
@@ -64,6 +63,7 @@ internal static class SessionsGetTool
         }
 
         return new ToolRows("session", [detail], examined, SessionsSearchTool.ResolveSignals(window),
-            ContractFields.For<ProjectedSessionDetail>(), Single: true, PagedLists: ["commits", "test_claims", "tool_calls"]);
+            ContractFields.For<ProjectedSessionDetail>(), Single: true, PagedLists: ["commits", "test_claims", "tool_calls"],
+            Noted: "test_claims");
     }
 }

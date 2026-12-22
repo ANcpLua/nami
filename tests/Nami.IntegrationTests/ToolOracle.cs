@@ -420,14 +420,10 @@ internal static class ToolOracle
     private static ToolRows SessionsGet(StorageSnapshot snapshot, ToolWindow window, string sessionId)
     {
         var sessionLogs = new List<SessionLogCandidate>();
-        var externalLogs = new List<SessionLogCandidate>();
         foreach (var log in snapshot.Logs)
         {
-            if (log.SessionId is null) continue;
             if (string.Equals(log.SessionId, sessionId, StringComparison.Ordinal))
                 sessionLogs.Add(ToSessionCandidate(log));
-            else
-                externalLogs.Add(ToSessionCandidate(log));
         }
 
         var sessionSpans = new List<SessionSpanCandidate>();
@@ -440,7 +436,7 @@ internal static class ToolOracle
             }
         }
 
-        return SessionsGetTool.BuildResult(sessionId, sessionLogs, externalLogs, sessionSpans, window);
+        return SessionsGetTool.BuildResult(sessionId, sessionLogs, sessionSpans, window);
     }
 
     private static ToolRows InstrumentationStatus(

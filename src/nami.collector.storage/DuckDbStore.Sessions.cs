@@ -34,18 +34,6 @@ internal sealed partial class DuckDbStore
         "WHERE session_id = $2 " +
         "AND coalesce(nullif(time_unix_nano, 0), nullif(observed_time_unix_nano, 0), received_time_unix_nano, 0) < $3";
 
-    private const string SessionsExternalGateLogsSql =
-        SessionLogSelectColumns +
-        "FROM logs_at($1, $5) " +
-        "WHERE session_id IS NOT NULL " +
-        "AND session_id != $2 " +
-        "AND coalesce(nullif(time_unix_nano, 0), nullif(observed_time_unix_nano, 0), received_time_unix_nano, 0) >= $3 " +
-        "AND coalesce(nullif(time_unix_nano, 0), nullif(observed_time_unix_nano, 0), received_time_unix_nano, 0) < $4 " +
-        "AND (event_name = 'tool_result' OR body = '\"claude_code.tool_result\"' " +
-        "OR (attributes_json IS NOT NULL AND json_extract_string(attributes_json, '$.\"event.name\"') = 'tool_result')) " +
-        "AND ((attributes_json IS NOT NULL AND json_extract_string(attributes_json, '$.\"vcs.ref.head.revision\"') IS NOT NULL) " +
-        "OR (resource_json IS NOT NULL AND json_extract_string(resource_json, '$.\"vcs.ref.head.revision\"') IS NOT NULL))";
-
     private const string SessionsEvidenceCountSql =
         "SELECT (SELECT count(*) FROM logs_at($1, $2)) + (SELECT count(*) FROM spans_at($1, $2))";
 
@@ -277,23 +265,7 @@ internal sealed partial class DuckDbStore
             ReadSessionSpanCandidates(spanCmd, sessionSpans, ct);
         }
 
-        if (sessionLogs.Count == 0)
-            return new SessionsGetQueryResult(snapshot, sessionLogs, [], sessionSpans);
-
-        var earliestCommitCandidate = FindEarliestCommitCandidateTime(sessionLogs);
-        if (earliestCommitCandidate is not { } minCommitTime)
-            return new SessionsGetQueryResult(snapshot, sessionLogs, [], sessionSpans);
-
-        var externalGateLogs = new List<SessionLogCandidate>();
-        using (var external = connection.CreateCommand())
-        {
-            external.Transaction = tx;
-            external.CommandText = SessionsExternalGateLogsSql;
-            AddParameters(external, snapshot.ProjectId, sessionId, minCommitTime, logsEnd, snapshot.VisibleSequence);
-            ReadSessionLogCandidates(external, externalGateLogs, ct);
-        }
-
-        return new SessionsGetQueryResult(snapshot, sessionLogs, externalGateLogs, sessionSpans);
+        return new SessionsGetQueryResult(snapshot, sessionLogs, sessionSpans);
     }
 
     private static string SerializeSessionIdsJson(HashSet<string> sessionIds)
@@ -309,29 +281,6 @@ internal sealed partial class DuckDbStore
 
         return Encoding.UTF8.GetString(buffer.WrittenSpan);
     }
-
-    private static ulong? FindEarliestCommitCandidateTime(List<SessionLogCandidate> sessionLogs)
-    {
-        ulong? earliest = null;
-        for (var i = 0; i < sessionLogs.Count; i++)
-        {
-            var log = sessionLogs[i];
-            if (!MayHoldCommitRevision(log.AttributesJson) && !MayHoldCommitRevision(log.ResourceJson))
-                continue;
-
-            var time = log.EffectiveTimeUnixNano;
-            if (earliest is null || time < earliest.Value)
-                earliest = time;
-        }
-
-        return earliest;
-    }
-
-    private static bool MayHoldCommitRevision(string? json) =>
-        json is not null &&
-        (json.Contains("vcs.ref.head.revision", StringComparison.Ordinal) ||
-         json.Contains("git_commit_id", StringComparison.Ordinal) ||
-         json.Contains("\\u", StringComparison.Ordinal));
 
     private static void ReadSessionLogCandidates(DuckDBCommand cmd, List<SessionLogCandidate> target,
         CancellationToken ct)

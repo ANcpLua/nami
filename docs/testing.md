@@ -446,13 +446,13 @@ The acceptance tests for `sessions_search`, `sessions_get` and the claim check, 
 | `live-nami` | `LiveNami` | The live check against a running nami that agent sessions export to (`NAMI_LIVE_MCP_URL`, `NAMI_LIVE_READ_KEY`, `NAMI_LIVE_AGENTS`, `NAMI_LIVE_SINCE`) | Stays: no runner reaches that nami |
 
 The wire names the acceptance tests read are in `Sessions/SessionsContract.cs` only. The capture's bodies are
-posted exactly as Claude Code sent them, each checked against `manifest.json`; synthetic variants (planted gate
+posted exactly as Claude Code sent them, each checked against `manifest.json`; synthetic variants (planted test
 runs, content sentinels) are decoded copies built in memory by `Nami.Tests/Infrastructure/ClaudeCodeCapture.cs`.
 The capture is from 16 Dec 2026 (Claude Code 2.1.348), so these tests pass absolute windows and start nami with
 `NAMI_RETENTION_DAYS=0`. The capture's README says how it is recorded again with `eng/capture/` when a Claude Code
 release changes the telemetry, and which pinned values follow.
 Beside them, `ContentAtIngestTests` (EndToEnd) checks that prompt, response and tool content is in the stopped
-engine's store as the session sent it, and `ClaudeCodeCaptureTests` (Integration) that the planted gate runs and the
+engine's store as the session sent it, and `ClaudeCodeCaptureTests` (Integration) that the planted test runs and the
 content sentinels are what the acceptance tests say they are.
 
 ## Measurements outside the gate

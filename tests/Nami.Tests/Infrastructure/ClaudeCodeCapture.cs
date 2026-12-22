@@ -17,7 +17,7 @@ namespace Nami.Tests.Infrastructure;
 internal sealed record OtlpBody(string Signal, string Session, string Name, byte[] Payload);
 
 /// <summary>
-///     A gate run to plant into a session: the command line, its outcome, when and in which order it ran, and
+///     A test run to plant into a session: the command line, its outcome, when and in which order it ran, and
 ///     whether Bash started it in the background.
 /// </summary>
 internal sealed record PlantedRun(string Command, bool Success, TimeSpan AfterSessionEnd, long Sequence, string ToolUseId,

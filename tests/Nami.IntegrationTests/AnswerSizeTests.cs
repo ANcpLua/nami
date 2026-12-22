@@ -304,7 +304,7 @@ public sealed class AnswerSizeTests(TestContext context)
         {
             var parameters = new JsonObject
             {
-                ["full_command"] = i % CommitEvery == 0 ? $"git commit -am \"Order {i}\"" : $"cd ~/work/shop && dotnet test --filter Category=Orders{i} 2>&1 | tail -n 40"
+                ["full_command"] = i % CommitEvery == 0 ? $"git commit -am \"Order {i}\"" : i % CommitEvery == 1 ? "dotnet test" : $"cd ~/work/shop && dotnet test --filter Category=Orders{i} 2>&1 | tail -n 40"
             };
             var attributes = new JsonArray(
                 OtlpData.Attribute("event.name", "tool_result"), OtlpData.Attribute("session.id", LongSession),

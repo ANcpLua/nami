@@ -91,7 +91,7 @@ if __name__ == "__main__":
     unittest.main()
 PY
 printf '# calc\nA tiny repository for a telemetry capture.\n' > README.md
-# nami's claim check recognises the gate by its exact command, so the repository has one.
+# nami recognizes ./eng/test.sh as a test command, so the repository has one.
 mkdir -p eng
 printf '#!/bin/sh\nexec python3 -m unittest -q "$@"\n' > eng/test.sh
 chmod +x eng/test.sh

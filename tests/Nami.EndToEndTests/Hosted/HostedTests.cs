@@ -194,8 +194,11 @@ public sealed partial class HostedTests(TestContext context)
             while (sessions.GetProperty("sessions").GetArrayLength() == 0);
 
             // The three questions of the start page and of the directory's form have their answers in the last 24 hours.
-            Assert.Contains("git push", (await ToolAsync(steps, access, null, "sessions_get",
-                $$"""{"session_id":"{{sessions.GetProperty("sessions")[0].GetProperty("session_id").GetString()}}"}""")).GetRawText());
+            var session = (await ToolAsync(steps, access, null, "sessions_get",
+                $$"""{"session_id":"{{sessions.GetProperty("sessions")[0].GetProperty("session_id").GetString()}}"}""")).GetProperty("session");
+            Assert.Contains("git push", session.GetProperty("tool_calls").GetRawText());
+            var claim = Assert.ContainsSingle(session.GetProperty("test_claims").EnumerateArray().ToArray());
+            Assert.AreEqual("passed", claim.GetProperty("status").GetString(), "The session ran every test before its commit.");
             Assert.Contains("System.TimeoutException", (await ToolAsync(steps, access, null, "errors_recent", """{"since":"-24h"}""")).GetRawText());
             Assert.Contains("GET /orders/{id}", (await ToolAsync(steps, access, null, "traces_slowest", """{"since":"-24h","operation":"GET /orders/{id}","limit":1}""")).GetRawText());
             versions = (await ToolAsync(steps, access, null, "changes_recent", """{"since":"-1h"}""")).GetProperty("changes").GetRawText();

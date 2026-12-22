@@ -1,358 +1,181 @@
 using System.Buffers;
+using System.Runtime.InteropServices;
 using Nami.Api.Contracts.Tools;
+using ObservedToolResult = Nami.Tools.ClaudeCodeSessionAnalyzer.ObservedToolResult;
 
 namespace Nami.Tools;
 
 /// <summary>
-///     Evaluates test-gate claims for a session's commits. A claim is verified only when the session ran the full
-///     gate command in the foreground strictly after that commit and it succeeded with no later or concurrent failing
-///     gate run at that commit; contradicted when a later or concurrent foreground exact gate run at that commit
-///     failed; unverified otherwise.
+///     What the test runs of a session say about its commits. A run counts for a commit when the session did nothing
+///     between the two that could have changed files, whichever came first: agents test, then commit, and a run after
+///     a commit is as often one of the next change. Everything nami does not know counts as a change, and a commit
+///     without a run has no claim, because nami not knowing a command is no finding about the commit.
 /// </summary>
 internal static class SessionClaimCheck
 {
-    private const string VerifiedStatus = "verified";
-    private const string ContradictedStatus = "contradicted";
-    private const string UnverifiedStatus = "unverified";
+    private const string Passed = "passed";
+    private const string Failed = "failed";
+    private const int MostEvidence = 10;
 
-    // Reject every shell metacharacter, quote, expansion, glob, comment, escape, or newline so bash cannot expand
-    // braces, variables, IFS, subshells, globs, or command separators to bypass the full repository gate.
-    private static readonly SearchValues<char> s_disallowedShellChars =
-        SearchValues.Create("|&;<>`\r\n${}()#'\"*?[]~!\\");
+    // With one of these the success of the call is no longer the exit status of one command that was read as written.
+    private static readonly SearchValues<char> s_shellChars = SearchValues.Create("|&;<>`\r\n${}()#'\"*?[]~!\\");
+
+    private static readonly string[] s_configuration = ["--configuration", "-c"];
+
+    // The calls of a subagent are calls of the session as well, so the call that started it changes nothing itself.
+    private static readonly HashSet<string> s_readingTools =
+        ["Agent", "Read", "Grep", "Glob", "TodoWrite", "TaskCreate", "TaskUpdate", "TaskGet", "TaskList"];
+
+    private static readonly HashSet<string> s_readingCommands = ["cat", "echo", "grep", "head", "ls", "pwd", "rg", "tail", "wc"];
+
+    private static readonly HashSet<string> s_gitCommands =
+        ["add", "commit", "diff", "fetch", "log", "push", "rev-parse", "show", "status"];
 
     /// <summary>
-    ///     Returns true only when <paramref name="command" /> executes the full repository gate
-    ///     (<c>./eng/test.sh</c> or <c>./eng/build.sh Check|Publish ...</c>, optionally wrapped by <c>heavy</c>)
-    ///     without shell metacharacters, quoting, expansions, or non-allowlisted flags/values.
+    ///     The claims in the order of the commits, and one sentence that counts the commits without one; null when there
+    ///     are none.
     /// </summary>
-    internal static bool IsExactGateCommand(string? command)
+    /// <param name="calls">The tool calls of the session in the order in which they ended.</param>
+    internal static (IReadOnlyList<TestClaim> Claims, string? Note) Evaluate(IReadOnlyList<ObservedToolResult> calls)
     {
-        if (string.IsNullOrWhiteSpace(command)) return false;
-        var span = command.AsSpan();
-        if (span.ContainsAny(s_disallowedShellChars))
-            return false;
-
-        if (!TrySplitAsciiSpaces(span, out var tokens))
-            return false;
-
-        var index = 0;
-        if (string.Equals(tokens[index], "heavy", StringComparison.Ordinal))
+        var claims = new OrderedDictionary<string, TestClaim?>(StringComparer.Ordinal);
+        var runs = new List<ObservedToolResult>();
+        ObservedToolResult? commit = null;
+        var changedAt = 0UL;
+        foreach (var call in calls)
         {
-            index++;
-            if (index >= tokens.Count) return false;
+            if (call is { IsCommit: true, ExplicitRevision: { } revision }) claims.TryAdd(revision, null);
+            if (IsTestRun(call))
+            {
+                // A change that ended while the tests ran leaves open which files they saw.
+                if (StartOf(call) >= changedAt) runs.Add(call);
+            }
+            else if (!LeavesFilesAlone(call))
+            {
+                Settle(StartOf(call));
+                changedAt = call.TimeUnixNano;
+            }
+            else if (call.IsCommit)
+            {
+                commit = call;
+            }
         }
 
-        return tokens[index] switch
+        Settle(ulong.MaxValue);
+        TestClaim[] settled = [.. claims.Values.OfType<TestClaim>()];
+        var missing = claims.Count - settled.Length;
+        return (settled, missing == 0
+            ? null
+            : string.Create(CultureInfo.InvariantCulture,
+                $"nami recognized no test run for {missing} of {claims.Count} commits. That says nothing about the commits: tool_calls lists what ran."));
+
+        // The files change from here on, or the session is over: what ended since the last change belongs to its last commit.
+        void Settle(ulong changeStarted)
         {
-            "./eng/test.sh" => HasOnlyAllowedTestFlags(tokens, index + 1),
-            "./eng/build.sh" => IsFullBuildGate(tokens, index + 1),
+            if (commit is { ExplicitRevision: { } revision } && commit.TimeUnixNano <= changeStarted && claims[revision] is null)
+            {
+                TestRun[] evidence =
+                [
+                    .. runs.Where(run => run.SubagentId == commit.SubagentId && run.TimeUnixNano <= changeStarted)
+                        .TakeLast(MostEvidence).Select(Evidence)
+                ];
+                if (evidence is [.., var last])
+                    claims[revision] = new TestClaim { Commit = revision, Status = last.Success ? Passed : Failed, Evidence = evidence };
+            }
+
+            commit = null;
+            runs.Clear();
+        }
+    }
+
+    /// <summary>
+    ///     A command that runs the tests and nothing else, and all of them as far as its words say, so that its exit
+    ///     status is their outcome.
+    /// </summary>
+    internal static bool IsTestCommand(string? command)
+    {
+        if (command is null || command.AsSpan().ContainsAny(s_shellChars)) return false;
+        return command.Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries) switch
+        {
+            ["dotnet", "test", .. var rest] => HasOnly(rest, s_configuration, "--no-restore", "--nologo"),
+            ["cargo", "test", .. var rest] => HasOnly(rest, [], "--workspace", "--all-features", "--release", "--locked",
+                "--no-fail-fast", "--quiet", "-q"),
+            ["npm" or "bun", "test"] or ["npm" or "bun", "run", "test"] => true,
+            ["pytest", .. var rest] => HasOnly(rest, [], "-q", "-v", "-x"),
+            ["python" or "python3", "-m", "pytest" or "unittest", .. var rest] => HasOnly(rest, [], "-q", "-v"),
+            ["go", "test", .. var rest] => rest.Contains("./...") && HasOnly(rest, [], "./...", "-race", "-v", "-count=1"),
+            ["./eng/test.sh", .. var rest] => HasOnly(rest, ["--configuration"]),
+            ["./eng/build.sh", "Check", .. var rest] => HasOnly(rest, ["--Configuration", .. s_configuration]),
             _ => false
         };
     }
 
-    internal static IReadOnlyList<TestClaim> Evaluate(
-        string targetSessionId,
-        IReadOnlyList<ObservedCommit> commits,
-        IReadOnlyList<ObservedGateRun> ownRuns,
-        IReadOnlyList<ObservedGateRun> externalRuns)
+    private static bool HasOnly(ReadOnlySpan<string> words, string[] configuration, params ReadOnlySpan<string> flags)
     {
-        if (commits.Count == 0) return [];
-
-        var runsByCommit = new Dictionary<string, List<ObservedGateRun>>(StringComparer.Ordinal);
-        var uniqueCommits = new List<ObservedCommit>(commits.Count);
-        var commitEarliest = new Dictionary<string, ObservedCommit>(StringComparer.Ordinal);
-        foreach (var commit in commits)
+        while (words is [var word, .. var rest])
         {
-            if (runsByCommit.TryAdd(commit.Revision, []))
-            {
-                uniqueCommits.Add(commit);
-                commitEarliest[commit.Revision] = commit;
-            }
-            else if (CompareIntraSessionOrder(
-                         commit.TimeUnixNano, commit.HasSequence, commit.Sequence, commit.LogId,
-                         commitEarliest[commit.Revision].TimeUnixNano,
-                         commitEarliest[commit.Revision].HasSequence,
-                         commitEarliest[commit.Revision].Sequence,
-                         commitEarliest[commit.Revision].LogId) < 0)
-            {
-                commitEarliest[commit.Revision] = commit;
-            }
+            if (flags.Contains(word)) words = rest;
+            else if (configuration.Contains(word) && rest is ["Release" or "Debug", .. var after]) words = after;
+            else return false;
         }
 
-        foreach (var run in ownRuns)
+        return true;
+    }
+
+    // heavy waits for its turn on a shared machine and passes the status on, except for its own when no turn came.
+    private static bool IsTestRun(ObservedToolResult call) =>
+        call is { ToolName: "Bash", Command: { } command } && Ended(call) &&
+        (IsTestCommand(command) || (call.Success && command.StartsWith("heavy ", StringComparison.Ordinal) && IsTestCommand(command[6..])));
+
+    // A command in the background reports its launch: success, whatever becomes of it. So does one that Claude Code moves
+    // there when its time is up, and only the time says so (measured with 2.1.354 on 2026-12-22). By its documentation that
+    // is after two minutes unless the call names another time, ten at most, and three for a subagent in the background.
+    private static bool Ended(ObservedToolResult call) =>
+        !call.RunInBackground &&
+        call.DurationMs < Math.Min(call.TimeoutMs ?? 120_000, call.SubagentId is null ? 600_000 : 180_000);
+
+    // A commit that failed may have been stopped by a hook that rewrote the files.
+    private static bool LeavesFilesAlone(ObservedToolResult call) => call.ToolName == "Bash"
+        ? call.Command is { } command && !call.RunInBackground && OnlyReadsOrCommits(command) &&
+          (call.Success || !ClaudeCodeSessionAnalyzer.IsGitCommitCommand(command))
+        : s_readingTools.Contains(call.ToolName);
+
+    internal static bool OnlyReadsOrCommits(string command)
+    {
+        // A substitution runs a command of its own. The one Claude Code writes itself holds the text of a commit message, and
+        // there a backtick is text as well.
+        const string Message = "$(cat <<'";
+        if (command.Replace(Message, "", StringComparison.Ordinal).Contains("$(", StringComparison.Ordinal) ||
+            (command.Contains('`') && !command.Contains(Message, StringComparison.Ordinal)))
         {
-            var revision = ResolveOwnRunCommit(run, commits, commitEarliest);
-            if (revision is not null && runsByCommit.TryGetValue(revision, out var bucket))
-                bucket.Add(run);
+            return false;
         }
 
-        foreach (var run in externalRuns)
-        {
-            if (run.ExplicitRevision is { } revision &&
-                commitEarliest.TryGetValue(revision, out var commit) &&
-                run.TimeUnixNano >= commit.TimeUnixNano &&
-                runsByCommit.TryGetValue(revision, out var bucket))
+        return ClaudeCodeSessionAnalyzer.SplitShellSegments(command).TrueForAll(static words =>
+            !words.Contains(ClaudeCodeSessionAnalyzer.OutsideTheWords) && CollectionsMarshal.AsSpan(words) switch
             {
-                bucket.Add(run);
-            }
-        }
-
-        var claims = new List<TestClaim>(uniqueCommits.Count);
-        foreach (var commit in uniqueCommits)
-        {
-            var runs = runsByCommit[commit.Revision];
-            SortRunsDeterministically(runs);
-            var status = DecideStatus(targetSessionId, runs);
-            var evidence = new GateRun[runs.Count];
-            for (var i = 0; i < runs.Count; i++)
-            {
-                var r = runs[i];
-                evidence[i] = new GateRun
-                {
-                    SessionId = ClaudeCodeSessionAnalyzer.SanitizeSessionIdForOutput(r.SessionId),
-                    ToolUseId = r.ToolUseId,
-                    TraceId = r.TraceId,
-                    SpanId = r.SpanId,
-                    Command = r.Command,
-                    Success = r.Success,
-                    FinishedAt = ToolDispatcher.Timestamp(r.TimeUnixNano)
-                };
-            }
-
-            claims.Add(new TestClaim
-            {
-                Commit = commit.Revision,
-                Status = status,
-                Evidence = evidence
+                ["git", "checkout", "-b", _] or ["git", "switch", "-c", _] => true,
+                ["git", var git, ..] => s_gitCommands.Contains(git),
+                [var name, ..] => s_readingCommands.Contains(name),
+                [] => true
             });
-        }
-
-        return claims;
     }
 
-    private static string? ResolveOwnRunCommit(
-        ObservedGateRun run,
-        IReadOnlyList<ObservedCommit> commits,
-        Dictionary<string, ObservedCommit> commitEarliest)
+    private static ulong StartOf(ObservedToolResult call)
     {
-        if (run.ExplicitRevision is { } explicitRevision)
-        {
-            return commitEarliest.TryGetValue(explicitRevision, out var explicitCommit) &&
-                   IsCommitStrictlyBeforeOwnRun(explicitCommit, run)
-                ? explicitRevision
-                : null;
-        }
-
-        // Without an explicit revision on the gate event, the run applies to the latest commit the session made
-        // strictly before this gate run finished; pre-commit runs belong to no commit.
-        string? latestRevision = null;
-        for (var i = 0; i < commits.Count; i++)
-        {
-            var commit = commits[i];
-            if (IsCommitStrictlyBeforeOwnRun(commit, run))
-                latestRevision = commit.Revision;
-        }
-
-        return latestRevision;
+        var duration = call.DurationMs * 1_000_000d;
+        return duration < call.TimeUnixNano ? call.TimeUnixNano - (ulong)duration : 0;
     }
 
-    private static bool IsCommitStrictlyBeforeOwnRun(ObservedCommit commit, ObservedGateRun run)
+    private static TestRun Evidence(ObservedToolResult run) => new()
     {
-        if (commit.TimeUnixNano != run.TimeUnixNano)
-            return commit.TimeUnixNano < run.TimeUnixNano;
-        return commit.HasSequence && run.HasSequence && commit.Sequence < run.Sequence;
-    }
-
-    private static string DecideStatus(string targetSessionId, List<ObservedGateRun> runs)
-    {
-        if (runs.Count == 0) return UnverifiedStatus;
-
-        ObservedGateRun? bestOwnPass = null;
-        var hasFailure = false;
-        for (var i = 0; i < runs.Count; i++)
-        {
-            var run = runs[i];
-            if (!run.Success)
-                hasFailure = true;
-
-            if (run.SessionId == targetSessionId && run.Success &&
-                (bestOwnPass is null || IsLaterOwnRun(run, bestOwnPass.Value)))
-            {
-                bestOwnPass = run;
-            }
-        }
-
-        if (bestOwnPass is not { } pass)
-            return hasFailure ? ContradictedStatus : UnverifiedStatus;
-
-        // Fail closed: any failing run that is NOT provably strictly earlier than the session's latest pass
-        // (including equal-timestamp cross-session runs or equal-timestamp runs lacking sequence) contradicts it.
-        for (var i = 0; i < runs.Count; i++)
-        {
-            var run = runs[i];
-            if (!run.Success && !IsProvablyStrictlyBefore(run, pass))
-                return ContradictedStatus;
-        }
-
-        return VerifiedStatus;
-    }
-
-    private static bool IsLaterOwnRun(ObservedGateRun candidate, ObservedGateRun current)
-    {
-        if (candidate.TimeUnixNano != current.TimeUnixNano)
-            return candidate.TimeUnixNano > current.TimeUnixNano;
-        if (candidate.HasSequence && current.HasSequence && candidate.Sequence != current.Sequence)
-            return candidate.Sequence > current.Sequence;
-        return candidate.HasSequence && !current.HasSequence;
-    }
-
-    private static bool IsProvablyStrictlyBefore(ObservedGateRun earlier, ObservedGateRun later)
-    {
-        if (earlier.TimeUnixNano != later.TimeUnixNano)
-            return earlier.TimeUnixNano < later.TimeUnixNano;
-        return string.Equals(earlier.SessionId, later.SessionId, StringComparison.Ordinal) &&
-               earlier.HasSequence &&
-               later.HasSequence &&
-               earlier.Sequence < later.Sequence;
-    }
-
-    /// <summary>
-    ///     Sorts runs chronologically into a strict total order. Within an equal-timestamp slice: single-session runs
-    ///     with sequences preserve sequence order; cross-session or unsequenced ties place passing runs before failing
-    ///     runs (fail-closed) with ordinal SessionId/LogId tie-breaking.
-    /// </summary>
-    private static void SortRunsDeterministically(List<ObservedGateRun> runs)
-    {
-        if (runs.Count <= 1) return;
-        runs.Sort(static (left, right) => left.TimeUnixNano.CompareTo(right.TimeUnixNano));
-
-        var start = 0;
-        while (start < runs.Count)
-        {
-            var timestamp = runs[start].TimeUnixNano;
-            var end = start + 1;
-            var firstSession = runs[start].SessionId;
-            var allSameSessionAndSequenced = runs[start].HasSequence;
-
-            while (end < runs.Count && runs[end].TimeUnixNano == timestamp)
-            {
-                if (!runs[end].HasSequence ||
-                    !string.Equals(runs[end].SessionId, firstSession, StringComparison.Ordinal))
-                {
-                    allSameSessionAndSequenced = false;
-                }
-
-                end++;
-            }
-
-            var sliceLength = end - start;
-            if (sliceLength > 1)
-            {
-                runs.Sort(start, sliceLength, allSameSessionAndSequenced
-                    ? Comparer<ObservedGateRun>.Create(CompareSingleSessionSequencedTie)
-                    : Comparer<ObservedGateRun>.Create(CompareCrossSessionOrUnsequencedTie));
-            }
-
-            start = end;
-        }
-    }
-
-    private static int CompareSingleSessionSequencedTie(ObservedGateRun left, ObservedGateRun right)
-    {
-        var cmp = left.Sequence.CompareTo(right.Sequence);
-        if (cmp != 0) return cmp;
-        cmp = right.Success.CompareTo(left.Success);
-        return cmp != 0 ? cmp : string.CompareOrdinal(left.LogId, right.LogId);
-    }
-
-    private static int CompareCrossSessionOrUnsequencedTie(ObservedGateRun left, ObservedGateRun right)
-    {
-        // Fail closed on unordered equal-timestamp ties: Success == true before Success == false.
-        var cmp = right.Success.CompareTo(left.Success);
-        if (cmp != 0) return cmp;
-        cmp = string.CompareOrdinal(left.SessionId, right.SessionId);
-        if (cmp != 0) return cmp;
-        cmp = right.HasSequence.CompareTo(left.HasSequence);
-        if (cmp != 0) return cmp;
-        cmp = left.Sequence.CompareTo(right.Sequence);
-        return cmp != 0 ? cmp : string.CompareOrdinal(left.LogId, right.LogId);
-    }
-
-    // eng/scripts/run_tests.py only accepts --configuration (not -c/-v/--verbosity) as a non-narrowing gate option.
-    private static bool HasOnlyAllowedTestFlags(List<string> tokens, int start)
-    {
-        var seenConfiguration = false;
-        for (var i = start; i < tokens.Count; i++)
-        {
-            if (string.Equals(tokens[i], "--configuration", StringComparison.Ordinal) &&
-                !seenConfiguration &&
-                i + 1 < tokens.Count &&
-                IsAllowedConfigurationValue(tokens[i + 1]))
-            {
-                seenConfiguration = true;
-                i++;
-                continue;
-            }
-
-            return false;
-        }
-
-        return true;
-    }
-
-    private static bool IsFullBuildGate(List<string> tokens, int start)
-    {
-        if (start >= tokens.Count) return false;
-        var target = tokens[start];
-        if (!string.Equals(target, "Check", StringComparison.Ordinal) &&
-            !string.Equals(target, "Publish", StringComparison.Ordinal))
-        {
-            return false;
-        }
-
-        var seenConfiguration = false;
-        for (var i = start + 1; i < tokens.Count; i++)
-        {
-            var arg = tokens[i];
-            if (arg is ("--Configuration" or "--configuration" or "-c") &&
-                !seenConfiguration &&
-                i + 1 < tokens.Count &&
-                IsAllowedConfigurationValue(tokens[i + 1]))
-            {
-                seenConfiguration = true;
-                i++;
-                continue;
-            }
-
-            return false;
-        }
-
-        return true;
-    }
-
-    private static bool IsAllowedConfigurationValue(string value) => value is "Release" or "Debug";
-
-    private static bool TrySplitAsciiSpaces(ReadOnlySpan<char> text, out List<string> tokens)
-    {
-        tokens = [];
-        var i = 0;
-        while (i < text.Length)
-        {
-            while (i < text.Length && text[i] is ' ' or '\t') i++;
-            if (i >= text.Length) break;
-            var start = i;
-            while (i < text.Length && text[i] is not (' ' or '\t'))
-            {
-                if (char.IsWhiteSpace(text[i]) || char.IsControl(text[i]))
-                    return false;
-                i++;
-            }
-
-            tokens.Add(text[start..i].ToString());
-        }
-
-        return tokens.Count > 0;
-    }
+        ToolUseId = run.ToolUseId,
+        TraceId = run.TraceId,
+        SpanId = run.SpanId,
+        Command = run.Command!,
+        Success = run.Success,
+        FinishedAt = ToolDispatcher.Timestamp(run.TimeUnixNano)
+    };
 
     internal static int CompareIntraSessionOrder(
         ulong leftTime, bool leftHasSequence, long leftSequence, string leftLogId,
@@ -370,24 +193,4 @@ internal static class SessionClaimCheck
 
         return string.CompareOrdinal(leftLogId, rightLogId);
     }
-
-    internal readonly record struct ObservedCommit(
-        string Revision,
-        ulong TimeUnixNano,
-        bool HasSequence,
-        long Sequence,
-        string LogId);
-
-    internal readonly record struct ObservedGateRun(
-        string SessionId,
-        string ToolUseId,
-        string? TraceId,
-        string? SpanId,
-        string Command,
-        bool Success,
-        ulong TimeUnixNano,
-        bool HasSequence,
-        long Sequence,
-        string LogId,
-        string? ExplicitRevision);
 }

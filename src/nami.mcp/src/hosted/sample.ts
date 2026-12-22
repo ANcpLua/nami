@@ -138,6 +138,7 @@ const STEPS: readonly (readonly [tool: string, input: Attributes, seconds: numbe
   ["Edit", { file_path: "/work/shop/src/Orders/OrderStore.cs" }, 0.1], ["Edit", { file_path: "/work/shop/tests/Orders.Tests/OrderStoreTests.cs" }, 0.1],
   ["Bash", { command: "dotnet test tests/Orders.Tests", description: "Run the tests" }, 51, true], ["Read", { file_path: "/work/shop/tests/Orders.Tests/OrderStoreTests.cs" }, 0.1],
   ["Edit", { file_path: "/work/shop/src/Orders/OrderStore.cs" }, 0.1], ["Bash", { command: "dotnet test tests/Orders.Tests", description: "Run the tests again" }, 49],
+  ["Bash", { command: "dotnet test", description: "Run every test before the commit" }, 58],
   ["Bash", { command: "git commit -am \"Read the lines of an order with one query\"", description: "Commit the change" }, 0.4],
   ["Bash", { command: "git push", description: "Push the branch" }, 1.8, true], ["Bash", { command: "git push -u origin faster-orders", description: "Push the branch with its upstream" }, 2.6],
 ];

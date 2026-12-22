@@ -733,6 +733,7 @@ export interface ProjectedSessionDetail {
   "toolCalls"?: SessionToolCall[];
   "commits"?: SessionCommit[];
   "testClaims"?: TestClaim[];
+  "testClaimsNote"?: string;
   "sessionId"?: string;
   "telemetrySource"?: SessionTelemetrySource;
   "unobservedFields"?: SessionUnobservedField[];
@@ -777,12 +778,11 @@ export interface SessionCommit {
 
 export interface TestClaim {
   "commit": string;
-  "status": "verified" | "contradicted" | "unverified";
-  "evidence": GateRun[];
+  "status": "passed" | "failed";
+  "evidence": TestRun[];
 }
 
-export interface GateRun {
-  "sessionId": string;
+export interface TestRun {
   "toolUseId": string;
   "traceId"?: string;
   "spanId"?: string;
@@ -795,6 +795,7 @@ export interface SessionDetail extends SessionSummary {
   "toolCalls": SessionToolCall[];
   "commits": SessionCommit[];
   "testClaims": TestClaim[];
+  "testClaimsNote"?: string;
 }
 
 export interface EngineResponse {

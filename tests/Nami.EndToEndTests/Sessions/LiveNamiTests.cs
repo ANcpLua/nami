@@ -19,7 +19,7 @@ namespace Nami.EndToEndTests.Sessions;
 [TestCategory("LiveNami")]
 public sealed class LiveNamiTests(TestContext context)
 {
-    private static readonly string[] s_statuses = [Verified, Contradicted, Unverified];
+    private static readonly string[] s_statuses = [Passed, Failed];
 
     [TestMethod]
     [Timeout(120000, CooperativeCancellation = true)]

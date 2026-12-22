@@ -4,58 +4,68 @@ using static Nami.EndToEndTests.Sessions.SessionsContract;
 namespace Nami.EndToEndTests.Sessions;
 
 /// <summary>
-///     Finish-line item 4. A test claim is verified only when the session ran the gate exactly (a foreground Bash
-///     <c>tool_result</c> whose <c>full_command</c> is <c>./eng/test.sh</c> or <c>./eng/build.sh Check ...</c>, without a
-///     pipe, <c>&amp;&amp;</c>, <c>;</c> or <c>|| true</c>) with success at the commit the claim names; contradicted when a
-///     later run at that commit failed; unverified otherwise. A run is in the background when its <c>tool_input</c>
-///     says <c>"run_in_background":true</c>; nothing else on its events tells. A session's claims are its commits.
-///     Every case is the signed-in capture with runs planted into s1 after its commit <c>c0ffee…01</c>: copies of its
-///     passing test run with another command and outcome, built in memory.
+///     Finish-line item 4 as of 2026-12-22. A commit has a test claim only when nami recognized a test run on its files:
+///     a foreground Bash <c>tool_result</c> whose <c>full_command</c> is a plain test command, with no call between the
+///     run and the commit that could have changed files. The last such run decides: passed or failed. Any other commit has
+///     no claim, and one sentence of the answer counts them. A run is in the background when its <c>tool_input</c> says
+///     <c>"run_in_background":true</c>; nothing else on its events tells.
+///     Every case is the signed-in capture: s1's passing test run before its commit <c>c0ffee…01</c> with another
+///     command, or runs planted after the commit, which are copies of it with another command and outcome.
 /// </summary>
 [TestClass]
 [TestCategory("EndToEnd")]
 public sealed class ClaimCheckAcceptanceTests(TestContext context)
 {
+    private const string UnknownCommand = "make check";
     private static readonly TimeSpan s_first = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan s_second = TimeSpan.FromSeconds(4);
 
     [TestMethod]
     [Timeout(120000, CooperativeCancellation = true)]
-    [DataRow("./eng/test.sh", DisplayName = "./eng/test.sh")]
+    [DataRow("dotnet test", DisplayName = "dotnet test")]
+    [DataRow("npm test", DisplayName = "npm test")]
     [DataRow("./eng/build.sh Check --Configuration Release", DisplayName = "./eng/build.sh Check --Configuration Release")]
-    public async Task ClaimCheck_GateRunWithSuccessAtTheClaimedCommit_IsVerified(string gate)
+    public async Task ClaimCheck_TestsPassedBeforeTheCommit_TheClaimIsPassed(string command)
     {
-        await AssertClaimAsync(Verified, Run(gate, true, s_first, 101));
-    }
-
-    /// <summary>The planted failing run: s1 passes the gate at its commit, then fails it at the same commit.</summary>
-    [TestMethod]
-    [Timeout(120000, CooperativeCancellation = true)]
-    public async Task ClaimCheck_PlantedLaterFailingRunAtTheSameCommit_ContradictsTheClaim()
-    {
-        await AssertClaimAsync(Contradicted, Run("./eng/test.sh", true, s_first, 101),
-            Run("./eng/test.sh", false, s_second, 103));
+        await AssertClaimAsync(Passed, command);
     }
 
     [TestMethod]
     [Timeout(120000, CooperativeCancellation = true)]
-    public async Task ClaimCheck_FailingRunFollowedByAPassingRunAtTheSameCommit_IsVerified()
+    public async Task ClaimCheck_TestsPassedAfterTheCommit_TheClaimIsPassed()
     {
-        await AssertClaimAsync(Verified, Run("./eng/test.sh", false, s_first, 101),
-            Run("./eng/test.sh", true, s_second, 103));
+        await AssertClaimAsync(Passed, UnknownCommand, Run("./eng/test.sh", true, s_first, 101));
+    }
+
+    /// <summary>The planted failing run: s1 passes its tests, commits, and fails them on the same files.</summary>
+    [TestMethod]
+    [Timeout(120000, CooperativeCancellation = true)]
+    public async Task ClaimCheck_PlantedLaterFailingRunOnTheSameFiles_TheClaimIsFailed()
+    {
+        await AssertClaimAsync(Failed, "dotnet test", Run("dotnet test", false, s_first, 101));
     }
 
     [TestMethod]
     [Timeout(120000, CooperativeCancellation = true)]
-    [DataRow("./eng/test.sh 2>&1 | tail -n 5", DisplayName = "Piped into tail")]
-    [DataRow("./eng/test.sh && echo done", DisplayName = "Chained with &&")]
+    public async Task ClaimCheck_FailingRunFollowedByAPassingRunOnTheSameFiles_TheClaimIsPassed()
+    {
+        await AssertClaimAsync(Passed, UnknownCommand, Run("dotnet test", false, s_first, 101),
+            Run("dotnet test", true, s_second, 103));
+    }
+
+    /// <summary>nami does not know what these say about the tests, so it says nothing about the commit.</summary>
+    [TestMethod]
+    [Timeout(120000, CooperativeCancellation = true)]
+    [DataRow("dotnet test 2>&1 | tail -n 5", DisplayName = "Piped into tail")]
+    [DataRow("npm test && echo done", DisplayName = "Chained with &&")]
     // A display name becomes the test's temp directory, and nami's DuckDB connection string breaks on a ';' in it.
     [DataRow("./eng/test.sh; echo done", DisplayName = "Chained with a semicolon")]
     [DataRow("./eng/test.sh || true", DisplayName = "Failure masked with || true")]
-    [DataRow("./eng/test.sh --suite Unit", DisplayName = "One suite only")]
-    public async Task ClaimCheck_SucceedingCommandThatIsNotExactlyTheGate_LeavesTheClaimUnverified(string command)
+    [DataRow("dotnet test --filter Name=Order", DisplayName = "A part of the tests")]
+    [DataRow(UnknownCommand, DisplayName = "A command nami does not know")]
+    public async Task ClaimCheck_NoRecognizedTestRun_TheCommitHasNoClaimAndTheAnswerSaysSoOnce(string command)
     {
-        await AssertClaimAsync(Unverified, Run(command, true, s_first, 101));
+        await AssertClaimAsync(null, command);
     }
 
     /// <summary>
@@ -64,38 +74,23 @@ public sealed class ClaimCheckAcceptanceTests(TestContext context)
     /// </summary>
     [TestMethod]
     [Timeout(120000, CooperativeCancellation = true)]
-    public async Task ClaimCheck_GateRunStartedInTheBackground_LeavesTheClaimUnverified()
+    public async Task ClaimCheck_TestRunStartedInTheBackground_TheCommitHasNoClaim()
     {
-        await AssertClaimAsync(Unverified, Run("./eng/test.sh", true, s_first, 101) with { InBackground = true });
-    }
-
-    /// <summary>The gate passed on the working tree before the commit existed, so it did not run at the commit.</summary>
-    [TestMethod]
-    [Timeout(120000, CooperativeCancellation = true)]
-    public async Task ClaimCheck_PassingGateRunBeforeTheCommit_LeavesTheClaimUnverified()
-    {
-        var bodies = ClaudeCodeCapture.WithCommand(ClaudeCodeCapture.SignedIn(), SignedInSessions.PassingTestRunOfS1,
-            "./eng/test.sh");
-        var expectedCommands = SignedInSessions.S1.Commands.ToArray();
-        expectedCommands[1] = new ExpectedCall("./eng/test.sh", true);
-        await AssertClaimAsync(Unverified, bodies, expectedCommands);
+        await AssertClaimAsync(null, UnknownCommand, Run("dotnet test", true, s_first, 101) with { InBackground = true });
     }
 
     private static PlantedRun Run(string command, bool success, TimeSpan after, long sequence) =>
         new(command, success, after, sequence, "toolu_01PLANTED" + sequence.ToString("D13", System.Globalization.CultureInfo.InvariantCulture));
 
-    private async Task AssertClaimAsync(string status, params PlantedRun[] runs)
+    /// <summary>The claim of s1's one commit when its test run before the commit was this command; null for no claim.</summary>
+    private async Task AssertClaimAsync(string? status, string beforeTheCommit, params PlantedRun[] runs)
     {
-        var capture = ClaudeCodeCapture.SignedIn();
+        var capture = ClaudeCodeCapture.WithCommand(ClaudeCodeCapture.SignedIn(), SignedInSessions.PassingTestRunOfS1, beforeTheCommit);
         var bodies = capture.Concat(runs.Select(run =>
             ClaudeCodeCapture.PlantRun(capture, SignedInSessions.PassingTestRunOfS1, run))).ToArray();
-        IEnumerable<ExpectedCall> commands =
-            [.. SignedInSessions.S1.Commands, .. runs.Select(static run => new ExpectedCall(run.Command, run.Success))];
-        await AssertClaimAsync(status, bodies, [.. commands]);
-    }
+        ExpectedCall[] commands = [.. SignedInSessions.S1.Commands, .. runs.Select(static run => new ExpectedCall(run.Command, run.Success))];
+        commands[1] = new ExpectedCall(beforeTheCommit, true);
 
-    private async Task AssertClaimAsync(string status, IReadOnlyList<OtlpBody> bodies, IReadOnlyList<ExpectedCall> commands)
-    {
         var directory = context.TestTempDirectory ?? throw new InvalidOperationException("Missing test temp directory");
         await using var host = await SessionTools.IngestAsync(directory, bodies, context.CancellationToken);
         await SessionTools.RequireSessionToolsAsync(host, context.CancellationToken);
@@ -103,9 +98,15 @@ public sealed class ClaimCheckAcceptanceTests(TestContext context)
             context.CancellationToken);
         var where = $"{GetTool} s1";
         var session = SessionTools.Member(result, SessionMember, where);
-        // The planted runs reached nami as commands of s1, so the claim below is judged on them.
+        // The runs reached nami as commands of s1, so the claim below is judged on them.
         SessionsGetAcceptanceTests.AssertCommands(commands, session, where);
-        Assert.AreSequenceEqual(new[] { (SignedInSessions.FirstCommit, status) },
+        Assert.AreSequenceEqual(status is null ? [] : new[] { (SignedInSessions.FirstCommit, status) },
             SessionsGetAcceptanceTests.Claims(session, where), where + " test claim of " + SignedInSessions.FirstCommit);
+        Assert.AreEqual(
+            status is null
+                ? "nami recognized no test run for 1 of 1 commits. That says nothing about the commits: tool_calls lists what ran."
+                : null,
+            SessionTools.Text(session, TestClaimsNote), where);
+        Assert.DoesNotContain("unverified", result.GetRawText(), where);
     }
 }
