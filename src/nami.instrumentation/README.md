@@ -46,7 +46,7 @@ Reference the package in every project you want checked. A referenced project th
 
 How it works:
 
-- Every project compiled with nami's analyzer keeps the compiler's error log in its intermediate folder, as `<project file>.nami.compiled.sarif` for the assembly there and `<project file>.nami.built.sarif` for the one in the output folder. The targets ask for the log (`ErrorLog`, SARIF 2.1) when the project names none.
+- Every project to which none of the cases above applies keeps the compiler's error log in its intermediate folder, as `<project file>.nami.compiled.sarif` for the assembly there and `<project file>.nami.built.sarif` for the one in the output folder. The targets ask for the log (`ErrorLog`, SARIF 2.1) when the project names none.
 - The application's build reads its own log and those of the projects it references, leaves out suppressed diagnostics, and passes the result to the application as runtime settings: under the JIT they land in `runtimeconfig.json`, and under NativeAOT they are compiled into the binary.
 - The export puts them on its resource, beside `telemetry.distro.name` (`Nami.Instrumentation`) and `telemetry.distro.version`:
   - `nami.build.diagnostic.count`: the total over the checked projects, `0` when there are none.
