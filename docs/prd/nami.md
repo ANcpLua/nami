@@ -210,7 +210,7 @@ freshness:
 | T12 | `traceparent` aus `_meta` wird extrahiert; der Tool-Span ist Kind des Agenten-Spans; fehlendes `_meta` → neuer Root, kein Fehler. | Parent-Beziehung; Root ohne Parent |
 | T13 | `since` ist halboffen `[start, now)` gegen die Wasserlinie; ein Record exakt bei `start` zählt, einer jenseits der Wasserlinie nie. | Randwerte |
 | T14 | `session_id` und `attributes` (`[{ key, value }]`, bis zu 32 Paare) filtern jedes Lese-Tool exakt und case-sensitiv per UND über Record- und Resource-Attribute (`changes_recent` über Resource-Beobachtungen; `sources_status` über Signale mit passenden Records; `traces_get` liefert den gesamten Trace, wenn mindestens ein Span passt, sonst `not_found`). Live-DuckDB-Pushdown und eingefrorener Snapshot sind byte-identisch. | Alle 6 Tools, Live vs. Snapshot, `Assert.AreEqual` |
-| T15 | Was nami nicht erkennt, ist kein Befund. `sessions_get` sagt über einen Commit nur dann etwas (`test_claims`: `passed` oder `failed`), wenn nami einen Testlauf auf denselben Arbeitsdateien erkannt hat, der vor Ablauf seiner Zeit endete, allein nach dessen Exit-Status; die übrigen Commits zählt ein Satz (`test_claims_note`). Welche Befehle zählen: [specs/agent-tools.md](../specs/agent-tools.md#test-claims). | Kein erkannter Testlauf → keine Aussage, ein Hinweis (`ClaimCheckAcceptanceTests`) |
+| T15 | Was nami nicht erkennt, ist kein Befund. `sessions_get` sagt über einen Commit nur dann etwas (`test_claims`: `passed` oder `failed`), wenn nami einen Testlauf desselben Agenten auf denselben Arbeitsdateien erkannt hat, im Vordergrund und vor Ablauf seiner Zeit beendet, allein nach dem Erfolg, den Claude Code für den Aufruf meldet; die übrigen Commits zählt ein Satz (`test_claims_note`). Welche Befehle zählen: [specs/agent-tools.md](../specs/agent-tools.md#test-claims). | Kein erkannter Testlauf → keine Aussage, ein Hinweis (`ClaimCheckAcceptanceTests`) |
 
 ## E2E-Harness
 
@@ -407,7 +407,7 @@ Die beobachtbare Zusage lautet: **Dieser veröffentlichte Stack beobachtet diese
 
 | Datum | Änderung |
 | --- | --- |
-| 2026-12-22 | T15 ergänzt: `sessions_get` nannte jeden Commit `unverified`, nach dem nicht das Testskript von nami selbst lief, also jeden Commit jedes anderen Projekts. Der Status entfällt; übliche Testbefehle werden erkannt. |
+| 2026-12-22 | T15 ergänzt: `sessions_get` nannte jeden Commit `unverified`, nach dem nicht eines der Skripte von nami selbst lief (`./eng/test.sh`, `./eng/build.sh Check` oder `Publish`), also jeden Commit jedes anderen Projekts. Der Status entfällt; übliche Testbefehle werden erkannt. |
 | 2026-12-22 | R10 um die gehostete Kopie ergänzt ([Entscheidung 0006](../decisions/0006-a-hosted-project-is-its-two-keys.md)): Wer den Leseschlüssel hat, löscht das Projekt mit allem darin. Überall sonst gilt R10 wie bisher. |
 | 2026-12-22 | T9 und T10 für das Claude Directory ergänzt: Fehler ohne `structuredContent` (MCP 2026-07-28: strukturierte Ergebnisse müssen zum `outputSchema` passen), `title` an jedem Tool. `max_bytes` endet bei 49.152 ([directory-submission.md](../directory-submission.md#result-size)). |
 | 2026-12-22 | R4, R5 und der Absatz über Development-Keys geändert: Der Ingest schreibt keinen Katalog der gesehenen Attributnamen mehr, weil ihn kein Tool las und er mit jedem neuen Namen wuchs, auf der Platte und im Speicher der Engine. Was aus einem Key geworden ist, leiten `traces_get` und `conventions_check` wie bisher beim Lesen ab. |

@@ -241,10 +241,10 @@ Alexander prefers a plain list of what works, what does not and what nobody has 
 - `sessions_get` says something about a commit only when nami recognized a test run for it (2026-12-22, goals 2 and 4,
   [specs/agent-tools.md](specs/agent-tools.md#test-claims)). Before, every commit of every project but nami read `unverified`, also after
   a green `dotnet test`. Now `test_claims` has `passed` or `failed` for a commit whose files a plain `dotnet test`, `cargo test`, `npm test`,
-  `bun test`, `pytest`, `python -m unittest` or `go test ./...` ran on, before or after the commit, by its exit status alone; the other
+  `bun test`, `pytest`, `python -m unittest` or `go test ./...` ran on, before or after the commit, by the success Claude Code reports alone; the other
   commits are counted once in `test_claims_note`. A run whose time was up does not count: Claude Code moves it to the background and
-  reports success, measured the same day. A client has to follow that read `verified`, `contradicted` or `unverified`, or
-  `session_id` in `evidence`. Not recognized, because their status is not that of the tests or not of all tests: a pipe into `tail`, `cd … &&`,
+  reports success, measured the same day. A client that read `verified`, `contradicted` or `unverified`, or
+  `session_id` in `evidence`, has to follow. Not recognized, because their status is not that of the tests or not of all tests: a pipe into `tail`, `cd … &&`,
   a filter, one project. Agents write those often, and then the answer says that it recognized nothing.
 
 - An answer says once what its rows share (2026-12-22, goal 1; policy 5B of the directory asks for it). `traces_get` lists each
