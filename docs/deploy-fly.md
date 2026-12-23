@@ -1,7 +1,7 @@
 # The hosted copy on Fly.io
 
 Status: prepared on 2026-12-23, not deployed. For whoever puts the [hosted mode](specs/hosted.md) online at `nami.otel.cc`, keeps it
-running or switches it off. [`fly.toml`](../fly.toml) is its whole configuration; the reasons and the steps are here. A copy of your own needs none
+running or switches it off. [`fly.toml`](../fly.toml) is its whole configuration, [`eng/scripts/fly.ts`](../eng/scripts/fly.ts) puts it online and deletes it again with one command each, and the reasons are here. A copy of your own needs none
 of this: [deploy-railway.md](deploy-railway.md), or any other container host.
 
 Agreed on 2026-12-23: at most 5 USD a month, for ten days at first.
@@ -37,11 +37,11 @@ that [Fly.io's documentation](https://docs.fly.io/about/pricing) names for 1 GB 
 
 | | 30 days | 31 days |
 | --- | --- | --- |
-| The machine, 512 MB | 4.263 USD | 4.406 USD |
+| The machine, 512 MB | 4.263 USD | 4.405 USD |
 | The volume, 3 GB for 0.15 USD each | 0.450 USD | 0.465 USD |
 | Answers at their limit, 100 MB a day for 0.02 USD a GB | 0.060 USD | 0.062 USD |
 | Addresses (shared IPv4, IPv6) and the certificate, one of the account's first ten | 0 | 0 |
-| **Sum at the limits** | **4.773 USD** | **4.933 USD** |
+| **Sum at the limits** | **4.773 USD** | **4.932 USD** |
 
 Ten days are about 1.60 USD. Traffic that comes in costs nothing.
 
@@ -56,66 +56,52 @@ When the 5 USD are used up the account moves on to the plan that bills what is u
 Three things are the account owner's:
 
 1. **The contract.** nami keeps other people's data at Fly.io, and the privacy page says that Fly.io works on the operator's behalf. Fly.io's data processing
-   agreement is signed by them already and becomes active when the customer signs it: [fly.io/documents](https://fly.io/documents).
-2. **The name and the address** that `/privacy` and `/support` show. They are secrets below and stand in no file of this repository.
+   agreement is signed by them already and becomes active when the customer signs it, at [fly.io/documents](https://fly.io/documents). The privacy page links [the page that says so](https://fly.io/compliance/).
+2. **The name and the address** that `/privacy` and `/support` show. They are Fly.io secrets and stand in no file of this repository.
 3. **`/privacy`**, read as the person who answers for it. nami fills in the settings, the company and the place; that nobody opens the store without
    need and the section about the law are the operator's word.
 
-## Steps
-
-From a checkout of `main`. `fly` is Fly.io's command line; `fly auth whoami` says whose account it uses. Each step says what it should show.
+## First on this machine
 
 ```bash
-fly config validate --strict                         # Configuration is valid
-
-fly apps create nami-otel --org personal
-fly secrets set --stage -a nami-otel NAMI_HOSTED_OPERATOR='<name>' NAMI_HOSTED_CONTACT='<email address>'
-
-# The newest commit of main that has an image: a change of docs alone builds none.
-token=$(curl -s 'https://ghcr.io/token?scope=repository:ancplua/nami:pull' | jq -r .token)
-for commit in $(git log -30 --format=%H origin/main); do
-  curl -sf -o /dev/null -H "Authorization: Bearer $token" -H 'Accept: application/vnd.oci.image.index.v1+json' \
-    "https://ghcr.io/v2/ancplua/nami/manifests/sha-${commit:0:12}" && break
-done
-fly deploy --ha=false --image "ghcr.io/ancplua/nami:sha-${commit:0:12}"
-
-fly status -a nami-otel                              # one machine, started, its check passing
-fly volumes list -a nami-otel --json                 # one volume: size_gb 3, region fra, auto_backup_enabled false
-fly ips list -a nami-otel                            # a shared IPv4 and an IPv6 address, no dedicated IPv4 (2 USD a month)
+./eng/build.sh Publish --Configuration Release      # nami and its engine for this machine, in artifacts/publish
+bun eng/scripts/fly.ts local                        # until Ctrl-C, at http://127.0.0.1:5290
 ```
 
-`--ha=false` matters on every deploy: without it Fly.io adds a spare machine with an empty volume of its own. Should `auto_backup_enabled` be `true`,
-`fly volumes update <id> --scheduled-snapshots=false -a nami-otel` switches it off.
+That is nami with what `fly.toml` says: the same ceilings for the store, the answers and the processor, the same heap, and told that it runs on Fly.io, so that it reads
+`Fly-Client-IP` and `/privacy` names Fly.io. Of the checks that end a deploy, those about nami itself run here too. Three things differ. The address is this machine's own, so
+Claude Code can connect and Claude on the web cannot. The store lies in `artifacts/fly-local`; delete the folder to begin anew. And a Mac cannot hold nami to 512 MB:
+that was measured on Linux ([the size](#the-size)).
 
-Then the name. In Cloudflare, zone `otel.cc`: a CNAME `nami` to `nami-otel.fly.dev`, **DNS only**. Behind Cloudflare's proxy Fly.io would see Cloudflare
-as the caller, and all visitors would share the few new projects and wrong keys that one person has.
+## Going live
 
 ```bash
-fly certs add nami.otel.cc -a nami-otel
-fly certs check nami.otel.cc -a nami-otel            # issued
+bun eng/scripts/fly.ts                              # what it will do and what it costs; changes nothing
+export NAMI_HOSTED_FILE=~/.config/nami/hosted       # two lines: NAMI_HOSTED_OPERATOR=<name>, NAMI_HOSTED_CONTACT=<email address>
+bun eng/scripts/fly.ts up --yes
 ```
 
-## How to see that it works
+[`fly.ts`](../eng/scripts/fly.ts) takes these steps in this order, with `fly`, Fly.io's command line, as whoever is signed in there. It asks first whatever could stop it, so
+that a stop leaves nothing half done. After a failure give the same command again: each step looks whether it is done already.
 
-```bash
-curl -fsS https://nami.otel.cc/health                                    # "status":"healthy"
-curl -fsS https://nami.otel.cc/privacy | grep -o 'Frankfurt in Germany'  # nami knows whose server it is on
-curl -fsS https://nami.otel.cc/.well-known/oauth-protected-resource/mcp  # "resource":"https://nami.otel.cc/mcp"
-curl -s -o /dev/null -w '%{http_code}\n' -X POST https://nami.otel.cc/mcp   # 401
-fly logs -a nami-otel --no-tail | tail -30                               # no error, no "Out of memory"
-```
+1. The app `nami-otel`.
+2. The volume, 3 GB in `fra`, without snapshots. If it is there and has them, they are switched off.
+3. The two secrets, over standard input. Neither is printed or stands in an argument.
+4. The deploy, with `--ha=false`: without it Fly.io adds a spare machine with an empty volume of its own. The image is the newest of `main`, or the
+   one `--image` names; one from before nami knew Fly.io is refused. A copy that runs already keeps its image unless one is named.
+5. The certificate for `nami.otel.cc`. For it the command prints the one DNS record it needs and waits up to 15 minutes until the address answers:
 
-**Two callers are two.** Ten wrong keys close the page to the one who typed them. From a network with IPv4 and IPv6 the same machine is two callers:
+   > In Cloudflare, zone `otel.cc`: a CNAME `nami` to `nami-otel.fly.dev`, **DNS only**
 
-```bash
-wrong() { curl "-$1" -s -o /dev/null -w '%{http_code} ' https://nami.otel.cc/project -H 'Origin: https://nami.otel.cc' --data 'answer=delete&key=wrong'; }
-for _ in 1 2 3 4 5 6 7 8 9 10 11; do wrong 4; done; wrong 6                # ten times 403, then 429; and 403 for the other address
-```
+   Behind Cloudflare's proxy Fly.io would see Cloudflare as the caller, and all visitors would share the few new projects and wrong keys that one person has. Make the record
+   once the app exists and not before: until then somebody else could take the name `nami-otel`.
+6. The checks, which `bun eng/scripts/fly.ts check` repeats at any time: nami answers, `/privacy` names Frankfurt, Claude is sent to sign in at this address, nobody reads without
+   it, one machine with its health check passing, one volume without snapshots, no address that costs money, and nami tells two visitors apart.
 
-A `429` at the end means that nami counts everybody as one: take the copy off the air, because five projects a day would then be all there are. The first
-address may type keys again after 15 minutes.
+For the last one the command types a wrong key twelve times, six over IPv4 and six over IPv6, by which one machine is two visitors. Ten close the page to one person for a
+quarter of an hour, so all twelve get `403` only if nami counts two. Were everybody one, five new projects a day would be all there are: then take the copy off the air.
 
-**Claude.** Add `https://nami.otel.cc/mcp` as a custom connector in Claude on the web, press "Try it with sample data" and ask the
+**Then Claude.** Add `https://nami.otel.cc/mcp` as a custom connector in Claude on the web, press "Try it with sample data" and ask the
 [three example questions](directory-submission.md#9-the-texts-for-the-connector-form); then the same in the desktop app and in Cowork. Create a project, send something to it, ask about it, delete it.
 
 **Leave it running for a day before the submission.** Until then `changes_recent` dates every release of the sample by the moment nami filled in the
@@ -123,35 +109,33 @@ days before its start. A new machine also begins with 5 saved seconds of process
 
 ## Updating and going back
 
-`fly deploy --ha=false --image …` with another image, forwards or back; `fly releases -a nami-otel --image` lists what ran. The machine stops, the new one takes the
-volume, and nami is away in between.
-
-**An image with another storage schema does not start on this volume**: nami does not rewrite a store and says "Use a new database". So compare
-before a deploy, with the commit that runs and the one to come:
-
 ```bash
-git diff --stat <running>..<next> -- src/nami.collector.storage/Generated internal/nami.collector.storage.generators src/nami.mcp/src/sign-in/store.ts
+bun eng/scripts/fly.ts up --yes --image sha-<first 12 characters of a commit of main>
 ```
 
-No output: go ahead. Otherwise read whether a table changed. If one did, the choice is to stay, or to begin again with an empty volume, which ends every project there is.
+Forwards or back; `fly releases -a nami-otel --image` lists what ran. The machine stops, the new one takes the volume, and nami is away in between.
+
+**An image with other tables does not start on this volume**: nami does not rewrite a store, and says so in its log. The command therefore stops when the files that make the tables
+differ between the image that runs and the one to come. Read the difference. If no table changed, add `--store-checked`. If one did, the choice is to stay, or to begin again
+with an empty volume (`down`, then `up`), which ends every project there is.
 
 ## Switching it off
 
 **For good, so that it costs nothing any more:**
 
 ```bash
-fly apps destroy nami-otel
+bun eng/scripts/fly.ts down --yes
 ```
 
-That deletes the machine, the volume, any snapshots, the addresses, the certificate and the secrets, and Fly.io bills none of them from then on
-([Delete an app](https://docs.fly.io/apps/delete)); the days until then are on the next invoice. Afterwards remove the CNAME `nami` in Cloudflare. If the directory lists nami, or a submission is
+That is `fly apps destroy`: the machine, the volume, any snapshots, the addresses, the certificate and the secrets go, and Fly.io bills none of them from then on
+([Delete an app](https://docs.fly.io/apps/delete)); the days until then are on the next invoice. Afterwards remove the DNS record. If the directory lists nami, or a submission is
 under way, withdraw that first: its **Connect** would lead nowhere.
 
 What is lost: every project with its telemetry and its two keys, and every connection of Claude to one. Nobody can bring them back, there is no
-backup. Whoever sends to nami gets an error, and Claude no longer reaches the connector. Nothing in this repository is lost; a new copy starts with these steps.
+backup. Whoever sends to nami gets an error, and Claude no longer reaches the connector. Nothing in this repository is lost; `up` starts a new copy.
 
-**For a while:** `fly machine stop <id> -a nami-otel`, and `fly machine start <id> -a nami-otel` later. Projects stay, because their days count only while nami runs. It still
-costs the volume's 0.45 USD a month and 0.15 USD for each GB of the image.
+**For a while:** `fly machine stop <id> -a nami-otel`, and `fly machine start <id> -a nami-otel` later; `fly machine list -a nami-otel` has the id. Projects stay, because their days count only
+while nami runs. It still costs the volume's 0.45 USD a month and 0.15 USD for each GB of the image.
 
 ## The size
 
@@ -196,6 +180,7 @@ changes both.
 | When the proxy itself fails, that shows in the app's log. Said by one of the staff in 2021 | [Forum](https://community.fly.io/t/seeing-requests-to-the-fly-proxy-in-the-logs/2318/2) |
 | An app's log is what it prints, kept for 7 days | [Logging overview](https://docs.fly.io/monitoring/logging-overview), [Search logs](https://docs.fly.io/monitoring/search-logs) |
 | Fly.io acts as a processor for the data in an app, and the customer is the controller. It is certified under the EU-U.S. Data Privacy Framework | [Privacy statement](https://fly.io/legal/privacy-policy/) of 24 October 2026 |
+| The company is Fly.io, Inc., under the law of California and the US Federal Trade Commission | [Terms](https://fly.io/legal/terms-of-service/), [Data Privacy Framework](https://fly.io/legal/data-privacy-framework/) |
 | The data processing agreement is signed by Fly.io and becomes active when the customer signs it | [Compliance](https://fly.io/compliance/) |
 | The companies that work for Fly.io, with new ones named 30 days ahead | [Sub-processors](https://fly.io/legal/sub-processors/) |
 | Volumes are encrypted at rest and lie on one server; `shared-cpu-1x` moves at most 16 MiB a second | [Volumes](https://docs.fly.io/volumes/overview) |

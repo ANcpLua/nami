@@ -444,7 +444,7 @@ asked on which Kubernetes node and in which version the process ran that recorde
 
 ## 8. nami against the forms
 
-State of 22 December 2026.
+State of 22 December 2026; what changed later has its date.
 
 ### Which form fits which way of running nami
 
@@ -676,7 +676,7 @@ Still open:
 ## 11. What only Alexander can do
 
 - Pay for the host: on 23 December 2026 Alexander agreed to Fly.io, at most 5 USD a month, for ten days at first ([deploy-fly.md](deploy-fly.md#what-it-costs)).
-- Sign Fly.io's data processing agreement, which the privacy page links ([deploy-fly.md](deploy-fly.md#before-the-first-deploy)).
+- Sign Fly.io's data processing agreement, on which the privacy page rests ([deploy-fly.md](deploy-fly.md#before-the-first-deploy)).
 - Read `/privacy` and stand behind it, the section "Your rights" above all, and give the contact address.
 - Approve the texts of section 9.
 - Read the Software Directory Terms and Policy, tick the acknowledgements and press Submit for review.

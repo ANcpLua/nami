@@ -43,7 +43,7 @@ interface HostText {
 
 /**
  * Each sentence about a company comes from a page of its own: Railway's are in docs/specs/hosted.md, Fly.io's in
- * docs/deploy-fly.md, "What its pages say", with the day they were read.
+ * docs/deploy-fly.md, "What Fly.io's pages say", with the day they were read.
  */
 function hostText(site: Site): HostText {
   const who = escaped(site.operator), region = site.platform?.region;

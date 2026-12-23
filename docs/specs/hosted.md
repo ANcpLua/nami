@@ -28,8 +28,8 @@ address, no payment.
 nami starts in this mode only with `NAMI_SIGN_IN=on`, `NAMI_OTLP_AUTH_MODE=ApiKey`, a retention above 0 days,
 `NAMI_HOSTED_OPERATOR`, the name of who runs the copy, and `NAMI_HOSTED_CONTACT`, their email address. The privacy page
 names both, and the consent page links it before anybody creates anything. The page is part of nami, so that what it says and
-what nami does change together: its numbers are the settings of the copy, and on Railway and Fly.io it names
-the company and the place of the server (`platform.ts`); on any other host it asks the reader to write to the operator. Its last section is about the law, is written for an operator in the EU and names Austria's authority as the
+what nami does change together: its numbers are the settings of the copy, and on Railway and Fly.io, which tell
+what they run where it runs, it names the company and the place of the server (`platform.ts`); on any other host it asks the reader to write to the operator. Its last section is about the law, is written for an operator in the EU and names Austria's authority as the
 example; no code bears it out, and an operator elsewhere has to change it ([deploy-railway.md](../deploy-railway.md#a-copy-for-strangers)). `NAMI_OTLP_PROJECT_KEYS` may be empty; a project named there is the operator's own and has no monthly limit.
 With the mode off none of this exists, and a copy that somebody runs for themselves is as it was.
 

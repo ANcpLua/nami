@@ -276,7 +276,7 @@ Alexander prefers a plain list of what works, what does not and what nobody has 
 
 - One visitor who asks the sample without end keeps it closed for the others most of the time; there is no limit for a single visitor
   ([specs/hosted.md](specs/hosted.md#what-a-stranger-can-still-do)).
-- The sign-in has not been tried from Claude on the web or in the desktop app, nor on Railway or Fly.io: both need a copy at a public
+- The sign-in has not been tried from Claude on the web or in the desktop app, nor on Railway or Fly.io: all of these need a copy at a public
   HTTPS address ([deploy-fly.md](deploy-fly.md) prepares one), which is the next item of [checklist.md](checklist.md#5-agent-distribution--claude-connector). nami has no
   list of its sign-ins; replacing a project's read key stops all that were made with it.
 - The listing itself: no public address at which the hosted mode runs ([deploy-fly.md](deploy-fly.md) has the steps), no contact address, Alexander's word on the privacy page, and
