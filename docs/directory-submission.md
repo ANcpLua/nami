@@ -474,7 +474,7 @@ If a plugin bundle is submitted from nami's repository: the plugin path names it
 | Categories | Development tools; Data & Analytics (section 9). | Alexander approves |
 | Author, Company name, Company website | Alexander Nachtmann, `https://otel.cc`, as in the request for Verified (decided 22 December 2026). There is no company. | fact |
 | Icon | Ready: `nami-mcp` serves nami's icon as `/favicon.ico` (16, 32 and 48 pixels) and `/favicon.svg`, and its pages name both. Leave the field empty. What the portal shows is seen only once the address exists. | agents |
-| Documentation | Written: `/docs` of the hosted copy says what nami is, how to start, its limits, and what an administrator asks. | agents |
+| Documentation | Written: `/docs` of the hosted copy (until 23 December 2026 `/`) says what nami is, how to start, its limits, and what an administrator asks. | agents |
 | Support | Written: `/support` leads to the GitHub issues and shows the contact. The address is the setting `NAMI_HOSTED_CONTACT`; nami does not start in hosted mode while it is no email address, so the placeholder CONTACT_EMAIL cannot go live. | Alexander gives the address |
 | Privacy policy | Drafted: `/privacy`, from the list in [specs/hosted.md](specs/hosted.md#what-nami-keeps-about-a-person). "Missing or incomplete privacy policies result in immediate rejection" (Submit a connector, said there of local connectors). | agents draft, Alexander stands behind it |
 | Use cases | Written and tried: three, each with a prompt that the sample project answers (section 9). | agents |
@@ -551,10 +551,10 @@ Written on 22 December 2026 for the hosted copy at `https://nami.otel.cc`; the o
 | Read/write capabilities | Read only |
 | Company name, Company website | Alexander Nachtmann, `https://otel.cc` |
 
-**One-liner** (140 of 200 characters)
+**One-liner** (143 of 200 characters)
 
 ```text
-nami is your app’s diary. Claude can read it: what your app did, how long it took and what went wrong, from the OpenTelemetry data it sends.
+nami is your app’s diary. Ask Claude to open it: what your app did, how long it took and what went wrong, from the OpenTelemetry data it sends.
 ```
 
 **Description** (1,616 of 2,000 characters)

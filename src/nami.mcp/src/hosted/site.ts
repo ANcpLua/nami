@@ -96,11 +96,11 @@ const wave = (top: number, swing: number) => `<path d="M0 ${top}q50-${swing} 100
 const sea = (name: string) => `<svg class="${name}" viewBox="0 0 800 200" preserveAspectRatio="none" aria-hidden="true">${wave(34, 34)}${wave(46, 26)}</svg>`;
 
 /**
- * For somebody who has never heard of nami: its icon, one sentence and one button. The sentence says what nami is, in the picture
- * that /docs begins with, and it holds on a day when nothing broke. Everything else is on /docs.
+ * For somebody who has never heard of nami: its icon, two short sentences and one button. The first says what nami is, in the picture
+ * that /docs begins with, and it holds on a day when nothing broke; the second says what to do. Everything else is on /docs.
  */
 function start({ origin }: Site): Response {
-  return html(200, "nami is your app’s diary.\nClaude can read it.", `
+  return html(200, "nami is your app’s diary.\nAsk Claude to open it.", `
 <div class="dive"><svg class="fin" viewBox="0 0 28 20" aria-hidden="true"><path d="M27 20C21 9 14 3 5 0c4 7 4 13-2 20z"/></svg>
 <svg class="drops" aria-hidden="true"><circle cx="18%" cy="45%" r="4"/><circle cx="38%" cy="42%" r="6"/><circle cx="55%" cy="46%" r="3"/><circle cx="70%" cy="42%" r="5"/><circle cx="86%" cy="46%" r="4"/></svg>
 <a class="button go" href="${escaped(addToClaude(`${origin}/mcp`))}" rel="noreferrer">Add to Claude${sea("water")}</a></div>${sea("tide")}`,

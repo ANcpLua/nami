@@ -239,7 +239,7 @@ Alexander prefers a plain list of what works, what does not and what nobody has 
   against it. No answer says yet that nami was off in its window. Proved by `HostedTests` against the published native binary and by a session of Claude Code
   `2.1.354`; an independent reader attacked it. Off by default, and deployed nowhere yet.
 - What a stranger, an administrator and a reviewer read and try is part of the hosted mode (2026-12-22, goal 1): a start page
-  (since 2026-12-23 one sentence and one button; the documentation is on `/docs`), a privacy page written from the list of what nami
+  (since 2026-12-23 two short sentences and one button; the documentation is on `/docs`), a privacy page written from the list of what nami
   keeps, with the settings of the copy in it, a support page and the icon. "Try it with sample data" on the consent page opens a made-up web shop that nami fills by itself every 15 minutes, so a reviewer needs no key
   and no account ([specs/hosted.md](specs/hosted.md#the-sample-project)). The texts for the directory's form, and what `claude -p` answered to
   its three prompts: [directory-submission.md](directory-submission.md#9-the-texts-for-the-connector-form).
