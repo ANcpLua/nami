@@ -90,6 +90,23 @@ public class HostedRulesTests(TestContext context)
     }
 
     [TestMethod]
+    public void Stream_IsOneRecordAMonth_AndLaterCountsOnlyByWhatItGrows()
+    {
+        var month = s_now.MonthUnixNano;
+        var held = new StreamSize(month + 10, 100, 20);
+        Assert.AreEqual(new StreamCharge(true, 1, 120), HostedRules.Stream(null, held, s_now), "A new stream counts whole.");
+        Assert.AreEqual(new StreamCharge(true, 0, 0), HostedRules.Stream(held, new StreamSize(month + 11, 90, 19), s_now), "The next value takes its place and costs nothing.");
+        Assert.AreEqual(new StreamCharge(true, 0, 7), HostedRules.Stream(held, new StreamSize(month + 11, 105, 22), s_now), "What grows counts, the row and the value each for itself.");
+        Assert.AreEqual(new StreamCharge(true, 0, 5), HostedRules.Stream(held, new StreamSize(month + 11, 105, 1), s_now), "A shorter value pays for no longer row: nami keeps the longest description.");
+        Assert.AreEqual(new StreamCharge(false, 0, 0), HostedRules.Stream(held, held with { ValueBytes = 9_000 }, s_now), "A second value of the same time is not stored.");
+        Assert.AreEqual(new StreamCharge(false, 0, 5), HostedRules.Stream(held, new StreamSize(month + 9, 105, 9_000), s_now), "Neither is one that comes late, but its row is.");
+
+        Assert.AreEqual(new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero) - DateTimeOffset.UnixEpoch, TimeSpan.FromTicks((long)(month / 100)));
+        Assert.AreEqual(new StreamCharge(true, 0, 0), HostedRules.Stream(held with { TimeUnixNano = month }, held, s_now));
+        Assert.AreEqual(new StreamCharge(true, 1, 120), HostedRules.Stream(held with { TimeUnixNano = month - 1 }, held, s_now), "What nami holds is from last month: the stream counts again.");
+    }
+
+    [TestMethod]
     public void Write_OfTheOperatorsOwnProject_IsRefusedOnlyByAFullStore()
     {
         Assert.IsNull(Write(null, 1_000, s_now));

@@ -1,9 +1,11 @@
 using System.Text.Json;
 using DuckDB.NET.Data;
 using Microsoft.Extensions.Time.Testing;
+using Nami.Collector.Ingestion;
 using Nami.Collector.Storage;
 using Nami.Tests.Infrastructure;
 using Nami.Tools;
+using OpenTelemetry.Proto.Collector.Metrics.V1;
 
 namespace Nami.IntegrationTests;
 
@@ -62,6 +64,28 @@ public sealed class HostedProjectsTests(TestContext context)
             ProjectId = project, LogId = $"{service}-{id}-{index}-{_clock.GetUtcNow().Ticks}", SeverityNumber = 9, Body = body, ServiceName = service,
             TimeUnixNano = Nanos(), ReceivedTimeUnixNano = Nanos(), ResourceJson = $$"""{"service.name":"{{service}}"}"""
         })], context.CancellationToken);
+
+    /// <summary>One export of metrics as a program sends it: a gauge for each name, each with these values. A trace makes an exemplar of the first.</summary>
+    private async Task SendMetricsAsync(DuckDbStore store, string project, string[] names, (ulong At, int Value)[] values, string description = "", string? trace = null)
+    {
+        var points = values.Select((value, index) =>
+        {
+            var exemplars = trace is null || index > 0 ? "" : $$""","exemplars":[{"timeUnixNano":"{{value.At}}","asInt":"1","traceId":"{{trace}}","spanId":"{{trace[..16]}}"}]""";
+            return $$"""{"timeUnixNano":"{{value.At}}","asInt":"{{value.Value}}"{{exemplars}} }""";
+        });
+        var metrics = names.Select(name => $$"""{"name":"{{name}}","description":"{{description}}","gauge":{"dataPoints":[{{string.Join(',', points)}}]} }""");
+        var request = ExportMetricsServiceRequest.Parser.ParseJson(TestData.ProtobufJson(
+            $$"""{"resourceMetrics":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"quiet"} }]},"scopeMetrics":[{"scope":{"name":"Quiet.Runtime"},"metrics":[{{string.Join(',', metrics)}}]}]}]}"""));
+        var rows = MetricStorageMapper.ToStorageRows(OtlpConverter.ConvertMetrics(request, _clock, null), project);
+        await store.InsertMetricsAsync(rows.Series, rows.Observations, context.CancellationToken);
+    }
+
+    /// <summary>The values nami holds of a gauge of <see cref="SendMetricsAsync" />, as their times.</summary>
+    private async Task<ulong[]> TimesOfAsync(DuckDbStore store, string project, string name)
+    {
+        var stream = Assert.ContainsSingle(row => row.MetricName == name, (await store.ReadSnapshotAsync(project, ct: context.CancellationToken)).Metrics);
+        return [.. (await store.ListMetricPointsAsync(project, name, stream.SeriesId, 100, context.CancellationToken)).Select(static row => row.TimeUnixNano)];
+    }
 
     private ulong Nanos() => (ulong)(_clock.GetUtcNow() - DateTimeOffset.UnixEpoch).Ticks * 100;
 
@@ -170,6 +194,132 @@ public sealed class HostedProjectsTests(TestContext context)
                 }], context.CancellationToken);
         });
         Assert.AreEqual(16, sent, "1,000,000 bytes hold sixteen records of 60 KB.");
+    }
+
+    [TestMethod]
+    [Timeout(120000, CooperativeCancellation = true)]
+    public async Task Metrics_OfAQuietService_AreOneRecordForEachStreamAMonth_AndLeaveRoomForItsErrors()
+    {
+        // What an idle service of .NET sends: 48 streams, again and again. Until 2026-12-23 each value was a record, and a month was over after 14 hours.
+        var names = Enumerable.Range(0, 48).Select(static index => $"quiet.{index}").ToArray();
+        string id;
+        await using (var store = Open(new HostedOptions { Mode = "on", ProjectRecords = 100 }))
+        {
+            var project = await CreateAsync(store, "a");
+            id = project.Id;
+            await SendMetricsAsync(store, id, names, [(Nanos(), 1000)]);
+            var first = project.Row;
+            Assert.AreEqual(48, first.MonthRecords);
+            for (var sent = 0; sent < 72; sent++)
+            {
+                _clock.Advance(TimeSpan.FromMinutes(20));
+                await SendMetricsAsync(store, id, names, [(Nanos(), 1001 + sent)]);
+            }
+
+            Assert.AreEqual((48L, first.MonthBytes), (project.Row.MonthRecords, project.Row.MonthBytes), "A day of it costs what the first minute did.");
+            Assert.AreSequenceEqual(new[] { Nanos() }, await TimesOfAsync(store, id, "quiet.7"), "The newest value is there, and no other.");
+            await SendAsync(store, id, 52);
+            Assert.IsNotNull(await store.RefuseExportAsync(project), "Now the month is full.");
+
+            _clock.SetUtcNow(new DateTimeOffset(2027, 1, 1, 0, 1, 0, TimeSpan.Zero));
+            await SendMetricsAsync(store, id, names, [(Nanos(), 1000)]);
+            _clock.Advance(TimeSpan.FromMinutes(1));
+            await SendMetricsAsync(store, id, names, [(Nanos(), 1000)]);
+            Assert.AreEqual(48, project.Row.MonthRecords, "The same streams count once in each month.");
+        }
+
+        var rows = RowsOf(id);
+        Assert.AreEqual((48L, 48L, 48L), (rows["metric_series"], rows["metric_observations"], rows["metric_points"]));
+    }
+
+    [TestMethod]
+    [Timeout(60000, CooperativeCancellation = true)]
+    public async Task Metric_ThatComesLate_OrTwiceInOneExport_LeavesTheNewestValue_AndNothingOfTheOthers()
+    {
+        string id;
+        await using (var store = Open())
+        {
+            var project = await CreateAsync(store, "a");
+            id = project.Id;
+            var now = Nanos();
+            await SendMetricsAsync(store, id, ["m"], [(now, 1)], trace: "0af7651916cd43dd8448eb211c80319c");
+            await SendMetricsAsync(store, id, ["m"], [(now - 5, 2)]);
+            Assert.AreSequenceEqual(new[] { now }, await TimesOfAsync(store, id, "m"), "What comes late does not replace a newer value.");
+            await SendMetricsAsync(store, id, ["m"], [(now + 9, 3), (now + 7, 4)]);
+            Assert.AreSequenceEqual(new[] { now + 9 }, await TimesOfAsync(store, id, "m"));
+            Assert.AreEqual(1, project.Row.MonthRecords);
+        }
+
+        var rows = RowsOf(id);
+        Assert.AreEqual((1L, 1L), (rows["metric_observations"], rows["metric_points"]));
+        Assert.IsFalse(rows.ContainsKey("metric_exemplars"), "The exemplar went with its value.");
+    }
+
+    [TestMethod]
+    [Timeout(60000, CooperativeCancellation = true)]
+    public async Task Metric_ThatBeginsSmallAndGrows_CountsByWhatItGrows()
+    {
+        await using var store = Open(new HostedOptions { Mode = "on", ProjectMegabytes = 1 });
+        var project = await CreateAsync(store, "a");
+        var names = Enumerable.Range(0, 40).Select(static index => $"m{index}").ToArray();
+        await SendMetricsAsync(store, project.Id, names, [(Nanos(), 1)]);
+        var grown = 0;
+        await Assert.ThrowsExactlyAsync<ProjectLimitException>(async () =>
+        {
+            for (; grown < names.Length; grown++)
+            {
+                _clock.Advance(TimeSpan.FromMinutes(1));
+                await SendMetricsAsync(store, project.Id, [names[grown]], [(Nanos(), 1)], new string('x', 60_000));
+            }
+        });
+        Assert.AreEqual(16, grown, "1,000,000 bytes hold sixteen streams of 60 KB, also when they began with a few hundred.");
+        Assert.AreEqual(40, project.Row.MonthRecords);
+    }
+
+    [TestMethod]
+    [Timeout(60000, CooperativeCancellation = true)]
+    public async Task Metrics_OfAHostedProject_AnswerLikeThoseOfTheOperator_WhichKeepEveryValue()
+    {
+        string id;
+        await using (var store = Open())
+        {
+            id = (await CreateAsync(store, "a")).Id;
+            for (var sent = 0; sent < 5; sent++)
+            {
+                foreach (var project in (string[])[id, "own"]) await SendMetricsAsync(store, project, ["process.cpu.time", "http.server.duration"], [(Nanos(), sent)], "What it is");
+                _clock.Advance(TimeSpan.FromHours(5));
+            }
+
+            foreach (var (tool, input) in ((string, string)[])[("sources_status", "{}"), ("sources_status", """{"since":"-7h"}"""), ("sources_status", """{"since":"-1h"}"""),
+                         ("instrumentation_status", """{"service":"quiet","since":"-24h"}"""), ("conventions_check", """{"since":"-24h"}""")])
+                Assert.AreEqual(await AnswerAsync("own", tool, input), await AnswerAsync(id, tool, input), tool + " " + input);
+
+            async Task<string> AnswerAsync(string project, string tool, string input)
+            {
+                using var call = JsonDocument.Parse(input);
+                var answer = await new NamiToolService(store).InvokeAsync(tool, call.RootElement, project, context.CancellationToken);
+                Assert.IsFalse(answer.IsError, answer.Content.GetRawText());
+                // The one thing that is each answer's own.
+                return answer.Content.GetRawText().Replace(answer.Content.GetProperty("snapshot_id").GetString()!, "", StringComparison.Ordinal);
+            }
+        }
+
+        Assert.AreEqual(10, RowsOf("own")["metric_observations"]);
+        Assert.AreEqual(2, RowsOf(id)["metric_observations"]);
+    }
+
+    [TestMethod]
+    [Timeout(60000, CooperativeCancellation = true)]
+    public async Task Retention_TakesAMetricStream_OnceItsOneValueIsTooOld()
+    {
+        await using var store = Open();
+        var id = (await CreateAsync(store, "a")).Id;
+        await SendMetricsAsync(store, id, ["silent", "sending"], [(Nanos(), 1)]);
+        _clock.Advance(TimeSpan.FromDays(15));
+        await SendMetricsAsync(store, id, ["sending"], [(Nanos(), 2)]);
+        Assert.AreSequenceEqual(new[] { Nanos() }, await TimesOfAsync(store, id, "sending"), "The older value went when the newer one came.");
+        await store.DeleteExpiredAsync(Nanos() - 14UL * 86_400 * 1_000_000_000, context.CancellationToken);
+        Assert.AreEqual("sending", Assert.ContainsSingle((await store.ReadSnapshotAsync(id, ct: context.CancellationToken)).Metrics).MetricName);
     }
 
     [TestMethod]

@@ -40,26 +40,28 @@ internal sealed partial class DuckDbStore
         if (observations.Count is 0)
             return;
 
-        // Every data point is a record; the series it belongs to is counted with its bytes.
-        var catalog = Weigh(series, MetricSeriesRow.StoredBytes, static row => (row.ProjectId, row.ServiceName));
-        var weight = Weigh(observations, MetricObservationRow.StoredBytes, static row => (row.ProjectId, null), catalog.Bytes)
-            with
-        { Services = catalog.Services };
+        // A project of the operator keeps every value; a hosted one the newest of each stream (HostedRules.Stream).
+        var newestOnly = Projects?.Find(observations[0].ProjectId) is not null;
+        var weight = Weigh(series, MetricSeriesRow.StoredBytes, static row => (row.ProjectId, row.ServiceName));
         await ExecuteWriteAsync(async (con, token) =>
         {
             await using var tx = await con.BeginTransactionAsync(token).ConfigureAwait(false);
             using var rollbackUninterrupted = WriterInterrupt.EndBeforeTheTransactionDoes();
-            var charge = Charge(con, tx, weight);
+            var news = newestOnly ? NewestOfEachStream(con, tx, series, observations) : null;
+            var values = news?.Values ?? observations;
+            var charge = Charge(con, tx, news is null ? weight : weight with { Records = news.Records, Bytes = news.Bytes });
             var version = BeginWrite();
             // Series first: a point is only reachable through its series row, so writing the
             // point first would expose an unjoinable sample to a concurrent reader.
             var kept = InsertRowsStaged(con, tx, series, s_metricSeriesStage, token, version: version);
-            InsertRowsStaged(con, tx, observations, s_metricObservationStage, token);
             // An export's first observation of a timestamp is the one that arrived first.
-            var arriving = new Dictionary<MetricObservationKey, MetricObservationRow>(observations.Count);
-            foreach (var row in observations)
+            var arriving = new Dictionary<MetricObservationKey, MetricObservationRow>(values.Count);
+            foreach (var row in values)
                 arriving.TryAdd(new MetricObservationKey(row.ProjectId, row.SeriesId, row.TimeUnixNano), row);
-            RefreshMetricProjections(con, tx, [.. arriving.Keys], arriving, token);
+            List<MetricObservationKey> changed = [.. arriving.Keys];
+            if (news is { Replaced.Count: > 0 }) changed.AddRange(DeleteValues(con, tx, series[0].ProjectId, news.Replaced));
+            InsertRowsStaged(con, tx, values, s_metricObservationStage, token);
+            RefreshMetricProjections(con, tx, changed, arriving, token);
 
             RecordIngestion(con, tx, "metrics", version.Sequence,
                 series.Select(static row => new ArrivingResource(row.ProjectId, row.ServiceName, row.ResourceJson)), token);
@@ -67,6 +69,94 @@ internal sealed partial class DuckDbStore
             CommitWrite(version, kept);
             CommitCharge(charge);
         }, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>What an export of a hosted project changes: the values to store, the streams that lose the one they have, and what counts.</summary>
+    private sealed record StreamNews(List<MetricObservationRow> Values, List<string> Replaced, long Records, long Bytes);
+
+    /// <summary>The streams a parameter names, as a list in JSON.</summary>
+    private const string NamedStreams = "series_id IN (SELECT unnest(from_json($2, '[\"VARCHAR\"]')))";
+
+    /// <summary>
+    ///     The newest value of each stream of an export, where it is newer than the one nami holds, and what the export counts.
+    ///     Of two values with one time the first stands.
+    /// </summary>
+    private StreamNews NewestOfEachStream(DuckDBConnection connection, DbTransaction transaction,
+        IReadOnlyList<MetricSeriesRow> series, IReadOnlyList<MetricObservationRow> observations)
+    {
+        var newest = new Dictionary<string, MetricObservationRow>(series.Count, StringComparer.Ordinal);
+        foreach (var row in observations)
+        {
+            if (!newest.TryGetValue(row.SeriesId, out var other) || row.TimeUnixNano > other.TimeUnixNano)
+                newest[row.SeriesId] = row;
+        }
+
+        var held = ReadStreams(connection, transaction, observations[0].ProjectId, [.. newest.Keys]);
+        var now = Projects!.Now;
+        List<MetricObservationRow> values = [];
+        List<string> replaced = [];
+        long records = 0, bytes = 0;
+        foreach (var row in series)
+        {
+            if (!newest.TryGetValue(row.SeriesId, out var value)) continue;
+            StreamSize? before = held.TryGetValue(row.SeriesId, out var found) ? found : null;
+            var counts = HostedRules.Stream(before, new StreamSize(value.TimeUnixNano,
+                MetricSeriesRow.StoredBytes(row), MetricObservationRow.StoredBytes(value)), now);
+            records += counts.Records;
+            bytes += counts.Bytes;
+            if (!counts.Stores) continue;
+            values.Add(value);
+            if (before is not null) replaced.Add(row.SeriesId);
+        }
+
+        return new StreamNews(values, replaced, records, bytes);
+    }
+
+    /// <summary>What nami holds of these streams, by their ID; a stream it does not know is not in it.</summary>
+    private static Dictionary<string, StreamSize> ReadStreams(DuckDBConnection connection, DbTransaction transaction,
+        string projectId, IReadOnlyList<string> streams)
+    {
+        var held = new Dictionary<string, StreamSize>(StringComparer.Ordinal);
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        AddParameters(command, projectId, JsonSerializer.Serialize(streams, StorageJsonSerializerContext.Default.IReadOnlyListString));
+        command.CommandText = "SELECT " + MetricSeriesRow.SelectColumnList + " FROM metric_series WHERE project_id = $1 AND " + NamedStreams;
+        using (var reader = command.ExecuteReader())
+        {
+            while (reader.Read())
+            {
+                var row = MetricSeriesRow.MapFromReader(reader);
+                held[row.SeriesId] = new StreamSize(0, MetricSeriesRow.StoredBytes(row), 0);
+            }
+        }
+
+        command.CommandText = "SELECT " + MetricObservationRow.SelectColumnList + " FROM metric_observations WHERE project_id = $1 AND " + NamedStreams;
+        using (var reader = command.ExecuteReader())
+        {
+            while (reader.Read())
+            {
+                var row = MetricObservationRow.MapFromReader(reader);
+                if (held.TryGetValue(row.SeriesId, out var stream))
+                    held[row.SeriesId] = stream with { TimeUnixNano = row.TimeUnixNano, ValueBytes = MetricObservationRow.StoredBytes(row) };
+            }
+        }
+
+        return held;
+    }
+
+    /// <summary>Deletes the value of each of these streams and returns where they were, for the projections to follow.</summary>
+    private static List<MetricObservationKey> DeleteValues(DuckDBConnection connection, DbTransaction transaction,
+        string projectId, IReadOnlyList<string> streams)
+    {
+        var deleted = new List<MetricObservationKey>(streams.Count);
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "DELETE FROM metric_observations WHERE project_id = $1 AND " + NamedStreams + " RETURNING series_id, time_unix_nano";
+        AddParameters(command, projectId, JsonSerializer.Serialize(streams, StorageJsonSerializerContext.Default.IReadOnlyListString));
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+            deleted.Add(new MetricObservationKey(projectId, reader.GetString(0), DuckDbValueReader.Read<ulong>(reader, 1, 0)));
+        return deleted;
     }
 
     public Task<MetricRetentionResult> DeleteExpiredMetricsBatchAsync(

@@ -15,9 +15,19 @@ internal readonly record struct Moment(DateTimeOffset Utc, TimeSpan Running)
     /// <summary>The calendar month as one number; the next month is the next number.</summary>
     internal int Month => Utc.Year * 12 + Utc.Month;
 
+    /// <summary>When the calendar month began.</summary>
+    internal ulong MonthUnixNano => NamiTimeConversions.ToUnixNanoUnsigned(new DateTimeOffset(Utc.Year, Utc.Month, 1, 0, 0, 0, TimeSpan.Zero));
+
     /// <summary>The day of <see cref="Running" />, 24 hours each. The first is 1, because a row says 0 for never.</summary>
     internal int Day => Running.Days + 1;
 }
+
+/// <summary>A metric stream of a hosted project, as nami holds it or as an export brings it: its row and one value.</summary>
+/// <param name="TimeUnixNano">The time of the value.</param>
+internal readonly record struct StreamSize(ulong TimeUnixNano, long RowBytes, long ValueBytes);
+
+/// <summary>What an export counts for one metric stream, and whether its value takes the place of the one nami holds.</summary>
+internal readonly record struct StreamCharge(bool Stores, long Records, long Bytes);
 
 /// <summary>What is counted for one project of a hosted copy: its stored row, and what memory alone knows.</summary>
 /// <param name="Services">The services that sent telemetry.</param>

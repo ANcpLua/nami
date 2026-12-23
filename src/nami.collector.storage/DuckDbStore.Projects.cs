@@ -269,11 +269,10 @@ internal sealed partial class DuckDbStore
     }
 
     /// <summary>What a write weighs, counted on the caller's thread and on hosted copies alone.</summary>
-    private WriteWeight Weigh<T>(IReadOnlyList<T> rows, Func<T, long> bytes, Func<T, (string Project, string? Service)> of,
-        long moreBytes = 0)
+    private WriteWeight Weigh<T>(IReadOnlyList<T> rows, Func<T, long> bytes, Func<T, (string Project, string? Service)> of)
     {
         if (Projects is null || rows.Count is 0) return default;
-        var total = moreBytes;
+        long total = 0;
         var services = new HashSet<string>(StringComparer.Ordinal);
         foreach (var row in rows)
         {

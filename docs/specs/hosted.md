@@ -56,7 +56,7 @@ the engine over loopback. The page that shows the keys has the settings filled i
 Tried on 2026-12-22 with Claude Code 2.1.354 on macOS and a TLS front before a local copy: the block above, taken from
 the page and passed with `--settings`, brought one prompt with one shell command as 20 log records, and `sessions_search`
 listed the session with its model, tokens, cost and tool call. The same block in a project's own `.claude/settings.json`
-sent nothing. Metrics are left out on purpose: every data point is a record, and nami's session tools read the logs.
+sent nothing. Metrics are left out on purpose: nami's session tools read the logs.
 
 ## The sample project
 
@@ -89,8 +89,8 @@ A connection to any other project gets none of the first two.
 **It stays fresh by itself.** nami tells the story in pieces of 15 minutes, each once it is over, over the same way as every
 export, so nothing outside nami has to run. A new sample begins with the three days before it, and a copy that was off fills its
 gap up to three days back. Older telemetry goes after 14 days as everywhere. A day has 1,145 records, a month of 31 days with
-those first three 38,930, below the 40,000 a project may send; a copy with a lower
-`NAMI_HOSTED_PROJECT_RECORDS` has a sample that stops before the month ends. `changes_recent` dates a release by its arrival, so for
+those first three 38,930, below the 40,000 a project may send. nami counts fewer, because 48 of a day's are values of metrics ([limits](#limits)). A copy whose
+`NAMI_HOSTED_PROJECT_RECORDS` is lower than what it counts has a sample that stops before the month ends. `changes_recent` dates a release by its arrival, so for
 the first day, and after a copy was off, it names the moment nami filled the gap; the requests carry the right times.
 
 Nobody is shown a key of the project, so nobody can delete it or send to it; nami derives both from the secret of the
@@ -105,8 +105,8 @@ defaults come from [what was measured](#what-it-costs).
 
 | Limit | Default | Setting | What a sender or Claude is told |
 | --- | --- | --- | --- |
-| Records a project sends in a calendar month (UTC) | 40,000 | `NAMI_HOSTED_PROJECT_RECORDS` | `403`; gRPC `RESOURCE_EXHAUSTED` |
-| What a project's records hold in a month: their texts, each with its resource and scope, and 8 bytes for every other column; a metric's resource and scope once for each of its streams in an export | 100 MB | `NAMI_HOSTED_PROJECT_MB` | the same |
+| Records a project sends in a calendar month (UTC); a metric stream is one record a month (below) | 40,000 | `NAMI_HOSTED_PROJECT_RECORDS` | `403`; gRPC `RESOURCE_EXHAUSTED` |
+| What a project's records hold in a month: their texts, each with its resource and scope, and 8 bytes for every other column; a metric stream's row and value once a month, and after that what either grows by (below) | 100 MB | `NAMI_HOSTED_PROJECT_MB` | the same |
 | How long telemetry is kept | 14 days | `NAMI_RETENTION_DAYS` | gone from every answer |
 | Services of a project; characters of a `service.name` | 50; 200 | none | `403` |
 | Exports of a project | 1,200 at once, then 2 a second; an export counts one more for each 64 KiB it unpacks to | none | `429` with `Retry-After`; gRPC `UNAVAILABLE` |
@@ -121,6 +121,14 @@ defaults come from [what was measured](#what-it-costs).
 | The store of the copy | 4,000 MB in use, or less than 256 MiB free on the volume | `NAMI_HOSTED_STORE_MB` | `403`: the copy is full |
 | Processor time of the copy | 15 % of one core on average, an hour saved up | `NAMI_HOSTED_CPU_PERCENT` | `429`, `limit_reached` |
 | Tool answers of the copy in a day | 500 MB | `NAMI_HOSTED_ANSWER_MB_PER_DAY` | `limit_reached` |
+
+**Of each metric stream nami keeps the newest value.** No tool returns a value: what the tools say of metrics (which service sent them and when last, scopes, names, attribute
+keys) comes from the streams and from when something arrived. So a stream counts as one record, with the bytes of its row and its value, when nami holds nothing of it, or when the
+value it holds is from an earlier month. However many values follow, only what the row or the value grows by counts, because otherwise a stream could begin small and fill the
+store later. A value that comes late, or a second one of the same time, is not stored. A project in `NAMI_OTLP_PROJECT_KEYS` keeps every value.
+
+Until 2026-12-23 each value was stored and counted. An idle .NET service sent 48 metric points a minute (measured that day; OpenTelemetry for .NET exports them once a minute unless told otherwise), so its month was over
+after 13.9 hours, for its errors and traces as well.
 
 **The engine holds them.** It counts a write inside the write's own transaction, so a count is never behind what is
 stored, and an export that would pass a limit is refused whole. Over gRPC and over the engine's own OTLP port the limits
@@ -227,7 +235,7 @@ This is the whole list; the privacy page (`src/nami.mcp/src/hosted/site.ts`) is 
 
 | What | Why | Until |
 | --- | --- | --- |
-| **The telemetry a person's programs send**: log records, spans, metrics, and the resource that describes the sender, as sent. With Claude Code that includes an account id, an email address, the organization's id, session ids, models, tokens, cost and tool names, and prompts (`OTEL_LOG_USER_PROMPTS`) or commands and file names (`OTEL_LOG_TOOL_DETAILS`) if its user switched those on. Credentials nami recognizes are replaced before they are stored | To answer the person's questions through Claude | 14 days after the time it carries (`NAMI_RETENTION_DAYS`), a log record at the latest 14 days after it arrived; checked every hour. nami takes nothing that is dated more than 5 minutes ahead (`NAMI_INGEST_MAX_FUTURE_CLOCK_SKEW_SECONDS`), so with the defaults nothing stays longer than 14 days, 5 minutes and the hour. Or the project's deletion |
+| **The telemetry a person's programs send**: log records, spans, the newest value of each metric stream with what describes it, and the resource that describes the sender, as sent. With Claude Code that includes an account id, an email address, the organization's id, session ids, models, tokens, cost and tool names, and prompts (`OTEL_LOG_USER_PROMPTS`) or commands and file names (`OTEL_LOG_TOOL_DETAILS`) if its user switched those on. Credentials nami recognizes are replaced before they are stored | To answer the person's questions through Claude | 14 days after the time it carries (`NAMI_RETENTION_DAYS`), a log record at the latest 14 days after it arrived; checked every hour. nami takes nothing that is dated more than 5 minutes ahead (`NAMI_INGEST_MAX_FUTURE_CLOCK_SKEW_SECONDS`), so with the defaults nothing stays longer than 14 days, 5 minutes and the hour. Or the project's deletion |
 | The names of the services that sent, when each last did, and the last resource of each | To say what arrived and what did not | The project's deletion |
 | For each question, a note of when it was asked and which services had sent by then; not the question and not the answer | So that later pages answer from the same state | 30 minutes, then with the next question or the hourly round |
 | The project: an id made at random, the SHA-256 of its two keys, when it was created, by the date and in the time nami had been running, the days on which somebody last came with each key, counted in that time too, and records and bytes of the month | To open the project and to hold its limits | Its deletion: at once by its read key; by itself when nobody uses it any more ([when a project goes](#when-a-project-goes)), checked every hour; or by the operator at a start |
@@ -351,7 +359,7 @@ many calls of the same project run.
 - `SampleShopTests` tells forty days of the sample: its records below the month's limit, the whole story in any 24 hours, and every
   piece told once, also after nami refused it or was off.
 - `HostedRulesTests` holds each limit as the pure function it is in `HostedRules.cs`, without a store and without a clock: the last
-  tick of a month, which refusal comes first, when a gap begins and ends, that it names the limit that refused, that a later one leaves it known, the units of calls and exports, the rest after them,
+  tick of a month, which refusal comes first, what a metric stream counts, when a gap begins and ends, that it names the limit that refused, that a later one leaves it known, the units of calls and exports, the rest after them,
   the half of the copy that the sample leaves, when a project expires, one second before and
   at each deadline, also when the date is 33 days or eleven years ahead of nami's running time, or behind it,
   that the first one holds when a use and a deletion of a project fall into each other, when the store is full. `Allowance` and `Turns` are tested there too.
@@ -359,7 +367,7 @@ many calls of the same project run.
   hard stop, a date that jumps by 60 days in both directions, a store without a note of its time, a gap that a hard stop follows at once, two gaps
   days apart, one before and one after the clock was set back, a gap and a use that could not be written before a clean stop; the month, unused projects, a project that is refused every day for a month, a
   forgotten program for 90 days, a use while the round deletes another project, a use right before a stop, the writes of a day, a deletion that
-  a stop interrupted, one that fails while the round goes on, an export that waited during one, every table empty after a deletion, the month's bytes, the services, the ceiling of the store, the share of processor time.
+  a stop interrupted, one that fails while the round goes on, an export that waited during one, every table empty after a deletion, the month's bytes, a day of metrics from an idle service and its next month, a value that comes late, a stream that begins small and grows, one that retention takes, the tools' answers beside those of a project of the operator, the services, the ceiling of the store, the share of processor time.
 - Without a test of their own: the 10 seconds of a call, the 8 MiB of an export in this mode (the bound itself is tested in
   `StoredSizeBoundTests`), and the limit of the heap, which `hosted_cost.py` met five times without the engine ending.
 - `SignInClockTests` covers the 20 sign-ins of a project and that addresses are forgotten.
