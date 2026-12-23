@@ -18,6 +18,8 @@ swap_size_mb = 512
   NAMI_HOSTED_ANSWER_MB_PER_DAY = "100"
   NAMI_HOSTED_CPU_PERCENT = "6"
   DOTNET_GCHeapHardLimit = "0xA000000"
+  # Three quarters of that heap. nami would take it down to this by itself, and warn at every start.
+  NAMI_DB_MEMORY_LIMIT = "120MiB"
 
 [[mounts]]
   source = "nami_data"

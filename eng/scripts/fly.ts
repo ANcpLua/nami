@@ -212,7 +212,7 @@ async function down(world: World, yes: boolean): Promise<void> {
 /** The published pair of this checkout with what fly.toml says, as if on Fly.io. Only the memory of the machine cannot be held to its size here. */
 async function local(world: World): Promise<boolean> {
   const address = "http://127.0.0.1:5290", folder = join(ROOT, "artifacts/fly-local"), pair = join(ROOT, "artifacts/publish");
-  if (!existsSync(join(pair, "nami-mcp")) || !existsSync(join(pair, "nami"))) throw new Stop("Build nami first: ./eng/build.sh Publish --Configuration Release");
+  if (!existsSync(join(pair, "nami-mcp")) || !existsSync(join(pair, "nami"))) throw new Stop("Build nami first: ./eng/build.sh PublishNative --Configuration Release");
   if (await answers(world, address)) throw new Stop(`Something answers at ${address} already.`);
   mkdirSync(folder, { recursive: true });
   const known = people(world), { PATH, HOME, TMPDIR } = process.env;
