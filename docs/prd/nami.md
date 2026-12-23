@@ -178,7 +178,7 @@ Sechs Lese-Tools für Agenten, unabhängig von Zielanwendung und Agentenhost. Wi
 | `errors_recent` | Welche Fehler, gruppiert nach Dienst, Typ und Operation, mit `first_seen`, `count`, einem Beispiel-`trace_id`; dazu, wie viele Zeilen ab ERROR keine Exception tragen und darum fehlen | `service`, `since` | `triage` + `get_failure_context` |
 | `traces_get` | Dieser eine Trace, projiziert auf `fields` | `trace_id`, `fields?` | `get_trace` |
 | `traces_slowest` | Der langsame Tail, nicht der Durchschnitt | `service`, `operation?`, `since` | `list_traces` (sortiert) + `aggregate_telemetry` |
-| `logs_search` | Diese Logzeile, literal, oder alle ab einem Schweregrad | `query?`, `min_severity?`, `service`, `since` | `search_logs` |
+| `logs_search` | Diese Logzeile, literal in ihrem Text oder ihrer Exception, oder alle ab einem Schweregrad | `query?`, `min_severity?`, `service`, `since` | `search_logs` |
 | `changes_recent` | Was hat sich seit wann geändert | `service`, `since` | `list_releases` + `ci_log`, aus `vcs.*`, `cicd.*` und `deployment.*` der Resource |
 | `conventions_check` (seit 2026-12-16, [Entscheidung 0005](../decisions/0005-every-answer-says-how-old-its-conventions-are.md)) | Gilt dieser OpenTelemetry-Name noch, was ersetzt ihn, und wie alt ist diese Auskunft | `names?` | Katalog und Namensgeschichte der Registry, dazu die gesendeten Keys und Metriknamen |
 
@@ -196,7 +196,7 @@ freshness:
 
 | ID | Invariante | Assertion |
 | --- | --- | --- |
-| T1 | Stille ist ein Befund: `sources_status` ohne `last_seen` für ein Signal meldet `silent` mit Dauer, nie „keine Fehler". Wo noch gar nichts ankam, nennt es keinen Dienst und alle drei Signale in `unobserved_signals`. Aktive Traces und Logs sagen in `error_records`, wie viele ihrer Records von einem Fehler sprechen. | Kein Record eines Signals → `kind == "silent"`; nichts angekommen, saubere Spans mit Fehlern im Log und alles sauber lauten verschieden |
+| T1 | Stille ist ein Befund: `sources_status` ohne `last_seen` für ein Signal meldet `silent` mit Dauer, nie „keine Fehler". Wo noch gar nichts ankam, nennt es keinen Dienst und alle drei Signale in `unobserved_signals`. Aktive Traces und Logs sagen in `error_records`, wie viele ihrer Records im Fenster von einem Fehler sprechen, und nichts, wenn keiner es nach seiner eigenen Zeit berührt. | Kein Record eines Signals → `kind == "silent"`; nichts angekommen, saubere Spans mit Fehlern im Log und alles sauber lauten verschieden |
 | T2 | Idempotent pro Snapshot: derselbe Call auf derselben Snapshot-Kennung liefert dieselbe Antwort, byte-gleich. | Zwei Calls, `Assert.AreSequenceEqual` |
 | T3 | Stateless auf MCP-Ebene: Snapshots, Wasserlinien und Beobachtungen sind explizit referenzierter Anwendungszustand. Persistierte Snapshots bleiben nach Neustart der zuständigen Engine mit demselben Store lesbar; eine fremde Instanz ohne diesen Store darf keinen Erfolg vortäuschen. | Neustart zwischen zwei Calls → gleiche Antwort |
 | T4 | `max_bytes` gilt für `structuredContent`; 500.000 Spans im Fenster bleiben darunter, `truncated: true` und `next_cursor` setzen fort. | Byte-Länge ≤ `max_bytes` |
@@ -283,9 +283,9 @@ Namensschema `Subjekt_Bedingung_ErwartetesErgebnis`; die Überschrift nennt die 
 | `Ingest_DeprecatedKey_StoredUnderTheNameItWasSent` | R4 | Original gespeichert, kein Nachfolger geschrieben, `traces_get` nennt `deprecated` |
 | `Ingest_DevelopmentKey_AnsweredWithItsStability` | R5 | `gen_ai.usage.input_tokens` abfragbar, `stability == development` |
 | `Value_AStringOverTheCap_IsStoredAsExactlyTheCap_CutBetweenCharacters` | R6 | genau 262.144 Bytes, Schnitt zwischen Zeichen, für jeden Key |
-| `Exception_LogEventAndSpanEvent_GroupTogether` | R7 | Eine Exception auf Span und Log und eine zweite auf einem anderen Span: eine Gruppe, `count == 2` |
-| `ErrorsRecent_CountsEveryExceptionAProgramRecorded_Once` | R7 | Aufgezeichnete Telemetrie beider SDKs: jede Exception einmal |
-| `ErrorsRecent_AFailedSpan_StaysAnErrorWhateverWasLoggedInIt` | R7 | Status `error` und eine fremde Warnung im Span: zwei Gruppen, `ERROR` und `WARN` |
+| `Exception_LogEventAndSpanEvent_GroupTogether` | R7 | Eine Exception auf Span und Log und eine zweite auf einem anderen Span: eine Gruppe, `count == 2` (`ToolContractTests`) |
+| `ErrorsRecent_CountsEveryExceptionAProgramRecorded_Once` | R7 | Aufgezeichnete Telemetrie beider SDKs: jede Exception einmal (`RecordedExceptionsTests`) |
+| `ErrorsRecent_AFailedSpan_StaysAnErrorWhateverWasLoggedInIt` | R7 | Status `error` und eine fremde Warnung im Span: zwei Gruppen, `ERROR` und `WARN` (`RecordedExceptionsTests`) |
 | `Resource_MissingServiceName_CountedNotDropped` | R8 | Zeile vorhanden, Zähler +1 |
 | `Read_OtherProject_ReturnsNothing` | R9 | 0 Zeilen |
 | `Store_HasNoDeletePathOutsideRetention` | R10 | Statische Analyse der Store-API |

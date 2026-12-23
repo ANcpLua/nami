@@ -264,12 +264,12 @@ internal static partial class InstrumentationStatusTool
     // that reports builds) came from a build that left no report; one that does not is another exporter, an older
     // version of the package, or an application with its own OpenTelemetry setup (NAMI003).
     private static string BuildDiagnosticsUnavailableMessage(string service, BuildReportCandidate? report) =>
-        "For .NET applications using Nami.Instrumentation, the build reports NAMI001-NAMI005 on the resource " +
+        "For .NET applications using Nami.Instrumentation, the build reports NAMI001, NAMI002 and NAMI005 on the resource " +
         "(nami.build.diagnostic.count, nami.build.diagnostics), and the latest resource of " + service + " carries no such report: " +
         (report?.DistroName == "Nami.Instrumentation"
             ? $"it runs Nami.Instrumentation{(report.DistroVersion is { } version ? " " + version : "")}, but its build left no report (it ran without analyzers, its compiler error log could not be read, or it did not run the package's MSBuild targets)."
             : "it is not exported by Nami.Instrumentation, or by a version from before build reports (which names no telemetry.distro), or the application exports through its own OpenTelemetry setup (NAMI003).") +
-        " When the application is built with Nami.Instrumentation, the output of its dotnet build lists them.";
+        " When the application is built with Nami.Instrumentation, the output of its dotnet build lists every NAMI diagnostic.";
 
     /// <summary>One entry of <c>nami.build.diagnostics</c>, as the build prints a diagnostic.</summary>
     [GeneratedRegex(@"^(?:(?<location>.+?\(\d+,\d+\)): )?(?<level>warning|error|info) (?<id>NAMI\d+): (?<message>.*?)(?: \[(?<project>[^\[\]]+)\])?$", RegexOptions.Singleline | RegexOptions.CultureInvariant)]

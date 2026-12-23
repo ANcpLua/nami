@@ -351,7 +351,7 @@ keeps their OpenTelemetry names up to date:
 
 | Tool | Answers | Extra arguments |
 | --- | --- | --- |
-| `sources_status` | Is it sending at all? `last_seen` per signal (traces, metrics, logs); a signal with nothing received is `silent`, with `silent_for`. An active traces or logs signal says in `error_records` how many of its records in the window tell of an error, and nothing when none of them is stamped in the window. Without filters the list is empty only while nothing has arrived. | |
+| `sources_status` | Is it sending at all? `last_seen` per signal (traces, metrics, logs); a signal with nothing received is `silent`, with `silent_for`. An active traces or logs signal says in `error_records` how many of its records in the window tell of an error, and nothing when none of them touches the window by its own time. Without filters the list is empty only while nothing has arrived. | |
 | `errors_recent` | Errors grouped by `service`, type and operation, with `first_seen`, `last_seen`, `count`, `severity` (the highest of their log records, at least `ERROR` for what made a span fail), `source` (first of `log_event`, `span_event`, `span_status`) and optional `example_trace_id`; no stack traces. `error_logs_without_exception` counts the lines at ERROR or FATAL that are in no group. | |
 | `traces_get` | One trace, projected to `fields`: its spans, and once a page what they share: `resources`, `scopes`, the attributes on every span of a resource, and the attribute keys that are not stable in the conventions. | `trace_id` (required) |
 | `traces_slowest` | The slow tail, not the average: the slowest traces, optionally of one operation. | `operation`, `limit` (default 10, at most 100) |

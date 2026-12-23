@@ -148,7 +148,7 @@ public sealed class InstrumentationStatusTests(TestContext context)
         Assert.AreEqual("build_diagnostics_unavailable", limit.GetProperty("kind").GetString());
         Assert.IsFalse(limit.TryGetProperty("signal", out _));
         Assert.StartsWith(
-            "For .NET applications using Nami.Instrumentation, the build reports NAMI001-NAMI005 on the resource (nami.build.diagnostic.count, nami.build.diagnostics), and the latest resource of Paperless.Api carries no such report: it is not exported by Nami.Instrumentation",
+            "For .NET applications using Nami.Instrumentation, the build reports NAMI001, NAMI002 and NAMI005 on the resource (nami.build.diagnostic.count, nami.build.diagnostics), and the latest resource of Paperless.Api carries no such report: it is not exported by Nami.Instrumentation",
             limit.GetProperty("message").GetString());
     }
 

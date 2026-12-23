@@ -148,7 +148,7 @@ export function createServer(engine: Engine, credential: Credential = null): Mcp
       + "Start with sources_status and keep its snapshot_id and exact service name; when a signal is silent or an expected library is missing, instrumentation_status shows whether it reports at all: nothing arrived is not the same as nothing happened. "
       + "On the same snapshot_id, errors_recent, traces_slowest, traces_get, logs_search and changes_recent investigate active signals. errors_recent counts exceptions and failed spans; logs_search shows the messages behind a group (its error_type as query) and, with min_severity ERROR, the error lines that carry no exception. sessions_search (narrowed by service, for example service=\"claude-code\") and sessions_get show Claude Code and OTel GenAI sessions. "
       + "conventions_check says whether OpenTelemetry names are still valid, and how old that answer is. "
-      + "For .NET applications using Nami.Instrumentation, instrumentation_status lists the diagnostics of the application's own build (NAMI001-NAMI005) in build_diagnostics when the service's resource carries them, and names the projects nothing is known about. "
+      + "For .NET applications using Nami.Instrumentation, instrumentation_status lists the diagnostics of the application's own build (NAMI001, NAMI002 and NAMI005) in build_diagnostics when the service's resource carries them, and names the projects nothing is known about. "
       + TELEMETRY_TEXT,
     // The instructions depend on whose token asks: whoever goes on from the sample to a project of their own, or the other way round, gets the
     // right ones. Those of the sample are not kept at all.
@@ -383,7 +383,7 @@ function instrumentationHeadline(result: Record<string, unknown>, requestedSigna
       : `${windowStatus(freshness)}; request coverage_limits or a single signal to inspect silence and lag details`;
   }
 
-  // What the service's build reported (NAMI001-NAMI005), when its resource carries a build report.
+  // What the service's build reported, when its resource carries a build report.
   const build = isRecord(coverage.build_diagnostics) ? coverage.build_diagnostics : undefined;
   const buildListed = build && Array.isArray(build.diagnostics) ? build.diagnostics.filter(isRecord) : [];
   const buildCount = build && typeof build.count === "number" ? build.count : buildListed.length;

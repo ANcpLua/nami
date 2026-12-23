@@ -24,13 +24,13 @@ public sealed class InstrumentationStatusEndToEndTests(TestContext context)
             context.TestTempDirectory ?? throw new InvalidOperationException("Missing test temp directory"),
             context.CancellationToken);
 
-        // Verify MCP instructions cover all 10 tools and qualify NAMI001-NAMI005 to .NET applications.
+        // Verify MCP instructions cover all 10 tools and qualify the build diagnostics to .NET applications.
         var instructions = host.Client.ServerInstructions ?? "";
         foreach (var expectedTerm in new[]
                  {
                      "sources_status", "instrumentation_status", "errors_recent", "traces_slowest", "traces_get",
                      "logs_search", "changes_recent", "sessions_search", "sessions_get", "conventions_check",
-                     "service=\"claude-code\"", ".NET", "NAMI001-NAMI005"
+                     "service=\"claude-code\"", ".NET", "NAMI001, NAMI002 and NAMI005"
                  })
         {
             Assert.Contains(expectedTerm, instructions, $"MCP instructions missing '{expectedTerm}': {instructions}");
@@ -93,7 +93,7 @@ public sealed class InstrumentationStatusEndToEndTests(TestContext context)
             coverage.GetProperty("coverage_limits").EnumerateArray()
                 .Select(static l => l.GetProperty("kind").GetString()).ToArray());
         var buildLimitMessage = coverage.GetProperty("coverage_limits")[1].GetProperty("message").GetString();
-        Assert.StartsWith("For .NET applications using Nami.Instrumentation, the build reports NAMI001-NAMI005 on the resource",
+        Assert.StartsWith("For .NET applications using Nami.Instrumentation, the build reports NAMI001, NAMI002 and NAMI005 on the resource",
             buildLimitMessage);
 
         var fullHeadline = Assert.IsExactInstanceOfType<TextContentBlock>(full.Content[0]).Text;
