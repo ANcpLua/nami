@@ -52,6 +52,7 @@ internal sealed partial class OtlpOracle(TimeProvider clock)
 
         if (input is { ContentEncoding: null, ContentType: "application/x-protobuf" })
             CompareGrpc(input, request, findings);
+        await CompareTwinAsync(input, request, findings, ct);
         var total = Count(request);
         if (total == 0) return findings;
 
@@ -158,6 +159,44 @@ internal sealed partial class OtlpOracle(TimeProvider clock)
 
         if (!grpc.Equals(request))
             findings.Add(new FuzzFinding("grpc decode", "grpc-differential", "the gRPC and HTTP decoders disagree"));
+    }
+
+    /// <summary>
+    ///     What nami read, sent again in the other encoding: an exporter chooses between JSON and protobuf, and what
+    ///     nami stores must not depend on that. Compared as text, in which every NaN is the same.
+    /// </summary>
+    private static async Task CompareTwinAsync(OtlpCase input, IMessage request, List<FuzzFinding> findings, CancellationToken ct)
+    {
+        var json = !input.ContentType.Contains("json", StringComparison.OrdinalIgnoreCase);
+        if (json && !OtlpMutator.FitsJson(request)) return;
+        IMessage twin;
+        try
+        {
+            twin = await ParseAsync(OtlpMutator.Encode(input.Signal, request, json), ct);
+        }
+        catch (OtlpPayloadTooLargeException)
+        {
+            return; // The other encoding of an export near the size limit can be over it.
+        }
+        catch (InvalidDataException error) when (json && error.Message.StartsWith("OTLP/JSON field '", StringComparison.Ordinal))
+        {
+            // The one difference nami means to have: an id of the wrong length costs a protobuf export its record
+            // and a JSON export the whole request, whose sender reads in the 400 which field is wrong
+            // (OtlpJsonIdNormalizer).
+            return;
+        }
+        catch (Exception error) when (!ct.IsCancellationRequested)
+        {
+            findings.Add(Finding("twin decode", error, $"what one encoding accepts is refused as {(json ? "JSON" : "protobuf")}"));
+            return;
+        }
+
+        var (sent, read) = (OtlpMutator.OtlpJson(request, true), OtlpMutator.OtlpJson(twin, true));
+        if (string.Equals(sent, read, StringComparison.Ordinal)) return;
+        var at = sent.Zip(read).TakeWhile(static pair => pair.First == pair.Second).Count();
+        findings.Add(new FuzzFinding("twin decode", "json-protobuf-differential",
+            $"the same export reads differently as {(json ? "JSON" : "protobuf")}, from character {at}: " +
+            $"{sent[Math.Max(0, at - 60)..Math.Min(sent.Length, at + 60)]} != {read[Math.Max(0, at - 60)..Math.Min(read.Length, at + 60)]}"));
     }
 
     private static long Count(IMessage request) => request switch
