@@ -41,7 +41,7 @@ public sealed partial class SnapshotVersionTests(TestContext context)
     ///     Every statement in src/ and internal/ that names a versioned table itself, as file, method and table.
     ///     Each reads or removes the rows as they are stored now, and none answers a tool: the health check's
     ///     counts, the last resource observation a new one is compared with, the series a list of metric points
-    ///     belongs to, and retention, which chooses what has expired. A statement that answers a tool names the table's read macro instead
+    ///     belongs to, the stream a hosted project gets the next value of, and retention, which chooses what has expired. A statement that answers a tool names the table's read macro instead
     ///     (<see cref="VersionedTable.ReadMacro" />); one that names the table reads what a later write stored, and
     ///     the snapshot's answer changes with it.
     /// </summary>
@@ -57,6 +57,7 @@ public sealed partial class SnapshotVersionTests(TestContext context)
         Storage + "DuckDbStore.Retention.cs DeleteExpiredMetadataAsync: resource_observations",
         Storage + "DuckDbStore.Retention.cs DeleteExpiredSpansBatchInternalAsync: spans",
         Storage + "DuckDbStore.Metrics.cs DeleteExpiredMetricsBatchAsync: metric_series",
+        Storage + "DuckDbStore.Metrics.cs ReadStreams: metric_series",
         Storage + "DuckDbStore.MetricObservations.cs ListMetricPointsAsync: metric_series"
     ];
 

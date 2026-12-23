@@ -70,6 +70,23 @@ internal static class HostedRules
     }
 
     /// <summary>
+    ///     What an export counts for one metric stream of a project. Of each stream nami keeps the newest value alone, because no
+    ///     tool returns one, so a stream is one record a month, however many values it sends: when it is new, or when what
+    ///     nami holds of it is from an earlier month. Within the month it counts by what it grows, because otherwise
+    ///     streams could begin small and fill the store later. A value that comes late, or a second time, changes nothing.
+    /// </summary>
+    internal static StreamCharge Stream(StreamSize? held, StreamSize arriving, Moment now)
+    {
+        var whole = arriving.RowBytes + arriving.ValueBytes;
+        if (held is not { } before) return new StreamCharge(true, 1, whole);
+        var row = Math.Max(0, arriving.RowBytes - before.RowBytes);
+        if (arriving.TimeUnixNano <= before.TimeUnixNano) return new StreamCharge(false, 0, row);
+        return before.TimeUnixNano < now.MonthUnixNano
+            ? new StreamCharge(true, 1, whole)
+            : new StreamCharge(true, 0, row + Math.Max(0, arriving.ValueBytes - before.ValueBytes));
+    }
+
+    /// <summary>
     ///     The project once a write of it is stored. A gap that began meanwhile stands: only the counts and the ends of
     ///     the gaps that were open before are the write's.
     /// </summary>

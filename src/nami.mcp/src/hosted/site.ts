@@ -135,7 +135,7 @@ Whoever built it knows whether it does, and can add it in most programming langu
 <h2>What to know before you rely on it</h2>
 <ul>
 <li>nami sees only what was sent. It can tell you that nothing arrived, not that nothing happened.</li>
-<li>A project takes up to ${number(limits.records)} records or ${number(limits.megabytes)} MB a month. A record is one line of the diary: one step of a request, one log line or one measurement. One request to
+<li>A project takes up to ${number(limits.records)} records or ${number(limits.megabytes)} MB a month. A record is one line of the diary: one step of a request or one log line. Each thing a program measures again and again, such as its memory, is one record a month, and nami keeps the newest value. One request to
 a web shop often makes five or more, one task for Claude Code twenty or more. Above that nami refuses new records until the next month, and its answers
 say what is missing. There is no paid plan.</li>
 <li>Telemetry is deleted after ${limits.days} days.</li>
@@ -170,7 +170,7 @@ The names of your programs stay until the project is deleted. There is no accoun
 <p>${who} runs this nami and is responsible for the data on this page. Write to ${mail(site)}.</p>
 
 <h2>What nami keeps</h2>
-${kept("The telemetry your programs send", `Log records, traces, metrics and the description of the program that sent them, as they were sent. What is in them was decided by whoever built the program. The telemetry of Claude Code holds your account
+${kept("The telemetry your programs send", `Log records, traces, the newest value of each metric with its name and labels, and the description of the program that sent them, as they were sent. What is in them was decided by whoever built the program. The telemetry of Claude Code holds your account
 ID, your email address, the ID of your organization, session IDs, models, tokens, cost and the names of the tools it used. It holds your prompts, or your commands and file names, only if you switched that on in Claude Code.`,
     "to answer your questions through Claude.", `${limits.days} days after the record’s own date, and nami takes nothing that is dated more than a few minutes ahead. It looks for expired records ${limits.roundMinutes === 60 ? "once an hour" : `every ${number(limits.roundMinutes)} minutes`}. Or until you delete the project.`)}
 ${kept("The names of your programs", "Which programs sent something, when each last did, and the last description each sent of itself.", "to tell you what arrived and what did not.", "you delete the project, or nami does.")}
