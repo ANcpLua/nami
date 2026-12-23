@@ -18,6 +18,19 @@ internal static class HostedLimits
     internal const double CallUnits = 200, CallUnitsAnHour = 60;
     internal const double CallUnit = 0.2, CallUnitsASecond = 1, CallUnitsAMegabyte = 4;
 
+    /// <summary>
+    ///     The share of its processor time and of a day's answers that the copy keeps from the sample project. Everybody who tries
+    ///     nami shares the sample, so it has no allowance like one person's: it may use the copy down to this share, and the
+    ///     rest of both is for the projects, however many ask the sample.
+    /// </summary>
+    internal const double KeptFromTheSample = 0.5;
+
+    /// <summary>
+    ///     How long the questions of a project rest once an allowance is used up, beyond the moment something is left again. A question
+    ///     takes Claude 2 to 15 calls: let in one by one, they answered nobody and cost 38 refusals (seen 2026-12-22).
+    /// </summary>
+    internal static readonly TimeSpan Rest = TimeSpan.FromMinutes(10);
+
     internal const double ExportUnits = 1200, ExportUnitsAnHour = 7200;
     internal const double ExportUnitBytes = 64 * 1024;
 

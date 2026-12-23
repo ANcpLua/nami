@@ -112,6 +112,9 @@ model ToolReadInput {
 
 @doc("Evidence metadata returned with every successful tool result.")
 model ToolResult {
+  @doc("Only in an answer about the sample project of a hosted nami: says that its telemetry is made up. It comes on top of max_bytes.")
+  sample?: string;
+
   freshness: Freshness;
 
   @encodedName("application/json", "snapshot_id")

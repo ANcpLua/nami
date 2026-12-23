@@ -78,7 +78,7 @@ internal static class HostedCommands
         switch (command)
         {
             case EngineCreateProject create:
-                var (created, refusal) = await store.CreateProjectAsync(create.ReadKeyHash, create.IngestKeyHash, cancellationToken)
+                var (created, refusal) = await store.CreateProjectAsync(create.ReadKeyHash, create.IngestKeyHash, create.Sample, cancellationToken)
                     .ConfigureAwait(false);
                 return created is null
                     ? Refused("limit_reached", refusal?.Message ?? "nami takes no more projects.")

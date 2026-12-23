@@ -354,6 +354,9 @@ public sealed class ScopeOmission
 
 public sealed class ToolError
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("sample")]
+    public string? Sample { get; init; }
     [JsonPropertyName("code")]
     public required string Code { get; init; }
     [JsonPropertyName("message")]
@@ -469,6 +472,9 @@ public sealed class ToolReadInput
 
 public sealed class ToolResult
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("sample")]
+    public string? Sample { get; init; }
     [JsonPropertyName("freshness")]
     public required Nami.Api.Contracts.Common.Freshness Freshness { get; init; }
     [JsonPropertyName("snapshot_id")]

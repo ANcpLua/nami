@@ -87,6 +87,9 @@ public sealed class SourcesStatusInput
 
 public sealed class SourcesStatusResult
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("sample")]
+    public string? Sample { get; init; }
     [JsonPropertyName("freshness")]
     public required Nami.Api.Contracts.Common.Freshness Freshness { get; init; }
     [JsonPropertyName("snapshot_id")]
@@ -174,6 +177,9 @@ public sealed class ErrorsRecentInput
 
 public sealed class ErrorsRecentResult
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("sample")]
+    public string? Sample { get; init; }
     [JsonPropertyName("freshness")]
     public required Nami.Api.Contracts.Common.Freshness Freshness { get; init; }
     [JsonPropertyName("snapshot_id")]
@@ -277,6 +283,9 @@ public sealed class TracesGetInput
 
 public sealed class TracesGetResult
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("sample")]
+    public string? Sample { get; init; }
     [JsonPropertyName("freshness")]
     public required Nami.Api.Contracts.Common.Freshness Freshness { get; init; }
     [JsonPropertyName("snapshot_id")]
@@ -385,6 +394,9 @@ public sealed class TracesSlowestInput
 
 public sealed class TracesSlowestResult
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("sample")]
+    public string? Sample { get; init; }
     [JsonPropertyName("freshness")]
     public required Nami.Api.Contracts.Common.Freshness Freshness { get; init; }
     [JsonPropertyName("snapshot_id")]
@@ -486,6 +498,9 @@ public sealed class LogsSearchInput
 
 public sealed class LogsSearchResult
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("sample")]
+    public string? Sample { get; init; }
     [JsonPropertyName("freshness")]
     public required Nami.Api.Contracts.Common.Freshness Freshness { get; init; }
     [JsonPropertyName("snapshot_id")]
@@ -572,6 +587,9 @@ public sealed class ChangesRecentInput
 
 public sealed class ChangesRecentResult
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("sample")]
+    public string? Sample { get; init; }
     [JsonPropertyName("freshness")]
     public required Nami.Api.Contracts.Common.Freshness Freshness { get; init; }
     [JsonPropertyName("snapshot_id")]
@@ -662,6 +680,9 @@ public sealed class ConventionsCheckResult
 {
     public const long CheckedCountMinimum = 0;
     public const long CheckedCountMaximum = 9007199254740991;
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("sample")]
+    public string? Sample { get; init; }
     [JsonPropertyName("freshness")]
     public required Nami.Api.Contracts.Common.Freshness Freshness { get; init; }
     [JsonPropertyName("snapshot_id")]
@@ -848,6 +869,9 @@ public sealed class InstrumentationStatusInput
 
 public sealed class InstrumentationStatusResult
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("sample")]
+    public string? Sample { get; init; }
     [JsonPropertyName("freshness")]
     public required Nami.Api.Contracts.Common.Freshness Freshness { get; init; }
     [JsonPropertyName("snapshot_id")]
@@ -1066,6 +1090,9 @@ public sealed class SessionsSearchInput
 
 public sealed class SessionsSearchResult
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("sample")]
+    public string? Sample { get; init; }
     [JsonPropertyName("freshness")]
     public required Nami.Api.Contracts.Common.Freshness Freshness { get; init; }
     [JsonPropertyName("snapshot_id")]
@@ -1256,6 +1283,9 @@ public sealed class SessionsGetInput
 
 public sealed class SessionsGetResult
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("sample")]
+    public string? Sample { get; init; }
     [JsonPropertyName("freshness")]
     public required Nami.Api.Contracts.Common.Freshness Freshness { get; init; }
     [JsonPropertyName("snapshot_id")]

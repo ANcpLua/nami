@@ -3,7 +3,7 @@ import { bearerAuthChallengeResponse, getOAuthProtectedResourceMetadataUrl, OAut
 import { EngineError, type Credential } from "../engine.js";
 import { keysPage, deletedPage, newcomerText, projectPage } from "../hosted/pages.js";
 import { keyHash, NoProject, type NewProject, type Projects } from "../hosted/projects.js";
-import { Sample, SAMPLE_SIGN_INS } from "../hosted/sample.js";
+import { Sample, SAMPLE_NOTE, SAMPLE_SIGN_INS } from "../hosted/sample.js";
 import { siteAnswer, type Site } from "../hosted/site.js";
 import { iconAnswer } from "../icon.js";
 import { allowsRedirect, boundedText, ClientRefusal, Clients, DocumentUnavailable, redirectTarget, type Client } from "./clients.js";
@@ -347,7 +347,7 @@ export function openSignIn({ origin, path, keys, onRailway, hosted, report }: Si
             key = found.key;
             return { token: bearer, clientId: found.client, scopes: [SCOPE], expiresAt: found.until / 1000, resource };
           } } });
-        return key!.hash === undefined ? key!.key : { signedIn: key!.hash };
+        return key!.hash === undefined ? key!.key : { signedIn: key!.hash, ...(key!.hash === sample?.hash ? { sample: SAMPLE_NOTE } : {}) };
       } catch (error) {
         // The engine could not say whether the project exists: no reason to send the person through the sign-in again.
         if (error instanceof EngineError) return new Response(null, { status: 503, headers: { "Retry-After": "1" } });

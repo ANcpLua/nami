@@ -22,18 +22,32 @@ internal readonly record struct Moment(DateTimeOffset Utc, TimeSpan Running)
 /// <summary>What is counted for one project of a hosted copy: its stored row, and what memory alone knows.</summary>
 /// <param name="Services">The services that sent telemetry.</param>
 /// <param name="Gaps">The times in which nami refused its telemetry, the earliest first, each because of one limit.</param>
-/// <param name="Calls">Its tool calls: a fifth of a unit each, one for a second of work, four for a megabyte answered.</param>
+/// <param name="Calls">Its tool calls: a fifth of a unit each, one for a second of work, four for a megabyte answered. The sample has no limit of its own on them.</param>
 /// <param name="Exports">Its exports, those without a record included: one unit each and one for each 64 KiB.</param>
 internal sealed record ProjectCount(ProjectRow Row, ImmutableHashSet<string> Services, ImmutableArray<RefusedTimeRow> Gaps, Allowance Calls, Allowance Exports)
 {
+    /// <summary>What the id of the sample project begins with; every other project's begins with "p_".</summary>
+    internal const string SampleIdPrefix = "sample_";
+
+    /// <summary>Whether this is the sample project, which many people ask (docs/specs/hosted.md, "The sample project").</summary>
+    internal bool IsSample => Row.ProjectId.StartsWith(SampleIdPrefix, StringComparison.Ordinal);
+
+    /// <summary>Why its questions rest, and until when; the last time they did, or null.</summary>
+    internal Rest? Rest { get; init; }
+
     internal static ProjectCount Of(ProjectRow row, IEnumerable<string> services, IEnumerable<RefusedTimeRow> gaps, Moment now) => new(row, [.. services], [.. gaps],
         Allowance.Full(HostedLimits.CallUnits, HostedLimits.CallUnitsAnHour, now),
         Allowance.Full(HostedLimits.ExportUnits, HostedLimits.ExportUnitsAnHour, now));
 
-    public bool Equals(ProjectCount? other) => other is not null && (Row, Calls, Exports) == (other.Row, other.Calls, other.Exports) && Services.SetEquals(other.Services) && Gaps.AsSpan().SequenceEqual(other.Gaps.AsSpan());
+    public bool Equals(ProjectCount? other) => other is not null && (Row, Calls, Exports, Rest) == (other.Row, other.Calls, other.Exports, other.Rest) && Services.SetEquals(other.Services) && Gaps.AsSpan().SequenceEqual(other.Gaps.AsSpan());
 
-    public override int GetHashCode() => HashCode.Combine(Row, Calls, Exports, Services.Count, Gaps.Length);
+    public override int GetHashCode() => HashCode.Combine(Row, Calls, Exports, Rest, Services.Count, Gaps.Length);
 }
+
+/// <summary>A time in which nami answers no question of a project.</summary>
+/// <param name="Why">The allowance that was used up, as a sentence.</param>
+/// <param name="Until">The end, a <see cref="Moment.Running" />.</param>
+internal sealed record Rest(string Why, TimeSpan Until);
 
 /// <summary>What is counted for a whole hosted copy, in memory alone.</summary>
 /// <param name="ProcessorTime">The processor time the copy had used when it was last measured.</param>

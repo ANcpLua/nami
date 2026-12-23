@@ -55,6 +55,9 @@ model EngineCreateProject {
   method: "create_project";
   @encodedName("application/json", "read_key_hash") readKeyHash: string;
   @encodedName("application/json", "ingest_key_hash") ingestKeyHash: string;
+
+  /** Whether it is the sample project, which everybody who tries this copy shares (HostedRules.Call). */
+  sample: boolean;
 }
 
 /** Names the hosted project a key opens, and what stands in the way of an export to it. */

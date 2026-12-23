@@ -566,6 +566,10 @@
           "retryable"
         ],
         "properties": {
+          "sample": {
+            "type": "string",
+            "description": "As in a result: only about the sample project of a hosted nami."
+          },
           "code": {
             "type": "string"
           },
@@ -573,7 +577,8 @@
             "type": "string"
           },
           "retryable": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "Whether the same call may succeed when it is made again right away. A refusal that lasts says in message for how long."
           },
           "field": {
             "type": "string"
@@ -659,6 +664,10 @@
           "snapshot_id"
         ],
         "properties": {
+          "sample": {
+            "type": "string",
+            "description": "Only in an answer about the sample project of a hosted nami: says that its telemetry is made up. It comes on top of max_bytes."
+          },
           "freshness": {
             "$ref": "#/components/schemas/Common.Freshness"
           },
@@ -834,7 +843,8 @@
           "revision",
           "method",
           "read_key_hash",
-          "ingest_key_hash"
+          "ingest_key_hash",
+          "sample"
         ],
         "properties": {
           "id": {
@@ -854,6 +864,10 @@
           },
           "ingest_key_hash": {
             "type": "string"
+          },
+          "sample": {
+            "type": "boolean",
+            "description": "Whether it is the sample project, which everybody who tries this copy shares (HostedRules.Call)."
           }
         },
         "unevaluatedProperties": {
@@ -3665,7 +3679,7 @@
         "unevaluatedProperties": {
           "not": {}
         },
-        "description": "Returns one Claude Code log session (session.id) or OpenTelemetry GenAI conversation span session (gen_ai.conversation.id, when no Claude Code log events exist for that session) by session_id: summary metrics, ordered git commits (revision), test_claims (passed or failed: how the last test run on the working files of a commit ended, with the runs) for the commits nami recognized a test run for, and ordered tool_calls (Claude Code tool_result events or GenAI execute_tool spans), a Bash call with its command (tool_parameters.full_command); telemetry_source and unobserved_fields say which of these nami does not observe for the session's source. For the question what happened in one session. nami recognizes plain test commands such as dotnet test, npm test or pytest by their exit status; test_claims_note counts the commits without one, which says nothing about their tests. The session is read whole up to the snapshot regardless of since. commits, test_claims and tool_calls are paged in this order: next_cursor is present while rows follow, and a list whose rows are all on other pages is absent from a page. Prompt, response and tool_input text are never returned. Text fields hold what the sender recorded; nami does not verify them.",
+        "description": "Returns one Claude Code log session (session.id) or OpenTelemetry GenAI conversation span session (gen_ai.conversation.id, when no Claude Code log events exist for that session) by session_id: summary metrics, ordered git commits (revision), test_claims (passed or failed: how the last test run on the working files of a commit ended, with the runs) for the commits nami recognized a test run for, and ordered tool_calls (Claude Code tool_result events or GenAI execute_tool spans), a Bash call with its command (tool_parameters.full_command); telemetry_source and unobserved_fields say which of these nami does not observe for the session's source. For the question what happened in one session. nami recognizes plain test commands such as dotnet test, npm test or pytest by their exit status; test_claims_note counts the commits without one, which says nothing about their tests. The session is read whole up to the snapshot regardless of since. commits, test_claims and tool_calls are paged in this order: next_cursor is present while rows follow, and a list whose rows are all on other pages is absent from a page. Prompt, response and tool_input text are never returned.",
         "title": "Read one agent session"
       },
       "Tools.SessionsGetResult": {
@@ -3706,7 +3720,7 @@
             "$ref": "#/components/schemas/Common.ToolReadInput"
           }
         ],
-        "description": "Lists Claude Code log sessions (session.id with api_request/tool_result events) and OpenTelemetry GenAI conversation span sessions (gen_ai.conversation.id with chat/execute_tool/invoke_agent spans, when a session has no Claude Code log events) with activity in the window (since, default the last hour), newest last_seen first: agent, model(s), effort(s), token counts, telemetry_source and unobserved_fields (fields nami does not observe for that source, so their 0 or empty value means unobserved), cost_usd_micros (0 when unreported), tool call and failure counts, and duration. For the questions what agents did, how long it took, what it cost and what failed. Subagent requests and tool calls roll into their parent session.id. service, agent_name, session_id and attributes narrow the sessions. Text fields hold what the sender recorded; nami does not verify them.",
+        "description": "Lists Claude Code log sessions (session.id with api_request/tool_result events) and OpenTelemetry GenAI conversation span sessions (gen_ai.conversation.id with chat/execute_tool/invoke_agent spans, when a session has no Claude Code log events) with activity in the window (since, default the last hour), newest last_seen first: agent, model(s), effort(s), token counts, telemetry_source and unobserved_fields (fields nami does not observe for that source, so their 0 or empty value means unobserved), cost_usd_micros (0 when unreported), tool call and failure counts, and duration. For the questions what agents did, how long it took, what it cost and what failed. Subagent requests and tool calls roll into their parent session.id. service, agent_name, session_id and attributes narrow the sessions.",
         "title": "List agent sessions"
       },
       "Tools.SessionsSearchResult": {

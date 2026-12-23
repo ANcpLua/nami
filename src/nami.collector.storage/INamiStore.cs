@@ -48,8 +48,8 @@ internal interface INamiStore : IAsyncDisposable
     /// <summary>The projects strangers created on this copy, with their limits; null on every copy but a hosted one.</summary>
     HostedProjects? Projects => null;
 
-    /// <summary>Creates a hosted project whose keys have these hashes, or says why nami takes no more.</summary>
-    Task<(HostedProject? Project, Refusal? Refusal)> CreateProjectAsync(string readKeyHash, string ingestKeyHash,
+    /// <summary>Creates a hosted project whose keys have these hashes, the sample or somebody's own, or says why nami takes no more.</summary>
+    Task<(HostedProject? Project, Refusal? Refusal)> CreateProjectAsync(string readKeyHash, string ingestKeyHash, bool sample = false,
         CancellationToken ct = default) => throw new NotSupportedException();
 
     /// <summary>The hosted project a key opens, by the key's hash, or null. Whoever comes with a key uses the project.</summary>

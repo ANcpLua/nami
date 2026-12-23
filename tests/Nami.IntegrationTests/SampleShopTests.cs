@@ -42,7 +42,7 @@ public sealed class SampleShopTests(TestContext context)
         Assert.IsLessThan(15, Number("minutesBehind"));
         Assert.IsLessThan(15, Number("minutesBehindAfterTheRefusal"));
         Assert.Contains("answered 403", Assert.ContainsSingle(seen.GetProperty("reports").EnumerateArray()).GetString()!, "Said once, not every minute.");
-        Assert.AreEqual(2, Number("created"), "A sample that is gone is made again.");
+        Assert.AreEqual(2, Number("created"), "A sample that is gone is made again, and nami is told that it is the sample.");
         Assert.AreEqual(72, Number("hoursOfPastAfterARefusedStart"), "And begins with its past, also when nami refused it at first.");
     }
 }
