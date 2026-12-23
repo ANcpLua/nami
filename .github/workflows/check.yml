@@ -171,6 +171,15 @@ jobs:
             ${{ runner.os }}-nuget-
       - name: Verify registry and contracts
         run: ./eng/build.sh Registry VerifyContracts --Configuration Release
+      # What Claude Code installs from this repository. These commands need no sign-in.
+      - name: The marketplace manifest and the mod nami-wave
+        env:
+          CLAUDE_CODE_VERSION: 2.1.356
+        run: |
+          claude() { bunx --bun "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" "$@"; }
+          claude plugin validate .
+          claude plugin validate mods/nami-wave
+          claude plugin test mods/nami-wave
       - name: Keep diagnostic logs
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

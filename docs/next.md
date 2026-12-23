@@ -50,6 +50,9 @@ Alexander prefers a plain list of what works, what does not and what nobody has 
 - `conventions_check` judges OpenTelemetry names and says how old its own answer is
   ([decision 0005](decisions/0005-every-answer-says-how-old-its-conventions-are.md)). Renovate records new upstream
   releases in `registry/upstream.json`.
+- The wave (2026-12-23, [specification](specs/wave.md)): a mod for Claude Code that asks the connected nami after each command that
+  ran, with each message and before Claude ends such a turn, and tells Claude in one line how many new errors and error logs the program recorded, or that nami has no telemetry
+  of that service. Claude Code installs it from this repository.
 - One thin slice of automatic instrumentation ([specification](specs/instrumentation.md)): a .NET app that reaches its
   model through Microsoft.Extensions.AI, with MCP tools and HTTP, sends one connected trace without a line of telemetry.
   One sample, published native, proves it.

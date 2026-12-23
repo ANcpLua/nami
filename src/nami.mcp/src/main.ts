@@ -17,7 +17,6 @@ import { refuse } from "./refuse.js";
 import { createServer } from "./server.js";
 import { openSignIn, signInProblem, type SignIn } from "./sign-in/sign-in.js";
 import { stdioTransport } from "./stdio.js";
-import { Wave } from "./wave.js";
 
 const args = process.argv.slice(2);
 const engineIndex = args.indexOf("--engine");
@@ -194,9 +193,6 @@ if (stdio) {
     projects = new Projects(engine, { records, megabytes, days, roundMinutes, idleDays, unusedDays, sendingDays, requestBytes });
     intake = new Intake(projects, bound.otlp_http, key => configured(key)?.ingest === true);
   }
-  // Claude Code's hooks bring commands, their output and the person's messages along. So nami waves only where they never
-  // leave the machine: a listener on loopback that no public address leads to.
-  const wave = isLoopbackBindHost(hostname) && !publicOrigin && signInText !== "on" ? new Wave(engine) : undefined;
   const server = Bun.serve({
     hostname, port, idleTimeout: 255, development: false,
     error(error) { report(error); return failure(500, -32603, "Internal error."); },
@@ -209,10 +205,6 @@ if (stdio) {
         url = new URL(request.url);
       } catch { return failure(400, -32600, "Invalid Host header or request target."); }
       if (url.pathname === "/health") return health();
-      if (wave && url.pathname === "/wave") {
-        const reader = await credential(request);
-        return reader instanceof Response ? reader : wave.answer(request, url, reader);
-      }
       if (url.pathname !== "/mcp")
         return await intake?.answer(request, url) ?? await signIn?.answer(request, url, listener.requestIP(request)?.address) ?? new Response(null, { status: 404 });
       // A request with a key is judged by its key, whether the sign-in is on or off.

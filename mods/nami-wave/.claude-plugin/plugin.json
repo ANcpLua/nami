@@ -1,0 +1,17 @@
+{
+  "name": "nami-wave",
+  "version": "0.1.0",
+  "description": "After a command and with a message, one line for Claude when the program recorded new errors, by what the connected nami knows.",
+  "license": "MIT",
+  "author": { "name": "ANcpLua" },
+  "repository": "https://github.com/ANcpLua/nami",
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "service": {
+      "type": "string",
+      "title": "Service",
+      "description": "The service.name your program sends. This answer holds for all your projects, so give it only if one of them uses the wave; a project names its own service with NAMI_SERVICE under \"env\" in its .claude/settings.json, and that one wins.",
+      "default": ""
+    }
+  }
+}

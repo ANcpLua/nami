@@ -196,6 +196,43 @@ public sealed class ToolContractTests(TestContext context)
             Assert.AreEqual(field, Assert.ContainsSingle(item.EnumerateObject().Select(static p => p.Name).ToArray()));
     }
 
+    /// <summary>
+    ///     The mod <c>nami-wave</c> (docs/specs/wave.md) asks this question, with these fields, and reads these four members. Without one of them it
+    ///     would fall silent or miss errors, and its own tests would not notice, because a stand-in for nami answers there.
+    /// </summary>
+    [TestMethod]
+    public async Task ErrorsRecent_ServiceSinceAMoment_HasWhatTheWaveReads()
+    {
+        var clock = new FakeTimeProvider(TestData.s_now);
+        await using var store = new DuckDbStore(":memory:", timeProvider: clock);
+        var result = await RunAsync(store, "errors_recent", await SeedAll(store, clock),
+            new JsonObject { ["service"] = "checkout", ["since"] = TestData.s_now.AddHours(-12).UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture), ["fields"] = new JsonArray("count", "first_seen", "last_seen") }.ToJsonString());
+        Assert.IsFalse(result.IsError, result.Content.GetRawText());
+        Assert.IsGreaterThan(0, result.Content.GetProperty("groups").GetArrayLength());
+        foreach (var group in result.Content.GetProperty("groups").EnumerateArray())
+        {
+            Assert.AreSequenceEqual((string[])["count", "first_seen", "last_seen"], group.EnumerateObject().Select(static p => p.Name).Order(StringComparer.Ordinal));
+            Assert.IsGreaterThan(0, group.GetProperty("count").GetInt32());
+            Assert.IsTrue(group.GetProperty("first_seen").TryGetDateTimeOffset(out var first), group.GetRawText());
+            Assert.IsTrue(group.GetProperty("last_seen").TryGetDateTimeOffset(out var last), group.GetRawText());
+            Assert.IsGreaterThanOrEqualTo(first, last);
+        }
+
+        Assert.AreEqual(JsonValueKind.Number, result.Content.GetProperty("error_logs_without_exception").ValueKind);
+    }
+
+    /// <summary>The mod nami-wave knows a mistyped service by this refusal, and says so once (docs/specs/wave.md).</summary>
+    [TestMethod]
+    public async Task ErrorsRecent_ServiceThatNeverSent_IsRefusedAsTheWaveReadsIt()
+    {
+        var clock = new FakeTimeProvider(TestData.s_now);
+        await using var store = new DuckDbStore(":memory:", timeProvider: clock);
+        var result = await RunAsync(store, "errors_recent", await SeedAll(store, clock), """{"service":"chekout"}""");
+        Assert.IsTrue(result.IsError, result.Content.GetRawText());
+        Assert.AreEqual("not_found", result.Content.GetProperty("code").GetString());
+        Assert.AreEqual("service", result.Content.GetProperty("field").GetString());
+    }
+
     [TestMethod]
     public async Task Fields_Unknown_RefusedNamingAllowed()
     {

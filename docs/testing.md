@@ -40,6 +40,25 @@ codes, never an assembly, so the gate's verdict gives the package scope: it acce
 for one version of that package and fails on any other assembly's (below, "Current diagnostics").
 Local Debug builds keep warnings as warnings and still audit.
 
+### The mod nami-wave
+
+`mods/nami-wave` runs inside Claude Code ([wave.md](specs/wave.md)), and Claude Code brings the test runner for it. In `check.yml`
+the job `registry-and-contracts` fetches the version pinned there (`CLAUDE_CODE_VERSION`, raised by Renovate) with `bunx --bun` and
+runs these, which need no sign-in:
+
+```bash
+claude plugin validate .
+claude plugin validate mods/nami-wave
+claude plugin test mods/nami-wave
+```
+
+Without Claude Code installed, `bunx --bun @anthropic-ai/claude-code@<the pinned version>` stands for `claude`. `./eng/build.sh Check` does not run
+them, so run them yourself after a change below `mods/` or `.claude-plugin/`. A stand-in answers for nami there. That the engine's
+answers have what the mod reads is checked in the Integration suite, by `ErrorsRecent_ServiceSinceAMoment_HasWhatTheWaveReads` for the
+errors and `ErrorsRecent_ServiceThatNeverSent_IsRefusedAsTheWaveReadsIt` for the refusal of an unknown service. No test covers a real
+session: the connection to nami, how Claude Code hands an answer over, the hooks' order beside other plugins and what a model makes of
+the line were tried by hand.
+
 ### Landing a change
 
 A change lands through a pull request that merges itself:
