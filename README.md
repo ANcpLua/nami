@@ -249,9 +249,12 @@ All three land in the same rows. What the tools can answer comes from the resour
   resource value is refused. Tool arguments and unverified metadata never select another project.
 - `vcs.ref.head.revision`, `service.version`, `deployment.environment.name` and `cicd.*` on the
   resource are what `changes_recent` reports when they change.
-- Three things count as an error in `errors_recent`: a log record with event name `exception`
-  (`log_event`), a span event named `exception` (`span_event`), and a span with status `error`
-  that recorded no exception event or correlated exception log (`span_status`).
+- Three things count as an error in `errors_recent`: a log record that carries an exception (`exception.type` or
+  `exception.message`, as .NET's `LogError(exception, …)` and Python's `logging.exception(…)` send it, or the event name
+  `exception`), unless it is at DEBUG or TRACE (`log_event`); a span event named `exception` (`span_event`); and a span with
+  status `error` for which neither was recorded (`span_status`). An exception on a span and in the logs written inside it is
+  one error ([how that is decided](docs/specs/agent-tools.md#what-counts-as-an-error)). So pass the exception to the logger: a
+  line at ERROR or FATAL without one is only counted, in `error_logs_without_exception`.
 - Telemetry is stored as it was sent: keys, types, containers, event fields and content. What a
   sender captures is decided at the source, not by nami. Ingest changes a record in two ways only:
   the credential stage, and size bounds.
@@ -347,11 +350,11 @@ keeps their OpenTelemetry names up to date:
 
 | Tool | Answers | Extra arguments |
 | --- | --- | --- |
-| `sources_status` | Is it sending at all? `last_seen` per signal (traces, metrics, logs); a signal with nothing received is `silent`, with `silent_for`. | |
-| `errors_recent` | Errors grouped by `service`, type and operation, with `first_seen`, `last_seen`, `count`, `source` (first of `log_event`, `span_event`, `span_status`) and optional `example_trace_id`; no stack traces. | |
+| `sources_status` | Is it sending at all? `last_seen` per signal (traces, metrics, logs); a signal with nothing received is `silent`, with `silent_for`. An active traces or logs signal says in `error_records` how many of its records in the window tell of an error. Without filters the list is empty only while nothing has arrived. | |
+| `errors_recent` | Errors grouped by `service`, type and operation, with `first_seen`, `last_seen`, `count`, `severity` (the highest of their log records), `source` (first of `log_event`, `span_event`, `span_status`) and optional `example_trace_id`; no stack traces. `error_logs_without_exception` counts the lines at ERROR or FATAL that are in no group. | |
 | `traces_get` | One trace, projected to `fields`: its spans, and once a page what they share: `resources`, `scopes`, the attributes on every span of a resource, and the attribute keys that are not stable in the conventions. | `trace_id` (required) |
 | `traces_slowest` | The slow tail, not the average: the slowest traces, optionally of one operation. | `operation`, `limit` (default 10, at most 100) |
-| `logs_search` | Log records that contain `query` exactly as typed: no regex, no case folding. | `query` (required) |
+| `logs_search` | Log records, newest first, that contain `query` exactly as typed (no regex, no case folding) in the body or in the exception they carry, with `exception_type` and `exception_message`; `exception_stacktrace` when `fields` names it. Without `query` every record, with `min_severity` those of this severity and above. | `query`, `min_severity` |
 | `changes_recent` | Revisions, versions, environments and pipeline runs that changed in the window. | |
 | `sessions_search` | Sessions read from `claude_code_logs` (`session.id`, subagents included), `genai_spans` (`gen_ai.conversation.id` with `chat`/`execute_tool`/`invoke_agent` spans when that session has no Claude Code log events), or `bare_logs` (other log records carrying `session.id`), reporting `telemetry_source`, `unobserved_fields`, duration, and—where observed—models, tokens, tool call/failure counts, plus Claude Code `effort`/`efforts` and `cost_usd_micros`. | `agent_name` |
 | `sessions_get` | One session (`claude_code_logs`, `genai_spans`, or `bare_logs`) with `telemetry_source`, `unobserved_fields`, ordered `tool_calls` (when observed), and—for `claude_code_logs` with `OTEL_LOG_TOOL_DETAILS=1`—the `command` of each Bash call, git `commits`, and `test_claims`: `passed` or `failed`, with the runs as `evidence`, for each commit nami recognized a test run for ([which ones](docs/specs/agent-tools.md#test-claims)); `test_claims_note` counts the others. For `genai_spans`, `effort`/`efforts`, `cost_usd_micros`, `command`, `commits`, and `test_claims` are unobserved; for `bare_logs`, all 15 model, effort, token, cost, and tool fields are unobserved. | `session_id` (required) |

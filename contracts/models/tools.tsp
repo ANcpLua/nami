@@ -5,7 +5,7 @@ using TypeSpec.JsonSchema;
 namespace Nami.Api.Contracts.Tools;
 
 @summary("List telemetry sources")
-@doc("Lists every service that has sent telemetry to nami and, for each of its three signals (traces, metrics, logs), whether it is active or silent. For the questions which services exist, and whether telemetry is missing because nothing was sent. A signal is active when something arrived at or after since (default: the last hour) and silent otherwise; a silent signal carries silent_for and, if it was ever seen, last_seen. With session_id or attributes, lists only services and signals with matching telemetry. nami stores metrics but returns no metric values. Rows are ordered by service name.")
+@doc("Lists every service that has sent telemetry to nami and, for each of its three signals (traces, metrics, logs), whether it is active or silent. For the questions which services exist, and whether telemetry is missing because nothing was sent. A signal is active when something arrived at or after since (default: the last hour) and silent otherwise; a silent signal carries silent_for and, if it was ever seen, last_seen. Active says that something arrived, not that all went well: error_records of traces and of logs counts the records of the window that tell of an error, because the spans of a program can be clean while its logs are not. With session_id or attributes, lists only services and signals with matching telemetry; without them, no service means that nothing has arrived at all. nami stores metrics but returns no metric values. Rows are ordered by service name.")
 @jsonSchema
 model SourcesStatusInput extends ToolReadInput {}
 @doc("Recorded service and signal activity.")
@@ -26,6 +26,10 @@ model ActiveSignalStatus {
   ...SignalStatusFields;
   kind: "active";
   @encodedName("application/json", "last_seen") lastSeen: Timestamp;
+
+  @doc("How many records of the window tell of an error: spans with status error or an exception event; log records at ERROR or FATAL, or with an exception unless at DEBUG or TRACE. One error can stand in several records and in both signals. Given in the list of services, for traces and logs.")
+  @encodedName("application/json", "error_records")
+  errorRecords?: Count;
 }
 model SilentSignalStatus {
   ...SignalStatusFields;
@@ -41,12 +45,16 @@ union SignalStatus {
 }
 
 @summary("Group recent errors")
-@doc("Groups the errors recorded in the window (since, default the last hour) by service, error type and operation, most frequent first, with first and last occurrence, a count and one example trace ID. Without service the answer covers every program that sends to this project, and service of a group names the one its errors come from. For the questions what fails, since when and how often. Three things count as an error: a log record named exception, an exception event on a span, and a span with status error that recorded no exception. A plain log line at ERROR severity is not counted. Stack traces are not returned; for a group whose source is span_event, the exception event of the example trace holds one. operation is the span name, or log when the log record has no span.")
+@doc("Groups the errors recorded in the window (since, default the last hour) by service, error type and operation, most frequent first, with first and last occurrence, a count and one example trace ID. Without service the answer covers every program that sends to this project, and service of a group names the one its errors come from. For the questions what fails, since when and how often. An error is an exception the program recorded, on a span or in a log record, also one it caught and went on from, and a span with status error that recorded none. An exception logged at DEBUG or TRACE is no error. The same exception on a span and in the logs written inside it is one error; one that passes through several spans or services is one in each, so different groups can tell of the same failed request. No group means that no error was recorded, not that nothing failed: a line at ERROR or FATAL that carries no exception is in no group but counted in error_logs_without_exception, and freshness.examined says how many spans and log records of the window match the arguments, 0 when none arrived. Stack traces are not returned: where source is span_event, the exception event of the example trace holds one, and where it is log_event, the log record does. operation is the span name, or log when the log record has no span or its span has not arrived.")
 @jsonSchema
 model ErrorsRecentInput extends ToolReadInput {}
-@doc("Groups of errors from log events, span events and error-status spans.")
+@doc("Groups of errors from log records, span events and error-status spans.")
 @jsonSchema
 model ErrorsRecentResult extends ToolResult {
+  @doc("How many log records of the window have severity ERROR or FATAL and carry no exception. They are in no group, so while there are any, an empty or short list of groups does not say that all went well.")
+  @encodedName("application/json", "error_logs_without_exception")
+  errorLogsWithoutException: Count;
+
   groups: ProjectedErrorGroup[];
 }
 @doc("A deduplicated error group and one correlated example when available.")
@@ -58,10 +66,16 @@ model ErrorGroup {
   operation: string;
   @encodedName("application/json", "first_seen") firstSeen: Timestamp;
   @encodedName("application/json", "last_seen") lastSeen: Timestamp;
+
+  @doc("How many errors. An exception that a span and the logs written inside it recorded several times is one; an error that passes through several spans or services counts in the group of each.")
   count: Count;
+
+  @doc("The highest severity of the log records that carried these errors. WARN or INFO: the program recorded the exception but did not call it an error. Absent when no log record carried them, or only ones without a severity.")
+  severity?: "INFO" | "WARN" | "ERROR" | "FATAL";
+
   @encodedName("application/json", "example_trace_id") exampleTraceId?: TraceId;
 
-  @doc("Where the errors were recorded, the first that applies to any of them: log_event, a log record named exception; span_event, an exception event on a span; span_status, a span with status error and no exception recorded for it.")
+  @doc("Where the errors were recorded, the first that applies to any of them: log_event, a log record that carries an exception; span_event, an exception event on a span; span_status, a span with status error and no exception recorded for it.")
   source: "log_event" | "span_event" | "span_status";
 }
 
@@ -119,16 +133,20 @@ model SlowTrace {
   rootCount?: Count;
 }
 
-@summary("Search log text")
-@doc("Finds log records whose body contains query as literal, case-sensitive text (not a regular expression, no wildcards), newest first, in the window (since, default the last hour). For finding a message by a distinctive part of its text, such as an error code or an exception class name. Only the body is searched, not attributes, severity or the service name; service, session_id and attributes narrow the records. Each record has its timestamp, severity, body, service and, when the log was written inside a span, trace_id and span_id.")
+@summary("Search logs")
+@doc("Finds log records, newest first, in the window (since, default the last hour). query is literal, case-sensitive text (not a regular expression, no wildcards) that stands in the body of a record or in the exception it carries: its type, message or stack trace. min_severity leaves the less severe records out. For finding a message by a distinctive part of its text, such as an error code or an exception class name, and for reading every line at ERROR. Other attributes and the service name are not searched; service, session_id and attributes narrow the records. Each record has its timestamp, severity, body, service and, when the log was written inside a span, trace_id and span_id; one that carries an exception has exception_type and exception_message, and exception_stacktrace when fields names it.")
 @jsonSchema
 model LogsSearchInput extends ToolReadInput {
-  @doc("Literal, case-sensitive text to find in log bodies, 1 to 4096 characters, for example OutOfMemoryException or order 4711.")
+  @doc("Literal, case-sensitive text to find, 1 to 4096 characters, for example OutOfMemoryException or order 4711. Default: every record the other arguments leave.")
   @minLength(1)
   @maxLength(4096)
-  query: string;
+  query?: string;
+
+  @doc("Only records of this severity and above; a record sent without a severity is then left out. Default: all.")
+  @encodedName("application/json", "min_severity")
+  minSeverity?: "TRACE" | "DEBUG" | "INFO" | "WARN" | "ERROR" | "FATAL";
 }
-@doc("Log records containing the literal query.")
+@doc("Log records that match the arguments.")
 @jsonSchema
 model LogsSearchResult extends ToolResult {
   records: ProjectedLogHit[];
@@ -138,6 +156,19 @@ model LogHit {
   timestamp: Timestamp;
   severity: string;
   body: string;
+
+  @doc("The class of the exception this record carries, as the program sent it. Absent when it carries none.")
+  @encodedName("application/json", "exception_type")
+  exceptionType?: string;
+
+  @doc("The message of that exception.")
+  @encodedName("application/json", "exception_message")
+  exceptionMessage?: string;
+
+  @doc("The stack trace of that exception. It is long, so it comes only when fields names it.")
+  @encodedName("application/json", "exception_stacktrace")
+  exceptionStacktrace?: string;
+
   @encodedName("application/json", "trace_id") traceId?: TraceId;
   @encodedName("application/json", "span_id") spanId?: SpanId;
   service: string;

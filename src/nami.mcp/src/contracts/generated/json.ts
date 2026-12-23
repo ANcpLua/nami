@@ -374,6 +374,7 @@ export interface ActiveSignalStatus {
   "signal": "traces" | "metrics" | "logs";
   "kind": "active";
   "last_seen": string;
+  "error_records"?: number;
 }
 
 export interface SilentSignalStatus {
@@ -392,6 +393,7 @@ export interface ErrorsRecentInput extends ToolReadInput {
 }
 
 export interface ErrorsRecentResult extends ToolResult {
+  "error_logs_without_exception": number;
   "groups": ProjectedErrorGroup[];
 }
 
@@ -402,6 +404,7 @@ export interface ProjectedErrorGroup {
   "first_seen"?: string;
   "last_seen"?: string;
   "count"?: number;
+  "severity"?: "INFO" | "WARN" | "ERROR" | "FATAL";
   "example_trace_id"?: string;
   "source"?: "log_event" | "span_event" | "span_status";
 }
@@ -413,6 +416,7 @@ export interface ErrorGroup {
   "first_seen": string;
   "last_seen": string;
   "count": number;
+  "severity"?: "INFO" | "WARN" | "ERROR" | "FATAL";
   "example_trace_id"?: string;
   "source": "log_event" | "span_event" | "span_status";
 }
@@ -472,7 +476,8 @@ export interface SlowTrace {
 }
 
 export interface LogsSearchInput extends ToolReadInput {
-  "query": string;
+  "query"?: string;
+  "min_severity"?: "TRACE" | "DEBUG" | "INFO" | "WARN" | "ERROR" | "FATAL";
 }
 
 export interface LogsSearchResult extends ToolResult {
@@ -483,6 +488,9 @@ export interface ProjectedLogHit {
   "timestamp"?: string;
   "severity"?: string;
   "body"?: string;
+  "exception_type"?: string;
+  "exception_message"?: string;
+  "exception_stacktrace"?: string;
   "trace_id"?: string;
   "span_id"?: string;
   "service"?: string;
@@ -492,6 +500,9 @@ export interface LogHit {
   "timestamp": string;
   "severity": string;
   "body": string;
+  "exception_type"?: string;
+  "exception_message"?: string;
+  "exception_stacktrace"?: string;
   "trace_id"?: string;
   "span_id"?: string;
   "service": string;

@@ -146,7 +146,7 @@ export function createServer(engine: Engine, credential: Credential = null): Mcp
     instructions: (note === undefined ? "" : `${note} Say so at the start of an answer. `)
       + "nami answers questions about running applications and coding agents from the OpenTelemetry data they send: errors, slow requests, logs, recent deploys, missing telemetry, Claude Code and GenAI sessions, and outdated OpenTelemetry names. Every tool only reads. "
       + "Start with sources_status and keep its snapshot_id and exact service name; when a signal is silent or an expected library is missing, instrumentation_status shows whether it reports at all: nothing arrived is not the same as nothing happened. "
-      + "On the same snapshot_id, errors_recent, traces_slowest, traces_get, logs_search and changes_recent investigate active signals; sessions_search (narrowed by service, for example service=\"claude-code\") and sessions_get show Claude Code and OTel GenAI sessions. "
+      + "On the same snapshot_id, errors_recent, traces_slowest, traces_get, logs_search and changes_recent investigate active signals. errors_recent counts exceptions and failed spans; logs_search shows the messages behind a group (its error_type as query) and, with min_severity ERROR, the error lines that carry no exception. sessions_search (narrowed by service, for example service=\"claude-code\") and sessions_get show Claude Code and OTel GenAI sessions. "
       + "conventions_check says whether OpenTelemetry names are still valid, and how old that answer is. "
       + "For .NET applications using Nami.Instrumentation, instrumentation_status lists the diagnostics of the application's own build (NAMI001-NAMI005) in build_diagnostics when the service's resource carries them, and names the projects nothing is known about. "
       + TELEMETRY_TEXT,
@@ -524,18 +524,27 @@ function headline(
   const details = rows.filter(isRecord).map((row) => {
     // A value nami does not observe for the session's source is named as such: a 0 there is not a measurement.
     const unobserved = new Set(signalNames(row.unobserved_fields));
-    return Object.entries(row)
+    // An active signal is not all well: a service whose spans are clean and whose logs are not reads differently from a clean one.
+    const errors = (Array.isArray(row.signals) ? row.signals : []).filter(isRecord).filter((signal) => typeof signal.error_records === "number")
+      .map((signal) => `${signal.signal} ${signal.error_records}`).join(", ");
+    return [...Object.entries(row)
       .filter(([key]) => keys.includes(key))
       .slice(0, isSession ? 6 : 5)
       // Cut by code points: a cut inside a surrogate pair would leave text that is not valid Unicode.
-      .map(([key, value]) => `${key}=${unobserved.has(key) ? "unobserved" : [...JSON.stringify(value)].slice(0, 96).join("")}`).join(", ");
+      .map(([key, value]) => `${key}=${unobserved.has(key) ? "unobserved" : [...JSON.stringify(value)].slice(0, 96).join("")}`),
+      ...(errors ? [`error_records: ${errors}`] : [])].join(", ");
   }).filter(Boolean);
   // Without unobserved_fields, a zero or empty projected value anywhere on the page may mean unobserved.
   const unqualified = isSession && allRows.filter(isRecord).some((row) => rowHasUnqualifiedZero(name, row, requestedFields))
     ? "unobserved_fields omitted by fields, so a 0, an empty or a missing value may mean unobserved." : "";
   const empty = freshness.returned === 0;
+  // "0 results" says no more than nami knows: which lines errors_recent did not count, and whether there was anything to look at.
+  const lines = typeof result.error_logs_without_exception === "number" ? result.error_logs_without_exception : 0;
+  const uncounted = lines > 0 ? `${lines} log ${lines === 1 ? "record at ERROR or above carries" : "records at ERROR or above carry"} no exception and ${lines === 1 ? "is" : "are"} in no group: logs_search with min_severity ERROR lists ${lines === 1 ? "it" : "them"}.`
+    : name === "errors_recent" && freshness.examined === 0 ? "No span or log record of the window matches, so this says nothing about errors." : "";
   const next = result.next_cursor ? `Repeat ${name} with next_cursor as cursor.`
-    : empty ? name === "sources_status" ? "Next: widen since or drop the session_id or attributes filter."
+    : empty ? name === "sources_status" ? signalNames(freshness.unobserved_signals).length === 3 ? "No service has sent telemetry to this project yet."
+        : "Next: widen since or drop the session_id or attributes filter."
       : "Next: widen since or drop filters, or sources_status for the services and signals that arrived."
     : name === "sources_status" ? "Next: errors_recent."
     : name === "changes_recent" ? "Next: errors_recent or traces_slowest for the time after a listed change."
@@ -553,5 +562,5 @@ function headline(
         ? `${freshness.returned} of ${freshness.matched} results (truncated)`
         : `${freshness.returned} ${unit} (truncated)`)
     : `${freshness.returned} ${unit}`;
-  return [`${name}: ${countSummary}; ${windowStatus(freshness)}.${rootMissing}${multipleRoots}`, details.join("; "), unqualified, next].filter(Boolean).join(" ");
+  return [`${name}: ${countSummary}; ${windowStatus(freshness)}.${rootMissing}${multipleRoots}`, details.join("; "), unqualified, uncounted, next].filter(Boolean).join(" ");
 }

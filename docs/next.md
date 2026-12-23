@@ -1,6 +1,6 @@
 # Start here: what nami is for, what works, what comes next
 
-As of 2026-12-23, after what a stranger meets first in the hosted mode (2026-12-23, under "What works"), after the test claims that say only what nami saw (2026-12-22, under "What works"), after the pages and the sample project of the hosted mode (2026-12-22, under "What works"), after the hosted mode for strangers (2026-12-22, under "What works"), after the answers were made to cost fewer tokens (2026-12-22, under "What works"), after the bound on what one export comes to in the store (2026-12-22, under "What works"), after the tools were made ready for the Claude Directory (2026-12-22, under "What works"), after nami's own sign-in on `/mcp` (2026-12-22, under "What works"), after the build's NAMI diagnostics over OTLP for an application and the projects it references (Fork 4 B, 2026-12-21 and 2026-12-22, under "What works") and the MCP skill `nami-debug` (2026-12-21, under "What works"), and of 2026-12-18, after `Nami.Instrumentation` packaging and generator/runtime ABI versioning (step 2, now ABI `3`), real-app trials on `ANcpLua/Paperless` (`145b2c8` and `4b5befe`, step 3), and Step 1 Slice 1 through PR #86 (`b5183e7`: `instrumentation_status`, GenAI sessions with `telemetry_source`/`unobserved_fields`, `ILogger` + `UnhandledException` OTLP log export, `Microsoft.Agents.AI` `invoke_agent`, multi-root `root_count`, `session_id` GenAI pivoting, and live dogfooding fixes under Alexander's confirmed forks `1A`–`7A` in [specs/agent-tools.md](specs/agent-tools.md)). Written for the next agent, whichever model it is, so that nobody needs an old chat to go on. When you finish a step, change this file in the same pull request: a list that is wrong is worse than none.
+As of 2026-12-23, after the errors that programs write into their logs (2026-12-23, under "What works"), after what a stranger meets first in the hosted mode (2026-12-23, under "What works"), after the test claims that say only what nami saw (2026-12-22, under "What works"), after the pages and the sample project of the hosted mode (2026-12-22, under "What works"), after the hosted mode for strangers (2026-12-22, under "What works"), after the answers were made to cost fewer tokens (2026-12-22, under "What works"), after the bound on what one export comes to in the store (2026-12-22, under "What works"), after the tools were made ready for the Claude Directory (2026-12-22, under "What works"), after nami's own sign-in on `/mcp` (2026-12-22, under "What works"), after the build's NAMI diagnostics over OTLP for an application and the projects it references (Fork 4 B, 2026-12-21 and 2026-12-22, under "What works") and the MCP skill `nami-debug` (2026-12-21, under "What works"), and of 2026-12-18, after `Nami.Instrumentation` packaging and generator/runtime ABI versioning (step 2, now ABI `3`), real-app trials on `ANcpLua/Paperless` (`145b2c8` and `4b5befe`, step 3), and Step 1 Slice 1 through PR #86 (`b5183e7`: `instrumentation_status`, GenAI sessions with `telemetry_source`/`unobserved_fields`, `ILogger` + `UnhandledException` OTLP log export, `Microsoft.Agents.AI` `invoke_agent`, multi-root `root_count`, `session_id` GenAI pivoting, and live dogfooding fixes under Alexander's confirmed forks `1A`–`7A` in [specs/agent-tools.md](specs/agent-tools.md)). Written for the next agent, whichever model it is, so that nobody needs an old chat to go on. When you finish a step, change this file in the same pull request: a list that is wrong is worse than none.
 
 ## The whole goal: five points Alexander set on 2026-12-16
 
@@ -263,6 +263,13 @@ Alexander prefers a plain list of what works, what does not and what nobody has 
   said so. The sample took 1,114 visitors in a row instead of 34, and leaves the projects half of what the copy can answer. After its allowance a project rests
   until ten minutes after something is left again (for the sample more than half), and Claude stopped at the first refusal and named the time, where 38 of its 43 calls had been refused before. Each tool says that telemetry
   text can come from strangers ([what was tried](directory-submission.md#text-of-strangers)); no run obeyed planted text, before or after.
+- "No errors" is no more than nami knows (2026-12-23, goal 2, [specs/agent-tools.md](specs/agent-tools.md#what-counts-as-an-error)). `errors_recent`
+  counted a log record only when it was named `exception`, which .NET's `LogError(exception, …)` and Python's `logging.exception(…)` don't do. In a
+  rehearsal a shop lost 8 of 300 orders that way, and five of five answers of Claude Sonnet 5.6 found nothing. Now a log record that carries an exception is an
+  error, once with the same exception on its span, and the same five questions got five right answers. `error_logs_without_exception` and `examined` in
+  `errors_recent` and `error_records` in `sources_status` say what "none" rests on. `logs_search` searches exceptions and shows them, the stack trace when `fields` names it, and
+  lists by `min_severity`; its `query` is optional. `sources_status` names no service on an empty project any more. `RecordedExceptionsTests` holds it on what
+  both SDKs really send.
 
 ## What does not work, or nobody has tried
 
@@ -277,7 +284,7 @@ Alexander prefers a plain list of what works, what does not and what nobody has 
   two copies of a result Claude's chat reads.
 - A span with more than one page of attributes, events or links, together with its resource and scope (about 48 KB
   with their texts cut to 128 bytes), is answered with the entries that fit and the count of the rest; no tool returns the
-  rest. Stack traces that a logger wrote as log attributes are not returned by any tool either.
+  rest.
 - Claude Code `2.1.354` hands the model the structured content of a result and not the headline, so the headline's
   hints ("Next: …", "N of M (truncated)") reach only clients that read the texts, and errors.
 - Microsoft Agent Framework: `invoke_agent` is switched on where the app's code runs an agent (ABI 3, 2026-12-17), through
@@ -315,7 +322,7 @@ Alexander prefers a plain list of what works, what does not and what nobody has 
   `artifacts/sample-packages` cache in `samples/Nami.Uninstrumented/NuGet.Config`), so packing Release first is
   required before building the sample directly; `UninstrumentedApplicationTests` passes the active build configuration's
   package folder and a temporary cache.
-- `logs_search` filters on log `attributes` (`attributes: [{key, value}]`), and `errors_recent` groups by `exception.type`, but `logs_search`'s `fields` parameter does not yet project log `attributes` back in returned rows (observed 2026-12-18 during live Claude Sonnet 5.5 HTTPS `/mcp` verification on PR #84's `UnhandledException` record).
+- `logs_search` filters on log `attributes` (`attributes: [{key, value}]`) and returns none of them but the exception (observed 2026-12-18 during live Claude Sonnet 5.5 HTTPS `/mcp` verification on PR #84's `UnhandledException` record; the exception since 2026-12-23).
 - Nobody has yet tried interactive Blazor Server SignalR circuits, NativeAOT publish of Paperless apps, Windows, non-`net11.0` target frameworks (`lib/net11.0` only), OTLP/gRPC with Paperless, or a transitive `ProjectReference` chain where only a library project sets `PrivateAssets="none"` on `Nami.Instrumentation`. (The full 7-service Docker Paperless stack with PostgreSQL 19, RabbitMQ 4.4.2, MinIO, Elasticsearch 9.6.0, real PDF OCR, `ApiKey` auth, Railway Volume persistence, and PR #84 live container crash flush was verified on Railway on 2026-12-18.)
 - The full list is "Offen" in the specification.
 

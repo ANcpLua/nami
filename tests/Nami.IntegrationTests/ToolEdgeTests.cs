@@ -231,7 +231,7 @@ public sealed class ToolEdgeTests(TestContext context)
     }
 
     [TestMethod]
-    [DataRow("logs_search", "{}", "query", ArgumentsDisplayName = "Missing query")]
+    [DataRow("logs_search", "{\"min_severity\":\"error\"}", "min_severity", ArgumentsDisplayName = "Severity in another case")]
     [DataRow("logs_search", "{\"query\":\"\"}", "query", ArgumentsDisplayName = "Empty query")]
     [DataRow("logs_search", "{\"query\":17}", "query", ArgumentsDisplayName = "Wrong query type")]
     [DataRow("traces_get", "{\"trace_id\":\"bad\"}", "trace_id", ArgumentsDisplayName = "Malformed trace identity")]

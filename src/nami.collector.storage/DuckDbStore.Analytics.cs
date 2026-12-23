@@ -124,9 +124,9 @@ internal sealed partial class DuckDbStore
     private const string LogAliasMaybeP5 = "coalesce(list_bool_and(list_transform(from_json($5, " + FilterSchemaSql + "), lambda f: " + LogAliasMaybeMatchBody + ")), FALSE)";
     private const string RecordDefiniteP5 = "coalesce(list_bool_and(list_transform(from_json($5, " + FilterSchemaSql + "), lambda f: " + RecordDefiniteMatchBody + ")), FALSE)";
     private const string RecordMaybeP5 = "coalesce(list_bool_and(list_transform(from_json($5, " + FilterSchemaSql + "), lambda f: " + RecordMaybeMatchBody + ")), FALSE)";
-    private const string RecordDefiniteP6 = "coalesce(list_bool_and(list_transform(from_json($6, " + FilterSchemaSql + "), lambda f: " + RecordDefiniteMatchBody + ")), FALSE)";
-    private const string RecordMaybeP6 = "coalesce(list_bool_and(list_transform(from_json($6, " + FilterSchemaSql + "), lambda f: " + RecordMaybeMatchBody + ")), FALSE)";
     private const string RecordDefiniteP7 = "coalesce(list_bool_and(list_transform(from_json($7, " + FilterSchemaSql + "), lambda f: " + RecordDefiniteMatchBody + ")), FALSE)";
+    private const string RecordDefiniteP9 = "coalesce(list_bool_and(list_transform(from_json($9, " + FilterSchemaSql + "), lambda f: " + RecordDefiniteMatchBody + ")), FALSE)";
+    private const string RecordMaybeP9 = "coalesce(list_bool_and(list_transform(from_json($9, " + FilterSchemaSql + "), lambda f: " + RecordMaybeMatchBody + ")), FALSE)";
 
     private const string SourcesSpansDefiniteSql =
         "SELECT coalesce(service_name, 'unknown'), max(greatest(start_time_unix_nano, end_time_unix_nano)) " +
@@ -173,80 +173,106 @@ internal sealed partial class DuckDbStore
         "WHERE ($2 IS NULL OR service_name = $2) AND " + ResourceMaybeP3 +
         " AND NOT " + ResourceDefiniteP3;
 
-    private const string ErrorsLogsUnfilteredSql = """
-        SELECT
-            l.trace_id,
-            l.span_id,
-            l.time_unix_nano,
-            l.observed_time_unix_nano,
-            l.received_time_unix_nano,
-            l.event_name,
-            l.attributes_json,
-            s.name,
-            l.service_name
-        FROM logs_at($1, $5) l
-        LEFT JOIN spans_at($1, $5) s
-          ON s.project_id = l.project_id
-         AND s.trace_id = l.trace_id
-         AND s.span_id = l.span_id
-        WHERE l.project_id = $1
-          AND ($2 IS NULL OR l.service_name = $2)
-          AND coalesce(nullif(l.time_unix_nano, 0), nullif(l.observed_time_unix_nano, 0), l.received_time_unix_nano, 0) >= $3
-          AND coalesce(nullif(l.time_unix_nano, 0), nullif(l.observed_time_unix_nano, 0), l.received_time_unix_nano, 0) < $4
-          AND (
-              l.event_name = 'exception'
-              OR (l.event_name IS NULL AND l.attributes_json IS NOT NULL AND strpos(l.attributes_json, '"event.name"') > 0)
-          )
-        """;
+    // Whether a log record carries an exception, as RecordedErrors.CarriesException decides it. Most records carry none, so
+    // the key is looked for in the text before the attributes are parsed.
+    private const string LogCarriesExceptionSql =
+        "(coalesce(l.event_name = 'exception', FALSE)" +
+        " OR CASE WHEN strpos(l.attributes_json, '\"exception.') > 0 THEN len(list_filter(" +
+        "json_extract(l.attributes_json, ['$.\"exception.type\"', '$.\"exception.message\"']), lambda v: json_extract_string(v, '$') != '')) > 0" +
+        " ELSE FALSE END" +
+        " OR CASE WHEN l.event_name IS NULL AND strpos(l.attributes_json, '\"event.name\"') > 0" +
+        " THEN coalesce(json_extract_string(l.attributes_json, '$.\"event.name\"') = 'exception', FALSE) ELSE FALSE END)";
+
+    // DEBUG and TRACE (1 to 8): the program says that the exception is no problem.
+    private const string LogIsAnErrorSql = "(l.severity_number NOT BETWEEN 1 AND 8 AND " + LogCarriesExceptionSql + ")";
+
+    private const string ErrorsLogsWindowSql =
+        "WHERE ($2 IS NULL OR l.service_name = $2) " +
+        "AND coalesce(nullif(l.time_unix_nano, 0), nullif(l.observed_time_unix_nano, 0), l.received_time_unix_nano, 0) >= $3 " +
+        "AND coalesce(nullif(l.time_unix_nano, 0), nullif(l.observed_time_unix_nano, 0), l.received_time_unix_nano, 0) < $4 ";
+
+    // Of the attributes only those an error is told by leave the store: the stack traces of a whole window can be more than
+    // the engine may hold.
+    private const string ErrorsLogsAttributesSql =
+        "json_object('event.name', json_extract(l.attributes_json, '$.\"event.name\"'), " +
+        "'exception.type', json_extract(l.attributes_json, '$.\"exception.type\"'), " +
+        "'exception.message', json_extract(l.attributes_json, '$.\"exception.message\"'), " +
+        "'error.type', json_extract(l.attributes_json, '$.\"error.type\"'))";
+
+    private const string ErrorsLogsUnfilteredSql =
+        "SELECT l.trace_id, l.span_id, l.time_unix_nano, l.observed_time_unix_nano, l.received_time_unix_nano, " +
+        "l.event_name, " + ErrorsLogsAttributesSql + ", s.name, l.service_name, l.scope_name, l.severity_number " +
+        "FROM logs_at($1, $5) l LEFT JOIN spans_at($1, $5) s ON s.trace_id = l.trace_id AND s.span_id = l.span_id " +
+        ErrorsLogsWindowSql + "AND " + LogIsAnErrorSql;
 
     private const string ErrorsLogsFilteredSql =
         "SELECT l.trace_id, l.span_id, l.time_unix_nano, l.observed_time_unix_nano, l.received_time_unix_nano, " +
-        "l.event_name, l.attributes_json, s.name, l.service_name, " +
+        "l.event_name, CASE WHEN " + LogAliasDefiniteP5 + " THEN " + ErrorsLogsAttributesSql + " ELSE l.attributes_json END, " +
+        "s.name, l.service_name, l.scope_name, l.severity_number, " +
         LogAliasDefiniteP5 + " AS verified_in_sql, " +
         "CASE WHEN " + LogAliasDefiniteP5 + " THEN NULL ELSE l.session_id END, " +
         "CASE WHEN " + LogAliasDefiniteP5 + " THEN NULL ELSE l.resource_json END " +
-        "FROM logs_at($1, $6) l LEFT JOIN spans_at($1, $6) s ON s.project_id = l.project_id AND s.trace_id = l.trace_id AND s.span_id = l.span_id " +
-        "WHERE l.project_id = $1 AND ($2 IS NULL OR l.service_name = $2) " +
-        "AND coalesce(nullif(l.time_unix_nano, 0), nullif(l.observed_time_unix_nano, 0), l.received_time_unix_nano, 0) >= $3 " +
-        "AND coalesce(nullif(l.time_unix_nano, 0), nullif(l.observed_time_unix_nano, 0), l.received_time_unix_nano, 0) < $4 " +
-        "AND (l.event_name = 'exception' OR (l.event_name IS NULL AND l.attributes_json IS NOT NULL AND strpos(l.attributes_json, '\"event.name\"') > 0)) " +
-        "AND " + LogAliasMaybeP5;
+        "FROM logs_at($1, $6) l LEFT JOIN spans_at($1, $6) s ON s.trace_id = l.trace_id AND s.span_id = l.span_id " +
+        ErrorsLogsWindowSql + "AND " + LogIsAnErrorSql + " AND " + LogAliasMaybeP5;
+
+    // What the records of a window come to, by service: how many there are, how many tell of an error, and how many of those
+    // are lines at ERROR or above that carry no exception. errors_recent says with it what an answer without errors
+    // rests on, and sources_status that a signal which is active is not all well. $5 is '[]' without filters; a record whose
+    // match SQL cannot decide is read and decided by AttributeFilterMatcher, as in the statements above.
+    private const string LogTellsOfAnErrorSql = "(l.severity_number >= 17 OR " + LogIsAnErrorSql + ")";
+
+    private const string LogIsAnErrorLineSql = "(l.severity_number >= 17 AND NOT " + LogCarriesExceptionSql + ")";
+
+    private const string WindowLogsSql =
+        "SELECT coalesce(l.service_name, 'unknown'), count(*), count(*) FILTER (WHERE " + LogTellsOfAnErrorSql + "), " +
+        "count(*) FILTER (WHERE " + LogIsAnErrorLineSql + ") FROM logs_at($1, $6) l " + ErrorsLogsWindowSql +
+        "AND ($5 = '[]' OR " + LogAliasDefiniteP5 + ") GROUP BY ALL";
+
+    private const string WindowLogsAmbiguousSql =
+        "SELECT coalesce(l.service_name, 'unknown'), 1, " + LogTellsOfAnErrorSql + "::INT, " + LogIsAnErrorLineSql + "::INT, " +
+        "l.attributes_json, l.resource_json, l.session_id FROM logs_at($1, $6) l " + ErrorsLogsWindowSql +
+        "AND " + LogAliasMaybeP5 + " AND NOT " + LogAliasDefiniteP5;
 
     // Only spans that run during the window are read, not every span with an exception event since retention began.
-    // Its error status counts at its start; an exception event counts at its own time and is looked for only on a
-    // span that runs during the window, so an event stamped outside its span's run is not. The store refuses a span
-    // that ends before it starts since 1c9d135 (2026-11-16); such a span stored earlier is not read here.
-    private const string ErrorsSpansUnfilteredSql = """
-        SELECT
-            trace_id,
-            span_id,
-            name,
-            start_time_unix_nano,
-            status_code,
-            attributes_json,
-            events_json,
-            service_name
-        FROM spans_at($1, $5)
-        WHERE project_id = $1
-          AND ($2 IS NULL OR service_name = $2)
-          AND start_time_unix_nano < $4
-          AND end_time_unix_nano >= $3
-          AND (
-              (status_code = 2 AND start_time_unix_nano >= $3)
-              OR (events_json IS NOT NULL AND strpos(events_json, '"exception"') > 0)
-          )
-        """;
+    // Its error status counts at its start, or at its end when it began before the window; an exception event counts at its
+    // own time and is looked for only on a span that runs during the window, so an event stamped outside its span's run
+    // is not. The store refuses a span that ends before it starts since 1c9d135 (2026-11-16); such a span stored earlier
+    // is not read here.
+    private const string ErrorsSpansWindowSql =
+        "WHERE ($2 IS NULL OR service_name = $2) AND start_time_unix_nano < $4 AND end_time_unix_nano >= $3 ";
+
+    private const string ErrorsSpansCandidateSql =
+        "(status_code = 2 OR (events_json IS NOT NULL AND strpos(events_json, '\"exception\"') > 0))";
+
+    private const string ErrorsSpansUnfilteredSql =
+        "SELECT trace_id, span_id, name, start_time_unix_nano, end_time_unix_nano, status_code, attributes_json, events_json, service_name " +
+        "FROM spans_at($1, $5) " + ErrorsSpansWindowSql + "AND " + ErrorsSpansCandidateSql;
 
     private const string ErrorsSpansFilteredSql =
-        "SELECT trace_id, span_id, name, start_time_unix_nano, status_code, attributes_json, events_json, service_name, " +
+        "SELECT trace_id, span_id, name, start_time_unix_nano, end_time_unix_nano, status_code, attributes_json, events_json, service_name, " +
         RecordDefiniteP5 + " AS verified_in_sql, " +
         "CASE WHEN " + RecordDefiniteP5 + " THEN NULL ELSE session_id END, " +
         "CASE WHEN " + RecordDefiniteP5 + " THEN NULL ELSE resource_json END " +
-        "FROM spans_at($1, $6) WHERE ($2 IS NULL OR service_name = $2) " +
-        "AND start_time_unix_nano < $4 AND end_time_unix_nano >= $3 " +
-        "AND ((status_code = 2 AND start_time_unix_nano >= $3) " +
-        "OR (events_json IS NOT NULL AND strpos(events_json, '\"exception\"') > 0)) " +
-        "AND " + RecordMaybeP5;
+        "FROM spans_at($1, $6) " + ErrorsSpansWindowSql + "AND " + ErrorsSpansCandidateSql + " AND " + RecordMaybeP5;
+
+    // The same of the spans that run during the window; see WindowLogsSql. What the candidates above only may hold is decided
+    // here: an event named exception, at its own time.
+    private const string EventTimeSql =
+        "coalesce(nullif(TRY_CAST(json_extract_string(e, '$.timeUnixNano') AS UBIGINT), 0), start_time_unix_nano)";
+
+    private const string SpanTellsOfAnErrorSql =
+        "(coalesce(status_code = 2, FALSE) OR CASE WHEN strpos(events_json, '\"exception\"') > 0 " +
+        "THEN coalesce(len(list_filter(json_extract(events_json, '$[*]'), lambda e: json_extract_string(e, '$.name') = 'exception' " +
+        "AND " + EventTimeSql + " >= $3 AND " + EventTimeSql + " < $4)), 0) > 0 ELSE FALSE END)";
+
+    private const string WindowSpansSql =
+        "SELECT coalesce(service_name, 'unknown'), count(*), count(*) FILTER (WHERE " + SpanTellsOfAnErrorSql + "), 0 " +
+        "FROM spans_at($1, $6) " + ErrorsSpansWindowSql + "AND ($5 = '[]' OR " + RecordDefiniteP5 + ") GROUP BY ALL";
+
+    private const string WindowSpansAmbiguousSql =
+        "SELECT coalesce(service_name, 'unknown'), 1, " + SpanTellsOfAnErrorSql + "::INT, 0, " +
+        "attributes_json, resource_json, session_id FROM spans_at($1, $6) " + ErrorsSpansWindowSql +
+        "AND " + RecordMaybeP5 + " AND NOT " + RecordDefiniteP5;
 
     // A trace starts with its earliest span, so every span of a trace that starts in the window starts there or later:
     // the spans from the window's start ($3) on hold each such trace whole, and the per-trace work reads no earlier
@@ -380,48 +406,41 @@ internal sealed partial class DuckDbStore
         LIMIT $6
         """;
 
-    private const string LogsSearchUnfilteredSql = """
-        SELECT
-            log_id,
-            trace_id,
-            span_id,
-            time_unix_nano,
-            observed_time_unix_nano,
-            received_time_unix_nano,
-            severity_number,
-            severity_text,
-            body,
-            service_name,
-            CASE WHEN json_valid(body) THEN json_type(body) = 'VARCHAR' ELSE false END AS body_is_text
-        FROM logs_at($1, $6)
-        WHERE project_id = $1
-          AND ($2 IS NULL OR service_name = $2)
-          AND coalesce(nullif(time_unix_nano, 0), nullif(observed_time_unix_nano, 0), received_time_unix_nano, 0) >= $3
-          AND coalesce(nullif(time_unix_nano, 0), nullif(observed_time_unix_nano, 0), received_time_unix_nano, 0) < $4
-          AND body IS NOT NULL
-          AND (
-              NOT json_valid(body)
-              OR json_type(body) != 'VARCHAR'
-              OR strpos(json_extract_string(body, '$'), $5) > 0
-          )
-        ORDER BY coalesce(nullif(time_unix_nano, 0), nullif(observed_time_unix_nano, 0)) DESC NULLS LAST,
-                 log_id ASC
-        """;
+    // The text stands in the exception a record carries, where the keys are text, as the conventions define them.
+    private const string LogExceptionHoldsQuerySql =
+        "CASE WHEN strpos(attributes_json, '\"exception.') > 0 THEN len(list_filter(json_extract(attributes_json, " +
+        "['$.\"exception.type\"', '$.\"exception.message\"', '$.\"exception.stacktrace\"']), " +
+        "lambda v: json_type(v) = 'VARCHAR' AND strpos(json_extract_string(v, '$'), $5) > 0)) > 0 ELSE FALSE END";
 
-    private const string LogsSearchFilteredSql =
+    // $5 the text or NULL, $6 the snapshot's number, $7 the lowest severity or NULL, $8 whether stack traces are asked for.
+    // SQL has the last word on a body that is text and on an exception; any other body matches on the text an answer
+    // shows of it, which the engine decides (the column after the exception).
+    private const string LogsSearchHitSql =
         "SELECT log_id, trace_id, span_id, time_unix_nano, observed_time_unix_nano, received_time_unix_nano, " +
         "severity_number, severity_text, body, service_name, " +
-        "CASE WHEN json_valid(body) THEN json_type(body) = 'VARCHAR' ELSE false END AS body_is_text, " +
-        RecordDefiniteP6 + " AS verified_in_sql, " +
-        "CASE WHEN " + RecordDefiniteP6 + " THEN NULL ELSE session_id END, " +
-        "CASE WHEN " + RecordDefiniteP6 + " THEN NULL ELSE attributes_json END, " +
-        "CASE WHEN " + RecordDefiniteP6 + " THEN NULL ELSE resource_json END " +
-        "FROM logs_at($1, $7) WHERE ($2 IS NULL OR service_name = $2) " +
+        "json_extract(attributes_json, '$.\"exception.type\"'), json_extract(attributes_json, '$.\"exception.message\"'), " +
+        "CASE WHEN $8 THEN json_extract(attributes_json, '$.\"exception.stacktrace\"') END, " +
+        "$5 IS NULL OR CASE WHEN json_valid(body) THEN json_type(body) = 'VARCHAR' ELSE FALSE END OR " + LogExceptionHoldsQuerySql;
+
+    private const string LogsSearchWindowSql =
+        " FROM logs_at($1, $6) WHERE ($2 IS NULL OR service_name = $2) " +
         "AND coalesce(nullif(time_unix_nano, 0), nullif(observed_time_unix_nano, 0), received_time_unix_nano, 0) >= $3 " +
         "AND coalesce(nullif(time_unix_nano, 0), nullif(observed_time_unix_nano, 0), received_time_unix_nano, 0) < $4 " +
-        "AND body IS NOT NULL AND (NOT json_valid(body) OR json_type(body) != 'VARCHAR' OR strpos(json_extract_string(body, '$'), $5) > 0) " +
-        "AND " + RecordMaybeP6 +
+        "AND ($7 IS NULL OR severity_number >= $7) " +
+        "AND ($5 IS NULL OR (body IS NOT NULL AND (NOT json_valid(body) OR json_type(body) != 'VARCHAR' OR strpos(json_extract_string(body, '$'), $5) > 0)) " +
+        "OR " + LogExceptionHoldsQuerySql + ") ";
+
+    private const string LogsSearchOrderSql =
         " ORDER BY coalesce(nullif(time_unix_nano, 0), nullif(observed_time_unix_nano, 0)) DESC NULLS LAST, log_id ASC";
+
+    private const string LogsSearchUnfilteredSql = LogsSearchHitSql + LogsSearchWindowSql + LogsSearchOrderSql;
+
+    private const string LogsSearchFilteredSql =
+        LogsSearchHitSql + ", " + RecordDefiniteP9 + " AS verified_in_sql, " +
+        "CASE WHEN " + RecordDefiniteP9 + " THEN NULL ELSE session_id END, " +
+        "CASE WHEN " + RecordDefiniteP9 + " THEN NULL ELSE attributes_json END, " +
+        "CASE WHEN " + RecordDefiniteP9 + " THEN NULL ELSE resource_json END" +
+        LogsSearchWindowSql + "AND " + RecordMaybeP9 + LogsSearchOrderSql;
 
     private const string ChangesRecentUnfilteredSql =
         "SELECT " + ResourceObservationRow.SelectColumnList +
@@ -533,7 +552,7 @@ internal sealed partial class DuckDbStore
         AnalyticalResult result = query switch
         {
             SourcesStatusQuery => RunSourcesStatusSql(connection, tx, handle, windowSpec.Service, filters,
-                tracesEnd, logsEnd, endNano, ct),
+                startNano, tracesEnd, logsEnd, endNano, ct),
             ErrorsRecentQuery => RunErrorsRecentSql(connection, tx, handle, windowSpec.Service, filters,
                 startNano, tracesEnd, logsEnd, ct),
             TracesSlowestQuery q => RunTracesSlowestSql(connection, tx, handle, windowSpec.Service,
@@ -650,11 +669,20 @@ internal sealed partial class DuckDbStore
         SnapshotHandle snapshot,
         string? service,
         IReadOnlyList<QueryAttributeFilter>? attributes,
+        ulong startNano,
         ulong tracesEnd,
         ulong logsEnd,
         ulong endNano,
         CancellationToken ct)
     {
+        var errorRecords = new Dictionary<(string Service, string Signal), long>();
+        foreach (var (signal, definiteSql, ambiguousSql, end) in ((string, string, string, ulong)[])
+                 [("traces", WindowSpansSql, WindowSpansAmbiguousSql, tracesEnd), ("logs", WindowLogsSql, WindowLogsAmbiguousSql, logsEnd)])
+        {
+            foreach (var (name, records) in ReadWindow(connection, tx, snapshot, service, attributes, definiteSql, ambiguousSql, startNano, end, ct))
+                errorRecords[(name, signal)] = records.OfAnError;
+        }
+
         if (attributes is null or { Count: 0 })
         {
             var services = new SortedSet<string>(StringComparer.Ordinal);
@@ -684,8 +712,9 @@ internal sealed partial class DuckDbStore
                 }
             }
 
-            var ordered = services.Count is 0 ? [service ?? "unknown"] : services.ToArray();
-            return new SourcesStatusQueryResult(snapshot, ordered, snapshot.Signals.Count);
+            // A service that was asked for is answered for; where nothing has arrived there is none to name.
+            if (services.Count is 0 && service is not null) services.Add(service);
+            return new SourcesStatusQueryResult(snapshot, [.. services], snapshot.Signals.Count, errorRecords);
         }
 
         var filtersJson = AttributeFilterMatcher.SerializeSqlFilters(attributes);
@@ -727,7 +756,51 @@ internal sealed partial class DuckDbStore
         foreach (var ((svc, signal), lastSeen) in signalMax)
             activities.Add(new SignalActivity(svc, signal, lastSeen));
 
-        return new SourcesStatusQueryResult(snapshot, [.. matchedServices], evidenceCount, activities);
+        return new SourcesStatusQueryResult(snapshot, [.. matchedServices], evidenceCount, errorRecords, activities);
+    }
+
+    /// <summary>What <see cref="WindowLogsSql" /> or <see cref="WindowSpansSql" /> says of one service.</summary>
+    private readonly record struct WindowRecords(long All, long OfAnError, long ErrorLines);
+
+    private static Dictionary<string, WindowRecords> ReadWindow(
+        DuckDBConnection connection,
+        DbTransaction tx,
+        SnapshotHandle snapshot,
+        string? service,
+        IReadOnlyList<QueryAttributeFilter>? attributes,
+        string definiteSql,
+        string ambiguousSql,
+        ulong startNano,
+        ulong endNano,
+        CancellationToken ct)
+    {
+        var filters = attributes is { Count: > 0 } ? attributes : null;
+        var found = new Dictionary<string, WindowRecords>(StringComparer.Ordinal);
+        Read(definiteSql, isDecided: true);
+        if (filters is not null) Read(ambiguousSql, isDecided: false);
+        return found;
+
+        void Read(string sql, bool isDecided)
+        {
+            using var command = connection.CreateCommand();
+            command.Transaction = (DuckDBTransaction)tx;
+            command.CommandText = sql;
+            AddParameters(command, snapshot.ProjectId, (object?)service ?? DBNull.Value, startNano, endNano,
+                filters is null ? "[]" : AttributeFilterMatcher.SerializeSqlFilters(filters), snapshot.VisibleSequence);
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                ct.ThrowIfCancellationRequested();
+                if (!isDecided && !AttributeFilterMatcher.MatchesRecord(filters, DuckDbValueReader.ReadString(reader, 4),
+                        DuckDbValueReader.ReadString(reader, 5), DuckDbValueReader.ReadString(reader, 6)))
+                    continue;
+                var name = reader.GetString(0);
+                var before = found.GetValueOrDefault(name);
+                found[name] = new WindowRecords(before.All + Count(1), before.OfAnError + Count(2), before.ErrorLines + Count(3));
+            }
+
+            long Count(int column) => Convert.ToInt64(reader.GetValue(column), CultureInfo.InvariantCulture);
+        }
     }
 
     private static void AggregateSignalQuery(
@@ -870,9 +943,11 @@ internal sealed partial class DuckDbStore
                     DuckDbValueReader.ReadString(reader, 6),
                     DuckDbValueReader.ReadString(reader, 7),
                     DuckDbValueReader.ReadString(reader, 8),
-                    hasFilter ? reader.GetBoolean(9) : true,
-                    hasFilter ? DuckDbValueReader.ReadString(reader, 10) : null,
-                    hasFilter ? DuckDbValueReader.ReadString(reader, 11) : null));
+                    DuckDbValueReader.ReadString(reader, 9),
+                    DuckDbValueReader.Read<byte>(reader, 10, 0),
+                    hasFilter ? reader.GetBoolean(11) : true,
+                    hasFilter ? DuckDbValueReader.ReadString(reader, 12) : null,
+                    hasFilter ? DuckDbValueReader.ReadString(reader, 13) : null));
             }
         }
 
@@ -897,27 +972,22 @@ internal sealed partial class DuckDbStore
                     reader.GetString(1),
                     reader.GetString(2),
                     DuckDbValueReader.Read<ulong>(reader, 3, 0),
-                    DuckDbValueReader.Read<byte>(reader, 4, 0),
-                    DuckDbValueReader.ReadString(reader, 5),
+                    DuckDbValueReader.Read<ulong>(reader, 4, 0),
+                    DuckDbValueReader.Read<byte>(reader, 5, 0),
                     DuckDbValueReader.ReadString(reader, 6),
                     DuckDbValueReader.ReadString(reader, 7),
-                    hasFilter ? reader.GetBoolean(8) : true,
-                    hasFilter ? DuckDbValueReader.ReadString(reader, 9) : null,
-                    hasFilter ? DuckDbValueReader.ReadString(reader, 10) : null));
+                    DuckDbValueReader.ReadString(reader, 8),
+                    hasFilter ? reader.GetBoolean(9) : true,
+                    hasFilter ? DuckDbValueReader.ReadString(reader, 10) : null,
+                    hasFilter ? DuckDbValueReader.ReadString(reader, 11) : null));
             }
         }
 
-        long evidenceCount;
-        using (var countCmd = connection.CreateCommand())
-        {
-            countCmd.Transaction = tx;
-            countCmd.CommandText =
-                "SELECT (SELECT count(*) FROM spans_at($1, $2)) + (SELECT count(*) FROM logs_at($1, $2))";
-            AddParameters(countCmd, snapshot.ProjectId, snapshot.VisibleSequence);
-            evidenceCount = Convert.ToInt64(countCmd.ExecuteScalar(), CultureInfo.InvariantCulture);
-        }
-
-        return new ErrorsRecentQueryResult(snapshot, logs, spans, evidenceCount);
+        var spansOfTheWindow = ReadWindow(connection, tx, snapshot, service, attributes, WindowSpansSql, WindowSpansAmbiguousSql, startNano, tracesEnd, ct);
+        var logsOfTheWindow = ReadWindow(connection, tx, snapshot, service, attributes, WindowLogsSql, WindowLogsAmbiguousSql, startNano, logsEnd, ct);
+        return new ErrorsRecentQueryResult(snapshot, logs, spans,
+            spansOfTheWindow.Values.Concat(logsOfTheWindow.Values).Sum(static records => records.All),
+            logsOfTheWindow.Values.Sum(static records => records.ErrorLines));
     }
 
     private static TracesSlowestQueryResult RunTracesSlowestSql(
@@ -1157,8 +1227,6 @@ internal sealed partial class DuckDbStore
         CancellationToken ct)
     {
         var hasFilter = attributes is { Count: > 0 };
-        var filtersJson = hasFilter ? AttributeFilterMatcher.SerializeSqlFilters(attributes!) : null;
-        var query = search.Query;
         // Every hit is counted, in the answer's order, and only those of the requested page are kept.
         var logs = new List<LogSearchCandidate>();
         var matched = 0;
@@ -1170,21 +1238,22 @@ internal sealed partial class DuckDbStore
             cmd.Parameters.Add(new DuckDBParameter { Value = (object?)service ?? DBNull.Value });
             cmd.Parameters.Add(new DuckDBParameter { Value = startNano });
             cmd.Parameters.Add(new DuckDBParameter { Value = logsEnd });
-            cmd.Parameters.Add(new DuckDBParameter { Value = query });
-            if (filtersJson is not null)
-                cmd.Parameters.Add(new DuckDBParameter { Value = filtersJson });
+            cmd.Parameters.Add(new DuckDBParameter { Value = (object?)search.Query ?? DBNull.Value });
             cmd.Parameters.Add(new DuckDBParameter { Value = snapshot.VisibleSequence });
+            cmd.Parameters.Add(new DuckDBParameter { Value = (object?)search.MinSeverityNumber ?? DBNull.Value });
+            cmd.Parameters.Add(new DuckDBParameter { Value = search.WithStackTraces });
+            if (hasFilter)
+                cmd.Parameters.Add(new DuckDBParameter { Value = AttributeFilterMatcher.SerializeSqlFilters(attributes!) });
 
             using var reader = cmd.ExecuteReader();
             while (reader.Read())
             {
                 ct.ThrowIfCancellationRequested();
-                if (hasFilter && !reader.GetBoolean(11) &&
-                    !AttributeFilterMatcher.MatchesRecord(attributes, DuckDbValueReader.ReadString(reader, 13),
-                        DuckDbValueReader.ReadString(reader, 14), DuckDbValueReader.ReadString(reader, 12)))
+                if (hasFilter && !reader.GetBoolean(14) &&
+                    !AttributeFilterMatcher.MatchesRecord(attributes, DuckDbValueReader.ReadString(reader, 16),
+                        DuckDbValueReader.ReadString(reader, 17), DuckDbValueReader.ReadString(reader, 15)))
                     continue;
-                // SQL matched a text body already; any other body matches on the text an answer shows of it.
-                if (!reader.GetBoolean(10) &&
+                if (search.Query is { } query && !reader.GetBoolean(13) &&
                     !(StoredAttributeJson.Text(StoredAttributeJson.Value(DuckDbValueReader.ReadString(reader, 8))) ?? "")
                         .Contains(query, StringComparison.Ordinal))
                     continue;
@@ -1200,7 +1269,10 @@ internal sealed partial class DuckDbStore
                     DuckDbValueReader.Read<byte>(reader, 6, 0),
                     DuckDbValueReader.ReadString(reader, 7),
                     DuckDbValueReader.ReadString(reader, 8),
-                    DuckDbValueReader.ReadString(reader, 9)));
+                    DuckDbValueReader.ReadString(reader, 9),
+                    DuckDbValueReader.ReadString(reader, 10),
+                    DuckDbValueReader.ReadString(reader, 11),
+                    DuckDbValueReader.ReadString(reader, 12)));
             }
         }
 

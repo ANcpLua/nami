@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Diagnostics;
 using System.Text.Json.Nodes;
 using System.Xml;
 using Nami.Api.Contracts;
@@ -17,7 +18,7 @@ internal static class SourcesStatusTool
     public static ToolRows RunFromQuery(SourcesStatusQueryResult query, ToolWindow window)
     {
         if (query.FilteredSignals is not { } filtered)
-            return BuildRows(query.Services, query.Snapshot.Signals, window, query.EvidenceCount);
+            return BuildRows(query.Services, query.Snapshot.Signals, query.ErrorRecords, window, query.EvidenceCount);
 
         var signalMax = new Dictionary<(string Service, string Signal), ulong>(filtered.Count);
         for (var i = 0; i < filtered.Count; i++)
@@ -28,7 +29,7 @@ internal static class SourcesStatusTool
 
         return BuildRowsFromLastSeen(query.Services,
             (svc, signal) => signalMax.TryGetValue((svc, signal), out var lastSeen) ? lastSeen : 0UL,
-            window, query.EvidenceCount);
+            query.ErrorRecords, window, query.EvidenceCount);
     }
 
     internal static void RecordMaxLastSeen(Dictionary<(string Service, string Signal), ulong> signalMax,
@@ -40,21 +41,22 @@ internal static class SourcesStatusTool
     }
 
     internal static ToolRows BuildRows(string[] services, IReadOnlyList<SignalWatermarkRow> allSignals,
-        ToolWindow window, long evidenceCount) =>
+        IReadOnlyDictionary<(string Service, string Signal), long> errorRecords, ToolWindow window, long evidenceCount) =>
         BuildRowsFromLastSeen(services,
             (service, signal) => allSignals.Where(s => s.ServiceName == service && s.Signal == signal)
                 .Select(static s => s.LastSeenUnixNano).DefaultIfEmpty(0UL).Max(),
-            window, evidenceCount);
+            errorRecords, window, evidenceCount);
 
     internal static ToolRows BuildRowsFromLastSeen(string[] services, Func<string, string, ulong> lastSeenFor,
-        ToolWindow window, long evidenceCount)
+        IReadOnlyDictionary<(string Service, string Signal), long> errorRecords, ToolWindow window, long evidenceCount)
     {
         var rows = new List<JsonObject>(services.Length);
         foreach (var service in services)
         {
             var signals = new List<SignalStatus>(3);
             foreach (var signal in new[] { "traces", "metrics", "logs" })
-                signals.Add(BuildSignalStatus(signal, lastSeenFor(service, signal), window));
+                signals.Add(BuildSignalStatus(signal, lastSeenFor(service, signal), window,
+                    signal == "metrics" ? null : errorRecords.GetValueOrDefault((service, signal))));
 
             rows.Add(ToolValues.Json(new SourceStatus { Service = service, Signals = signals }));
         }
@@ -63,13 +65,13 @@ internal static class SourcesStatusTool
             ContractFields.For<ProjectedSourceStatus>());
     }
 
-    internal static SignalStatus BuildSignalStatus(string signal, ulong lastSeen, ToolWindow window)
+    internal static SignalStatus BuildSignalStatus(string signal, ulong lastSeen, ToolWindow window, long? errorRecords = null)
     {
         var startNano = NamiTimeConversions.ToUnixNanoUnsigned(window.Start);
         var endNano = NamiTimeConversions.ToUnixNanoUnsigned(window.End);
         var active = lastSeen != 0 && lastSeen >= startNano && lastSeen <= endNano;
         if (active)
-            return new ActiveSignalStatus { Signal = signal, LastSeen = ToolDispatcher.Timestamp(lastSeen) };
+            return new ActiveSignalStatus { Signal = signal, LastSeen = ToolDispatcher.Timestamp(lastSeen), ErrorRecords = errorRecords };
 
         var last = lastSeen == 0 || lastSeen > endNano ? window.Start : NamiTimeConversions.NanosToDateTimeOffset(lastSeen);
         return new SilentSignalStatus
@@ -94,89 +96,24 @@ internal static class ErrorsRecentTool
 {
     public static ToolRows RunFromQuery(ErrorsRecentQueryResult query, ToolWindow window)
     {
-        var errors = new List<Occurrence>();
-        var correlatedLogs = new HashSet<(string?, string?)>();
+        var errors = new RecordedErrors(window);
         foreach (var log in query.Logs)
         {
-            var time = ToolValues.EffectiveLogTime(log.TimeUnixNano, log.ObservedTimeUnixNano, log.ReceivedTimeUnixNano);
-            if (!window.Contains(time, "logs") ||
-                ToolValues.EventName(log.EventName, log.AttributesJson) != "exception" ||
-                (!log.VerifiedInSql && !window.MatchesAttributes(log.AttributesJson, log.ResourceJson, log.SessionId)))
-                continue;
-            RecordLogException(errors, correlatedLogs, log.ServiceName, log.AttributesJson, log.SpanName ?? "log", time,
-                log.TraceId, log.SpanId);
+            if (log.VerifiedInSql || window.MatchesAttributes(log.AttributesJson, log.ResourceJson, log.SessionId))
+                errors.AddLog(log.ServiceName, log.TraceId, log.SpanId, log.SpanName, log.Logger, log.SeverityNumber,
+                    ToolValues.EffectiveLogTime(log.TimeUnixNano, log.ObservedTimeUnixNano, log.ReceivedTimeUnixNano),
+                    log.EventName, log.AttributesJson);
         }
 
         foreach (var span in query.Spans)
         {
-            if (!span.VerifiedInSql &&
-                !window.MatchesAttributes(span.AttributesJson, span.ResourceJson, span.SessionId)) continue;
-            AppendSpanErrors(errors, correlatedLogs, window, span.ServiceName, span.TraceId, span.SpanId, span.Name,
-                span.StartTimeUnixNano, span.StatusCode, span.EventsJson, span.AttributesJson);
+            if (span.VerifiedInSql || window.MatchesAttributes(span.AttributesJson, span.ResourceJson, span.SessionId))
+                errors.AddSpan(span.ServiceName, span.TraceId, span.SpanId, span.Name, span.StartTimeUnixNano,
+                    span.EndTimeUnixNano, span.StatusCode, span.EventsJson, span.AttributesJson);
         }
 
-        return GroupErrors(errors, query.EvidenceCount);
+        return errors.Rows(query.EvidenceCount, query.ErrorLogsWithoutException);
     }
-
-    internal static void RecordLogException(List<Occurrence> errors, HashSet<(string?, string?)> correlatedLogs,
-        string? service, string? attributesJson, string operation, ulong time, string? traceId, string? spanId)
-    {
-        var type = ToolValues.Attribute(attributesJson, "exception.type") ??
-                   ToolValues.Attribute(attributesJson, "error.type") ?? "exception";
-        errors.Add(new Occurrence(service ?? "unknown", type, operation, time, traceId, "log_event"));
-        correlatedLogs.Add((traceId, spanId));
-    }
-
-    internal static void AppendSpanErrors(List<Occurrence> errors, HashSet<(string?, string?)> correlatedLogs,
-        ToolWindow window, string? service, string traceId, string spanId, string name, ulong startTimeUnixNano, int? statusCode,
-        string? eventsJson, string? attributesJson)
-    {
-        var events = SpanChildStorage.DeserializeEvents(eventsJson) ?? [];
-        var exceptions = events.Where(static e => e.Name == "exception").ToArray();
-        errors.AddRange(from error in exceptions
-            let time = error.TimeUnixNano == 0 ? startTimeUnixNano : error.TimeUnixNano
-            where window.Contains(time, "traces")
-            select new Occurrence(service ?? "unknown",
-                ToolValues.Attribute(error.AttributesJson, "exception.type") ?? "exception", name, time,
-                traceId, "span_event"));
-
-        if (statusCode == 2 && window.Contains(startTimeUnixNano, "traces") && exceptions.Length == 0 &&
-            !correlatedLogs.Contains((traceId, spanId)))
-        {
-            errors.Add(new Occurrence(service ?? "unknown", ToolValues.Attribute(attributesJson, "error.type") ?? "error", name,
-                startTimeUnixNano, traceId, "span_status"));
-        }
-    }
-
-    internal static ToolRows GroupErrors(List<Occurrence> errors, long evidenceCount)
-    {
-        // An error of one program is not that of another, however alike the two are named.
-        var groups = errors.GroupBy(static e => (e.Service, e.Type, e.Operation)).OrderByDescending(static g => g.Count())
-            .ThenBy(static g => g.Key.Type, StringComparer.Ordinal)
-            .ThenBy(static g => g.Key.Operation, StringComparer.Ordinal)
-            .ThenBy(static g => g.Key.Service, StringComparer.Ordinal)
-            .Select(static g =>
-            {
-                var preferredSource = g.Any(static e => e.Source == "log_event") ? "log_event" :
-                    g.Any(static e => e.Source == "span_event") ? "span_event" : "span_status";
-                return ToolValues.Json(new ErrorGroup
-                {
-                    Service = g.Key.Service,
-                    ErrorType = g.Key.Type,
-                    Operation = g.Key.Operation,
-                    FirstSeen = ToolDispatcher.Timestamp(g.Min(static e => e.Time)),
-                    LastSeen = ToolDispatcher.Timestamp(g.Max(static e => e.Time)),
-                    Count = g.LongCount(),
-                    Source = preferredSource,
-                    ExampleTraceId = g.Select(static e => e.TraceId).Where(static t => t is not null)
-                        .Order(StringComparer.Ordinal).FirstOrDefault()
-                });
-            }).ToArray();
-        return new ToolRows("groups", groups, evidenceCount, ["traces", "logs"],
-            ContractFields.For<ProjectedErrorGroup>());
-    }
-
-    internal sealed record Occurrence(string Service, string Type, string Operation, ulong Time, string? TraceId, string Source);
 }
 
 internal static class TracesSlowestTool
@@ -204,17 +141,29 @@ internal static class LogsSearchTool
     public static ToolRows RunFromQuery(LogsSearchQueryResult result) =>
         new("records", new StoredHits(result), result.EvidenceCount, ["logs"], ContractFields.For<ProjectedLogHit>());
 
+    /// <summary>A stack trace is long, so a hit has one only when the call asks for the member by name.</summary>
+    internal static bool WantsStackTraces(string[] fields) => fields.Contains("exception_stacktrace", StringComparer.Ordinal);
+
+    internal static byte? MinSeverityNumber(JsonElement input) =>
+        ToolDispatcher.Text(input, "min_severity") is { } name ? ToolValues.SeverityNumber(name) : null;
+
     internal static JsonObject BuildLogHit(ulong timestamp, string? severityText, byte severityNumber, string body,
-        string? serviceName, string? traceId, string? spanId) =>
+        string? exceptionType, string? exceptionMessage, string? exceptionStackTrace, string? serviceName, string? traceId,
+        string? spanId) =>
         ToolValues.Json(new LogHit
         {
             Timestamp = ToolDispatcher.Timestamp(timestamp),
             Severity = severityText ?? ToolValues.Severity(severityNumber),
             Body = body,
+            ExceptionType = NullIfEmpty(exceptionType),
+            ExceptionMessage = NullIfEmpty(exceptionMessage),
+            ExceptionStacktrace = NullIfEmpty(exceptionStackTrace),
             Service = serviceName ?? "unknown",
             TraceId = traceId,
             SpanId = spanId
         });
+
+    private static string? NullIfEmpty(string? text) => text is "" ? null : text;
 
     /// <summary>
     ///     All hits of a search as <see cref="ToolPaginator.Page" /> reads them: <see cref="Count" /> is every hit, and
@@ -236,6 +185,9 @@ internal static class LogsSearchTool
                 l.SeverityText,
                 l.SeverityNumber,
                 ToolValues.Body(l.Body),
+                ToolValues.StoredText(l.ExceptionTypeJson),
+                ToolValues.StoredText(l.ExceptionMessageJson),
+                ToolValues.StoredText(l.ExceptionStackTraceJson),
                 l.ServiceName,
                 l.TraceId,
                 l.SpanId);
@@ -507,10 +459,10 @@ internal static class ToolValues
     internal static string? EventName(string? eventName, string? attributesJson) =>
         StoredAttributeJson.EffectiveLogEventName(eventName, attributesJson);
 
-    internal static string Body(string? json)
-    {
-        return Text(StoredAttributeJson.Value(json)) ?? "";
-    }
+    internal static string Body(string? json) => StoredText(json) ?? "";
+
+    /// <summary>The text of one value in its stored form; null when there is none.</summary>
+    internal static string? StoredText(string? json) => Text(StoredAttributeJson.Value(json));
 
     /// <summary>
     ///     A value in a string field of an answer: a string, boolean or number as its plain text (a double as the
@@ -531,6 +483,18 @@ internal static class ToolValues
             _ => "UNSPECIFIED"
         };
     }
+
+    /// <summary>The lowest OTLP severity number that <see cref="Severity" /> calls by this name.</summary>
+    internal static byte SeverityNumber(string name) => name switch
+    {
+        "TRACE" => 1,
+        "DEBUG" => 5,
+        "INFO" => 9,
+        "WARN" => 13,
+        "ERROR" => 17,
+        "FATAL" => 21,
+        _ => throw new UnreachableException()
+    };
 
     // null for none: an answer leaves an empty map out.
     private static OrderedDictionary<string, AttributeValue?>? AttributeMap(string? json, string? serviceName = null)
