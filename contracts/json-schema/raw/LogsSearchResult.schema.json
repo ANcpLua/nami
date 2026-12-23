@@ -30,14 +30,15 @@
                     "$ref": "#/$defs/Timestamp"
                 },
                 "severity": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "The severity text as the program sent it, or, without one, the name of the severity number; UNSPECIFIED when it sent neither."
                 },
                 "body": {
                     "type": "string"
                 },
                 "exceptionType": {
                     "type": "string",
-                    "description": "The class of the exception this record carries, as the program sent it. Absent when it carries none."
+                    "description": "The class of the exception this record carries, as the program sent it; without one, its error.type, or the word exception. Groups of errors are named by it. Absent when the record carries no exception."
                 },
                 "exceptionMessage": {
                     "type": "string",

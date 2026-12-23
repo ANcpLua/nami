@@ -183,17 +183,30 @@ internal sealed partial class DuckDbStore
         " OR CASE WHEN l.event_name IS NULL AND strpos(l.attributes_json, '\"event.name\"') > 0" +
         " THEN coalesce(json_extract_string(l.attributes_json, '$.\"event.name\"') = 'exception', FALSE) ELSE FALSE END)";
 
-    // DEBUG and TRACE (1 to 8): the program says that the exception is no problem.
-    private const string LogIsAnErrorSql = "(l.severity_number NOT BETWEEN 1 AND 8 AND " + LogCarriesExceptionSql + ")";
+    // How bad a record is: its severity number, or, where the sender gave none, what its severity text says. The names are
+    // those of the OpenTelemetry logs data model and of its example mappings, and syslog's short forms; any other says nothing
+    // (docs/specs/agent-tools.md, "What counts as an error"). The store keeps both columns as they were sent.
+    private const string LogSeveritySql =
+        "(CASE WHEN l.severity_number > 0 THEN l.severity_number ELSE CASE upper(l.severity_text) " +
+        "WHEN 'TRACE' THEN 1 WHEN 'FINEST' THEN 1 " +
+        "WHEN 'DEBUG' THEN 5 WHEN 'VERBOSE' THEN 5 WHEN 'FINER' THEN 5 WHEN 'FINE' THEN 5 WHEN 'CONFIG' THEN 5 " +
+        "WHEN 'INFO' THEN 9 WHEN 'INFORMATION' THEN 9 WHEN 'INFORMATIONAL' THEN 9 WHEN 'NOTICE' THEN 9 " +
+        "WHEN 'WARN' THEN 13 WHEN 'WARNING' THEN 13 " +
+        "WHEN 'ERROR' THEN 17 WHEN 'ERR' THEN 17 WHEN 'SEVERE' THEN 17 WHEN 'DPANIC' THEN 17 WHEN 'PANIC' THEN 17 WHEN 'ALERT' THEN 17 " +
+        "WHEN 'FATAL' THEN 21 WHEN 'CRITICAL' THEN 21 WHEN 'CRIT' THEN 21 WHEN 'EMERGENCY' THEN 21 WHEN 'EMERG' THEN 21 " +
+        "ELSE 0 END END)::UTINYINT";
 
-    private const string ErrorsLogsWindowSql =
+    // DEBUG and TRACE (1 to 8): the program says that the exception is no problem.
+    private const string LogIsAnErrorSql = "(" + LogSeveritySql + " NOT BETWEEN 1 AND 8 AND " + LogCarriesExceptionSql + ")";
+
+    private const string LogWindowSql =
         "WHERE ($2 IS NULL OR l.service_name = $2) " +
         "AND coalesce(nullif(l.time_unix_nano, 0), nullif(l.observed_time_unix_nano, 0), l.received_time_unix_nano, 0) >= $3 " +
         "AND coalesce(nullif(l.time_unix_nano, 0), nullif(l.observed_time_unix_nano, 0), l.received_time_unix_nano, 0) < $4 ";
 
     // Of the attributes only those an error is told by leave the store: the stack traces of a whole window can be more than
     // the engine may hold.
-    private const string ErrorsLogsAttributesSql =
+    private const string LogExceptionAttributesSql =
         "json_object('event.name', json_extract(l.attributes_json, '$.\"event.name\"'), " +
         "'exception.type', json_extract(l.attributes_json, '$.\"exception.type\"'), " +
         "'exception.message', json_extract(l.attributes_json, '$.\"exception.message\"'), " +
@@ -201,36 +214,36 @@ internal sealed partial class DuckDbStore
 
     private const string ErrorsLogsUnfilteredSql =
         "SELECT l.trace_id, l.span_id, l.time_unix_nano, l.observed_time_unix_nano, l.received_time_unix_nano, " +
-        "l.event_name, " + ErrorsLogsAttributesSql + ", s.name, l.service_name, l.scope_name, l.severity_number " +
+        "l.event_name, " + LogExceptionAttributesSql + ", s.name, l.service_name, l.scope_name, " + LogSeveritySql + " " +
         "FROM logs_at($1, $5) l LEFT JOIN spans_at($1, $5) s ON s.trace_id = l.trace_id AND s.span_id = l.span_id " +
-        ErrorsLogsWindowSql + "AND " + LogIsAnErrorSql;
+        LogWindowSql + "AND " + LogIsAnErrorSql;
 
     private const string ErrorsLogsFilteredSql =
         "SELECT l.trace_id, l.span_id, l.time_unix_nano, l.observed_time_unix_nano, l.received_time_unix_nano, " +
-        "l.event_name, CASE WHEN " + LogAliasDefiniteP5 + " THEN " + ErrorsLogsAttributesSql + " ELSE l.attributes_json END, " +
-        "s.name, l.service_name, l.scope_name, l.severity_number, " +
+        "l.event_name, CASE WHEN " + LogAliasDefiniteP5 + " THEN " + LogExceptionAttributesSql + " ELSE l.attributes_json END, " +
+        "s.name, l.service_name, l.scope_name, " + LogSeveritySql + ", " +
         LogAliasDefiniteP5 + " AS verified_in_sql, " +
         "CASE WHEN " + LogAliasDefiniteP5 + " THEN NULL ELSE l.session_id END, " +
         "CASE WHEN " + LogAliasDefiniteP5 + " THEN NULL ELSE l.resource_json END " +
         "FROM logs_at($1, $6) l LEFT JOIN spans_at($1, $6) s ON s.trace_id = l.trace_id AND s.span_id = l.span_id " +
-        ErrorsLogsWindowSql + "AND " + LogIsAnErrorSql + " AND " + LogAliasMaybeP5;
+        LogWindowSql + "AND " + LogIsAnErrorSql + " AND " + LogAliasMaybeP5;
 
     // What the records of a window come to, by service: how many there are, how many tell of an error, and how many of those
     // are lines at ERROR or above that carry no exception. errors_recent says with it what an answer without errors
     // rests on, and sources_status that a signal which is active is not all well. $5 is '[]' without filters; a record whose
     // match SQL cannot decide is read and decided by AttributeFilterMatcher, as in the statements above.
-    private const string LogTellsOfAnErrorSql = "(l.severity_number >= 17 OR " + LogIsAnErrorSql + ")";
+    private const string LogTellsOfAnErrorSql = "(" + LogSeveritySql + " >= 17 OR " + LogIsAnErrorSql + ")";
 
-    private const string LogIsAnErrorLineSql = "(l.severity_number >= 17 AND NOT " + LogCarriesExceptionSql + ")";
+    private const string LogIsAnErrorLineSql = "(" + LogSeveritySql + " >= 17 AND NOT " + LogCarriesExceptionSql + ")";
 
     private const string WindowLogsSql =
         "SELECT coalesce(l.service_name, 'unknown'), count(*), count(*) FILTER (WHERE " + LogTellsOfAnErrorSql + "), " +
-        "count(*) FILTER (WHERE " + LogIsAnErrorLineSql + ") FROM logs_at($1, $6) l " + ErrorsLogsWindowSql +
+        "count(*) FILTER (WHERE " + LogIsAnErrorLineSql + ") FROM logs_at($1, $6) l " + LogWindowSql +
         "AND ($5 = '[]' OR " + LogAliasDefiniteP5 + ") GROUP BY ALL";
 
     private const string WindowLogsAmbiguousSql =
         "SELECT coalesce(l.service_name, 'unknown'), 1, " + LogTellsOfAnErrorSql + "::INT, " + LogIsAnErrorLineSql + "::INT, " +
-        "l.attributes_json, l.resource_json, l.session_id FROM logs_at($1, $6) l " + ErrorsLogsWindowSql +
+        "l.attributes_json, l.resource_json, l.session_id FROM logs_at($1, $6) l " + LogWindowSql +
         "AND " + LogAliasMaybeP5 + " AND NOT " + LogAliasDefiniteP5;
 
     // Only spans that run during the window are read, not every span with an exception event since retention began.
@@ -406,11 +419,14 @@ internal sealed partial class DuckDbStore
         LIMIT $6
         """;
 
-    // The text stands in the exception a record carries, where the keys are text, as the conventions define them.
+    // The text stands in the exception a record carries, where the keys are text, as the conventions define them, or in the name
+    // of one that was sent without a class, as RecordedErrors.NameOfException gives it.
     private const string LogExceptionHoldsQuerySql =
-        "CASE WHEN strpos(attributes_json, '\"exception.') > 0 THEN len(list_filter(json_extract(attributes_json, " +
+        "(CASE WHEN strpos(l.attributes_json, '\"exception.') > 0 THEN len(list_filter(json_extract(l.attributes_json, " +
         "['$.\"exception.type\"', '$.\"exception.message\"', '$.\"exception.stacktrace\"']), " +
-        "lambda v: json_type(v) = 'VARCHAR' AND strpos(json_extract_string(v, '$'), $5) > 0)) > 0 ELSE FALSE END";
+        "lambda v: json_type(v) = 'VARCHAR' AND strpos(json_extract_string(v, '$'), $5) > 0)) > 0 ELSE FALSE END" +
+        " OR CASE WHEN " + LogCarriesExceptionSql + " AND coalesce(json_extract_string(l.attributes_json, '$.\"exception.type\"'), '') = ''" +
+        " THEN strpos(coalesce(nullif(json_extract_string(l.attributes_json, '$.\"error.type\"'), ''), 'exception'), $5) > 0 ELSE FALSE END)";
 
     // $5 the text or NULL, $6 the snapshot's number, $7 the lowest severity or NULL, $8 whether stack traces are asked for.
     // SQL has the last word on a body that is text and on an exception; any other body matches on the text an answer
@@ -418,15 +434,13 @@ internal sealed partial class DuckDbStore
     private const string LogsSearchHitSql =
         "SELECT log_id, trace_id, span_id, time_unix_nano, observed_time_unix_nano, received_time_unix_nano, " +
         "severity_number, severity_text, body, service_name, " +
-        "json_extract(attributes_json, '$.\"exception.type\"'), json_extract(attributes_json, '$.\"exception.message\"'), " +
+        "CASE WHEN " + LogCarriesExceptionSql + " THEN " + LogExceptionAttributesSql + " END, " +
         "CASE WHEN $8 THEN json_extract(attributes_json, '$.\"exception.stacktrace\"') END, " +
         "$5 IS NULL OR CASE WHEN json_valid(body) THEN json_type(body) = 'VARCHAR' ELSE FALSE END OR " + LogExceptionHoldsQuerySql;
 
     private const string LogsSearchWindowSql =
-        " FROM logs_at($1, $6) WHERE ($2 IS NULL OR service_name = $2) " +
-        "AND coalesce(nullif(time_unix_nano, 0), nullif(observed_time_unix_nano, 0), received_time_unix_nano, 0) >= $3 " +
-        "AND coalesce(nullif(time_unix_nano, 0), nullif(observed_time_unix_nano, 0), received_time_unix_nano, 0) < $4 " +
-        "AND ($7 IS NULL OR severity_number >= $7) " +
+        " FROM logs_at($1, $6) l " + LogWindowSql +
+        "AND ($7 IS NULL OR " + LogSeveritySql + " >= $7) " +
         "AND ($5 IS NULL OR (body IS NOT NULL AND (NOT json_valid(body) OR json_type(body) != 'VARCHAR' OR strpos(json_extract_string(body, '$'), $5) > 0)) " +
         "OR " + LogExceptionHoldsQuerySql + ") ";
 
@@ -1249,11 +1263,11 @@ internal sealed partial class DuckDbStore
             while (reader.Read())
             {
                 ct.ThrowIfCancellationRequested();
-                if (hasFilter && !reader.GetBoolean(14) &&
-                    !AttributeFilterMatcher.MatchesRecord(attributes, DuckDbValueReader.ReadString(reader, 16),
-                        DuckDbValueReader.ReadString(reader, 17), DuckDbValueReader.ReadString(reader, 15)))
+                if (hasFilter && !reader.GetBoolean(13) &&
+                    !AttributeFilterMatcher.MatchesRecord(attributes, DuckDbValueReader.ReadString(reader, 15),
+                        DuckDbValueReader.ReadString(reader, 16), DuckDbValueReader.ReadString(reader, 14)))
                     continue;
-                if (search.Query is { } query && !reader.GetBoolean(13) &&
+                if (search.Query is { } query && !reader.GetBoolean(12) &&
                     !(StoredAttributeJson.Text(StoredAttributeJson.Value(DuckDbValueReader.ReadString(reader, 8))) ?? "")
                         .Contains(query, StringComparison.Ordinal))
                     continue;
@@ -1271,8 +1285,7 @@ internal sealed partial class DuckDbStore
                     DuckDbValueReader.ReadString(reader, 8),
                     DuckDbValueReader.ReadString(reader, 9),
                     DuckDbValueReader.ReadString(reader, 10),
-                    DuckDbValueReader.ReadString(reader, 11),
-                    DuckDbValueReader.ReadString(reader, 12)));
+                    DuckDbValueReader.ReadString(reader, 11)));
             }
         }
 

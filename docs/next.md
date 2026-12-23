@@ -266,7 +266,8 @@ Alexander prefers a plain list of what works, what does not and what nobody has 
 - "No errors" is no more than nami knows (2026-12-23, goal 2, [specs/agent-tools.md](specs/agent-tools.md#what-counts-as-an-error)). `errors_recent`
   counted a log record only when it was named `exception`, which .NET's `LogError(exception, …)` and Python's `logging.exception(…)` don't do. In a
   rehearsal a shop lost 8 of 300 orders that way, and five of five answers of Claude Sonnet 5.6 found nothing. Now a log record that carries an exception is an
-  error, once with the same exception on its span, and the same five questions got five right answers. `error_logs_without_exception` and `examined` in
+  error, once with the same exception on its span, and the same five questions got five right answers. A failed span stays an error whatever a log inside it
+  says, and a record whose severity is only a text has that severity in every answer, where nami knows the text. `error_logs_without_exception` and `examined` in
   `errors_recent` and `error_records` in `sources_status` say what "none" rests on. `logs_search` searches exceptions and shows them, the stack trace when `fields` names it, and
   lists by `min_severity`; its `query` is optional. `sources_status` names no service on an empty project any more. `RecordedExceptionsTests` holds it on what
   both SDKs really send.

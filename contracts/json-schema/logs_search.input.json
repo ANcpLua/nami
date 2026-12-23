@@ -91,7 +91,7 @@
         "ERROR",
         "FATAL"
       ],
-      "description": "Only records of this severity and above; a record sent without a severity is then left out. Default: all."
+      "description": "Only records of this severity and above: by the severity number or, where the program sent only a text such as Warning, by that text. Records whose severity is missing or unknown are left out. Default: all."
     }
   },
   "additionalProperties": false

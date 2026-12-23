@@ -169,7 +169,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991,
-            "description": "How many errors. An exception that a span and the logs written inside it recorded several times is one; an error that passes through several spans or services counts in the group of each."
+            "description": "How many errors. The same exception (class and message) on a span and in the logs written inside it is one error, or as many as the one place, a logger or the span, that recorded it most often: nami cannot tell n failures alike from one that was logged n times. Outside of a span every log record counts. An error that passes through several spans or services counts in the group of each."
           },
           "severity": {
             "type": "string",
@@ -179,7 +179,7 @@
               "ERROR",
               "FATAL"
             ],
-            "description": "The highest severity of the log records that carried these errors. WARN or INFO: the program recorded the exception but did not call it an error. Absent when no log record carried them, or only ones without a severity."
+            "description": "The highest severity of these errors: that of a log record that carried one, and at least ERROR for what a failed span (status error) failed with. WARN or INFO: the program recorded the exception, and no log record or failed span that matches the arguments calls it an error. Absent when nothing says how bad they are."
           },
           "example_trace_id": {
             "type": "string",
@@ -198,7 +198,7 @@
               "span_event",
               "span_status"
             ],
-            "description": "Where the errors were recorded, the first that applies to any of them: log_event, a log record that carries an exception; span_event, an exception event on a span; span_status, a span with status error and no exception recorded for it."
+            "description": "Where the errors were recorded, the first that applies to any of them: log_event, a log record that carries an exception; span_event, an exception event on a span; span_status, a failed span (status error) with no exception on it and none that explains it in the logs of the window."
           }
         },
         "description": "A field projection of ErrorGroup; omitted members were not requested.",

@@ -91,8 +91,8 @@ public sealed class RecordedExceptionsTests(TestContext context)
     }
 
     /// <summary>
-    ///     One span, and what was recorded in it. The same class and message is one error in however many places it was written
-    ///     down, and as many as the place that wrote it down most often says; anything else is another error.
+    ///     One failed span, and what was recorded in it. The same class and message is one error in however many places it was
+    ///     written down, and as many as the place that wrote it down most often says; anything else is another error.
     /// </summary>
     [TestMethod]
     [DataRow("span=Shop.Declined:no money, a=Declined:no money", "1 Declined in GET /orders, ERROR, log_event", ArgumentsDisplayName = "On the span and in a log")]
@@ -101,28 +101,100 @@ public sealed class RecordedExceptionsTests(TestContext context)
     [DataRow("span=Declined:no money, a=Declined:no card", "2 Declined in GET /orders, ERROR, log_event", ArgumentsDisplayName = "Two messages")]
     [DataRow("span=Declined:no money, a=Declined", "1 Declined in GET /orders, ERROR, log_event", ArgumentsDisplayName = "A log without the message")]
     [DataRow("span=Declined:no money, a=Declined:", "1 Declined in GET /orders, ERROR, log_event", ArgumentsDisplayName = "A log with an empty message")]
+    [DataRow("a=Declined:no money, b=Declined:no card, c=Declined", "2 Declined in GET /orders, ERROR, log_event", ArgumentsDisplayName = "Two messages and a log without one")]
     [DataRow("span=Shop.Failed`1[System.Int32]:no, a=Failed`1:no", "1 Failed`1 in GET /orders, ERROR, log_event", ArgumentsDisplayName = "A generic class")]
-    [DataRow("span=Declined:no money, a=TimedOut:no money", "1 Declined in GET /orders, no severity, span_event; 1 TimedOut in GET /orders, ERROR, log_event", ArgumentsDisplayName = "Two classes")]
-    [DataRow("span=Declined:no money, elsewhere=Declined:no money", "1 Declined in GET /orders, no severity, span_event; 1 Declined in log, ERROR, log_event", ArgumentsDisplayName = "A log outside of the span")]
+    [DataRow("span=Declined:no money, a=TimedOut:no money", "1 Declined in GET /orders, ERROR, span_event; 1 TimedOut in GET /orders, ERROR, log_event", ArgumentsDisplayName = "Two classes")]
+    [DataRow("span=Declined:no money, elsewhere=Declined:no money", "1 Declined in GET /orders, ERROR, span_event; 1 Declined in log, ERROR, log_event", ArgumentsDisplayName = "A log outside of the span")]
     public async Task ErrorsRecent_WhatOneSpanAndItsLogsRecorded_IsEachErrorOnce(string recorded, string expected)
     {
+        await using var store = await StoreWithSpanAsync(recorded);
+        Assert.AreEqual(expected, await GroupsAsync(store));
+    }
+
+    /// <summary>
+    ///     A failed span is an error whatever a log inside it says. A warning about something else does not explain why it
+    ///     failed, so its own failure stays beside it; .NET's HTTP client writes such a record, at INFO, for every request that
+    ///     fails. Where the warning is about the failure itself, as the conventions have it for the span of a client, the two
+    ///     are one error and no mere warning.
+    /// </summary>
+    [TestMethod]
+    [DataRow("error.type=502, a WARN=TimedOut:no answer", "1 502 in GET /orders, ERROR, span_status; 1 TimedOut in GET /orders, WARN, log_event", ArgumentsDisplayName = "A warning about something else")]
+    [DataRow("error.type=502, a INFO=TimedOut:no answer, b INFO=TimedOut:no answer", "1 502 in GET /orders, ERROR, span_status; 1 TimedOut in GET /orders, INFO, log_event", ArgumentsDisplayName = "What an HTTP client logs of a failed request")]
+    [DataRow("error.type=502, a UNSPECIFIED=TimedOut:no answer", "1 502 in GET /orders, ERROR, span_status; 1 TimedOut in GET /orders, no severity, log_event", ArgumentsDisplayName = "A log that does not say how bad it is")]
+    [DataRow("a WARN=TimedOut:no answer", "1 TimedOut in GET /orders, WARN, log_event; 1 error in GET /orders, ERROR, span_status", ArgumentsDisplayName = "A span that does not say what it failed with")]
+    [DataRow("error.type=Shop.TimedOut, a WARN=TimedOut:no answer", "1 TimedOut in GET /orders, ERROR, log_event", ArgumentsDisplayName = "The warning is about the failure")]
+    [DataRow("error.type=Shop.TimedOut, a WARN=TimedOut:first try, a WARN=TimedOut:second try", "2 TimedOut in GET /orders, ERROR, log_event", ArgumentsDisplayName = "Both warnings are about the failure")]
+    [DataRow("span=Shop.TimedOut:no answer, a WARN=TimedOut:no answer", "1 TimedOut in GET /orders, ERROR, log_event", ArgumentsDisplayName = "The exception of the span as a warning")]
+    [DataRow("span=Declined:no money, a WARN=TimedOut:no answer", "1 Declined in GET /orders, ERROR, span_event; 1 TimedOut in GET /orders, WARN, log_event", ArgumentsDisplayName = "The span has an exception of its own")]
+    [DataRow("error.type=502, a WARN=TimedOut:no answer, b=Declined:no money", "1 Declined in GET /orders, ERROR, log_event; 1 TimedOut in GET /orders, WARN, log_event", ArgumentsDisplayName = "A log at ERROR explains the failure")]
+    [DataRow("a=Declined:no money", "1 Declined in GET /orders, ERROR, log_event", ArgumentsDisplayName = "A log at ERROR, and the span does not say what it failed with")]
+    [DataRow("error.type=_OTHER, a=Declined:no money", "1 Declined in GET /orders, ERROR, log_event", ArgumentsDisplayName = "A log at ERROR, and the span says that it does not know")]
+    [DataRow("error.type=Shop.TimedOut, a=Declined:no money", "1 Declined in GET /orders, ERROR, log_event; 1 Shop.TimedOut in GET /orders, ERROR, span_status", ArgumentsDisplayName = "A log at ERROR about something else")]
+    [DataRow("error.type=connection_error, span=TimedOut:no answer", "1 TimedOut in GET /orders, ERROR, span_event", ArgumentsDisplayName = "The span has the exception and another word for it")]
+    [DataRow("error.type=Shop.TimedOut, a DEBUG=TimedOut:no answer", "1 Shop.TimedOut in GET /orders, ERROR, span_status", ArgumentsDisplayName = "Logged at DEBUG only")]
+    [DataRow("ok, span=TimedOut:no answer, a WARN=TimedOut:no answer", "1 TimedOut in GET /orders, WARN, log_event", ArgumentsDisplayName = "A span that did not fail")]
+    [DataRow("ok, span=TimedOut:no answer", "1 TimedOut in GET /orders, no severity, span_event", ArgumentsDisplayName = "Nobody said how bad it is")]
+    public async Task ErrorsRecent_AFailedSpan_StaysAnErrorWhateverWasLoggedInIt(string recorded, string expected)
+    {
+        await using var store = await StoreWithSpanAsync(recorded);
+        Assert.AreEqual(expected, await GroupsAsync(store));
+    }
+
+    /// <summary>
+    ///     The rule behind the rows above, over every combination of what a span and a log inside it can say: a failed span has an
+    ///     error at ERROR, and a span that did not fail has none that is worse than the log says.
+    /// </summary>
+    [TestMethod]
+    public async Task ErrorsRecent_EveryFailedSpan_HasAnErrorAtError_AndNoOtherSpanHasOne()
+    {
         var time = TestData.Nanos(s_now.AddSeconds(-5));
-        var events = new JsonArray();
-        var logs = new List<LogToSend>();
-        foreach (var record in recorded.Split(", "))
+        var (spans, logs, severityOfTheLog) = (new JsonArray(), new JsonArray(), new Dictionary<string, int>(StringComparer.Ordinal));
+        foreach (var failed in (bool[])[true, false])
+        foreach (var errorType in (string?[])[null, "502", "Shop.TimedOut"])
+        foreach (var onSpan in (string?[])[null, "Shop.TimedOut", "Shop.Declined"])
+        foreach (var severity in (int?[])[null, 0, 5, 9, 13])
         {
-            var (place, exception) = (record.Split('=')[0], record.Split('=')[1].Split(':'));
-            (string, string)[] attributes = [("exception.type", exception[0]), .. exception[1..].Select(static message => ("exception.message", message))];
-            if (place == "span") events.Add((JsonNode)new JsonObject { ["name"] = "exception", ["timeUnixNano"] = time.ToString(CultureInfo.InvariantCulture), ["attributes"] = Attributes(attributes) });
-            else logs.Add(Log(17, attributes) with { Logger = place, InSpan = place != "elsewhere" });
+            var operation = $"{(failed ? "failed" : "ok")} {errorType} {onSpan} {severity}";
+            var sent = JsonNode.Parse(OtlpData.Traces(time, offset: severityOfTheLog.Count, error: failed, operation: operation,
+                attributes: errorType is null ? [] : [OtlpData.Attribute("error.type", errorType)]))!["resourceSpans"]![0]!["scopeSpans"]![0]!["spans"]![0]!.DeepClone();
+            if (onSpan is not null) sent["events"] = new JsonArray(ExceptionEvent(s_now.AddSeconds(-5), ("exception.type", onSpan)));
+            spans.Add(sent);
+            if (severity is not null)
+            {
+                logs.Add((JsonNode)new JsonObject
+                {
+                    ["timeUnixNano"] = time.ToString(CultureInfo.InvariantCulture), ["severityNumber"] = severity,
+                    ["traceId"] = sent["traceId"]!.DeepClone(), ["spanId"] = sent["spanId"]!.DeepClone(), ["attributes"] = Attributes([("exception.type", "TimedOut")])
+                });
+            }
+
+            severityOfTheLog.Add(operation, severity ?? 0);
         }
 
-        await using var store = await StoreWithAsync([.. logs]);
-        var trace = JsonNode.Parse(OtlpData.Traces(time, service: "shop", error: true))!;
-        trace["resourceSpans"]![0]!["scopeSpans"]![0]!["spans"]![0]!["events"] = events;
+        await using var store = await StoreWithAsync();
+        var trace = JsonNode.Parse(OtlpData.Traces(time))!;
+        trace["resourceSpans"]![0]!["scopeSpans"]![0]!["spans"] = spans;
         await StorageTestData.SeedTraces(store, trace.ToJsonString(), context.CancellationToken);
+        var log = JsonNode.Parse(OtlpData.Logs(time))!;
+        log["resourceLogs"]![0]!["scopeLogs"]![0]!["logRecords"] = logs;
+        await StorageTestData.SeedLogs(store, log.ToJsonString(), new FakeTimeProvider(s_now), context.CancellationToken);
 
-        Assert.AreEqual(expected, await GroupsAsync(store));
+        var answer = await AskAsync(store, "errors_recent", new JsonObject { ["fields"] = new JsonArray("operation", "severity"), ["max_bytes"] = 49152 });
+        Assert.IsFalse(answer.GetProperty("freshness").GetProperty("truncated").GetBoolean());
+        var highest = answer.GetProperty("groups").EnumerateArray().GroupBy(static group => group.GetProperty("operation").GetString()!).ToDictionary(static group => group.Key,
+            static group => group.Max(static one => one.TryGetProperty("severity", out var severity) ? severity.GetString() switch { "INFO" => 9, "WARN" => 13, "ERROR" => 17, _ => 21 } : 0));
+        Assert.AreSequenceEqual([.. severityOfTheLog.Select(static span => $"{span.Key}: {(span.Key.StartsWith("failed", StringComparison.Ordinal) ? 17 : span.Value is 5 ? 0 : span.Value)}")],
+            severityOfTheLog.Select(span => $"{span.Key}: {highest.GetValueOrDefault(span.Key)}").ToArray());
+    }
+
+    /// <summary>A group reads as a warning only while none of its errors failed its span: here one of two did.</summary>
+    [TestMethod]
+    public async Task ErrorsRecent_AGroupWithAFailedSpanAndAWarning_ReadsAsAnError()
+    {
+        await using var store = await StoreWithSpanAsync("ok, a WARN=OrderFailure:declined");
+        await StorageTestData.SeedTraces(store, OtlpData.Traces(TestData.Nanos(s_now.AddSeconds(-5)), offset: 1, service: "shop",
+            error: true, exceptionEvent: true), context.CancellationToken);
+        Assert.AreEqual("2 OrderFailure in GET /orders, ERROR, log_event", await GroupsAsync(store));
     }
 
     /// <summary>
@@ -136,8 +208,8 @@ public sealed class RecordedExceptionsTests(TestContext context)
         await StorageTestData.SeedTraces(store, OtlpData.Traces(TestData.Nanos(s_now.AddSeconds(-5)), service: "shop", error: true,
             attributes: new JsonArray(OtlpData.Attribute("error.type", "502"))), context.CancellationToken);
 
-        Assert.AreEqual("1 502 in GET /orders, no severity, span_status; 1 Declined in GET /orders, ERROR, log_event", await GroupsAsync(store));
-        Assert.AreEqual("1 502 in GET /orders, no severity, span_status", await GroupsAsync(store, new JsonObject { ["service"] = "shop" }));
+        Assert.AreEqual("1 502 in GET /orders, ERROR, span_status; 1 Declined in GET /orders, ERROR, log_event", await GroupsAsync(store));
+        Assert.AreEqual("1 502 in GET /orders, ERROR, span_status", await GroupsAsync(store, new JsonObject { ["service"] = "shop" }));
     }
 
     /// <summary>
@@ -165,23 +237,82 @@ public sealed class RecordedExceptionsTests(TestContext context)
     }
 
     /// <summary>
-    ///     A job of two hours that fails five minutes ago, asked about with a window of one hour: nami holds its failure, so
-    ///     "none" would be wrong. It counts at its end, because it began before the window.
+    ///     A job of two hours that failed five minutes ago, asked about with a window of one hour: nami holds its failure, so
+    ///     "none" would be wrong. It counts at its end, because it began before the window, and under the class of the exception
+    ///     it recorded before the window, when it recorded one on its span.
     /// </summary>
     [TestMethod]
-    public async Task ErrorsRecent_AnOperationThatBeganBeforeTheWindow_CountsWhenItFailedInIt()
+    [DataRow("", "1 error in nightly job, ERROR, span_status", ArgumentsDisplayName = "Without an exception")]
+    [DataRow("Cancelled, Shop.StockMissing", "1 Shop.StockMissing in nightly job, ERROR, span_event", ArgumentsDisplayName = "With exceptions before the window")]
+    public async Task ErrorsRecent_AnOperationThatBeganBeforeTheWindow_CountsWhenItFailedInIt(string exceptions, string expected)
     {
         await using var store = await StoreWithAsync();
         var job = JsonNode.Parse(OtlpData.Traces(TestData.Nanos(s_now.AddHours(-2)), service: "shop", error: true, operation: "nightly job"))!;
-        var ended = TestData.Nanos(s_now.AddMinutes(-5));
-        job["resourceSpans"]![0]!["scopeSpans"]![0]!["spans"]![0]!["endTimeUnixNano"] = ended.ToString(CultureInfo.InvariantCulture);
+        var span = job["resourceSpans"]![0]!["scopeSpans"]![0]!["spans"]![0]!;
+        span["endTimeUnixNano"] = TestData.Nanos(s_now.AddMinutes(-5)).ToString(CultureInfo.InvariantCulture);
+        span["events"] = new JsonArray([.. exceptions.Split(", ", StringSplitOptions.RemoveEmptyEntries)
+            .Select(static (type, index) => ExceptionEvent(s_now.AddMinutes(-90 + index), ("exception.type", type)))]);
         await StorageTestData.SeedTraces(store, job.ToJsonString(), context.CancellationToken);
 
         var answer = await AskAsync(store, "errors_recent", new JsonObject());
         var group = Assert.ContainsSingle(answer.GetProperty("groups").EnumerateArray().ToArray());
-        Assert.AreEqual("1 error in nightly job, no severity, span_status", Said(group));
+        Assert.AreEqual(expected, Said(group));
         Assert.AreEqual(s_now.AddMinutes(-5), group.GetProperty("last_seen").GetDateTimeOffset());
         Assert.AreEqual(0, (await AskAsync(store, "errors_recent", new JsonObject { ["since"] = "-4m" })).GetProperty("groups").GetArrayLength());
+    }
+
+    /// <summary>
+    ///     A job that began before the window and whose clock runs a little ahead of nami's: it ends after the moment of the
+    ///     question. nami holds its failure all the same, and both tools say so.
+    /// </summary>
+    [TestMethod]
+    public async Task AFailedSpanOverTheWholeWindow_IsAnErrorInBothTools()
+    {
+        await using var store = await StoreWithAsync();
+        await SeedSpanAsync(store, s_now.AddHours(-2), s_now.AddMilliseconds(100), failed: true);
+        Assert.AreEqual("1 error in GET /orders, ERROR, span_status", await GroupsAsync(store));
+        Assert.AreEqual("traces active with 1", await SourcesAsync(store));
+    }
+
+    /// <summary>An exception on a span that did not fail counts at its own time, in both tools: not in a window that begins after it.</summary>
+    [TestMethod]
+    [DataRow("-5m", "", "traces active with 0", ArgumentsDisplayName = "The exception lies before the window")]
+    [DataRow("-10m", "1 Declined in GET /orders, no severity, span_event", "traces active with 1", ArgumentsDisplayName = "The exception lies in the window")]
+    public async Task AnExceptionOnASpan_CountsAtItsOwnTime_InBothTools(string since, string errors, string sources)
+    {
+        await using var store = await StoreWithAsync();
+        await SeedSpanAsync(store, s_now.AddMinutes(-7), s_now.AddMinutes(-4), failed: false, exception: s_now.AddMinutes(-6));
+        Assert.AreEqual(errors, await GroupsAsync(store, new JsonObject { ["since"] = since }));
+        Assert.AreEqual(sources, await SourcesAsync(store, new JsonObject { ["since"] = since }));
+    }
+
+    /// <summary>
+    ///     What an exporter sends again after two hours arrives now and is stamped then. A window of one hour holds none of it, so the
+    ///     list of services gives no number for the errors: 0 would read as clean.
+    /// </summary>
+    [TestMethod]
+    [DataRow("-1h", "traces active without a number, logs active without a number", ArgumentsDisplayName = "Stamped before the window")]
+    [DataRow("-3h", "traces active with 1, logs active with 1", ArgumentsDisplayName = "Stamped in the window")]
+    public async Task SourcesStatus_ASignalWithoutARecordInTheWindow_GivesNoNumberOfErrors(string since, string sources)
+    {
+        await using var store = await StoreWithAsync(Log(17) with { Time = s_now.AddHours(-2) });
+        await SeedSpanAsync(store, s_now.AddHours(-2), s_now.AddHours(-2).AddSeconds(1), failed: true);
+        Assert.AreEqual(sources, await SourcesAsync(store, new JsonObject { ["since"] = since }));
+    }
+
+    /// <summary>A filter whose match SQL cannot decide leaves the same errors as any other, in both tools.</summary>
+    [TestMethod]
+    public async Task AFilterSqlCannotDecide_KeepsTheErrorsThatMatch_InBothTools()
+    {
+        await using var store = await StoreWithAsync(Log(17, ("exception.type", "Declined")) with { Share = 0.5 }, Log(17) with { Share = 0.5 },
+            Log(17, ("exception.type", "TimedOut")), Log(9) with { Share = 0.5 });
+        await SeedSpanAsync(store, s_now.AddSeconds(-5), s_now.AddSeconds(-4), failed: true, share: 0.5);
+        await StorageTestData.SeedTraces(store, OtlpData.Traces(TestData.Nanos(s_now.AddSeconds(-5)), offset: 1, service: "shop", error: true), context.CancellationToken);
+
+        static JsonObject Half() => new() { ["attributes"] = new JsonArray(new JsonObject { ["key"] = "share", ["value"] = "0.5" }) };
+        Assert.AreEqual("1 Declined in log, ERROR, log_event; 1 error in GET /orders, ERROR, span_status", await GroupsAsync(store, Half()));
+        Assert.AreEqual("traces active with 1, logs active with 2", await SourcesAsync(store, Half()));
+        Assert.AreEqual("2 error in GET /orders, ERROR, span_status; 1 Declined in log, ERROR, log_event; 1 TimedOut in log, ERROR, log_event", await GroupsAsync(store));
     }
 
     /// <summary>
@@ -205,10 +336,7 @@ public sealed class RecordedExceptionsTests(TestContext context)
             await StorageTestData.SeedTraces(store, OtlpData.Traces(TestData.Nanos(s_now.AddSeconds(-5)), service: "shop",
                 error: state == "spans", exceptionEvent: state == "spans"), context.CancellationToken);
 
-        var services = (await AskAsync(store, "sources_status", new JsonObject())).GetProperty("services").EnumerateArray().ToArray();
-        Assert.AreEqual(sources, services.Length == 0 ? "no service" : string.Join(", ", Assert.ContainsSingle(services)
-            .GetProperty("signals").EnumerateArray().Where(static signal => signal.GetProperty("kind").GetString() == "active")
-            .Select(static signal => $"{signal.GetProperty("signal").GetString()} active with {signal.GetProperty("error_records").GetRawText()}")));
+        Assert.AreEqual(sources, await SourcesAsync(store));
         var answer = await AskAsync(store, "errors_recent", new JsonObject());
         var groups = answer.GetProperty("groups").GetArrayLength();
         Assert.AreEqual(errors, $"{groups} {(groups == 1 ? "group" : "groups")} of {answer.GetProperty("freshness").GetProperty("examined").GetRawText()} records");
@@ -238,6 +366,37 @@ public sealed class RecordedExceptionsTests(TestContext context)
         }
     }
 
+    /// <summary>
+    ///     A group is named as its log records are: a search for the name finds each of them and shows it, also where the program
+    ///     sent no class and the group has its <c>error.type</c> or the word exception for a name. The two records beside them
+    ///     carry no exception, one of them an <c>error.type</c> alone.
+    /// </summary>
+    [TestMethod]
+    [DataRow("exception.type=Shop.Declined", "Shop.Declined", ArgumentsDisplayName = "The class")]
+    [DataRow("exception.message=no money, error.type=card_declined", "card_declined", ArgumentsDisplayName = "A message and an error.type")]
+    [DataRow("exception.type=, exception.message=no money, error.type=", "exception", ArgumentsDisplayName = "A message alone, the rest empty")]
+    [DataRow("eventName=exception", "exception", ArgumentsDisplayName = "The name exception alone")]
+    [DataRow("event.name=exception, error.type=card_declined", "card_declined", ArgumentsDisplayName = "The name as an attribute")]
+    [DataRow("exception.type=Acme.Declined|exception.type=Declined", "Declined", ArgumentsDisplayName = "Two loggers, one with the namespace")]
+    public async Task LogsSearch_ForTheNameOfAGroup_FindsTheRecordsItCounts(string sent, string expected)
+    {
+        var logs = sent.Split('|').Select(static (record, index) =>
+        {
+            var members = record.Split(", ").Select(static member => (Key: member.Split('=')[0], Value: member.Split('=')[1])).ToArray();
+            return Log(17, [.. members.Where(static member => member.Key != "eventName")]) with
+            {
+                EventName = members.FirstOrDefault(static member => member.Key == "eventName").Value, InSpan = true, Logger = "logger " + index
+            };
+        }).ToArray();
+        await using var store = await StoreWithAsync([.. logs, Log(17, ("error.type", expected)), Log(17)]);
+
+        var group = Assert.ContainsSingle((await AskAsync(store, "errors_recent", new JsonObject())).GetProperty("groups").EnumerateArray().ToArray());
+        Assert.AreEqual($"1 {expected} in log, ERROR, log_event", Said(group));
+        var records = (await AskAsync(store, "logs_search", new JsonObject { ["query"] = expected })).GetProperty("records").EnumerateArray().ToArray();
+        Assert.HasCount(logs.Length, records);
+        foreach (var record in records) Assert.EndsWith(expected, record.GetProperty("exception_type").GetString());
+    }
+
     [TestMethod]
     public async Task LogsSearch_AStackTraceComesWhenFieldsNamesIt()
     {
@@ -265,6 +424,78 @@ public sealed class RecordedExceptionsTests(TestContext context)
             "Without a text and a severity it is every record.");
     }
 
+    /// <summary>
+    ///     A sender may give the severity as text alone. Then the text says how bad the record is, by the names of the logs data
+    ///     model, and every answer reads it alike: the one that shows the record, the ones that count it, and the filter. What was
+    ///     sent stays in the store.
+    /// </summary>
+    [TestMethod]
+    [DataRow("ERROR", "ERROR", ArgumentsDisplayName = "ERROR")]
+    [DataRow("error", "ERROR", ArgumentsDisplayName = "In lower case")]
+    [DataRow("SEVERE", "ERROR", ArgumentsDisplayName = "java.util.logging's SEVERE")]
+    [DataRow("Critical", "FATAL", ArgumentsDisplayName = ".NET's Critical")]
+    [DataRow("Warning", "WARN", ArgumentsDisplayName = "Warning")]
+    [DataRow("Information", "INFO", ArgumentsDisplayName = "Information")]
+    [DataRow("Verbose", "DEBUG", ArgumentsDisplayName = "Verbose")]
+    [DataRow("TRACE", "TRACE", ArgumentsDisplayName = "TRACE")]
+    [DataRow("E", "", ArgumentsDisplayName = "A name nami does not know")]
+    public async Task ASeverityGivenAsTextAlone_IsReadAlikeByEveryAnswer(string text, string expected)
+    {
+        string[] names = ["TRACE", "DEBUG", "INFO", "WARN", "ERROR", "FATAL"];
+        var rank = Array.IndexOf(names, expected);
+        await using var store = await StoreWithAsync(Log(0) with { SeverityText = text }, Log(0, ("exception.type", "Declined")) with { SeverityText = text });
+
+        var shown = (await AskAsync(store, "logs_search", new JsonObject())).GetProperty("records").EnumerateArray().Select(static record => record.GetProperty("severity").GetString());
+        Assert.AreSequenceEqual([text, text], shown.ToArray());
+        foreach (var name in names)
+        {
+            var found = (await AskAsync(store, "logs_search", new JsonObject { ["min_severity"] = name })).GetProperty("records").GetArrayLength();
+            Assert.AreEqual(rank >= Array.IndexOf(names, name) ? 2 : 0, found, name);
+        }
+
+        var errors = await AskAsync(store, "errors_recent", new JsonObject());
+        var group = errors.GetProperty("groups").EnumerateArray().Select(Said).SingleOrDefault();
+        Assert.AreEqual(rank is 0 or 1 ? null : $"1 Declined in log, {(rank < 0 ? "no severity" : expected)}, log_event", group);
+        Assert.AreEqual(rank >= 4 ? 1 : 0, errors.GetProperty("error_logs_without_exception").GetInt64());
+        var logs = Assert.ContainsSingle((await AskAsync(store, "sources_status", new JsonObject())).GetProperty("services").EnumerateArray().ToArray())
+            .GetProperty("signals").EnumerateArray().Single(static signal => signal.GetProperty("signal").GetString() == "logs");
+        Assert.AreEqual(rank switch { >= 4 => 2, 0 or 1 => 0, _ => 1 }, logs.GetProperty("error_records").GetInt64());
+
+        foreach (var row in (await store.ReadSnapshotAsync("default", ct: context.CancellationToken)).Logs)
+            Assert.AreEqual<(byte, string?)>((0, text), (row.SeverityNumber, row.SeverityText));
+    }
+
+    /// <summary>Every name nami reads, in the range it belongs to: those of the data model's example mappings and syslog's short forms.</summary>
+    [TestMethod]
+    [DataRow("TRACE", "DEBUG", "TRACE FINEST")]
+    [DataRow("DEBUG", "INFO", "DEBUG VERBOSE FINER FINE CONFIG")]
+    [DataRow("INFO", "WARN", "INFO INFORMATION INFORMATIONAL NOTICE")]
+    [DataRow("WARN", "ERROR", "WARN WARNING")]
+    [DataRow("ERROR", "FATAL", "ERROR ERR SEVERE DPANIC PANIC ALERT")]
+    [DataRow("FATAL", null, "FATAL CRITICAL CRIT EMERGENCY EMERG")]
+    public async Task LogsSearch_MinSeverity_KnowsTheNamesOfTheRange(string severity, string? next, string names)
+    {
+        var known = names.Split(' ');
+        await using var store = await StoreWithAsync([.. known.Select(static name => Log(0) with { SeverityText = name })]);
+        async Task<int> FoundAsync(string least) => (await AskAsync(store, "logs_search", new JsonObject { ["min_severity"] = least })).GetProperty("records").GetArrayLength();
+        Assert.AreEqual(known.Length, await FoundAsync(severity));
+        if (next is not null) Assert.AreEqual(0, await FoundAsync(next));
+    }
+
+    /// <summary>The number decides where a sender gives both, and shows as its name where there is no text.</summary>
+    [TestMethod]
+    [DataRow(17, null, "ERROR", 1, ArgumentsDisplayName = "A number alone")]
+    [DataRow(9, "ERROR", "ERROR", 0, ArgumentsDisplayName = "Both, and they differ")]
+    [DataRow(0, null, "UNSPECIFIED", 0, ArgumentsDisplayName = "Neither")]
+    public async Task ASeverityNumber_DecidesAndHasAName(int number, string? text, string shown, int errors)
+    {
+        await using var store = await StoreWithAsync(Log(number) with { SeverityText = text });
+        var record = Assert.ContainsSingle((await AskAsync(store, "logs_search", new JsonObject())).GetProperty("records").EnumerateArray().ToArray());
+        Assert.AreEqual(shown, record.GetProperty("severity").GetString());
+        Assert.AreEqual(errors, (await AskAsync(store, "logs_search", new JsonObject { ["min_severity"] = "ERROR" })).GetProperty("records").GetArrayLength());
+        Assert.AreEqual(errors, (await AskAsync(store, "errors_recent", new JsonObject())).GetProperty("error_logs_without_exception").GetInt64());
+    }
+
     /// <summary>A log record of the service shop five seconds ago, in the span of <see cref="OtlpData.Traces" /> or in none.</summary>
     private sealed record LogToSend(int Severity, (string Key, string Value)[] Attributes)
     {
@@ -272,7 +503,9 @@ public sealed class RecordedExceptionsTests(TestContext context)
         public string? EventName { get; init; }
         public string? Logger { get; init; }
         public string? Body { get; init; } = "Something happened";
+        public string? SeverityText { get; init; }
         public double? Share { get; init; }
+        public DateTimeOffset Time { get; init; } = s_now.AddSeconds(-5);
         public bool InSpan { get; init; }
     }
 
@@ -280,6 +513,63 @@ public sealed class RecordedExceptionsTests(TestContext context)
 
     private static JsonArray Attributes((string Key, string Value)[] attributes) =>
         [.. attributes.Select(static attribute => (JsonNode)OtlpData.Attribute(attribute.Key, attribute.Value))];
+
+    private static JsonNode ShareOf(double share) => new JsonObject { ["key"] = "share", ["value"] = new JsonObject { ["doubleValue"] = share } };
+
+    /// <summary>The span of <see cref="OtlpData.Traces" /> with times of its own, an exception Declined at the time given, and an attribute no SQL compares.</summary>
+    private Task SeedSpanAsync(DuckDbStore store, DateTimeOffset start, DateTimeOffset end, bool failed, DateTimeOffset? exception = null, double? share = null)
+    {
+        var trace = JsonNode.Parse(OtlpData.Traces(TestData.Nanos(start), service: "shop", error: failed, attributes: share is { } half ? [ShareOf(half)] : null))!;
+        var span = trace["resourceSpans"]![0]!["scopeSpans"]![0]!["spans"]![0]!;
+        span["endTimeUnixNano"] = TestData.Nanos(end).ToString(CultureInfo.InvariantCulture);
+        if (exception is { } time) span["events"] = new JsonArray(ExceptionEvent(time, ("exception.type", "Declined")));
+        return StorageTestData.SeedTraces(store, trace.ToJsonString(), context.CancellationToken);
+    }
+
+    /// <summary>What sources_status says of the one service: each active signal, with the number of its records that tell of an error.</summary>
+    private async Task<string> SourcesAsync(DuckDbStore store, JsonObject? arguments = null)
+    {
+        var services = (await AskAsync(store, "sources_status", arguments ?? new JsonObject())).GetProperty("services").EnumerateArray().ToArray();
+        return services.Length == 0 ? "no service" : string.Join(", ", Assert.ContainsSingle(services)
+            .GetProperty("signals").EnumerateArray().Where(static signal => signal.GetProperty("kind").GetString() == "active")
+            .Select(static signal => $"{signal.GetProperty("signal").GetString()} active {(signal.TryGetProperty("error_records", out var errors) ? "with " + errors.GetRawText() : "without a number")}"));
+    }
+
+    private static JsonNode ExceptionEvent(DateTimeOffset time, params (string Key, string Value)[] attributes) => new JsonObject
+        { ["name"] = "exception", ["timeUnixNano"] = TestData.Nanos(time).ToString(CultureInfo.InvariantCulture), ["attributes"] = Attributes(attributes) };
+
+    /// <summary>
+    ///     A span GET /orders and what was recorded in it, each as <c>place=class:message</c>: <c>span</c> is an event on the span,
+    ///     <c>elsewhere</c> a log outside of it, any other place a logger inside it, at ERROR or at the severity behind its name.
+    ///     The span failed, with the <c>error.type</c> given, unless the word <c>ok</c> stands there.
+    /// </summary>
+    private async Task<DuckDbStore> StoreWithSpanAsync(string recorded)
+    {
+        var events = new JsonArray();
+        var logs = new List<LogToSend>();
+        var spanAttributes = new JsonArray();
+        var records = recorded.Split(", ").Where(static record => record != "ok").Select(static record => (Place: record.Split('=')[0], Said: record.Split('=')[1]));
+        foreach (var (place, said) in records)
+        {
+            if (place == "error.type")
+            {
+                spanAttributes.Add((JsonNode)OtlpData.Attribute(place, said));
+                continue;
+            }
+
+            var exception = said.Split(':');
+            (string, string)[] attributes = [("exception.type", exception[0]), .. exception[1..].Select(static message => ("exception.message", message))];
+            var severity = place.Split(' ') is [_, var name] ? name switch { "UNSPECIFIED" => 0, "DEBUG" => 5, "INFO" => 9, "WARN" => 13, _ => throw new ArgumentException(place, nameof(recorded)) } : 17;
+            if (place == "span") events.Add(ExceptionEvent(s_now.AddSeconds(-5), attributes));
+            else logs.Add(Log(severity, attributes) with { Logger = place.Split(' ')[0], InSpan = place != "elsewhere" });
+        }
+
+        var store = await StoreWithAsync([.. logs]);
+        var trace = JsonNode.Parse(OtlpData.Traces(TestData.Nanos(s_now.AddSeconds(-5)), service: "shop", attributes: spanAttributes, error: !recorded.StartsWith("ok", StringComparison.Ordinal)))!;
+        trace["resourceSpans"]![0]!["scopeSpans"]![0]!["spans"]![0]!["events"] = events;
+        await StorageTestData.SeedTraces(store, trace.ToJsonString(), context.CancellationToken);
+        return store;
+    }
 
     private async Task<DuckDbStore> StoreWithAsync(params LogToSend[] logs)
     {
@@ -293,18 +583,19 @@ public sealed class RecordedExceptionsTests(TestContext context)
     {
         foreach (var (log, index) in logs.Select(static (log, index) => (log, index)))
         {
-            var payload = JsonNode.Parse(OtlpData.Logs(TestData.Nanos(s_now.AddSeconds(-5)) + (ulong)index, service: log.Service))!;
+            var payload = JsonNode.Parse(OtlpData.Logs(TestData.Nanos(log.Time) + (ulong)index, service: log.Service))!;
             var scope = payload["resourceLogs"]![0]!["scopeLogs"]![0]!;
             if (log.Logger is not null) scope["scope"] = new JsonObject { ["name"] = log.Logger };
             var record = scope["logRecords"]![0]!.AsObject();
             record["severityNumber"] = log.Severity;
             record.Remove("severityText");
+            if (log.SeverityText is not null) record["severityText"] = log.SeverityText;
             record.Remove("body");
             if (log.Body is not null) record["body"] = new JsonObject { ["stringValue"] = log.Body };
             if (log.EventName is not null) record["eventName"] = log.EventName;
             if (log.InSpan) (record["traceId"], record["spanId"]) = (1.ToString("x32", CultureInfo.InvariantCulture), 1.ToString("x16", CultureInfo.InvariantCulture));
             var attributes = Attributes(log.Attributes);
-            if (log.Share is { } share) attributes.Add((JsonNode)new JsonObject { ["key"] = "share", ["value"] = new JsonObject { ["doubleValue"] = share } });
+            if (log.Share is { } share) attributes.Add(ShareOf(share));
             record["attributes"] = attributes;
             await StorageTestData.SeedLogs(store, payload.ToJsonString(), clock, context.CancellationToken);
         }
