@@ -209,8 +209,8 @@ export function openSignIn({ origin, path, keys, platform, hosted, report }: Sig
       // The way back to Claude, with the new read key already typed. Keys and settings take time to save, so the page lasts longer.
       const renewed = signIns.seal("consent", JSON.stringify({ ...asked, until: Date.now() + KEYS_PAGE_LIFE }));
       return keysPage(site, project, `<form method="post" action="/authorize"><input type="hidden" name="request" value="${escaped(renewed)}">
-<input type="hidden" name="key" value="${escaped(project.readKey)}"><h2>Go back to Claude</h2><p>When the keys are saved and the settings copied:</p>
-<button name="answer" value="allow">Connect ${escaped(asked.client.name)} to this project</button></form>`);
+<input type="hidden" name="key" value="${escaped(project.readKey)}"><h2>3. Go back to Claude</h2>
+<button class="go" name="answer" value="allow">Connect ${escaped(asked.client.name)} to this project</button></form>`);
     }
     if (sample && answer === "sample") {
       const wait = looked.wait(who);
@@ -243,8 +243,8 @@ export function openSignIn({ origin, path, keys, platform, hosted, report }: Sig
     const fields = await form(request), answer = required(fields, "answer"), who = caller(peer, request.headers, platform?.name);
     if (answer === "create") {
       const project = await create(hosted.projects, who);
-      return "status" in project ? projectPage(site, project) : keysPage(site, project, `<h2>Connect Claude</h2>
-<p>Add a custom connector with the address below, and type the read key on the page that opens.</p><p class="key">${escaped(resource.href)}</p>`);
+      return "status" in project ? projectPage(site, project) : keysPage(site, project, `<section><h2>3. Connect Claude</h2>
+<p class="hint">Add a custom connector with the address below, and type the read key on the page that opens.</p><p class="key">${escaped(resource.href)}</p></section>`);
     }
     if (answer !== "delete") return projectPage(site, { status: 400, text: "nami does not know this answer." });
     const wait = wrongKeys.wait(who);

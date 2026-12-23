@@ -72,9 +72,8 @@ documentation lists hold no key and no content of a request. Railway keeps these
   };
 }
 
-const page = (title: string, body: string) => html(200, title, `${body}
-<nav><a href="/">Start</a> <a href="/project">Your project</a> <a href="/privacy">Privacy</a> <a href="/support">Support</a> ${link(SOURCE, "Source code")}</nav>
-`, { "Cache-Control": "public, max-age=300" });
+const page = (title: string, body: string) => html(200, title, body, { "Cache-Control": "public, max-age=300" }, { narrow: false, home: true, footer: `
+<nav aria-label="Pages"><a href="/docs">How it works</a><a href="/project">Your project</a><a href="/privacy">Privacy</a><a href="/support">Support</a>${link(SOURCE, "Source code")}</nav>` });
 
 /** When nami deletes a project by itself: the rule of HostedRules.IsExpired in words, the same on every page. */
 export const whenAProjectGoes = ({ idleDays, unusedDays, sendingDays }: HostedLimits) =>
@@ -88,13 +87,34 @@ export const QUESTIONS = [
   "What did the last Claude Code session do, what did it cost, and which commands failed?",
 ] as const;
 
-function start(site: Site): Response {
+/** The dialog in Claude that adds a connector, already filled in (claude.com/docs/connectors/building/directory-vs-custom, read 2026-12-22). */
+const addToClaude = (address: string) =>
+  `https://claude.ai/customize/connectors?${new URLSearchParams({ modal: "add-custom-connector", connectorName: "nami", connectorUrl: address })}`;
+
+/** One wave, drawn four times in a row, so that moving it by a quarter shows no seam. */
+const wave = (top: number, swing: number) => `<path d="M0 ${top}q50-${swing} 100 0t100 0 100 0 100 0 100 0 100 0 100 0 100 0V200H0z"/>`;
+const sea = (name: string) => `<svg class="${name}" viewBox="0 0 800 200" preserveAspectRatio="none" aria-hidden="true">${wave(34, 34)}${wave(46, 26)}</svg>`;
+
+/**
+ * For somebody who has never heard of nami: its icon, one sentence and one button. The sentence says what nami is, in the picture
+ * that /docs begins with, and it holds on a day when nothing broke. Everything else is on /docs.
+ */
+function start({ origin }: Site): Response {
+  return html(200, "nami is your app’s diary.\nClaude can read it.", `
+<div class="dive"><svg class="fin" viewBox="0 0 28 20" aria-hidden="true"><path d="M27 20C21 9 14 3 5 0c4 7 4 13-2 20z"/></svg>
+<svg class="drops" aria-hidden="true"><circle cx="18%" cy="45%" r="4"/><circle cx="38%" cy="42%" r="6"/><circle cx="55%" cy="46%" r="3"/><circle cx="70%" cy="42%" r="5"/><circle cx="86%" cy="46%" r="4"/></svg>
+<a class="button go" href="${escaped(addToClaude(`${origin}/mcp`))}" rel="noreferrer">Add to Claude${sea("water")}</a></div>${sea("tide")}`,
+    { "Cache-Control": "public, max-age=300" }, { narrow: false, center: true, footer: `
+<nav aria-label="Pages"><a href="/docs">How it works</a><a href="/privacy">Privacy</a><a href="/support">Support</a></nav>` });
+}
+
+/** What somebody reads who sets nami up, or decides whether others may use it; the documentation the directory links. */
+function documentation(site: Site): Response {
   const { origin, limits } = site, address = `${origin}/mcp`;
-  return page("nami", `
-<p><strong>Ask Claude what your programs did.</strong></p>
+  return page("How nami works", `
 <p>Programs can keep a diary while they run: what they did, how long each step took and what went wrong. The diary is called
 telemetry. You send it to nami, and nami lets Claude look things up in it. Then you ask in your own words, and Claude answers from
-what was recorded instead of guessing.</p>
+what was recorded instead of guessing. (Nami is Japanese for wave.)</p>
 <p>nami is free, and it asks for no account and no email address. Claude can only read with it: it cannot change, delete or send anything.</p>
 
 <h2>Try it, without sending anything</h2>
@@ -108,17 +128,18 @@ what was recorded instead of guessing.</p>
 </ol>
 <p>The sample is a made-up web shop. nami writes its telemetry itself, all day long, so there is always something from the last hours.
 Everybody who tries nami looks at the same shop. They do not see what you ask, and nami does not store it.</p>
-<p class="hint">In Claude Code (Claude’s tool for programmers), type <code>claude mcp add --transport http nami ${escaped(address)}</code> in a terminal, start Claude Code, type <code>/mcp</code>
+<p class="hint">In Claude Code (Claude’s tool for programmers), type <code>claude mcp add --scope user --transport http nami ${escaped(address)}</code> in a terminal, start Claude Code, type <code>/mcp</code>
 and choose nami to sign in.</p>
 
-<h2>Use it for your own programs</h2>
+<h2 id="own">Use it for your own programs</h2>
 <ol>
-<li>Disconnect nami in Claude and connect it again. This time press <b>Create a project</b>. nami shows you two keys, once: one lets Claude
-read, one lets your programs send. Save both.</li>
+<li>Connect nami in Claude and press <b>Create a project</b>. (You tried the sample before? Disconnect nami first.) nami shows you two keys, once: one lets Claude
+read, one lets your programs send. Save the first; the second stands in the settings you copy.</li>
 <li>Let a program send. The page with the keys has the settings ready to copy, with your key in them. If you use Claude Code, begin with that: it
 can send what it does, how long that takes and what it costs. Any other program, a web shop for example, can send if it uses OpenTelemetry, the open standard for telemetry.
 Whoever built it knows whether it does, and can add it in most programming languages. Send them the settings.</li>
-<li>Ask Claude about it.</li>
+<li>Ask Claude “Which programs have sent something to nami?”, and then about them. If a program also says its version
+(<code>OTEL_RESOURCE_ATTRIBUTES=service.version=1.2.0</code>), Claude can tell you what changed before something broke.</li>
 </ol>
 
 <h2>What Claude can look up</h2>
@@ -128,7 +149,7 @@ Whoever built it knows whether it does, and can add it in most programming langu
 <li>the slowest requests, and one request step by step</li>
 <li>log lines by their text</li>
 <li>what changed: a new version, commit or environment of a program</li>
-<li>sessions of Claude Code and other AI agents: what they did, how long it took, what it cost, what failed</li>
+<li>sessions of Claude Code and other AI agents, many at once: what they did, how long it took, what it cost, what failed</li>
 <li>whether a program uses outdated names in its telemetry, and which of its parts send any</li>
 </ul>
 
@@ -268,7 +289,7 @@ function support(site: Site): Response {
 
 /** The pages of a hosted copy that say what it is; undefined for every other path. */
 export function siteAnswer(request: Request, path: string, site: Site): Response | undefined {
-  const answer = { "/": () => start(site), "/privacy": () => privacy(site), "/support": () => support(site) }[path];
+  const answer = { "/": () => start(site), "/docs": () => documentation(site), "/privacy": () => privacy(site), "/support": () => support(site) }[path];
   if (!answer) return undefined;
   return request.method === "GET" || request.method === "HEAD" ? answer() : new Response(null, { status: 405, headers: { Allow: "GET, HEAD" } });
 }
