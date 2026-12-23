@@ -56,8 +56,9 @@ const world = (environment: Record<string, string> = { NAMI_HOSTED_OPERATOR: OPE
   say(line) { printed.push(line); },
 });
 /** One run of the command: its exit code, what it asked Fly.io to change, and what a person read. */
-async function run(words: string, environment?: Record<string, string>) {
-  calls = []; printed = []; wrong.fill(0);
+async function run(words: string, environment?: Record<string, string>, atOnce = false) {
+  calls = []; printed = [];
+  if (!atOnce) wrong.fill(0);
   const code = await main(words.split(" ").filter(Boolean), world(environment));
   return { code, asked: calls.length, changes: calls.filter(call => !/ list\b|^auth whoami|^certs check/.test(call)), printed: printed.join("\n") };
 }
@@ -74,9 +75,13 @@ seen.onceMore = await run("up --yes");
 fly!.volumes[0]!.auto_backup_enabled = true;
 seen.snapshotsOn = await run("check");
 seen.snapshotsOff = await run("up --yes");
+seen.visitors = await run("check --visitors");
+seen.visitorsAtOnceAgain = await run("check --visitors", undefined, true);
 allAreOne = true;
-seen.allAreOne = await run("check");
+seen.allAreOne = await run("check --visitors");
+seen.allAreOneAtOnceAgain = await run("check --visitors", undefined, true);
 allAreOne = false;
+seen.nonsense = await run("check --visitor");
 knowsFly = false;
 seen.imageBeforeFly = await run(`up --yes --image ${tag(OTHER)}`);
 knowsFly = true; sameTables = false;
