@@ -454,6 +454,7 @@ window ending past the watermark) means ask again after the ingest lag.
 | `tests/` | Shared test support plus MSTest Unit, Integration and EndToEnd suites; EndToEnd drives the NativeAOT host. |
 | `docs/` | The PRD, the architecture, the implementation checklist and the integration notes. |
 | `.railway/railway.ts` | The Railway service `nami`. |
+| `fly.toml` | The hosted copy on Fly.io ([docs/deploy-fly.md](docs/deploy-fly.md)). |
 
 Generated C# lives in `internal/nami.contracts` and the relevant consumer projects, including
 `src/nami.collector.ingestion/Generated` and `src/nami.collector.storage/Generated`.

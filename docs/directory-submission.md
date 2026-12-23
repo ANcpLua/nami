@@ -450,7 +450,7 @@ State of 22 December 2026.
 
 | Way to run nami | Form | Works in | Who pays for the server | What it needs that nami lacks |
 | --- | --- | --- | --- | --- |
-| One hosted address for everyone | MCP connector, "Everyone uses the same URL" | chat, Cowork, Claude Code | Alexander | a host. The sign-in, the mode for strangers, the pages and the sample project exist ([specs/hosted.md](specs/hosted.md)). No Verified of either kind; it lists as Community. |
+| One hosted address for everyone | MCP connector, "Everyone uses the same URL" | chat, Cowork, Claude Code | Alexander | the deploy. Since 23 December 2026 it is prepared for Fly.io ([deploy-fly.md](deploy-fly.md)). The sign-in, the mode for strangers, the pages and the sample project exist ([specs/hosted.md](specs/hosted.md)). No Verified of either kind; it lists as Community. |
 | Each user's own copy at their own address | MCP connector, URL pattern or Per-customer URL | chat, Cowork, Claude Code | each user | the Verified label on the listing, which Anthropic sets and nobody can request. The organization's status does not count for it (section 2). |
 | Local server inside a bundle | Plugin bundle | Claude Code, and Cowork on the user's computer; chat ignores it | nobody | a Verified organization, because the bundle runs code on the user's machine (section 2): the request is open since 14 December 2026. After that: the native engine and the DuckDB library beside it are compiled binaries, which are held for a reviewer, and are expected to exceed the 5 MiB file limit (not measured); a pinned launcher would have to fetch them, and every version then waits for a reviewer. |
 | Skills and commands only, no server in the bundle | Plugin bundle | chat, Cowork and Claude Code for the skills; the tools only where a user has connected their own nami | each user, for their own copy | by the panel's wording no Verified organization, since nothing in the bundle runs on the user's machine. Not confirmed until the portal validates such a folder (open question 2). No plugin folder exists in the repository; the skill does (`skills/nami-debug`), and the server serves it by itself. |
@@ -462,7 +462,7 @@ If a plugin bundle is submitted from nami's repository: the plugin path names it
 
 | Portal field | nami on 22 December 2026 | Whose |
 | --- | --- | --- |
-| Server URL | Missing. No hosted address exists. The mode for it is built (`NAMI_HOSTED=on`, [specs/hosted.md](specs/hosted.md)); the address will be `https://nami.otel.cc` (decided 22 December 2026). "The MCP server domain should match your service": an address under `otel.cc`, the proven domain, would. | Alexander pays, agents build |
+| Server URL | Missing. No hosted address exists. The mode for it is built (`NAMI_HOSTED=on`, [specs/hosted.md](specs/hosted.md)); the address will be `https://nami.otel.cc` (decided 22 December 2026), on Fly.io (decided 23 December 2026; the steps are in [deploy-fly.md](deploy-fly.md)). "The MCP server domain should match your service": an address under `otel.cc`, the proven domain, would. | Alexander pays, agents build |
 | Captured tool list | Ready. Ten tools, each with a `title` (also in its annotations), `readOnlyHint: true`, `idempotentHint: true`, `destructiveHint: false` and `openWorldHint: false`, generated from `contracts/models/tools.tsp` and `sessions.tsp`. | fact |
 | Authentication | Built, off by default (`NAMI_SIGN_IN=on`, [specs/sign-in.md](specs/sign-in.md)). For the form: "Always required", method OAuth sign-in with "Client ID Metadata Document"; dynamic registration works as well. The checkable parts of section 7 are covered by `SignInTests` and one sign-in from Claude Code 2.1.354; Claude on the web and in the desktop app have not been tried, because no copy has a public address. On a hosted copy (`NAMI_HOSTED=on`, deployed nowhere yet) the consent page also has "Try it with sample data" and "Create a project", for a stranger from the directory who holds no key. The key in `x-otlp-api-key` is for self-run copies and stays out of the form. | agents |
 | Name, Slug | `nami` and `nami`, decided on 22 December 2026. The slug is permanent. | Alexander |
@@ -675,7 +675,8 @@ Still open:
 
 ## 11. What only Alexander can do
 
-- Pay for a host.
+- Pay for the host: on 23 December 2026 Alexander agreed to Fly.io, at most 5 USD a month, for ten days at first ([deploy-fly.md](deploy-fly.md#what-it-costs)).
+- Sign Fly.io's data processing agreement, which the privacy page links ([deploy-fly.md](deploy-fly.md#before-the-first-deploy)).
 - Read `/privacy` and stand behind it, the section "Your rights" above all, and give the contact address.
 - Approve the texts of section 9.
 - Read the Software Directory Terms and Policy, tick the acknowledgements and press Submit for review.
