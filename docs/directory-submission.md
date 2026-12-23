@@ -7,7 +7,8 @@ waits for Alexander.
 
 - **The forms** (sections 1 to 5) were captured on 26 and 27 November 2026 from screenshots of the portal, in an account on
   a paid plan. The connector form (section 3) was walked through again on 23 December 2026, empty and without submitting: the
-  same seven steps, fields and 20 errors. What reads differently since then has that date.
+  same seven steps, two new fields in the first one, and the same 20 errors, one of them in other words. What reads differently
+  since then has that date.
 - **The documentation** (sections 6 and 7) was read on 26 November 2026 and the pages that decide something again on
   22 December 2026; [the list](#pages-read) says which.
 - **nami's state** (section 8) is that of 22 December 2026, with nami's own sign-in, the changes to the tools, the hosted mode
@@ -78,7 +79,7 @@ Steps: Source, Content, Listing, Test & launch, Data handling, Compliance, Revie
 
 | Field | Required | Portal's rule |
 | --- | --- | --- |
-| Server connection | yes | "Connect your MCP server as a custom connector so the URL and tool list can be verified at submission time." Button **Add custom connector** (dialog in section 5). "A connector you add here stays in Plugins until you remove it." Below it, since 23 December 2026: "Or choose a connector you've already added", with the list; "Servers already in the directory aren't shown." |
+| Server connection | yes | "Connect your MCP server as a custom connector so the URL and tool list can be verified at submission time." Button **Add custom connector** (dialog in section 5). "A connector you add here stays in Plugins until you remove it." (23 December 2026; in November it said "Settings → Connectors".) Below it, since 23 December 2026: "Or choose a connector you've already added", with the list; "Servers already in the directory aren't shown." |
 | Captured tool list | yes | Read from the connected server. |
 | URL configuration | default set | **Everyone uses the same URL** (default). **Multiple URLs**: "Users pick from a fixed list of URLs (e.g. regional endpoints)." **URL pattern**: "Users enter their own URL matching a regex (e.g. per-tenant subdomain)." **Per-customer URL**: "Each customer's URL differs by one part, like a subdomain or org id (e.g. Salesforce My Domain)." |
 | Authentication requirement | default set | **Always required** (default): "Users connect and sign in before any tools or resources are available." **Required when the server asks**: "Claude connects without credentials first, then prompts to sign in if the server requires it." (Since 23 December 2026 also: "In every organization that has added this connector, Claude connects to your server for each member who can use the connector and hasn't disconnected it, even if they haven't selected Connect. Your server can get many more requests.") **None**: "Anyone can use this server without signing in or providing credentials." |
@@ -165,7 +166,7 @@ An untouched form reports "Fix these 22 things to continue". Two of the 22 come 
 | Step | Error text |
 | --- | --- |
 | Source | "Connection: This field is required" |
-| Source | "Connection: A captured tool list is required to submit. Connect your server on the Connection step, or reconnect it in Settings → Connectors, to capture it." |
+| Source | "Connection: A captured tool list is required to submit. Connect your server on the first step, or reconnect it in Plugins, to capture it." (23 December 2026; in November: "on the Connection step" and "in Settings → Connectors".) |
 | Listing | "Name: This field is required" |
 | Listing | "Slug: Slug is required" |
 | Listing | "One-liner: This field is required" |
@@ -454,7 +455,7 @@ State of 22 December 2026; what changed later has its date.
 | Way to run nami | Form | Works in | Who pays for the server | What it needs that nami lacks |
 | --- | --- | --- | --- | --- |
 | One hosted address for everyone | MCP connector, "Everyone uses the same URL" | chat, Cowork, Claude Code | Alexander | the deploy. Since 23 December 2026 it is prepared for Fly.io ([deploy-fly.md](deploy-fly.md)). The sign-in, the mode for strangers, the pages and the sample project exist ([specs/hosted.md](specs/hosted.md)). No Verified of either kind; it lists as Community. |
-| Each user's own copy at their own address | MCP connector, URL pattern or Per-customer URL | chat, Cowork, Claude Code | each user | the Verified label on the listing, which Anthropic sets; since December 2026 one can ask for that review by email once the listing is published. The organization's status does not count for it (section 2). |
+| Each user's own copy at their own address | MCP connector, URL pattern or Per-customer URL | chat, Cowork, Claude Code | each user | the Verified label on the listing, which Anthropic sets; since 23 December 2026 the form says that one can ask for that review by email once the listing is published. The organization's status does not count for it (section 2). |
 | Local server inside a bundle | Plugin bundle | Claude Code, and Cowork on the user's computer; chat ignores it | nobody | a Verified organization, because the bundle runs code on the user's machine (section 2): the request is open since 14 December 2026. After that: the native engine and the DuckDB library beside it are compiled binaries, which are held for a reviewer, and are expected to exceed the 5 MiB file limit (not measured); a pinned launcher would have to fetch them, and every version then waits for a reviewer. |
 | Skills and commands only, no server in the bundle | Plugin bundle | chat, Cowork and Claude Code for the skills; the tools only where a user has connected their own nami | each user, for their own copy | by the panel's wording no Verified organization, since nothing in the bundle runs on the user's machine. Not confirmed until the portal validates such a folder (open question 2). No plugin folder exists in the repository; the skill does (`skills/nami-debug`), and the server serves it by itself. |
 | Skills pointing at the hosted address | Plugin bundle, paired with the connector | chat, Cowork, Claude Code | nobody beyond the hosted address | the connector first. |
@@ -468,7 +469,7 @@ If a plugin bundle is submitted from nami's repository: the plugin path names it
 | Server URL | Missing. No hosted address exists. The mode for it is built (`NAMI_HOSTED=on`, [specs/hosted.md](specs/hosted.md)); the address will be `https://nami.otel.cc` (decided 22 December 2026), on Fly.io (decided 23 December 2026; the steps are in [deploy-fly.md](deploy-fly.md)). "The MCP server domain should match your service": an address under `otel.cc`, the proven domain, would. | Alexander pays, agents build |
 | Captured tool list | Ready. Ten tools, each with a `title` (also in its annotations), `readOnlyHint: true`, `idempotentHint: true`, `destructiveHint: false` and `openWorldHint: false`, generated from `contracts/models/tools.tsp` and `sessions.tsp`. | fact |
 | Authentication | Built, off by default (`NAMI_SIGN_IN=on`, [specs/sign-in.md](specs/sign-in.md)). For the form: "Always required", method OAuth sign-in with "Client ID Metadata Document"; dynamic registration works as well. The checkable parts of section 7 are covered by `SignInTests` and one sign-in from Claude Code 2.1.354; Claude on the web and in the desktop app have not been tried, because no copy has a public address. On a hosted copy (`NAMI_HOSTED=on`, deployed nowhere yet) the consent page also has "Try it with sample data" and "Create a project", for a stranger from the directory who holds no key. The key in `x-otlp-api-key` is for self-run copies and stays out of the form. | agents |
-| Name, Slug | `nami` and `nami`, decided on 22 December 2026. The slug is permanent. | Alexander |
+| Name, Slug | `nami` and `nami`, decided on 22 December 2026. The slug is locked while in review and once approved (section 3). | Alexander |
 | One-liner, Description | Written ([section 9](#9-the-texts-for-the-connector-form)). | Alexander approves |
 | Categories | Development tools; Data & Analytics (section 9). | Alexander approves |
 | Author, Company name, Company website | Alexander Nachtmann, `https://otel.cc`, as in the request for Verified (decided 22 December 2026). There is no company. | fact |
@@ -531,8 +532,8 @@ Corrected on 22 December 2026:
 
 ## 9. The texts for the connector form
 
-Written on 22 December 2026 for the hosted copy at `https://nami.otel.cc`. Characters are counted as the form does, line
-breaks included; only the one-liner and the description have a limit there (section 3).
+Written on 22 December 2026 for the hosted copy at `https://nami.otel.cc`; the one-liner and the address of the documentation are of
+23 December. Characters are counted as the form does, line breaks included; only the one-liner and the description have a limit there (section 3).
 
 | Field | Enter |
 | --- | --- |
