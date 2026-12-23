@@ -12,7 +12,7 @@ using Nami.Tools;
 namespace Nami.IntegrationTests;
 
 /// <summary>
-///     Retention deletes recorded telemetry, and on a hosted copy the deletion of a whole project; nothing else does. One test runs every tool against a store file
+///     Retention deletes recorded telemetry, and on a hosted copy the deletion of a whole project and the next value of a metric stream; nothing else does. One test runs every tool against a store file
 ///     and compares the file's rows; the other reads the product's sources for statements that remove rows and for
 ///     callers of the retention methods.
 /// </summary>
@@ -37,7 +37,9 @@ public sealed partial class DeletePathTests(TestContext context)
     ///     EmitStagedInsert drops the temporary table a batch was appended to after its rows were moved into the
     ///     table (DuckDbStore.InsertRowsStaged), as RefreshMetricProjections drops the temporary table that named the
     ///     measurements it projected. DeleteRowsOf is the deletion of a hosted project, which its read key asks for, or the
-    ///     sweep of projects nobody uses (docs/specs/hosted.md); no tool reaches it.
+    ///     sweep of projects nobody uses (docs/specs/hosted.md); no tool reaches it. DeleteValues takes the value of a metric
+    ///     stream of a hosted project when a newer one is stored in the same write, because such a project keeps the newest alone
+    ///     (HostedRules.Stream); a project of the operator never gets there (HostedProjectsTests).
     /// </summary>
     private static readonly string[] s_rowRemovals =
     [
@@ -49,6 +51,7 @@ public sealed partial class DeletePathTests(TestContext context)
         Storage + "DuckDbStore.Metrics.cs DeleteExpiredMetricsBatchAsync: DELETE FROM metric_observations",
         Storage + "DuckDbStore.Metrics.cs DeleteExpiredMetricsBatchAsync: DELETE FROM metric_exemplars",
         Storage + "DuckDbStore.Metrics.cs DeleteExpiredMetricsBatchAsync: DELETE FROM metric_series",
+        Storage + "DuckDbStore.Metrics.cs DeleteValues: DELETE FROM metric_observations",
         Storage + "DuckDbStore.MetricObservations.cs RefreshMetricProjections: DELETE FROM metric_points",
         Storage + "DuckDbStore.MetricObservations.cs RefreshMetricProjections: DELETE FROM metric_exemplars",
         Storage + "DuckDbStore.MetricObservations.cs RefreshMetricProjections: DROP TABLE",

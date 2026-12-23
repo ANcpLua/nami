@@ -34,7 +34,8 @@ internal interface INamiStore : IAsyncDisposable
     /// <summary>
     ///     Removes every record older than the cutoff, in the order and the number of passes the schema needs, and
     ///     reclaims the space when anything was removed, within a bounded time if shutdown cancels the sweep.
-    ///     Beside it only the deletion of a hosted project removes recorded telemetry (<see cref="DeleteProjectAsync" />).
+    ///     Beside it only the deletion of a hosted project removes recorded telemetry (<see cref="DeleteProjectAsync" />), and the
+    ///     next value of a metric stream of such a project the one before it (<see cref="InsertMetricsAsync" />).
     /// </summary>
     Task<(long Logs, long Spans, long MetricPoints, long MetricSeries)> DeleteExpiredAsync(ulong cutoffUnixNano,
         CancellationToken ct = default);
