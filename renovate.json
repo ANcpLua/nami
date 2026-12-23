@@ -21,6 +21,18 @@
       ],
       "datasourceTemplate": "github-releases",
       "autoReplaceStringTemplate": "\"{{{depName}}}\": { \"latest\": \"{{{newValue}}}\", \"released\": \"{{{releaseTimestamp}}}\" }"
+    },
+    {
+      "customType": "regex",
+      "description": "check.yml: the Claude Code that runs the tests of mods/nami-wave.",
+      "managerFilePatterns": [
+        "/^\\.github/workflows/check\\.yml$/"
+      ],
+      "matchStrings": [
+        "CLAUDE_CODE_VERSION: (?<currentValue>\\d+\\.\\d+\\.\\d+)"
+      ],
+      "depNameTemplate": "@anthropic-ai/claude-code",
+      "datasourceTemplate": "npm"
     }
   ],
   "packageRules": [
@@ -73,6 +85,17 @@
         "registry/upstream.json"
       ],
       "groupName": "conventions-upstream",
+      "automerge": true,
+      "automergeType": "pr"
+    },
+    {
+      "description": "Claude Code has a release on most days. Once a week is enough to learn that a new one breaks the mod.",
+      "matchPackageNames": [
+        "@anthropic-ai/claude-code"
+      ],
+      "schedule": [
+        "before 6am on monday"
+      ],
       "automerge": true,
       "automergeType": "pr"
     }

@@ -75,6 +75,12 @@ NAMI_OTLP_AUTH_MODE=Unsecured "$PWD/artifacts/publish/nami-mcp" --engine "$PWD/a
 claude mcp add --transport http nami http://127.0.0.1:5100/mcp
 ```
 
+**The wave.** In Claude Code (2.1.287 or later) `/plugin install nami-wave --marketplace ANcpLua/nami` adds a mod that asks the connected
+nami after each command that ran, with each message and before Claude ends such a turn, and tells Claude in one line how many new errors
+and error logs the program recorded, whether or not the command's output shows them. Name the program's service in the project's
+`.claude/settings.json`: `{ "env": { "NAMI_SERVICE": "shop-orders" } }`. What is sent and what silence means:
+[docs/specs/wave.md](docs/specs/wave.md).
+
 nami listens on loopback unless `NAMI_BIND_ADDRESS` says otherwise. `NAMI_OTLP_AUTH_MODE=Unsecured`
 lets local producers send and local agents read without a key. It is on only when that variable
 says so, whatever the environment name, and only on loopback: with `NAMI_BIND_ADDRESS` set to

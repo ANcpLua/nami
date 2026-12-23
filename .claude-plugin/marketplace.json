@@ -1,0 +1,12 @@
+{
+  "name": "nami",
+  "description": "What nami brings to Claude Code beside its MCP server.",
+  "owner": { "name": "ANcpLua" },
+  "plugins": [
+    {
+      "name": "nami-wave",
+      "source": "./mods/nami-wave",
+      "description": "After a command and with a message, one line for Claude when the program recorded new errors, by what the connected nami knows."
+    }
+  ]
+}
