@@ -196,7 +196,7 @@ public sealed partial class HostedTests(TestContext context)
             while ((await ToolAsync(steps, access, null, "logs_search", """{"query":"the card was","since":"-30m"}""")).GetProperty("records").GetArrayLength() == 0)
                 await Task.Delay(50, context.CancellationToken);
 
-            // The three questions of the start page and of the directory's form have their answers in it. Until the session of a day is told,
+            // The three example questions of /docs and of the directory's form have their answers in it. Until the session of a day is told,
             // up to 16 minutes after it began at 10:39, the one before is more than 24 hours old.
             var sessions = await ToolAsync(steps, access, null, "sessions_search", """{"since":"-25h"}""");
             var session = (await ToolAsync(steps, access, null, "sessions_get",

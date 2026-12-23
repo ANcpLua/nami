@@ -18,7 +18,7 @@ address, no payment.
 | Address | What answers |
 | --- | --- |
 | `/` | What nami is and one way to try it, for somebody who has never heard of telemetry |
-| `/docs` | How to use it for your own programs, its limits, and what an administrator asks; the documentation the directory links |
+| `/docs` | How to try it, how to use it for your own programs, what Claude can look up, the limits, and what an administrator asks; the documentation the directory links |
 | `/privacy`, `/support` | [What nami keeps](#what-nami-keeps-about-a-person) in plain words, and where to ask |
 | `/favicon.ico`, `/favicon.svg` | nami's icon, which Claude and its directory show for the address; on every copy with the sign-in |
 | `/authorize` | The consent page of [the sign-in](sign-in.md), with "Try it with sample data" and "Create a project" beside the field for a read key |
@@ -162,7 +162,7 @@ project again in 11 minutes and refuses every call until then", with `retryable:
 because an exporter waits and sends again by itself.
 
 **The sample leaves the projects one half.** Everybody who tries nami shares it. With the units of one person's project it was used up after 34 visitors who
-asked the three questions of the start page, and came back for 10 an hour. Such a visitor costs 24 calls, 0.22 MB of answers and 0.15 seconds of a processor
+asked the three example questions, and came back for 10 an hour. Such a visitor costs 24 calls, 0.22 MB of answers and 0.15 seconds of a processor
 (measured on 23 December 2026 on an M-series Mac, with three days of telemetry in the store), so the 0.2 units for each call used it up and not what the calls cost. It
 therefore has no units. What is scarce are the 500 MB of a day. The sample may use them and the processor down to one half, which was enough for 1,114 visitors in a
 row; from then on it is about 90 an hour while the projects ask little.
