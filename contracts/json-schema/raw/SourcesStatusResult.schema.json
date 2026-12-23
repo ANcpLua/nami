@@ -229,6 +229,10 @@
                 },
                 "lastSeen": {
                     "$ref": "#/$defs/Timestamp"
+                },
+                "errorRecords": {
+                    "$ref": "#/$defs/Count",
+                    "description": "How many records of the window tell of an error: spans with status error or an exception event; log records at ERROR or FATAL, or with an exception unless at DEBUG or TRACE. One error can stand in several records and in both signals. Given in the list of services, for traces and logs."
                 }
             },
             "required": [

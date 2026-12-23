@@ -113,12 +113,18 @@ public sealed class ProjectedSourceStatus
 
 public sealed class ActiveSignalStatus
 {
+    public const long ErrorRecordsMinimum = 0;
+    public const long ErrorRecordsMaximum = 9007199254740991;
     [JsonPropertyName("signal")]
     public required string Signal { get; init; }
     [JsonPropertyName("kind")]
     public string Kind => "active";
     [JsonPropertyName("last_seen")]
     public required string LastSeen { get; init; }
+    [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<long>))]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("error_records")]
+    public long? ErrorRecords { get; init; }
 }
 
 public sealed class SilentSignalStatus
@@ -177,6 +183,8 @@ public sealed class ErrorsRecentInput
 
 public sealed class ErrorsRecentResult
 {
+    public const long ErrorLogsWithoutExceptionMinimum = 0;
+    public const long ErrorLogsWithoutExceptionMaximum = 9007199254740991;
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("sample")]
     public string? Sample { get; init; }
@@ -187,6 +195,9 @@ public sealed class ErrorsRecentResult
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("next_cursor")]
     public string? NextCursor { get; init; }
+    [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<long>))]
+    [JsonPropertyName("error_logs_without_exception")]
+    public required long ErrorLogsWithoutException { get; init; }
     [JsonPropertyName("groups")]
     public required IReadOnlyList<Nami.Api.Contracts.Tools.ProjectedErrorGroup> Groups { get; init; }
 }
@@ -215,6 +226,9 @@ public sealed class ProjectedErrorGroup
     [JsonPropertyName("count")]
     public long? Count { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("severity")]
+    public string? Severity { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("example_trace_id")]
     public string? ExampleTraceId { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -239,6 +253,9 @@ public sealed class ErrorGroup
     [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<long>))]
     [JsonPropertyName("count")]
     public required long Count { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("severity")]
+    public string? Severity { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("example_trace_id")]
     public string? ExampleTraceId { get; init; }
@@ -492,8 +509,12 @@ public sealed class LogsSearchInput
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("cursor")]
     public string? Cursor { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("query")]
-    public required string Query { get; init; }
+    public string? Query { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("min_severity")]
+    public string? MinSeverity { get; init; }
 }
 
 public sealed class LogsSearchResult
@@ -524,6 +545,15 @@ public sealed class ProjectedLogHit
     [JsonPropertyName("body")]
     public string? Body { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("exception_type")]
+    public string? ExceptionType { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("exception_message")]
+    public string? ExceptionMessage { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("exception_stacktrace")]
+    public string? ExceptionStacktrace { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("trace_id")]
     public string? TraceId { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -542,6 +572,15 @@ public sealed class LogHit
     public required string Severity { get; init; }
     [JsonPropertyName("body")]
     public required string Body { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("exception_type")]
+    public string? ExceptionType { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("exception_message")]
+    public string? ExceptionMessage { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("exception_stacktrace")]
+    public string? ExceptionStacktrace { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("trace_id")]
     public string? TraceId { get; init; }

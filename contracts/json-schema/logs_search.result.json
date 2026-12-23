@@ -1,6 +1,6 @@
 {
   "type": "object",
-  "description": "Log records containing the literal query.",
+  "description": "Log records that match the arguments.",
   "properties": {
     "sample": {
       "type": "string",
@@ -149,6 +149,18 @@
           },
           "body": {
             "type": "string"
+          },
+          "exception_type": {
+            "type": "string",
+            "description": "The class of the exception this record carries, as the program sent it. Absent when it carries none."
+          },
+          "exception_message": {
+            "type": "string",
+            "description": "The message of that exception."
+          },
+          "exception_stacktrace": {
+            "type": "string",
+            "description": "The stack trace of that exception. It is long, so it comes only when fields names it."
           },
           "trace_id": {
             "type": "string",

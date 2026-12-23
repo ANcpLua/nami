@@ -1,6 +1,6 @@
 {
   "type": "object",
-  "description": "Groups of errors from log events, span events and error-status spans.",
+  "description": "Groups of errors from log records, span events and error-status spans.",
   "properties": {
     "sample": {
       "type": "string",
@@ -134,6 +134,12 @@
       "type": "string",
       "description": "Opaque pagination cursor: the next_cursor of one page selects the next page of the same query. Its content is not part of the contract."
     },
+    "error_logs_without_exception": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991,
+      "description": "How many log records of the window have severity ERROR or FATAL and carry no exception. They are in no group, so while there are any, an empty or short list of groups does not say that all went well."
+    },
     "groups": {
       "type": "array",
       "items": {
@@ -163,7 +169,17 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991,
-            "description": "Generic non-negative counter"
+            "description": "How many errors. An exception that a span and the logs written inside it recorded several times is one; an error that passes through several spans or services counts in the group of each."
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "INFO",
+              "WARN",
+              "ERROR",
+              "FATAL"
+            ],
+            "description": "The highest severity of the log records that carried these errors. WARN or INFO: the program recorded the exception but did not call it an error. Absent when no log record carried them, or only ones without a severity."
           },
           "example_trace_id": {
             "type": "string",
@@ -182,7 +198,7 @@
               "span_event",
               "span_status"
             ],
-            "description": "Where the errors were recorded, the first that applies to any of them: log_event, a log record named exception; span_event, an exception event on a span; span_status, a span with status error and no exception recorded for it."
+            "description": "Where the errors were recorded, the first that applies to any of them: log_event, a log record that carries an exception; span_event, an exception event on a span; span_status, a span with status error and no exception recorded for it."
           }
         },
         "description": "A field projection of ErrorGroup; omitted members were not requested.",
@@ -193,6 +209,7 @@
   "required": [
     "freshness",
     "snapshot_id",
+    "error_logs_without_exception",
     "groups"
   ],
   "additionalProperties": false

@@ -47,10 +47,14 @@ internal sealed record ErrorsRecentQuery(WindowSpec Window);
 internal sealed record TracesSlowestQuery(WindowSpec Window, string? Operation, int Limit);
 
 /// <summary>
-///     A text search that reads one page: the hits from <paramref name="Offset" /> (the cursor's position among all hits)
-///     on, at most <paramref name="Capacity" /> of them, and the number of all hits.
+///     A search of the log records that reads one page: the hits from <paramref name="Offset" /> (the cursor's position
+///     among all hits) on, at most <paramref name="Capacity" /> of them, and the number of all hits. A hit holds
+///     <paramref name="Query" />, when there is one, in its body or in its exception.
 /// </summary>
-internal sealed record LogsSearchQuery(WindowSpec Window, string Query, int Offset, int Capacity);
+/// <param name="MinSeverityNumber">The lowest OTLP severity number of a hit, or null for every record.</param>
+/// <param name="WithStackTraces">Whether the hits bring the stack traces of their exceptions.</param>
+internal sealed record LogsSearchQuery(WindowSpec Window, string? Query, byte? MinSeverityNumber, bool WithStackTraces,
+    int Offset, int Capacity);
 
 internal sealed record ChangesRecentQuery(WindowSpec Window);
 
@@ -84,6 +88,11 @@ internal sealed record SignalActivity(
     string Signal,
     ulong LastSeenUnixNano);
 
+/// <summary>A log record that carries an exception.</summary>
+/// <param name="AttributesJson">
+///     The attributes an error is told by, in their stored form; all of them where SQL left the filters to the engine.
+/// </param>
+/// <param name="Logger">The scope of the record: its logger, in the SDKs of most languages.</param>
 internal sealed record ErrorLogCandidate(
     string? TraceId,
     string? SpanId,
@@ -94,6 +103,8 @@ internal sealed record ErrorLogCandidate(
     string? AttributesJson,
     string? SpanName,
     string? ServiceName,
+    string? Logger,
+    byte SeverityNumber,
     bool VerifiedInSql = true,
     string? SessionId = null,
     string? ResourceJson = null);
@@ -103,6 +114,7 @@ internal sealed record ErrorSpanCandidate(
     string SpanId,
     string Name,
     ulong StartTimeUnixNano,
+    ulong EndTimeUnixNano,
     byte StatusCode,
     string? AttributesJson,
     string? EventsJson,
@@ -130,19 +142,27 @@ internal sealed record LogSearchCandidate(
     byte SeverityNumber,
     string? SeverityText,
     string? Body,
-    string? ServiceName);
+    string? ServiceName,
+    string? ExceptionTypeJson,
+    string? ExceptionMessageJson,
+    string? ExceptionStackTraceJson);
 
+/// <param name="ErrorRecords">Per service and signal, the records of the window that tell of an error; none where the pair is absent.</param>
 internal sealed record SourcesStatusQueryResult(
     SnapshotHandle Snapshot,
     string[] Services,
     long EvidenceCount,
+    IReadOnlyDictionary<(string Service, string Signal), long> ErrorRecords,
     IReadOnlyList<SignalActivity>? FilteredSignals = null);
 
+/// <param name="EvidenceCount">The spans and log records of the window that match the filters.</param>
+/// <param name="ErrorLogsWithoutException">Those log records at ERROR or above that carry no exception.</param>
 internal sealed record ErrorsRecentQueryResult(
     SnapshotHandle Snapshot,
     IReadOnlyList<ErrorLogCandidate> Logs,
     IReadOnlyList<ErrorSpanCandidate> Spans,
-    long EvidenceCount);
+    long EvidenceCount,
+    long ErrorLogsWithoutException);
 
 internal sealed record TracesSlowestQueryResult(
     SnapshotHandle Snapshot,

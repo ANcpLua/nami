@@ -561,6 +561,11 @@ smallest values at the three sizes: `traces_slowest` 29, 36 and 56 ms; `errors_r
 the machine raises every number (the same exports took 7.6 to 9.6 ms and 62 to 74 ms in the quieter rounds of
 the table), so compare builds within one run of the script and not with this paragraph.
 
+Since 2026-12-23 `sources_status` reads the spans and logs of the window to count those that tell of an error, so it is no longer
+the same at every size, and `errors_recent` reads the log records with an exception. Measured that day at 60,000 spans and 6,000 log
+records, medians without `snapshot_id`, both builds in macOS's background class, where everything is slower: `sources_status` 23 ms
+before and 50 after, `errors_recent` 69 and 95, `logs_search` 36 and 52 (one round; the build before was native, the one after ran under the JIT).
+
 What the gate holds instead is the cause, counted in allocated bytes on the test's own thread:
 `ValueBoundsTests.AnAttributeOfAMillionEmptyValues_IsNeverBuilt` and the allocation tests of `IngressLimitTests`;
 and the bounds themselves: `RequestMessageBoundTests` and `IngestGateTests`.

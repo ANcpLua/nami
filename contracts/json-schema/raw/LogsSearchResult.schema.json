@@ -21,7 +21,7 @@
     "unevaluatedProperties": {
         "not": {}
     },
-    "description": "Log records containing the literal query.",
+    "description": "Log records that match the arguments.",
     "$defs": {
         "ProjectedLogHit": {
             "type": "object",
@@ -34,6 +34,18 @@
                 },
                 "body": {
                     "type": "string"
+                },
+                "exceptionType": {
+                    "type": "string",
+                    "description": "The class of the exception this record carries, as the program sent it. Absent when it carries none."
+                },
+                "exceptionMessage": {
+                    "type": "string",
+                    "description": "The message of that exception."
+                },
+                "exceptionStacktrace": {
+                    "type": "string",
+                    "description": "The stack trace of that exception. It is long, so it comes only when fields names it."
                 },
                 "traceId": {
                     "$ref": "#/$defs/TraceId"

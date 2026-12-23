@@ -277,7 +277,7 @@ export const SignalStatusJson = {
   toJson: (value: Model.SignalStatus): Json.SignalStatus => convert(value, SignalStatusShape, true) as Json.SignalStatus,
   fromJson: (value: Json.SignalStatus): Model.SignalStatus => convert(value, SignalStatusShape, false) as Model.SignalStatus,
 };
-const ActiveSignalStatusShape: Shape = { fields: [["signal", "signal", { union: [{ literal: "traces" }, { literal: "metrics" }, { literal: "logs" }] }], ["kind", "kind", { literal: "active" }], ["lastSeen", "last_seen", "string"]] };
+const ActiveSignalStatusShape: Shape = { fields: [["signal", "signal", { union: [{ literal: "traces" }, { literal: "metrics" }, { literal: "logs" }] }], ["kind", "kind", { literal: "active" }], ["lastSeen", "last_seen", "string"], ["errorRecords", "error_records", "number"]] };
 export const ActiveSignalStatusJson = {
   toJson: (value: Model.ActiveSignalStatus): Json.ActiveSignalStatus => convert(value, ActiveSignalStatusShape, true) as Json.ActiveSignalStatus,
   fromJson: (value: Json.ActiveSignalStatus): Model.ActiveSignalStatus => convert(value, ActiveSignalStatusShape, false) as Model.ActiveSignalStatus,
@@ -297,17 +297,17 @@ export const ErrorsRecentInputJson = {
   toJson: (value: Model.ErrorsRecentInput): Json.ErrorsRecentInput => convert(value, ErrorsRecentInputShape, true) as Json.ErrorsRecentInput,
   fromJson: (value: Json.ErrorsRecentInput): Model.ErrorsRecentInput => convert(value, ErrorsRecentInputShape, false) as Model.ErrorsRecentInput,
 };
-const ErrorsRecentResultShape: Shape = { fields: [["groups", "groups", { array: () => ProjectedErrorGroupShape }], ["sample", "sample", "string"], ["freshness", "freshness", () => FreshnessShape], ["snapshotId", "snapshot_id", "string"], ["nextCursor", "next_cursor", "string"]] };
+const ErrorsRecentResultShape: Shape = { fields: [["errorLogsWithoutException", "error_logs_without_exception", "number"], ["groups", "groups", { array: () => ProjectedErrorGroupShape }], ["sample", "sample", "string"], ["freshness", "freshness", () => FreshnessShape], ["snapshotId", "snapshot_id", "string"], ["nextCursor", "next_cursor", "string"]] };
 export const ErrorsRecentResultJson = {
   toJson: (value: Model.ErrorsRecentResult): Json.ErrorsRecentResult => convert(value, ErrorsRecentResultShape, true) as Json.ErrorsRecentResult,
   fromJson: (value: Json.ErrorsRecentResult): Model.ErrorsRecentResult => convert(value, ErrorsRecentResultShape, false) as Model.ErrorsRecentResult,
 };
-const ProjectedErrorGroupShape: Shape = { fields: [["service", "service", "string"], ["errorType", "error_type", "string"], ["operation", "operation", "string"], ["firstSeen", "first_seen", "string"], ["lastSeen", "last_seen", "string"], ["count", "count", "number"], ["exampleTraceId", "example_trace_id", "string"], ["source", "source", { union: [{ literal: "log_event" }, { literal: "span_event" }, { literal: "span_status" }] }]] };
+const ProjectedErrorGroupShape: Shape = { fields: [["service", "service", "string"], ["errorType", "error_type", "string"], ["operation", "operation", "string"], ["firstSeen", "first_seen", "string"], ["lastSeen", "last_seen", "string"], ["count", "count", "number"], ["severity", "severity", { union: [{ literal: "INFO" }, { literal: "WARN" }, { literal: "ERROR" }, { literal: "FATAL" }] }], ["exampleTraceId", "example_trace_id", "string"], ["source", "source", { union: [{ literal: "log_event" }, { literal: "span_event" }, { literal: "span_status" }] }]] };
 export const ProjectedErrorGroupJson = {
   toJson: (value: Model.ProjectedErrorGroup): Json.ProjectedErrorGroup => convert(value, ProjectedErrorGroupShape, true) as Json.ProjectedErrorGroup,
   fromJson: (value: Json.ProjectedErrorGroup): Model.ProjectedErrorGroup => convert(value, ProjectedErrorGroupShape, false) as Model.ProjectedErrorGroup,
 };
-const ErrorGroupShape: Shape = { fields: [["service", "service", "string"], ["errorType", "error_type", "string"], ["operation", "operation", "string"], ["firstSeen", "first_seen", "string"], ["lastSeen", "last_seen", "string"], ["count", "count", "number"], ["exampleTraceId", "example_trace_id", "string"], ["source", "source", { union: [{ literal: "log_event" }, { literal: "span_event" }, { literal: "span_status" }] }]] };
+const ErrorGroupShape: Shape = { fields: [["service", "service", "string"], ["errorType", "error_type", "string"], ["operation", "operation", "string"], ["firstSeen", "first_seen", "string"], ["lastSeen", "last_seen", "string"], ["count", "count", "number"], ["severity", "severity", { union: [{ literal: "INFO" }, { literal: "WARN" }, { literal: "ERROR" }, { literal: "FATAL" }] }], ["exampleTraceId", "example_trace_id", "string"], ["source", "source", { union: [{ literal: "log_event" }, { literal: "span_event" }, { literal: "span_status" }] }]] };
 export const ErrorGroupJson = {
   toJson: (value: Model.ErrorGroup): Json.ErrorGroup => convert(value, ErrorGroupShape, true) as Json.ErrorGroup,
   fromJson: (value: Json.ErrorGroup): Model.ErrorGroup => convert(value, ErrorGroupShape, false) as Model.ErrorGroup,
@@ -347,7 +347,7 @@ export const SlowTraceJson = {
   toJson: (value: Model.SlowTrace): Json.SlowTrace => convert(value, SlowTraceShape, true) as Json.SlowTrace,
   fromJson: (value: Json.SlowTrace): Model.SlowTrace => convert(value, SlowTraceShape, false) as Model.SlowTrace,
 };
-const LogsSearchInputShape: Shape = { fields: [["query", "query", "string"], ["service", "service", "string"], ["sessionId", "session_id", "string"], ["attributes", "attributes", { array: () => AttributeFilterShape }], ["since", "since", "string"], ["fields", "fields", { array: "string" }], ["maxBytes", "max_bytes", "number"], ["snapshotId", "snapshot_id", "string"], ["cursor", "cursor", "string"]] };
+const LogsSearchInputShape: Shape = { fields: [["query", "query", "string"], ["minSeverity", "min_severity", { union: [{ literal: "TRACE" }, { literal: "DEBUG" }, { literal: "INFO" }, { literal: "WARN" }, { literal: "ERROR" }, { literal: "FATAL" }] }], ["service", "service", "string"], ["sessionId", "session_id", "string"], ["attributes", "attributes", { array: () => AttributeFilterShape }], ["since", "since", "string"], ["fields", "fields", { array: "string" }], ["maxBytes", "max_bytes", "number"], ["snapshotId", "snapshot_id", "string"], ["cursor", "cursor", "string"]] };
 export const LogsSearchInputJson = {
   toJson: (value: Model.LogsSearchInput): Json.LogsSearchInput => convert(value, LogsSearchInputShape, true) as Json.LogsSearchInput,
   fromJson: (value: Json.LogsSearchInput): Model.LogsSearchInput => convert(value, LogsSearchInputShape, false) as Model.LogsSearchInput,
@@ -357,12 +357,12 @@ export const LogsSearchResultJson = {
   toJson: (value: Model.LogsSearchResult): Json.LogsSearchResult => convert(value, LogsSearchResultShape, true) as Json.LogsSearchResult,
   fromJson: (value: Json.LogsSearchResult): Model.LogsSearchResult => convert(value, LogsSearchResultShape, false) as Model.LogsSearchResult,
 };
-const ProjectedLogHitShape: Shape = { fields: [["timestamp", "timestamp", "string"], ["severity", "severity", "string"], ["body", "body", "string"], ["traceId", "trace_id", "string"], ["spanId", "span_id", "string"], ["service", "service", "string"]] };
+const ProjectedLogHitShape: Shape = { fields: [["timestamp", "timestamp", "string"], ["severity", "severity", "string"], ["body", "body", "string"], ["exceptionType", "exception_type", "string"], ["exceptionMessage", "exception_message", "string"], ["exceptionStacktrace", "exception_stacktrace", "string"], ["traceId", "trace_id", "string"], ["spanId", "span_id", "string"], ["service", "service", "string"]] };
 export const ProjectedLogHitJson = {
   toJson: (value: Model.ProjectedLogHit): Json.ProjectedLogHit => convert(value, ProjectedLogHitShape, true) as Json.ProjectedLogHit,
   fromJson: (value: Json.ProjectedLogHit): Model.ProjectedLogHit => convert(value, ProjectedLogHitShape, false) as Model.ProjectedLogHit,
 };
-const LogHitShape: Shape = { fields: [["timestamp", "timestamp", "string"], ["severity", "severity", "string"], ["body", "body", "string"], ["traceId", "trace_id", "string"], ["spanId", "span_id", "string"], ["service", "service", "string"]] };
+const LogHitShape: Shape = { fields: [["timestamp", "timestamp", "string"], ["severity", "severity", "string"], ["body", "body", "string"], ["exceptionType", "exception_type", "string"], ["exceptionMessage", "exception_message", "string"], ["exceptionStacktrace", "exception_stacktrace", "string"], ["traceId", "trace_id", "string"], ["spanId", "span_id", "string"], ["service", "service", "string"]] };
 export const LogHitJson = {
   toJson: (value: Model.LogHit): Json.LogHit => convert(value, LogHitShape, true) as Json.LogHit,
   fromJson: (value: Json.LogHit): Model.LogHit => convert(value, LogHitShape, false) as Model.LogHit,

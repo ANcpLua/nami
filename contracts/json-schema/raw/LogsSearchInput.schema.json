@@ -7,12 +7,38 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 4096,
-            "description": "Literal, case-sensitive text to find in log bodies, 1 to 4096 characters, for example OutOfMemoryException or order 4711."
+            "description": "Literal, case-sensitive text to find, 1 to 4096 characters, for example OutOfMemoryException or order 4711. Default: every record the other arguments leave."
+        },
+        "minSeverity": {
+            "anyOf": [
+                {
+                    "type": "string",
+                    "const": "TRACE"
+                },
+                {
+                    "type": "string",
+                    "const": "DEBUG"
+                },
+                {
+                    "type": "string",
+                    "const": "INFO"
+                },
+                {
+                    "type": "string",
+                    "const": "WARN"
+                },
+                {
+                    "type": "string",
+                    "const": "ERROR"
+                },
+                {
+                    "type": "string",
+                    "const": "FATAL"
+                }
+            ],
+            "description": "Only records of this severity and above; a record sent without a severity is then left out. Default: all."
         }
     },
-    "required": [
-        "query"
-    ],
     "allOf": [
         {
             "$ref": "#/$defs/ToolReadInput"
@@ -21,8 +47,8 @@
     "unevaluatedProperties": {
         "not": {}
     },
-    "description": "Finds log records whose body contains query as literal, case-sensitive text (not a regular expression, no wildcards), newest first, in the window (since, default the last hour). For finding a message by a distinctive part of its text, such as an error code or an exception class name. Only the body is searched, not attributes, severity or the service name; service, session_id and attributes narrow the records. Each record has its timestamp, severity, body, service and, when the log was written inside a span, trace_id and span_id.",
-    "title": "Search log text",
+    "description": "Finds log records, newest first, in the window (since, default the last hour). query is literal, case-sensitive text (not a regular expression, no wildcards) that stands in the body of a record or in the exception it carries: its type, message or stack trace. min_severity leaves the less severe records out. For finding a message by a distinctive part of its text, such as an error code or an exception class name, and for reading every line at ERROR. Other attributes and the service name are not searched; service, session_id and attributes narrow the records. Each record has its timestamp, severity, body, service and, when the log was written inside a span, trace_id and span_id; one that carries an exception has exception_type and exception_message, and exception_stacktrace when fields names it.",
+    "title": "Search logs",
     "$defs": {
         "ToolReadInput": {
             "type": "object",

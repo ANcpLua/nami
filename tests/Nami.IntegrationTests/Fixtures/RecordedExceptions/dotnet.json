@@ -1,0 +1,400 @@
+{
+  "traces": {
+    "resourceSpans": [
+      {
+        "resource": {
+          "attributes": [
+            {"key": "service.name", "value": {"stringValue": "shop-api"}},
+            {"key": "telemetry.sdk.name", "value": {"stringValue": "opentelemetry"}},
+            {"key": "telemetry.sdk.language", "value": {"stringValue": "dotnet"}},
+            {"key": "telemetry.sdk.version", "value": {"stringValue": "1.22.0"}}
+          ]
+        },
+        "scopeSpans": [
+          {
+            "scope": {"name": "Microsoft.AspNetCore"},
+            "spans": [
+              {
+                "traceId": "96abd943486710acf6ad04e9cc329562",
+                "spanId": "cca8ea28e994cafe",
+                "name": "POST /caught/{id:int}",
+                "kind": 2,
+                "startTimeUnixNano": "1797983893194736000",
+                "endTimeUnixNano": "1797983893227824000",
+                "attributes": [
+                  {"key": "client.address", "value": {"stringValue": "127.0.0.1"}},
+                  {"key": "network.peer.address", "value": {"stringValue": "127.0.0.1"}},
+                  {"key": "network.peer.port", "value": {"intValue": "58398"}},
+                  {"key": "server.address", "value": {"stringValue": "127.0.0.1"}},
+                  {"key": "server.port", "value": {"intValue": "5491"}},
+                  {"key": "http.request.method", "value": {"stringValue": "POST"}},
+                  {"key": "user_agent.original", "value": {"stringValue": "curl/8.14.1"}},
+                  {"key": "url.scheme", "value": {"stringValue": "http"}},
+                  {"key": "url.path", "value": {"stringValue": "/caught/11"}},
+                  {"key": "network.protocol.version", "value": {"stringValue": "1.1"}},
+                  {"key": "http.response.status_code", "value": {"intValue": "200"}},
+                  {"key": "http.route", "value": {"stringValue": "/caught/{id:int}"}}
+                ],
+                "flags": 259
+              },
+              {
+                "traceId": "be8ad76899366031af7a52368d359447",
+                "spanId": "be204b123e642de8",
+                "name": "POST /caught/{id:int}",
+                "kind": 2,
+                "startTimeUnixNano": "1797983893237203000",
+                "endTimeUnixNano": "1797983893237916000",
+                "attributes": [
+                  {"key": "client.address", "value": {"stringValue": "127.0.0.1"}},
+                  {"key": "network.peer.address", "value": {"stringValue": "127.0.0.1"}},
+                  {"key": "network.peer.port", "value": {"intValue": "58399"}},
+                  {"key": "server.address", "value": {"stringValue": "127.0.0.1"}},
+                  {"key": "server.port", "value": {"intValue": "5491"}},
+                  {"key": "http.request.method", "value": {"stringValue": "POST"}},
+                  {"key": "user_agent.original", "value": {"stringValue": "curl/8.14.1"}},
+                  {"key": "url.scheme", "value": {"stringValue": "http"}},
+                  {"key": "url.path", "value": {"stringValue": "/caught/12"}},
+                  {"key": "network.protocol.version", "value": {"stringValue": "1.1"}},
+                  {"key": "http.response.status_code", "value": {"intValue": "200"}},
+                  {"key": "http.route", "value": {"stringValue": "/caught/{id:int}"}}
+                ],
+                "flags": 259
+              },
+              {
+                "traceId": "9be31fe1194a0af8c12770c45b6961a7",
+                "spanId": "0068e1161adb97c6",
+                "name": "POST /unhandled/{id:int}",
+                "kind": 2,
+                "startTimeUnixNano": "1797983893245934000",
+                "endTimeUnixNano": "1797983893251135000",
+                "attributes": [
+                  {"key": "client.address", "value": {"stringValue": "127.0.0.1"}},
+                  {"key": "network.peer.address", "value": {"stringValue": "127.0.0.1"}},
+                  {"key": "network.peer.port", "value": {"intValue": "58400"}},
+                  {"key": "server.address", "value": {"stringValue": "127.0.0.1"}},
+                  {"key": "server.port", "value": {"intValue": "5491"}},
+                  {"key": "http.request.method", "value": {"stringValue": "POST"}},
+                  {"key": "user_agent.original", "value": {"stringValue": "curl/8.14.1"}},
+                  {"key": "url.scheme", "value": {"stringValue": "http"}},
+                  {"key": "url.path", "value": {"stringValue": "/unhandled/21"}},
+                  {"key": "network.protocol.version", "value": {"stringValue": "1.1"}},
+                  {"key": "error.type", "value": {"stringValue": "Shop.StockMissingException"}},
+                  {"key": "http.response.status_code", "value": {"intValue": "500"}},
+                  {"key": "http.route", "value": {"stringValue": "/unhandled/{id:int}"}}
+                ],
+                "events": [
+                  {
+                    "timeUnixNano": "1797983893251088000",
+                    "name": "exception",
+                    "attributes": [
+                      {"key": "exception.message", "value": {"stringValue": "Warehouse has no stock record for order 21"}},
+                      {"key": "exception.stacktrace", "value": {"stringValue": "Shop.StockMissingException: Warehouse has no stock record for order 21\n   at Shop.Warehouse.Send(Int32 order) in /src/shop.cs:line 65\n   at lambda_method2(Closure, Object, HttpContext)\n   at Microsoft.AspNetCore.HostFiltering.HostFilteringMiddleware.Invoke(HttpContext context)\n   at Microsoft.AspNetCore.Hosting.HostingApplication.ProcessRequestAsync(Context context)\n   at Microsoft.AspNetCore.Server.Kestrel.Core.Internal.Http.HttpProtocol.ProcessRequests[TContext](IHttpApplication`1 application)"}},
+                      {"key": "exception.type", "value": {"stringValue": "Shop.StockMissingException"}}
+                    ]
+                  }
+                ],
+                "status": {"code": 2},
+                "flags": 259
+              },
+              {
+                "traceId": "6f88418d116b4ee6e6d3563065a91e2b",
+                "spanId": "e2d46bb125cb8b91",
+                "name": "POST /rethrown/{id:int}",
+                "kind": 2,
+                "startTimeUnixNano": "1797983893254872000",
+                "endTimeUnixNano": "1797983893255125000",
+                "attributes": [
+                  {"key": "client.address", "value": {"stringValue": "127.0.0.1"}},
+                  {"key": "network.peer.address", "value": {"stringValue": "127.0.0.1"}},
+                  {"key": "network.peer.port", "value": {"intValue": "58401"}},
+                  {"key": "server.address", "value": {"stringValue": "127.0.0.1"}},
+                  {"key": "server.port", "value": {"intValue": "5491"}},
+                  {"key": "http.request.method", "value": {"stringValue": "POST"}},
+                  {"key": "user_agent.original", "value": {"stringValue": "curl/8.14.1"}},
+                  {"key": "url.scheme", "value": {"stringValue": "http"}},
+                  {"key": "url.path", "value": {"stringValue": "/rethrown/31"}},
+                  {"key": "network.protocol.version", "value": {"stringValue": "1.1"}},
+                  {"key": "error.type", "value": {"stringValue": "Shop.StockMissingException"}},
+                  {"key": "http.response.status_code", "value": {"intValue": "500"}},
+                  {"key": "http.route", "value": {"stringValue": "/rethrown/{id:int}"}}
+                ],
+                "events": [
+                  {
+                    "timeUnixNano": "1797983893255119000",
+                    "name": "exception",
+                    "attributes": [
+                      {"key": "exception.message", "value": {"stringValue": "Warehouse has no stock record for order 31"}},
+                      {"key": "exception.stacktrace", "value": {"stringValue": "Shop.StockMissingException: Warehouse has no stock record for order 31\n   at Shop.Warehouse.Send(Int32 order) in /src/shop.cs:line 65\n   at Program.<>c.<<Main>$>b__0_4(Int32 id, ILogger`1 log) in /src/shop.cs:line 35\n   at lambda_method3(Closure, Object, HttpContext)\n   at Microsoft.AspNetCore.HostFiltering.HostFilteringMiddleware.Invoke(HttpContext context)\n   at Microsoft.AspNetCore.Hosting.HostingApplication.ProcessRequestAsync(Context context)\n   at Microsoft.AspNetCore.Server.Kestrel.Core.Internal.Http.HttpProtocol.ProcessRequests[TContext](IHttpApplication`1 application)"}},
+                      {"key": "exception.type", "value": {"stringValue": "Shop.StockMissingException"}}
+                    ]
+                  }
+                ],
+                "status": {"code": 2},
+                "flags": 259
+              },
+              {
+                "traceId": "0e494110362cf72af506d32d9b4d4f8e",
+                "spanId": "b52f31f1a76ae389",
+                "name": "POST /parcels",
+                "kind": 2,
+                "startTimeUnixNano": "1797983893262941000",
+                "endTimeUnixNano": "1797983893263210000",
+                "attributes": [
+                  {"key": "client.address", "value": {"stringValue": "127.0.0.1"}},
+                  {"key": "network.peer.address", "value": {"stringValue": "127.0.0.1"}},
+                  {"key": "network.peer.port", "value": {"intValue": "58402"}},
+                  {"key": "server.address", "value": {"stringValue": "127.0.0.1"}},
+                  {"key": "server.port", "value": {"intValue": "5491"}},
+                  {"key": "http.request.method", "value": {"stringValue": "POST"}},
+                  {"key": "user_agent.original", "value": {"stringValue": "curl/8.14.1"}},
+                  {"key": "url.scheme", "value": {"stringValue": "http"}},
+                  {"key": "url.path", "value": {"stringValue": "/parcels"}},
+                  {"key": "network.protocol.version", "value": {"stringValue": "1.1"}},
+                  {"key": "http.response.status_code", "value": {"intValue": "200"}},
+                  {"key": "http.route", "value": {"stringValue": "/parcels"}}
+                ],
+                "flags": 259
+              },
+              {
+                "traceId": "31c6b900c5b950ccf1913dd8ec151d8c",
+                "spanId": "b5e3cc02b2358e07",
+                "name": "POST /lines",
+                "kind": 2,
+                "startTimeUnixNano": "1797983893270697000",
+                "endTimeUnixNano": "1797983893270847000",
+                "attributes": [
+                  {"key": "client.address", "value": {"stringValue": "127.0.0.1"}},
+                  {"key": "network.peer.address", "value": {"stringValue": "127.0.0.1"}},
+                  {"key": "network.peer.port", "value": {"intValue": "58403"}},
+                  {"key": "server.address", "value": {"stringValue": "127.0.0.1"}},
+                  {"key": "server.port", "value": {"intValue": "5491"}},
+                  {"key": "http.request.method", "value": {"stringValue": "POST"}},
+                  {"key": "user_agent.original", "value": {"stringValue": "curl/8.14.1"}},
+                  {"key": "url.scheme", "value": {"stringValue": "http"}},
+                  {"key": "url.path", "value": {"stringValue": "/lines"}},
+                  {"key": "network.protocol.version", "value": {"stringValue": "1.1"}},
+                  {"key": "http.response.status_code", "value": {"intValue": "200"}},
+                  {"key": "http.route", "value": {"stringValue": "/lines"}}
+                ],
+                "flags": 259
+              }
+            ]
+          }
+        ],
+        "schemaUrl": "https://opentelemetry.io/schemas/1.45.0"
+      }
+    ]
+  },
+  "logs": {
+    "resourceLogs": [
+      {
+        "resource": {
+          "attributes": [
+            {"key": "service.name", "value": {"stringValue": "shop-api"}},
+            {"key": "telemetry.sdk.name", "value": {"stringValue": "opentelemetry"}},
+            {"key": "telemetry.sdk.language", "value": {"stringValue": "dotnet"}},
+            {"key": "telemetry.sdk.version", "value": {"stringValue": "1.22.0"}}
+          ]
+        },
+        "scopeLogs": [
+          {
+            "scope": {"name": "Program"},
+            "logRecords": [
+              {
+                "timeUnixNano": "1797983893219506000",
+                "severityNumber": 17,
+                "severityText": "Error",
+                "body": {"stringValue": "Order 11 could not be sent to the warehouse"},
+                "attributes": [
+                  {"key": "exception.type", "value": {"stringValue": "StockMissingException"}},
+                  {"key": "exception.message", "value": {"stringValue": "Warehouse has no stock record for order 11"}},
+                  {"key": "exception.stacktrace", "value": {"stringValue": "Shop.StockMissingException: Warehouse has no stock record for order 11\n   at Shop.Warehouse.Send(Int32 order) in /src/shop.cs:line 65\n   at Program.<>c.<<Main>$>b__0_2(Int32 id, ILogger`1 log) in /src/shop.cs:line 26"}},
+                  {"key": "Order", "value": {"intValue": "11"}},
+                  {"key": "{OriginalFormat}", "value": {"stringValue": "Order {Order} could not be sent to the warehouse"}}
+                ],
+                "flags": 3,
+                "traceId": "96abd943486710acf6ad04e9cc329562",
+                "spanId": "cca8ea28e994cafe",
+                "observedTimeUnixNano": "1797983893219506000"
+              },
+              {
+                "timeUnixNano": "1797983893237647000",
+                "severityNumber": 17,
+                "severityText": "Error",
+                "body": {"stringValue": "Order 12 could not be sent to the warehouse"},
+                "attributes": [
+                  {"key": "exception.type", "value": {"stringValue": "StockMissingException"}},
+                  {"key": "exception.message", "value": {"stringValue": "Warehouse has no stock record for order 12"}},
+                  {"key": "exception.stacktrace", "value": {"stringValue": "Shop.StockMissingException: Warehouse has no stock record for order 12\n   at Shop.Warehouse.Send(Int32 order) in /src/shop.cs:line 65\n   at Program.<>c.<<Main>$>b__0_2(Int32 id, ILogger`1 log) in /src/shop.cs:line 26"}},
+                  {"key": "Order", "value": {"intValue": "12"}},
+                  {"key": "{OriginalFormat}", "value": {"stringValue": "Order {Order} could not be sent to the warehouse"}}
+                ],
+                "flags": 3,
+                "traceId": "be8ad76899366031af7a52368d359447",
+                "spanId": "be204b123e642de8",
+                "observedTimeUnixNano": "1797983893237647000"
+              },
+              {
+                "timeUnixNano": "1797983893254994000",
+                "severityNumber": 17,
+                "severityText": "Error",
+                "body": {"stringValue": "Order 31 could not be sent to the warehouse"},
+                "attributes": [
+                  {"key": "exception.type", "value": {"stringValue": "StockMissingException"}},
+                  {"key": "exception.message", "value": {"stringValue": "Warehouse has no stock record for order 31"}},
+                  {"key": "exception.stacktrace", "value": {"stringValue": "Shop.StockMissingException: Warehouse has no stock record for order 31\n   at Shop.Warehouse.Send(Int32 order) in /src/shop.cs:line 65\n   at Program.<>c.<<Main>$>b__0_4(Int32 id, ILogger`1 log) in /src/shop.cs:line 35\n   at lambda_method3(Closure, Object, HttpContext)\n   at Microsoft.AspNetCore.HostFiltering.HostFilteringMiddleware.Invoke(HttpContext context)\n   at Microsoft.AspNetCore.Hosting.HostingApplication.ProcessRequestAsync(Context context)\n   at Microsoft.AspNetCore.Server.Kestrel.Core.Internal.Http.HttpProtocol.ProcessRequests[TContext](IHttpApplication`1 application)"}},
+                  {"key": "Order", "value": {"intValue": "31"}},
+                  {"key": "{OriginalFormat}", "value": {"stringValue": "Order {Order} could not be sent to the warehouse"}}
+                ],
+                "flags": 3,
+                "traceId": "6f88418d116b4ee6e6d3563065a91e2b",
+                "spanId": "e2d46bb125cb8b91",
+                "observedTimeUnixNano": "1797983893254994000"
+              },
+              {
+                "timeUnixNano": "1797983893263085000",
+                "severityNumber": 17,
+                "severityText": "Error",
+                "body": {"stringValue": "Parcel 1 was not booked"},
+                "attributes": [
+                  {"key": "exception.type", "value": {"stringValue": "TimeoutException"}},
+                  {"key": "exception.message", "value": {"stringValue": "The carrier did not answer within 4 s"}},
+                  {"key": "exception.stacktrace", "value": {"stringValue": "System.TimeoutException: The carrier did not answer within 4 s\n   at Shop.Warehouse.Book() in /src/shop.cs:line 67\n   at Program.<>c.<<Main>$>b__0_5(ILogger`1 log) in /src/shop.cs:line 44"}},
+                  {"key": "Parcel", "value": {"intValue": "1"}},
+                  {"key": "{OriginalFormat}", "value": {"stringValue": "Parcel {Parcel} was not booked"}}
+                ],
+                "flags": 3,
+                "traceId": "0e494110362cf72af506d32d9b4d4f8e",
+                "spanId": "b52f31f1a76ae389",
+                "observedTimeUnixNano": "1797983893263085000"
+              },
+              {
+                "timeUnixNano": "1797983893263093000",
+                "severityNumber": 17,
+                "severityText": "Error",
+                "body": {"stringValue": "Parcel 2 was not booked"},
+                "attributes": [
+                  {"key": "exception.type", "value": {"stringValue": "TimeoutException"}},
+                  {"key": "exception.message", "value": {"stringValue": "The carrier did not answer within 4 s"}},
+                  {"key": "exception.stacktrace", "value": {"stringValue": "System.TimeoutException: The carrier did not answer within 4 s\n   at Shop.Warehouse.Book() in /src/shop.cs:line 67\n   at Program.<>c.<<Main>$>b__0_5(ILogger`1 log) in /src/shop.cs:line 44"}},
+                  {"key": "Parcel", "value": {"intValue": "2"}},
+                  {"key": "{OriginalFormat}", "value": {"stringValue": "Parcel {Parcel} was not booked"}}
+                ],
+                "flags": 3,
+                "traceId": "0e494110362cf72af506d32d9b4d4f8e",
+                "spanId": "b52f31f1a76ae389",
+                "observedTimeUnixNano": "1797983893263093000"
+              },
+              {
+                "timeUnixNano": "1797983893263095000",
+                "severityNumber": 17,
+                "severityText": "Error",
+                "body": {"stringValue": "Parcel 3 was not booked"},
+                "attributes": [
+                  {"key": "exception.type", "value": {"stringValue": "TimeoutException"}},
+                  {"key": "exception.message", "value": {"stringValue": "The carrier did not answer within 4 s"}},
+                  {"key": "exception.stacktrace", "value": {"stringValue": "System.TimeoutException: The carrier did not answer within 4 s\n   at Shop.Warehouse.Book() in /src/shop.cs:line 67\n   at Program.<>c.<<Main>$>b__0_5(ILogger`1 log) in /src/shop.cs:line 44"}},
+                  {"key": "Parcel", "value": {"intValue": "3"}},
+                  {"key": "{OriginalFormat}", "value": {"stringValue": "Parcel {Parcel} was not booked"}}
+                ],
+                "flags": 3,
+                "traceId": "0e494110362cf72af506d32d9b4d4f8e",
+                "spanId": "b52f31f1a76ae389",
+                "observedTimeUnixNano": "1797983893263095000"
+              },
+              {
+                "timeUnixNano": "1797983893270797000",
+                "severityNumber": 17,
+                "severityText": "Error",
+                "body": {"stringValue": "The price list is missing, prices are those of yesterday"},
+                "attributes": [
+                  {"key": "{OriginalFormat}", "value": {"stringValue": "The price list is missing, prices are those of yesterday"}}
+                ],
+                "flags": 3,
+                "traceId": "31c6b900c5b950ccf1913dd8ec151d8c",
+                "spanId": "b5e3cc02b2358e07",
+                "observedTimeUnixNano": "1797983893270797000"
+              },
+              {
+                "timeUnixNano": "1797983893270807000",
+                "severityNumber": 13,
+                "severityText": "Warning",
+                "body": {"stringValue": "Booking failed, trying again"},
+                "attributes": [
+                  {"key": "exception.type", "value": {"stringValue": "TimeoutException"}},
+                  {"key": "exception.message", "value": {"stringValue": "The carrier did not answer within 4 s"}},
+                  {"key": "exception.stacktrace", "value": {"stringValue": "System.TimeoutException: The carrier did not answer within 4 s\n   at Shop.Warehouse.Book() in /src/shop.cs:line 67\n   at Program.<>c.<<Main>$>b__0_6(ILogger`1 log) in /src/shop.cs:line 53"}},
+                  {"key": "{OriginalFormat}", "value": {"stringValue": "Booking failed, trying again"}}
+                ],
+                "flags": 3,
+                "traceId": "31c6b900c5b950ccf1913dd8ec151d8c",
+                "spanId": "b5e3cc02b2358e07",
+                "observedTimeUnixNano": "1797983893270807000"
+              },
+              {
+                "timeUnixNano": "1797983893270823000",
+                "severityNumber": 5,
+                "severityText": "Debug",
+                "body": {"stringValue": "The customer closed the page"},
+                "attributes": [
+                  {"key": "exception.type", "value": {"stringValue": "OperationCanceledException"}},
+                  {"key": "exception.message", "value": {"stringValue": "The operation was canceled."}},
+                  {"key": "exception.stacktrace", "value": {"stringValue": "System.OperationCanceledException: The operation was canceled.\n   at Program.<>c.<<Main>$>b__0_6(ILogger`1 log) in /src/shop.cs:line 54"}},
+                  {"key": "{OriginalFormat}", "value": {"stringValue": "The customer closed the page"}}
+                ],
+                "flags": 3,
+                "traceId": "31c6b900c5b950ccf1913dd8ec151d8c",
+                "spanId": "b5e3cc02b2358e07",
+                "observedTimeUnixNano": "1797983893270823000"
+              }
+            ]
+          },
+          {
+            "scope": {"name": "Microsoft.AspNetCore.Server.Kestrel"},
+            "logRecords": [
+              {
+                "timeUnixNano": "1797983893246698000",
+                "severityNumber": 17,
+                "severityText": "Error",
+                "body": {"stringValue": "Connection id \"0HNR0GTO5LKSQ\", Request id \"0HNR0GTO5LKSQ:00000001\": An unhandled exception was thrown by the application."},
+                "attributes": [
+                  {"key": "exception.type", "value": {"stringValue": "StockMissingException"}},
+                  {"key": "exception.message", "value": {"stringValue": "Warehouse has no stock record for order 21"}},
+                  {"key": "exception.stacktrace", "value": {"stringValue": "Shop.StockMissingException: Warehouse has no stock record for order 21\n   at Shop.Warehouse.Send(Int32 order) in /src/shop.cs:line 65\n   at lambda_method2(Closure, Object, HttpContext)\n   at Microsoft.AspNetCore.HostFiltering.HostFilteringMiddleware.Invoke(HttpContext context)\n   at Microsoft.AspNetCore.Hosting.HostingApplication.ProcessRequestAsync(Context context)\n   at Microsoft.AspNetCore.Server.Kestrel.Core.Internal.Http.HttpProtocol.ProcessRequests[TContext](IHttpApplication`1 application)"}},
+                  {"key": "ConnectionId", "value": {"stringValue": "0HNR0GTO5LKSQ"}},
+                  {"key": "TraceIdentifier", "value": {"stringValue": "0HNR0GTO5LKSQ:00000001"}},
+                  {"key": "{OriginalFormat}", "value": {"stringValue": "Connection id \"{ConnectionId}\", Request id \"{TraceIdentifier}\": An unhandled exception was thrown by the application."}}
+                ],
+                "flags": 3,
+                "traceId": "9be31fe1194a0af8c12770c45b6961a7",
+                "spanId": "0068e1161adb97c6",
+                "observedTimeUnixNano": "1797983893246698000",
+                "eventName": "ApplicationError"
+              },
+              {
+                "timeUnixNano": "1797983893255013000",
+                "severityNumber": 17,
+                "severityText": "Error",
+                "body": {"stringValue": "Connection id \"0HNR0GTO5LKSR\", Request id \"0HNR0GTO5LKSR:00000001\": An unhandled exception was thrown by the application."},
+                "attributes": [
+                  {"key": "exception.type", "value": {"stringValue": "StockMissingException"}},
+                  {"key": "exception.message", "value": {"stringValue": "Warehouse has no stock record for order 31"}},
+                  {"key": "exception.stacktrace", "value": {"stringValue": "Shop.StockMissingException: Warehouse has no stock record for order 31\n   at Shop.Warehouse.Send(Int32 order) in /src/shop.cs:line 65\n   at Program.<>c.<<Main>$>b__0_4(Int32 id, ILogger`1 log) in /src/shop.cs:line 35\n   at lambda_method3(Closure, Object, HttpContext)\n   at Microsoft.AspNetCore.HostFiltering.HostFilteringMiddleware.Invoke(HttpContext context)\n   at Microsoft.AspNetCore.Hosting.HostingApplication.ProcessRequestAsync(Context context)\n   at Microsoft.AspNetCore.Server.Kestrel.Core.Internal.Http.HttpProtocol.ProcessRequests[TContext](IHttpApplication`1 application)"}},
+                  {"key": "ConnectionId", "value": {"stringValue": "0HNR0GTO5LKSR"}},
+                  {"key": "TraceIdentifier", "value": {"stringValue": "0HNR0GTO5LKSR:00000001"}},
+                  {"key": "{OriginalFormat}", "value": {"stringValue": "Connection id \"{ConnectionId}\", Request id \"{TraceIdentifier}\": An unhandled exception was thrown by the application."}}
+                ],
+                "flags": 3,
+                "traceId": "6f88418d116b4ee6e6d3563065a91e2b",
+                "spanId": "e2d46bb125cb8b91",
+                "observedTimeUnixNano": "1797983893255013000",
+                "eventName": "ApplicationError"
+              }
+            ]
+          }
+        ],
+        "schemaUrl": "https://opentelemetry.io/schemas/1.45.0"
+      }
+    ]
+  }
+}

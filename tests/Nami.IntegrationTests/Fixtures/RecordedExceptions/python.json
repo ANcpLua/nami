@@ -1,0 +1,297 @@
+{
+  "traces": {
+    "resourceSpans": [
+      {
+        "resource": {
+          "attributes": [
+            {"key": "telemetry.sdk.language", "value": {"stringValue": "python"}},
+            {"key": "telemetry.sdk.name", "value": {"stringValue": "opentelemetry"}},
+            {"key": "telemetry.sdk.version", "value": {"stringValue": "1.46.2"}},
+            {"key": "service.instance.id", "value": {"stringValue": "10000051-cadf-4c09-b4e3-a768eb0d696f"}},
+            {"key": "service.name", "value": {"stringValue": "shop-job"}}
+          ]
+        },
+        "scopeSpans": [
+          {
+            "scope": {"name": "shop"},
+            "spans": [
+              {
+                "traceId": "02cf7f562f153dce8213b6e966d96cf5",
+                "spanId": "73ce94bc9b5dd2d2",
+                "name": "caught",
+                "kind": 1,
+                "startTimeUnixNano": "1797983874320201000",
+                "endTimeUnixNano": "1797983874320751000",
+                "status": {},
+                "flags": 256
+              },
+              {
+                "traceId": "f336cb49dc05e2e0ea114f189713eb61",
+                "spanId": "1f6703a08b026fbf",
+                "name": "unhandled",
+                "kind": 1,
+                "startTimeUnixNano": "1797983874320775000",
+                "endTimeUnixNano": "1797983874321170000",
+                "events": [
+                  {
+                    "timeUnixNano": "1797983874321161000",
+                    "name": "exception",
+                    "attributes": [
+                      {"key": "exception.type", "value": {"stringValue": "warehouse.StockMissing"}},
+                      {"key": "exception.message", "value": {"stringValue": "Warehouse has no stock record for order 21"}},
+                      {"key": "exception.stacktrace", "value": {"stringValue": "Traceback (most recent call last):\n  File \"/site-packages/opentelemetry/trace/__init__.py\", line 634, in use_span\n    yield span\n  File \"/site-packages/opentelemetry/sdk/trace/__init__.py\", line 1252, in start_as_current_span\n    yield span\n  File \"/src/shop.py\", line 45, in <module>\n    warehouse.send(21)\n    ~~~~~~~~~~~~~~^^^^\n  File \"/src/warehouse.py\", line 12, in send\n    raise StockMissing(f\"Warehouse has no stock record for order {order}\")\nwarehouse.StockMissing: Warehouse has no stock record for order 21\n"}},
+                      {"key": "exception.escaped", "value": {"stringValue": "False"}}
+                    ]
+                  }
+                ],
+                "status": {"message": "StockMissing: Warehouse has no stock record for order 21", "code": 2},
+                "flags": 256
+              },
+              {
+                "traceId": "f5cfac0501ba8d5a3b2802cf3b554af7",
+                "spanId": "94f177f9cacbcc1a",
+                "name": "rethrown",
+                "kind": 1,
+                "startTimeUnixNano": "1797983874321187000",
+                "endTimeUnixNano": "1797983874321523000",
+                "events": [
+                  {
+                    "timeUnixNano": "1797983874321519000",
+                    "name": "exception",
+                    "attributes": [
+                      {"key": "exception.type", "value": {"stringValue": "warehouse.StockMissing"}},
+                      {"key": "exception.message", "value": {"stringValue": "Warehouse has no stock record for order 31"}},
+                      {"key": "exception.stacktrace", "value": {"stringValue": "Traceback (most recent call last):\n  File \"/site-packages/opentelemetry/trace/__init__.py\", line 634, in use_span\n    yield span\n  File \"/site-packages/opentelemetry/sdk/trace/__init__.py\", line 1252, in start_as_current_span\n    yield span\n  File \"/src/shop.py\", line 56, in <module>\n    warehouse.send_and_log(31)\n    ~~~~~~~~~~~~~~~~~~~~~~^^^^\n  File \"/src/warehouse.py\", line 17, in send_and_log\n    send(order)\n    ~~~~^^^^^^^\n  File \"/src/warehouse.py\", line 12, in send\n    raise StockMissing(f\"Warehouse has no stock record for order {order}\")\nwarehouse.StockMissing: Warehouse has no stock record for order 31\n"}},
+                      {"key": "exception.escaped", "value": {"stringValue": "False"}}
+                    ]
+                  }
+                ],
+                "status": {"message": "StockMissing: Warehouse has no stock record for order 31", "code": 2},
+                "flags": 256
+              },
+              {
+                "traceId": "152cdb9764893e0ab87d87b823869243",
+                "spanId": "7275112076306958",
+                "name": "parcels",
+                "kind": 1,
+                "startTimeUnixNano": "1797983874321536000",
+                "endTimeUnixNano": "1797983874321795000",
+                "status": {},
+                "flags": 256
+              },
+              {
+                "traceId": "fbe610f928f764f492aae8d83ce42a26",
+                "spanId": "4cfe9251d7c7bc28",
+                "name": "lines",
+                "kind": 1,
+                "startTimeUnixNano": "1797983874321807000",
+                "endTimeUnixNano": "1797983874321979000",
+                "status": {},
+                "flags": 256
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "logs": {
+    "resourceLogs": [
+      {
+        "resource": {
+          "attributes": [
+            {"key": "telemetry.sdk.language", "value": {"stringValue": "python"}},
+            {"key": "telemetry.sdk.name", "value": {"stringValue": "opentelemetry"}},
+            {"key": "telemetry.sdk.version", "value": {"stringValue": "1.46.2"}},
+            {"key": "service.instance.id", "value": {"stringValue": "10000051-cadf-4c09-b4e3-a768eb0d696f"}},
+            {"key": "service.name", "value": {"stringValue": "shop-job"}}
+          ]
+        },
+        "scopeLogs": [
+          {
+            "scope": {"name": "shop"},
+            "logRecords": [
+              {
+                "timeUnixNano": "1797983874320222976",
+                "severityNumber": 17,
+                "severityText": "ERROR",
+                "body": {"stringValue": "Order 11 left out"},
+                "attributes": [
+                  {"key": "exception.type", "value": {"stringValue": "StockMissing"}},
+                  {"key": "exception.message", "value": {"stringValue": "Warehouse has no stock record for order 11"}},
+                  {"key": "exception.stacktrace", "value": {"stringValue": "Traceback (most recent call last):\n  File \"/src/shop.py\", line 37, in <module>\n    warehouse.send(order)\n    ~~~~~~~~~~~~~~^^^^^^^\n  File \"/src/warehouse.py\", line 12, in send\n    raise StockMissing(f\"Warehouse has no stock record for order {order}\")\nwarehouse.StockMissing: Warehouse has no stock record for order 11\n"}}
+                ],
+                "flags": 3,
+                "traceId": "02cf7f562f153dce8213b6e966d96cf5",
+                "spanId": "73ce94bc9b5dd2d2",
+                "observedTimeUnixNano": "1797983874320269000"
+              },
+              {
+                "timeUnixNano": "1797983874320611072",
+                "severityNumber": 17,
+                "severityText": "ERROR",
+                "body": {"stringValue": "Order 12 left out"},
+                "attributes": [
+                  {"key": "exception.type", "value": {"stringValue": "StockMissing"}},
+                  {"key": "exception.message", "value": {"stringValue": "Warehouse has no stock record for order 12"}},
+                  {"key": "exception.stacktrace", "value": {"stringValue": "Traceback (most recent call last):\n  File \"/src/shop.py\", line 37, in <module>\n    warehouse.send(order)\n    ~~~~~~~~~~~~~~^^^^^^^\n  File \"/src/warehouse.py\", line 12, in send\n    raise StockMissing(f\"Warehouse has no stock record for order {order}\")\nwarehouse.StockMissing: Warehouse has no stock record for order 12\n"}}
+                ],
+                "flags": 3,
+                "traceId": "02cf7f562f153dce8213b6e966d96cf5",
+                "spanId": "73ce94bc9b5dd2d2",
+                "observedTimeUnixNano": "1797983874320623000"
+              },
+              {
+                "timeUnixNano": "1797983874320783104",
+                "severityNumber": 17,
+                "severityText": "ERROR",
+                "body": {"stringValue": "Order 21 left out"},
+                "attributes": [
+                  {"key": "exception.type", "value": {"stringValue": "StockMissing"}},
+                  {"key": "exception.message", "value": {"stringValue": "Warehouse has no stock record for order 21"}},
+                  {"key": "exception.stacktrace", "value": {"stringValue": "Traceback (most recent call last):\n  File \"/src/shop.py\", line 45, in <module>\n    warehouse.send(21)\n    ~~~~~~~~~~~~~~^^^^\n  File \"/src/warehouse.py\", line 12, in send\n    raise StockMissing(f\"Warehouse has no stock record for order {order}\")\nwarehouse.StockMissing: Warehouse has no stock record for order 21\n"}}
+                ],
+                "flags": 3,
+                "traceId": "f336cb49dc05e2e0ea114f189713eb61",
+                "spanId": "1f6703a08b026fbf",
+                "observedTimeUnixNano": "1797983874320790000"
+              },
+              {
+                "timeUnixNano": "1797983874321284096",
+                "severityNumber": 17,
+                "severityText": "ERROR",
+                "body": {"stringValue": "Order 31 left out"},
+                "attributes": [
+                  {"key": "exception.type", "value": {"stringValue": "StockMissing"}},
+                  {"key": "exception.message", "value": {"stringValue": "Warehouse has no stock record for order 31"}},
+                  {"key": "exception.stacktrace", "value": {"stringValue": "Traceback (most recent call last):\n  File \"/src/shop.py\", line 56, in <module>\n    warehouse.send_and_log(31)\n    ~~~~~~~~~~~~~~~~~~~~~~^^^^\n  File \"/src/warehouse.py\", line 17, in send_and_log\n    send(order)\n    ~~~~^^^^^^^\n  File \"/src/warehouse.py\", line 12, in send\n    raise StockMissing(f\"Warehouse has no stock record for order {order}\")\nwarehouse.StockMissing: Warehouse has no stock record for order 31\n"}}
+                ],
+                "flags": 3,
+                "traceId": "f5cfac0501ba8d5a3b2802cf3b554af7",
+                "spanId": "94f177f9cacbcc1a",
+                "observedTimeUnixNano": "1797983874321290000"
+              },
+              {
+                "timeUnixNano": "1797983874321541888",
+                "severityNumber": 17,
+                "severityText": "ERROR",
+                "body": {"stringValue": "Parcel 1 was not booked"},
+                "attributes": [
+                  {"key": "exception.type", "value": {"stringValue": "TimeoutError"}},
+                  {"key": "exception.message", "value": {"stringValue": "The carrier did not answer within 4 s"}},
+                  {"key": "exception.stacktrace", "value": {"stringValue": "Traceback (most recent call last):\n  File \"/src/shop.py\", line 67, in <module>\n    warehouse.book()\n    ~~~~~~~~~~~~~~^^\n  File \"/src/warehouse.py\", line 24, in book\n    raise TimeoutError(\"The carrier did not answer within 4 s\")\nTimeoutError: The carrier did not answer within 4 s\n"}}
+                ],
+                "flags": 3,
+                "traceId": "152cdb9764893e0ab87d87b823869243",
+                "spanId": "7275112076306958",
+                "observedTimeUnixNano": "1797983874321548000"
+              },
+              {
+                "timeUnixNano": "1797983874321635072",
+                "severityNumber": 17,
+                "severityText": "ERROR",
+                "body": {"stringValue": "Parcel 2 was not booked"},
+                "attributes": [
+                  {"key": "exception.type", "value": {"stringValue": "TimeoutError"}},
+                  {"key": "exception.message", "value": {"stringValue": "The carrier did not answer within 4 s"}},
+                  {"key": "exception.stacktrace", "value": {"stringValue": "Traceback (most recent call last):\n  File \"/src/shop.py\", line 67, in <module>\n    warehouse.book()\n    ~~~~~~~~~~~~~~^^\n  File \"/src/warehouse.py\", line 24, in book\n    raise TimeoutError(\"The carrier did not answer within 4 s\")\nTimeoutError: The carrier did not answer within 4 s\n"}}
+                ],
+                "flags": 3,
+                "traceId": "152cdb9764893e0ab87d87b823869243",
+                "spanId": "7275112076306958",
+                "observedTimeUnixNano": "1797983874321640000"
+              },
+              {
+                "timeUnixNano": "1797983874321715968",
+                "severityNumber": 17,
+                "severityText": "ERROR",
+                "body": {"stringValue": "Parcel 3 was not booked"},
+                "attributes": [
+                  {"key": "exception.type", "value": {"stringValue": "TimeoutError"}},
+                  {"key": "exception.message", "value": {"stringValue": "The carrier did not answer within 4 s"}},
+                  {"key": "exception.stacktrace", "value": {"stringValue": "Traceback (most recent call last):\n  File \"/src/shop.py\", line 67, in <module>\n    warehouse.book()\n    ~~~~~~~~~~~~~~^^\n  File \"/src/warehouse.py\", line 24, in book\n    raise TimeoutError(\"The carrier did not answer within 4 s\")\nTimeoutError: The carrier did not answer within 4 s\n"}}
+                ],
+                "flags": 3,
+                "traceId": "152cdb9764893e0ab87d87b823869243",
+                "spanId": "7275112076306958",
+                "observedTimeUnixNano": "1797983874321721000"
+              },
+              {
+                "timeUnixNano": "1797983874321810944",
+                "severityNumber": 17,
+                "severityText": "ERROR",
+                "body": {"stringValue": "The price list is missing, prices are those of yesterday"},
+                "flags": 3,
+                "traceId": "fbe610f928f764f492aae8d83ce42a26",
+                "spanId": "4cfe9251d7c7bc28",
+                "observedTimeUnixNano": "1797983874321816000"
+              },
+              {
+                "timeUnixNano": "1797983874321828096",
+                "severityNumber": 13,
+                "severityText": "WARN",
+                "body": {"stringValue": "Booking failed, trying again"},
+                "attributes": [
+                  {"key": "exception.type", "value": {"stringValue": "TimeoutError"}},
+                  {"key": "exception.message", "value": {"stringValue": "The carrier did not answer within 4 s"}},
+                  {"key": "exception.stacktrace", "value": {"stringValue": "Traceback (most recent call last):\n  File \"/src/shop.py\", line 75, in <module>\n    warehouse.book()\n    ~~~~~~~~~~~~~~^^\n  File \"/src/warehouse.py\", line 24, in book\n    raise TimeoutError(\"The carrier did not answer within 4 s\")\nTimeoutError: The carrier did not answer within 4 s\n"}}
+                ],
+                "flags": 3,
+                "traceId": "fbe610f928f764f492aae8d83ce42a26",
+                "spanId": "4cfe9251d7c7bc28",
+                "observedTimeUnixNano": "1797983874321832000"
+              },
+              {
+                "timeUnixNano": "1797983874321916928",
+                "severityNumber": 5,
+                "severityText": "DEBUG",
+                "body": {"stringValue": "Request cancelled"},
+                "attributes": [
+                  {"key": "exception.type", "value": {"stringValue": "InterruptedError"}},
+                  {"key": "exception.message", "value": {"stringValue": "The customer closed the page"}},
+                  {"key": "exception.stacktrace", "value": {"stringValue": "Traceback (most recent call last):\n  File \"/src/shop.py\", line 79, in <module>\n    raise InterruptedError(\"The customer closed the page\")\nInterruptedError: The customer closed the page\n"}}
+                ],
+                "flags": 3,
+                "traceId": "fbe610f928f764f492aae8d83ce42a26",
+                "spanId": "4cfe9251d7c7bc28",
+                "observedTimeUnixNano": "1797983874321921000"
+              },
+              {
+                "timeUnixNano": "1797983874321986048",
+                "severityNumber": 17,
+                "severityText": "ERROR",
+                "body": {"stringValue": "Order 41 left out"},
+                "attributes": [
+                  {"key": "exception.type", "value": {"stringValue": "StockMissing"}},
+                  {"key": "exception.message", "value": {"stringValue": "Warehouse has no stock record for order 41"}},
+                  {"key": "exception.stacktrace", "value": {"stringValue": "Traceback (most recent call last):\n  File \"/src/shop.py\", line 85, in <module>\n    warehouse.send(41)\n    ~~~~~~~~~~~~~~^^^^\n  File \"/src/warehouse.py\", line 12, in send\n    raise StockMissing(f\"Warehouse has no stock record for order {order}\")\nwarehouse.StockMissing: Warehouse has no stock record for order 41\n"}}
+                ],
+                "observedTimeUnixNano": "1797983874321991000"
+              }
+            ]
+          },
+          {
+            "scope": {"name": "warehouse"},
+            "logRecords": [
+              {
+                "timeUnixNano": "1797983874321196032",
+                "severityNumber": 17,
+                "severityText": "ERROR",
+                "body": {"stringValue": "Order 31 failed in the warehouse"},
+                "attributes": [
+                  {"key": "exception.type", "value": {"stringValue": "StockMissing"}},
+                  {"key": "exception.message", "value": {"stringValue": "Warehouse has no stock record for order 31"}},
+                  {"key": "exception.stacktrace", "value": {"stringValue": "Traceback (most recent call last):\n  File \"/src/warehouse.py\", line 17, in send_and_log\n    send(order)\n    ~~~~^^^^^^^\n  File \"/src/warehouse.py\", line 12, in send\n    raise StockMissing(f\"Warehouse has no stock record for order {order}\")\nwarehouse.StockMissing: Warehouse has no stock record for order 31\n"}}
+                ],
+                "flags": 3,
+                "traceId": "f5cfac0501ba8d5a3b2802cf3b554af7",
+                "spanId": "94f177f9cacbcc1a",
+                "observedTimeUnixNano": "1797983874321206000"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

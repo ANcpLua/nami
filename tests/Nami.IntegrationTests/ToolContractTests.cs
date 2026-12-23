@@ -37,19 +37,22 @@ public sealed class ToolContractTests(TestContext context)
         return await store.ReadSnapshotAsync("default", ct: context.CancellationToken);
     }
 
+    /// <summary>
+    ///     Where nothing has arrived there is no service to name, and the answer says so of every signal. Until 2026-12-23 it
+    ///     listed a service called unknown, which Claude repeated and gave advice about.
+    /// </summary>
     [TestMethod]
-    public async Task SourcesStatus_NoRecords_ReportsSilentWithDuration()
+    public async Task SourcesStatus_NothingArrived_NamesNoServiceAndEverySignalAsUnobserved()
     {
         await using var store = new DuckDbStore(":memory:", timeProvider: new FakeTimeProvider(TestData.s_now));
         var result = await RunAsync(store, "sources_status", await store.ReadSnapshotAsync("default", ct: context.CancellationToken));
-        Assert.IsFalse(result.IsError);
-        foreach (var signal in result.Content.GetProperty("services")[0].GetProperty("signals").EnumerateArray())
-        {
-            Assert.AreEqual("silent", signal.GetProperty("kind").GetString());
-            Assert.AreEqual("PT1H", signal.GetProperty("silent_for").GetString());
-        }
-
-        Assert.IsFalse(result.Content.GetProperty("freshness").GetProperty("complete").GetBoolean());
+        Assert.IsFalse(result.IsError, result.Content.GetRawText());
+        Assert.AreEqual(0, result.Content.GetProperty("services").GetArrayLength());
+        var freshness = result.Content.GetProperty("freshness");
+        Assert.AreSequenceEqual(s_signals,
+            freshness.GetProperty("unobserved_signals").EnumerateArray().Select(static s => s.GetString()).ToArray());
+        Assert.AreEqual(JsonValueKind.Null, freshness.GetProperty("watermark").ValueKind);
+        Assert.IsFalse(freshness.GetProperty("complete").GetBoolean());
     }
 
     /// <summary>
@@ -76,19 +79,6 @@ public sealed class ToolContractTests(TestContext context)
     }
 
     [TestMethod]
-    public async Task SourcesStatus_NoRecords_ReportsEverySignalSilent()
-    {
-        await using var store = new DuckDbStore(":memory:", timeProvider: new FakeTimeProvider(TestData.s_now));
-        var result = await RunAsync(store, "sources_status", await store.ReadSnapshotAsync("default", ct: context.CancellationToken));
-        Assert.IsFalse(result.IsError, result.Content.GetRawText());
-        var service = Assert.ContainsSingle(result.Content.GetProperty("services").EnumerateArray().ToArray());
-        var signals = service.GetProperty("signals").EnumerateArray().ToArray();
-        // Each signal is named: an entry that is missing would read as nothing to report, not as silence.
-        Assert.AreSequenceEqual(s_signals, signals.Select(static s => s.GetProperty("signal").GetString()).ToArray());
-        foreach (var signal in signals) AssertSilentForTheWindow(signal);
-    }
-
-    [TestMethod]
     public async Task SourcesStatus_OneSignalSeen_OthersSilent()
     {
         var clock = new FakeTimeProvider(TestData.s_now);
@@ -107,6 +97,7 @@ public sealed class ToolContractTests(TestContext context)
         Assert.AreEqual(TestData.s_now,
             DateTimeOffset.Parse(logs.GetProperty("last_seen").GetString()!, CultureInfo.InvariantCulture));
         Assert.IsFalse(logs.TryGetProperty("silent_for", out _), logs.GetRawText());
+        // Each other signal is named: an entry that is missing would read as nothing to report, not as silence.
         foreach (var signal in signals.Where(static s => s.GetProperty("signal").GetString() != "logs"))
             AssertSilentForTheWindow(signal);
     }
@@ -257,6 +248,9 @@ public sealed class ToolContractTests(TestContext context)
     {
         var clock = new FakeTimeProvider(TestData.s_now);
         await using var store = new DuckDbStore(":memory:", timeProvider: clock);
+        // One exception on the span and in the log written inside it is one error; the second span's own is another.
+        await StorageTestData.SeedTraces(store, OtlpData.Traces(TestData.Nanos(TestData.s_now.AddSeconds(-5)), offset: 1,
+            error: true, exceptionEvent: true), context.CancellationToken);
         var snapshot = await SeedAll(store, clock);
         var result = await RunAsync(store, "errors_recent", snapshot);
         var group = Assert.ContainsSingle(result.Content.GetProperty("groups").EnumerateArray().ToArray());

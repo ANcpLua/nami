@@ -10,7 +10,7 @@ waits for Alexander.
 - **The documentation** (sections 6 and 7) was read on 26 November 2026 and the pages that decide something again on
   22 December 2026; [the list](#pages-read) says which.
 - **nami's state** (section 8) is that of 22 December 2026, with nami's own sign-in, the changes to the tools, the hosted mode
-  and its pages of that day.
+  and its pages of that day; what changed later has its date.
 
 **How to read this.** Treat the portal like a compiler. The last step of each form lists every unmet requirement, and a
 submission is ready when that list is empty. Field names, options and error texts are the portal's own wording. Where the
@@ -401,12 +401,13 @@ The other nine tools the same day:
 - **Changed: `sessions_get`.** `commands` repeated every Bash call that `tool_calls` listed already, with its command, its
   outcome and its IDs. The list is gone; a tool call carries `command` and `run_in_background` itself, and
   `unobserved_fields` says `command`.
-- **Left alone: `sources_status`** (158 tokens a service), **`errors_recent`** (160 a group, before a group named its service), **`traces_slowest`** (100 a trace),
+- **Left alone: `sources_status`** (158 tokens a service), **`errors_recent`** (160 a group, before a group named its service and the severity of its log records), **`traces_slowest`** (100 a trace),
   **`changes_recent`** (72 a change), **`conventions_check`** (330 a name), **`instrumentation_status`** (170 to 275 a scope) and
   **`sessions_search`** (264 a session). Their rows repeat member names and a service's name, no block of data, and a whole
   answer took between 480 and 1,160 tokens.
 - **Left alone: `logs_search`** (109 a record). A record repeats its service (7 tokens) and its trace ID (28 with a random
-  ID). A table of traces would save that only where many hits share a trace.
+  ID). A table of traces would save that only where many hits share a trace. Since 23 December a record that carries an
+  exception says its class and message too, and its stack trace only when `fields` names it, because one is as long as many records.
 - **Left as it is in `sessions_get`:** the `trace_id` and `span_id` of a tool call, the same for all calls of a turn. Said once a
   turn they would save 33 of 174 tokens a call, but `trace_id` is the argument the next call to `traces_get` needs.
 
@@ -503,7 +504,7 @@ clients other than Claude cannot map. Left as it is.
 | `errors_recent` | `service=shop-web` | `since=yesterday` | "Expected a past RFC 3339 timestamp or relative time such as -15m or PT15M" |
 | `traces_slowest` | `limit=5` | `limit=500` | "limit must be <= 100", with the description of `limit` |
 | `traces_get` | the 1,500-span trace | `trace_id=abc` | "trace_id must NOT have fewer than 32 characters", "32 lowercase hex characters" |
-| `logs_search` | `query=payment gateway timeout` | no `query` | "query is required", with an example |
+| `logs_search` | `query=payment gateway timeout` | `min_severity=high` (tried on 23 December, when `query` had become optional) | "min_severity must be one of TRACE, DEBUG, INFO, WARN, ERROR, FATAL" |
 | `changes_recent` | no arguments | `kind=version` | "kind is not accepted here; accepted: service, session_id, …" |
 | `conventions_check` | no arguments | `names=[]` | "names must NOT have fewer than 1 items", "Omit to check what the services sent" |
 | `instrumentation_status` | `service=shop-web` | `signal=trace` | "signal must be one of traces, metrics, logs" |

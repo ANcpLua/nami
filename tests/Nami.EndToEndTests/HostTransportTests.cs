@@ -299,8 +299,9 @@ public sealed class HostTransportTests(TestContext context)
             switch (tool)
             {
                 case "errors_recent":
+                    // The exception on the span is the one in the log written inside it.
                     var group = value.GetProperty("groups")[0];
-                    Assert.AreEqual(2, group.GetProperty("count").GetInt32());
+                    Assert.AreEqual(1, group.GetProperty("count").GetInt32());
                     // The text names the trace its advice "traces_get for a listed trace_id" is about.
                     var text = Assert.IsExactInstanceOfType<TextContentBlock>(result.Content[0]).Text;
                     Assert.Contains("service=\"checkout\"", text);
@@ -956,6 +957,43 @@ public sealed class HostTransportTests(TestContext context)
         Assert.Contains("no metrics, logs received yet (nothing arrived)", conventionsHeadline);
         Assert.Contains("traces behind window", conventionsHeadline);
         Assert.Contains("ask again after ingestion catches up", conventionsHeadline);
+    }
+
+    /// <summary>
+    ///     An answer without errors says what it rests on, for a client that reads only the text too: whether there was
+    ///     anything to look at, and how many lines at ERROR stand in no group. logs_search lists those without a text.
+    /// </summary>
+    [TestMethod]
+    [Timeout(90000, CooperativeCancellation = true)]
+    public async Task Headline_OfAnAnswerWithoutErrors_SaysWhatItRestsOn()
+    {
+        await using var host = await McpHarness.StartAsync(TestData.HostBinary, false,
+            context.TestTempDirectory ?? throw new InvalidOperationException("Missing test temp directory"),
+            context.CancellationToken);
+
+        async Task<(string Headline, JsonElement Answer)> AskAsync(string tool, string arguments)
+        {
+            var result = await host.CallAsync(tool, arguments, context.CancellationToken);
+            var text = Assert.IsExactInstanceOfType<TextContentBlock>(result.Content[0]).Text;
+            Assert.AreNotEqual(true, result.IsError, text);
+            return (text, Content(result));
+        }
+
+        Assert.EndsWith("No service has sent telemetry to this project yet.", (await AskAsync("sources_status", "{}")).Headline);
+        Assert.Contains("No span or log record of the window matches, so this says nothing about errors.", (await AskAsync("errors_recent", "{}")).Headline);
+
+        var line = JsonNode.Parse(OtlpData.Logs(TestData.Nanos(TimeProvider.System.GetUtcNow().AddSeconds(-10)), "the order could not be sent"))!;
+        line["resourceLogs"]![0]!["scopeLogs"]![0]!["logRecords"]![0]!["severityNumber"] = 17;
+        using (var response = await host.SendJsonAsync("logs", line.ToJsonString(), context.CancellationToken))
+            Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+
+        var errors = await AskAsync("errors_recent", "{}");
+        Assert.AreEqual(0, errors.Answer.GetProperty("groups").GetArrayLength());
+        Assert.AreEqual(1, errors.Answer.GetProperty("error_logs_without_exception").GetInt32());
+        Assert.Contains("1 log record at ERROR or above carries no exception and is in no group: logs_search with min_severity ERROR lists it.", errors.Headline);
+        var record = Assert.ContainsSingle((await AskAsync("logs_search", """{"min_severity":"ERROR"}""")).Answer.GetProperty("records").EnumerateArray().ToArray());
+        Assert.AreEqual("the order could not be sent", record.GetProperty("body").GetString());
+        Assert.Contains("service=\"checkout\", error_records: logs 1 ", (await AskAsync("sources_status", "{}")).Headline);
     }
 
     [TestMethod]

@@ -142,7 +142,8 @@ Not in `not_recorded`: an export refused for its
 size (`413`) or because its body did not arrive or found no room (`408`, `503`), and a refusal whose wait is 60 seconds or
 less, which an exporter outlasts. Neither is what a full store refuses of a project in `NAMI_OTLP_PROJECT_KEYS`, nor
 the time in which nami itself was off: tried on 2026-12-22, `errors_recent` over four such hours answered `complete: true` with no
-errors, on a hosted copy and on one of one's own. The other way round, the sending key used where the read key belongs, at `/mcp` or on
+errors, on a hosted copy and on one of one's own. Since 2026-12-23 `examined` is 0 in such an answer, which says that nothing
+arrived and not why. The other way round, the sending key used where the read key belongs, at `/mcp` or on
 `/authorize`, begins a gap when an export would be refused at that moment, although none was sent.
 
 **After its allowance a project rests.** When a tool call finds that something it needs is used up, nami answers no call of that project until ten minutes after

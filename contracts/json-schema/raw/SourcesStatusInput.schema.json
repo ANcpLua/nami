@@ -11,7 +11,7 @@
     "unevaluatedProperties": {
         "not": {}
     },
-    "description": "Lists every service that has sent telemetry to nami and, for each of its three signals (traces, metrics, logs), whether it is active or silent. For the questions which services exist, and whether telemetry is missing because nothing was sent. A signal is active when something arrived at or after since (default: the last hour) and silent otherwise; a silent signal carries silent_for and, if it was ever seen, last_seen. With session_id or attributes, lists only services and signals with matching telemetry. nami stores metrics but returns no metric values. Rows are ordered by service name.",
+    "description": "Lists every service that has sent telemetry to nami and, for each of its three signals (traces, metrics, logs), whether it is active or silent. For the questions which services exist, and whether telemetry is missing because nothing was sent. A signal is active when something arrived at or after since (default: the last hour) and silent otherwise; a silent signal carries silent_for and, if it was ever seen, last_seen. Active says that something arrived, not that all went well: error_records of traces and of logs counts the records of the window that tell of an error, because the spans of a program can be clean while its logs are not. With session_id or attributes, lists only services and signals with matching telemetry; without them, no service means that nothing has arrived at all. nami stores metrics but returns no metric values. Rows are ordered by service name.",
     "title": "List telemetry sources",
     "$defs": {
         "ToolReadInput": {
