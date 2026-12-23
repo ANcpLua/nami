@@ -12,8 +12,12 @@ processor time. The limits of docs/specs/hosted.md were chosen from its numbers.
 
 It needs room and minutes, so run it on a machine of its own, not beside other work; in 2026-12 it ran on GitHub.
 
-usage: hosted_cost.py --image NAME --what cost [--projects 10] [--records 40000]
-       hosted_cost.py --image NAME --what attack
+A smaller host is tried with its own size: --memory and --swap in megabytes, --cpus as Docker takes it, and --set for the
+settings it would run with.
+
+usage: hosted_cost.py --image NAME --what cost [--projects 10] [--records 40000] [HOST]
+       hosted_cost.py --image NAME --what attack [HOST]
+HOST:  [--memory 1024] [--swap 0] [--cpus 1] [--set DOTNET_GCHeapHardLimit=0xC000000 ...]
 """
 import argparse
 import json
@@ -30,18 +34,25 @@ ORIGIN = "https://nami.example"
 ALL = {"since": "-30d", "max_bytes": 49152}
 
 
+class Host:
+    """The size of the container and the settings nami runs with in it."""
+
+    memory, swap, cpus, settings = 1024, 0, None, {}
+
+
 class Copy:
     """One container and the requests strangers send it."""
 
-    def __init__(self, image, memory="1g", hosted=True, **settings):
+    def __init__(self, image, hosted=True, **settings):
         self.name = "nami-cost-" + secrets.token_hex(4)
         environment = {"NAMI_PUBLIC_URL": ORIGIN, "NAMI_BIND_ADDRESS": "0.0.0.0"}
         if hosted:
             environment |= {"NAMI_HOSTED": "on", "NAMI_SIGN_IN": "on", "NAMI_HOSTED_OPERATOR": "nobody", "NAMI_HOSTED_CONTACT": "nobody@nami.example",
                             "NAMI_HOSTED_PROJECTS_PER_DAY": "10000", "NAMI_HOSTED_CPU_PERCENT": "6400"}
-        environment |= settings
+        environment |= Host.settings | settings
         run("docker", "volume", "create", self.name)
-        run("docker", "run", "-d", "--name", self.name, "--memory", memory, "--memory-swap", memory, "-p", "127.0.0.1::5100",
+        run("docker", "run", "-d", "--name", self.name, "--memory", f"{Host.memory}m", "--memory-swap", f"{Host.memory + Host.swap}m",
+            *(("--cpus", Host.cpus) if Host.cpus else ()), "-p", "127.0.0.1::5100",
             "-p", "127.0.0.1::4318", "-v", self.name + ":/data", *[part for item in environment.items() for part in ("-e", "=".join(item))], image)
         self.started()
 
@@ -101,7 +112,7 @@ class Copy:
         stat = dict(line.split() for line in number("memory.stat").splitlines())
         cpu = dict(line.split() for line in number("cpu.stat").splitlines())
         return {"anon_mb": int(stat["anon"]) >> 20, "file_mb": int(stat["file"]) >> 20, "current_mb": int(number("memory.current")) >> 20,
-                "peak_mb": int(number("memory.peak")) >> 20, "cpu_s": round(int(cpu["usage_usec"]) / 1e6, 1), "oom_kills": dict(line.split() for line in number("memory.events").splitlines())["oom_kill"]}
+                "peak_mb": int(number("memory.peak")) >> 20, "swap_mb": int(number("memory.swap.current")) >> 20, "cpu_s": round(int(cpu["usage_usec"]) / 1e6, 1), "oom_kills": dict(line.split() for line in number("memory.events").splitlines())["oom_kill"]}
 
     def disk_mb(self):
         path = run("docker", "volume", "inspect", "-f", "{{.Mountpoint}}", self.name).strip()
@@ -228,7 +239,13 @@ def main():
     parser.add_argument("--what", choices=("cost", "attack"), required=True)
     parser.add_argument("--projects", type=int, default=10)
     parser.add_argument("--records", type=int, default=40000)
+    parser.add_argument("--memory", type=int, default=Host.memory)
+    parser.add_argument("--swap", type=int, default=Host.swap)
+    parser.add_argument("--cpus")
+    parser.add_argument("--set", action="append", default=[], metavar="NAME=VALUE")
     arguments = parser.parse_args()
+    Host.memory, Host.swap, Host.cpus = arguments.memory, arguments.swap, arguments.cpus
+    Host.settings = dict(setting.split("=", 1) for setting in arguments.set)
     if not os.path.exists("/sys/fs/cgroup/cgroup.controllers"):
         parser.error("this needs Linux with cgroup v2; run it on such a machine")
     if arguments.what == "cost":
