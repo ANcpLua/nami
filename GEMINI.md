@@ -15,8 +15,9 @@ documents under `docs/`.
 - The TypeSpec contract under `contracts/` is the source of the generated C# and TypeScript. Load the
   `nami-typespec` skill before you write `.tsp`: its syntax notes are probes compiled against the pinned
   TypeSpec release.
-- Before you add or change a test, load the `mstest` skill: it knows what the pinned MSTest version changed, such as
-  how a data row keeps its test's name in a report, and the traps of its analyzers.
+- When a task adds or changes a test, read `~/.claude/skills/mstest/SKILL.md` first, before you search the code: it
+  knows what the pinned MSTest version changed, such as how a data row keeps its test's name in a report, and the traps
+  of its analyzers.
 - `skills/nami-debug/SKILL.md` is the investigation playbook for nami's MCP tools; `.agents/skills/nami-debug`
   links to the folder `skills/nami-debug`, so agy loads it in this repository.
 
