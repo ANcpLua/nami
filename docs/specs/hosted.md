@@ -1,6 +1,6 @@
 # The hosted mode
 
-Status: built, 2026-12-22, off by default, not deployed anywhere. It carries out
+Status: built, 2026-12-22, off by default. Since 2026-12-23 it is prepared for Fly.io ([deploy-fly.md](../deploy-fly.md)), not deployed. It carries out
 [decision 0006](../decisions/0006-a-hosted-project-is-its-two-keys.md). The choices below were made by the agent that built
 it; each names its reason.
 
@@ -28,8 +28,8 @@ address, no payment.
 nami starts in this mode only with `NAMI_SIGN_IN=on`, `NAMI_OTLP_AUTH_MODE=ApiKey`, a retention above 0 days,
 `NAMI_HOSTED_OPERATOR`, the name of who runs the copy, and `NAMI_HOSTED_CONTACT`, their email address. The privacy page
 names both, and the consent page links it before anybody creates anything. The page is part of nami, so that what it says and
-what nami does change together: its numbers are the settings of the copy, and its place is Railway's
-`RAILWAY_REPLICA_REGION`. Its last section is about the law, is written for an operator in the EU and names Austria's authority as the
+what nami does change together: its numbers are the settings of the copy, and on Railway and Fly.io it names
+the company and the place of the server (`platform.ts`); on any other host it asks the reader to write to the operator. Its last section is about the law, is written for an operator in the EU and names Austria's authority as the
 example; no code bears it out, and an operator elsewhere has to change it ([deploy-railway.md](../deploy-railway.md#a-copy-for-strangers)). `NAMI_OTLP_PROJECT_KEYS` may be empty; a project named there is the operator's own and has no monthly limit.
 With the mode off none of this exists, and a copy that somebody runs for themselves is as it was.
 
@@ -248,9 +248,9 @@ What deletion does not reach, and the policy should say so:
 
 - DuckDB marks deleted blocks as free and writes over them later; until then a reader of the volume could find remains. The
   file of the sign-ins overwrites what it deletes.
-- Backups of the volume, if the operator switches them on. Railway keeps daily ones 6 days, weekly 27 and monthly 89
+- Backups of the volume. Fly.io makes one a day unless it is told not to, and [`fly.toml`](../../fly.toml) tells it. On Railway the operator would have to switch them on; it keeps daily ones 6 days, weekly 27 and monthly 89
   ([backups](https://docs.railway.com/volumes/backups), read 2026-12-22). Off, there is nothing to say.
-- The host's own records. Railway logs for each request the time, source address, path, method, status, sizes, durations and
+- The host's own records. What Fly.io keeps is in [deploy-fly.md](../deploy-fly.md#what-flyios-pages-say). Railway logs for each request the time, source address, path, method, status, sizes, durations and
   user agent, and beside it the network connections and DNS lookups of the service
   ([fields](https://docs.railway.com/observability/railql/data-sources)). It keeps them 7 days on Hobby and 30 on Pro
   ([logs](https://docs.railway.com/observability/logs); both read 2026-12-22). Its list of fields names no query string, no
@@ -307,6 +307,9 @@ volume, 0.05 USD for a GB sent; the Hobby plan costs 5 USD and includes 5 USD of
 | Answers sent | cents | 0.75 USD (500 MB a day) |
 | Sum | 1.50 to 3 USD, inside what the plan includes | about 14.50 USD |
 
+On Fly.io a machine has a fixed price. The smallest that holds nami, with 512 MB, costs 4.93 USD a month at its limits, and what it answers and refuses there was measured
+on its own ([deploy-fly.md](../deploy-fly.md#the-size)).
+
 Asleep (Serverless) it should cost the volume alone; Railway's pages do not say so outright. What the limits do not cover is
 the traffic of requests nami refuses, below.
 
@@ -331,7 +334,7 @@ The limits hold the bill and keep projects apart. They do not make strangers beh
 - **Send what they should not.** nami replaces credentials it recognizes and nothing else; personal data in telemetry is stored
   as sent.
 
-Not tried: the mode on Railway or any other host, Claude on the web or in the desktop app against it, and a deletion while
+Not tried: the mode on Fly.io, Railway or any other host, Claude on the web or in the desktop app against it, and a deletion while
 many calls of the same project run.
 
 ## What proves it

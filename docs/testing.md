@@ -536,6 +536,9 @@ python3 eng/scripts/hosted_cost.py --image nami:measure --what cost --projects 4
 python3 eng/scripts/hosted_cost.py --image nami:measure --what attack
 ```
 
+`--memory`, `--swap`, `--cpus` and `--set` try a smaller host with its settings; the numbers for the copy on Fly.io are in
+[deploy-fly.md](deploy-fly.md#the-size).
+
 The first version of `tool_latency.py` found on 2026-12-14 that the first export after a tool call copied the whole project into
 the snapshot, and checked on 2026-12-15 what e00d5bd changed (`VersionedTable.cs`). Two interleaved rounds
 that night, the engine of f4af8a8 against that of a139931, spans only, smallest value of each, at 20,000,

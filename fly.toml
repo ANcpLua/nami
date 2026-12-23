@@ -1,0 +1,48 @@
+# nami at nami.otel.cc: the hosted copy, on Fly.io. docs/deploy-fly.md has the steps, the price and the reasons.
+# One machine, because DuckDB's file has one writer and a volume belongs to one machine: deploy with --ha=false.
+# The image is named at each deploy (--image). Who runs the copy and their email address are secrets, never in here:
+# NAMI_HOSTED_OPERATOR, NAMI_HOSTED_CONTACT.
+app = "nami-otel"
+primary_region = "fra"
+kill_signal = "SIGTERM"
+kill_timeout = 60
+swap_size_mb = 512
+
+[env]
+  NAMI_PUBLIC_URL = "https://nami.otel.cc"
+  NAMI_OTLP_AUTH_MODE = "ApiKey"
+  NAMI_SIGN_IN = "on"
+  NAMI_HOSTED = "on"
+  # Sized for this machine, its volume and at most 5 USD a month (docs/deploy-fly.md, "What it costs").
+  NAMI_HOSTED_STORE_MB = "2000"
+  NAMI_HOSTED_ANSWER_MB_PER_DAY = "100"
+  NAMI_HOSTED_CPU_PERCENT = "6"
+  DOTNET_GCHeapHardLimit = "0xA000000"
+
+[[mounts]]
+  source = "nami_data"
+  destination = "/data"
+  initial_size = "3gb"
+  # The privacy page promises that there is no backup; Fly.io makes one every day unless it is told not to.
+  scheduled_snapshots = false
+
+[http_service]
+  internal_port = 5100
+  force_https = true
+  auto_stop_machines = "off"
+  auto_start_machines = false
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/health"
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "30s"
+
+    # The check would name the machine's own IP address, which nami refuses.
+    [http_service.checks.headers]
+      Host = "nami.otel.cc"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"
