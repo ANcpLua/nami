@@ -12,7 +12,7 @@ One machine with one volume in Frankfurt, from the image that `main` publishes (
 
 | In `fly.toml` | Why |
 | --- | --- |
-| `shared-cpu-1x` with 512 MB, `swap_size_mb = 512`, `DOTNET_GCHeapHardLimit` of 160 MiB | The smallest that held ([the size](#the-size)) |
+| `shared-cpu-1x` with 512 MB, `swap_size_mb = 512`, `DOTNET_GCHeapHardLimit` of 160 MiB, `NAMI_DB_MEMORY_LIMIT` of 120 MiB | The smallest that held ([the size](#the-size)) |
 | `primary_region = "fra"` | The directory's description says that telemetry is stored in the EU |
 | Volume `nami_data`, 3 GB at `/data`, `scheduled_snapshots = false` | The store and the sign-ins. Fly.io takes a snapshot of every volume once a day unless it is told not to, and the privacy page says that there is no backup |
 | Nothing about a user | Fly.io gives the folder of a volume to the user of the image, so nami writes there as `app` and needs no root |
@@ -64,8 +64,8 @@ Three things are the account owner's:
 ## First on this machine
 
 ```bash
-./eng/build.sh Publish --Configuration Release      # nami and its engine for this machine, in artifacts/publish
-bun eng/scripts/fly.ts local                        # until Ctrl-C, at http://127.0.0.1:5290
+./eng/build.sh PublishNative --Configuration Release   # nami and its engine for this machine, in artifacts/publish
+bun eng/scripts/fly.ts local                           # until Ctrl-C, at http://127.0.0.1:5290
 ```
 
 That is nami with what `fly.toml` says: the same ceilings for the store, the answers and the processor, the same heap, and told that it runs on Fly.io, so that it reads
@@ -190,5 +190,6 @@ changes both.
 
 ## Not tried
 
-Everything that needs the deploy: that nami starts there and writes to its volume as `app`, that the check passes under its `Host`, that Fly.io names
-the caller to nami as it does to its echo page, the memory a machine of 512 MB really leaves, and Claude on the web, in the desktop app and in Cowork against the address.
+Everything that needs Fly.io. The command ran only against a Fly.io that a test plays in memory (`FlyCopyTests`), with the shapes of `fly`'s JSON read from its source, and `local` ran on a Mac
+on 2026-12-23. So open are: that `fly` answers as its source says, that nami starts there and writes to its volume as `app`, that the check passes under its `Host`, that Fly.io names the caller
+to nami as it does to its echo page, the memory a machine of 512 MB really leaves, and Claude on the web, in the desktop app and in Cowork against the address.
