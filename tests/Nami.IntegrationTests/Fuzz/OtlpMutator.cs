@@ -86,12 +86,14 @@ internal sealed class OtlpMutator(Random random, ulong nowNanos)
         ? new OtlpCase(signal, Encoding.UTF8.GetBytes(OtlpJson(message, false)), "application/json", null, "json")
         : new OtlpCase(signal, message.ToByteArray(), "application/x-protobuf", null, "protobuf");
 
+    /// <summary>Whether the JSON writer can hold the message's nesting; protobuf has no such bound.</summary>
+    internal static bool FitsJson(IMessage message) => AnyValueDepth(message) * 2 + 12 <= MaxJsonDepth;
+
     private OtlpCase Render(FuzzSignal signal, IMessage message, List<string> notes)
     {
         byte[] body;
         string contentType;
-        var depth = AnyValueDepth(message);
-        if (random.Next(2) == 0 || depth * 2 + 12 > MaxJsonDepth)
+        if (random.Next(2) == 0 || !FitsJson(message))
         {
             body = message.ToByteArray();
             contentType = "application/x-protobuf";
