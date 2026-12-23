@@ -46,7 +46,8 @@ public class HostedRulesTests(TestContext context)
     {
         var project = Project(static row => row with { MonthRecords = 9, MonthBytes = 99_999_999 });
         var last = At(new DateTimeOffset(2026, 12, 31, 23, 59, 59, TimeSpan.Zero).AddTicks(9_999_999));
-        Assert.AreEqual(10, Taken(Write(project, 1, last)).Row.MonthRecords);
+        var most = Taken(Write(project, 1, last, bytes: 1)).Row;
+        Assert.AreEqual((10L, 100_000_000L), (most.MonthRecords, most.MonthBytes), "The last record and the last byte are the project's.");
         Assert.AreEqual("This project reached its limit for the month, 10 records or 100 MB. nami takes its telemetry again on 2027-01-01 (UTC).",
             Refused(Write(project, 2, last)).Message);
         Assert.IsNull(Refused(Write(project, 0, last, bytes: 2)).RetryAfterSeconds, "Sending it again this month does not help.");
@@ -75,7 +76,9 @@ public class HostedRulesTests(TestContext context)
         for (var sent = 0; sent < 599; sent++) project = HostedRules.Exported(project, 64 * 1024, s_now);
         Assert.IsNull(HostedRules.Export(s_options, s_copy, project, s_now), "1,198 of 1,200.");
         project = HostedRules.Exported(project, 5 * 64 * 1024, s_now);
-        Assert.AreEqual(3, HostedRules.Export(s_options, s_copy, project, s_now)!.Value.RetryAfterSeconds, "Four units at two a second.");
+        var refusal = HostedRules.Export(s_options, s_copy, project, s_now)!.Value;
+        Assert.AreEqual(3, refusal.RetryAfterSeconds, "Four units at two a second.");
+        Assert.StartsWith("This project sends more exports than nami takes from one project. ", refusal.Message);
         Assert.IsNull(HostedRules.Export(s_options, s_copy, project, After(TimeSpan.FromSeconds(3))));
     }
 
@@ -128,6 +131,7 @@ public class HostedRulesTests(TestContext context)
 
         var open = HostedRules.Refused(Project(), s_spent, s_now);
         AssertGaps(open, (s_now, null, "spent"));
+        Assert.AreSame(open, HostedRules.Refused(open, s_spent, s_now), "Two refusals at the same moment make one gap.");
         Assert.AreSame(open, HostedRules.Refused(open, s_spent, After(TimeSpan.FromHours(1))), "One gap, and nothing to store.");
 
         var taken = After(TimeSpan.FromHours(2));
@@ -205,6 +209,20 @@ public class HostedRulesTests(TestContext context)
         Assert.HasCount(2, copy.Created);
         Assert.Contains("holds as many projects as it takes", HostedRules.Create(options, copy, 3, After(TimeSpan.FromDays(9))).Refusal!.Value.Message);
         Assert.Contains("full and takes no new projects", HostedRules.Create(options, copy with { IsFull = true }, 0, After(TimeSpan.FromDays(9))).Refusal!.Value.Message);
+    }
+
+    [TestMethod]
+    [DataRow(0, 119, "119 seconds", ArgumentsDisplayName = "119 seconds before the day is over")]
+    [DataRow(1, 120, "2 minutes", ArgumentsDisplayName = "A tick earlier")]
+    public void Creation_WorksAgain_AfterTheWaitItNamed(int ticksEarlier, int seconds, string words)
+    {
+        var options = new HostedOptions { Mode = "on", ProjectsPerDay = 1 };
+        var copy = CopyCount.Of(options, [s_now.UnixNano], TimeSpan.Zero, s_now);
+        var asked = After(TimeSpan.FromDays(1) - TimeSpan.FromSeconds(119) - TimeSpan.FromTicks(ticksEarlier));
+        var refusal = HostedRules.Create(options, copy, 1, asked).Refusal!.Value;
+        Assert.AreEqual(seconds, refusal.RetryAfterSeconds);
+        Assert.EndsWith(" Try again in " + words + ".", refusal.Message);
+        Assert.IsNull(HostedRules.Create(options, copy, 1, At(asked.Utc.AddSeconds(seconds))).Refusal, "Whoever waits as long as it says has waited long enough.");
     }
 
     [TestMethod]
