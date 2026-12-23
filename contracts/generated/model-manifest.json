@@ -5582,6 +5582,18 @@
         "nullable": false
       },
       {
+        "code": "flyAppName",
+        "json": "flyAppName",
+        "optional": true,
+        "nullable": false
+      },
+      {
+        "code": "flyRegion",
+        "json": "flyRegion",
+        "optional": true,
+        "nullable": false
+      },
+      {
         "code": "readyFile",
         "json": "readyFile",
         "optional": true,

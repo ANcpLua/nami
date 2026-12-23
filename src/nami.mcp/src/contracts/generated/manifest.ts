@@ -104,6 +104,8 @@ export const CONFIG = {
   "HostedRemove": "NAMI_HOSTED_REMOVE",
   "RailwayPublicDomain": "RAILWAY_PUBLIC_DOMAIN",
   "RailwayReplicaRegion": "RAILWAY_REPLICA_REGION",
+  "FlyAppName": "FLY_APP_NAME",
+  "FlyRegion": "FLY_REGION",
   "ReadyFile": "NAMI_READY_FILE",
   "StopBudgetSeconds": "NAMI_STOP_BUDGET_SECONDS",
   "OtlpPort": "NAMI_OTLP_PORT",

@@ -26,6 +26,8 @@ model CollectorConfigurationKeys {
   @environment("NAMI_HOSTED_REMOVE") hostedRemove?: string;
   @environment("RAILWAY_PUBLIC_DOMAIN") railwayPublicDomain?: string;
   @environment("RAILWAY_REPLICA_REGION") railwayReplicaRegion?: string;
+  @environment("FLY_APP_NAME") flyAppName?: string;
+  @environment("FLY_REGION") flyRegion?: string;
   @environment("NAMI_READY_FILE") readyFile?: string;
   @environment("NAMI_STOP_BUDGET_SECONDS") stopBudgetSeconds?: string;
   @environment("NAMI_OTLP_PORT") otlpPort?: string;

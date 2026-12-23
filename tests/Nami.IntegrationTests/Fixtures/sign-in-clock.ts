@@ -3,6 +3,7 @@
 // turns and a claude.ai it plays. Prints one JSON object; SignInClockTests judges it.
 import { createHash } from "node:crypto";
 import { join } from "node:path";
+import { platformOf, type Platform } from "../../../src/nami.mcp/src/platform.js";
 import { allowsRedirect, Clients } from "../../../src/nami.mcp/src/sign-in/clients.js";
 import { caller, Tries } from "../../../src/nami.mcp/src/sign-in/key-check.js";
 import { SignIns, type ReadKey, type Tokens } from "../../../src/nami.mcp/src/sign-in/store.js";
@@ -81,13 +82,17 @@ seen.atTheLimit = [works(older), works(newer)];
 signIns.endAllOf(strangers.hash);
 seen.afterTheProjectIsGone = theirs.filter(works).length;
 
-const from = (peer: string | undefined, headers: Record<string, string> = {}, onRailway = false) => caller(peer, new Headers(headers), onRailway);
+const from = (peer: string | undefined, headers: Record<string, string> = {}, platform?: Platform["name"]) => caller(peer, new Headers(headers), platform);
 seen.callers = {
   direct: from("203.0.113.7"),
   directThatClaimsAnother: from("203.0.113.7", { "x-real-ip": "198.51.100.1", "x-forwarded-for": "198.51.100.1" }),
-  directThatClaimsAnotherOnRailway: from("203.0.113.7", { "x-real-ip": "198.51.100.1" }, true),
-  throughRailway: from("100.64.0.3", { "x-real-ip": "198.51.100.1" }, true),
-  throughRailwayMapped: from("::ffff:100.64.0.3", { "x-real-ip": "::ffff:198.51.100.1", "x-forwarded-for": "192.0.2.9" }, true),
+  directThatClaimsAnotherOnRailway: from("203.0.113.7", { "x-real-ip": "198.51.100.1" }, "railway"),
+  throughRailway: from("100.64.0.3", { "x-real-ip": "198.51.100.1" }, "railway"),
+  throughRailwayMapped: from("::ffff:100.64.0.3", { "x-real-ip": "::ffff:198.51.100.1", "x-forwarded-for": "192.0.2.9" }, "railway"),
+  directThatClaimsAnotherOnFly: from("203.0.113.7", { "fly-client-ip": "198.51.100.1" }, "fly"),
+  // The last entry is an address of Fly.io's own, the same for everybody.
+  throughFly: from("172.19.17.177", { "fly-client-ip": "198.51.100.1", "x-forwarded-for": "198.51.100.1, 2001:db8:f::1" }, "fly"),
+  throughAProxyThatPassesFlyClientIpOn: from("172.18.0.1", { "fly-client-ip": "192.0.2.9", "x-forwarded-for": "198.51.100.1" }),
   throughAProxyThatPassesRealIpOn: from("172.18.0.1", { "x-real-ip": "192.0.2.9", "x-forwarded-for": "198.51.100.1" }),
   throughAProxyThatAppends: from("172.18.0.1", { "x-forwarded-for": "192.0.2.9, 198.51.100.1" }),
   throughAProxyThatSaysNonsense: from("127.0.0.1", { "x-forwarded-for": "nonsense" }),
@@ -96,6 +101,12 @@ seen.callers = {
   overIpv6Neighbour: from("2001:db8:0:0:1:2:3:4"),
   overIpv6Elsewhere: from("2001:db8:0:1::1"),
   unknown: from(undefined),
+};
+const on = (environment: NodeJS.ProcessEnv) => { const platform = platformOf(environment); return platform ? `${platform.name} ${platform.region}` : "nowhere"; };
+seen.platforms = {
+  railway: on({ RAILWAY_PUBLIC_DOMAIN: "nami.example", RAILWAY_REPLICA_REGION: "europe-west4-drams3a" }),
+  fly: on({ FLY_APP_NAME: "nami", FLY_REGION: "fra" }),
+  aMacThatUsesFly: on({ FLY_REGION: "fra" }),
 };
 
 // Claude's document while claude.ai has trouble, and strangers who ask for it without end.

@@ -1,3 +1,4 @@
+import type { Platform } from "../platform.js";
 import { escaped, html } from "../sign-in/page.js";
 import type { HostedLimits } from "./projects.js";
 
@@ -8,23 +9,68 @@ export interface Site {
   /** Who answers for the copy, and the email address at which they do. */
   readonly operator: string;
   readonly contact: string;
-  /** Railway's name for the place of the server; undefined when nami runs somewhere else. */
-  readonly region: string | undefined;
+  /** Whose server it is; undefined when nami does not know the company. */
+  readonly platform: Platform | undefined;
 }
 
 /** The day the text of the privacy page last changed. Whoever changes a sentence there changes this too. */
-const PRIVACY_DATE = "22 December 2026";
+const PRIVACY_DATE = "23 December 2026";
 const SOURCE = "https://github.com/ANcpLua/nami";
 
 const number = (value: number) => value.toLocaleString("en-US");
 const link = (address: string, text: string) => `<a href="${escaped(address)}" rel="noreferrer">${text}</a>`;
 const mail = ({ contact }: Site) => `<a href="mailto:${escaped(contact)}">${escaped(contact)}</a>`;
 
-/** Railway's regions (docs.railway.com/deployments/regions, read 2026-12-22). One it adds later is shown by its own name. */
+/**
+ * The regions of Railway (docs.railway.com/deployments/regions, read 2026-12-22) and the one of Fly.io's that nami is set up
+ * for (fly.toml; docs.fly.io/reference/regions, read 2026-12-23). Any other is shown by its company's name for it.
+ */
 const PLACES: Readonly<Record<string, string>> = {
   "europe-west4-drams3a": "Amsterdam in the Netherlands, which is in the EU", "us-west2": "California, USA",
   "us-east4-eqdc4a": "Virginia, USA", "asia-southeast1-eqsg3a": "Singapore",
+  fra: "Frankfurt in Germany, which is in the EU",
 };
+
+/** What the privacy page says about the company whose server nami runs on: three passages, each where the page needs it. */
+interface HostText {
+  /** Who it is, where it keeps nami's storage, and on whose behalf. */
+  readonly who: string;
+  /** What it records of requests by itself, where and for how long. */
+  readonly records: string;
+  /** Under which rule data may reach it in the USA; empty when nami does not know the company. */
+  readonly transfer: string;
+}
+
+/**
+ * Each sentence about a company comes from a page of its own: Railway's are in docs/specs/hosted.md, Fly.io's in
+ * docs/deploy-fly.md, "What its pages say", with the day they were read.
+ */
+function hostText(site: Site): HostText {
+  const who = escaped(site.operator), region = site.platform?.region;
+  if (site.platform === undefined || region === undefined)
+    return {
+      who: `<li><b>The company whose server nami runs on.</b> Ask ${mail(site)} which one it is.</li>`,
+      records: "<p>The company that runs the server may record requests by itself, with your IP address in them.</p>",
+      transfer: "",
+    };
+  if (site.platform.name === "fly")
+    return {
+      who: `<li><b>Fly.io</b>, the company whose server nami runs on. nami’s storage is in ${escaped(PLACES[region] ?? `Fly.io’s region ${region}`)}. Fly.io, Inc. is a company in the USA
+and works on behalf of ${who}: ${link("https://fly.io/compliance/", "data processing agreement")}, ${link("https://fly.io/legal/privacy-policy/", "privacy statement")}, ${link("https://fly.io/legal/sub-processors/", "the companies it works with")}.</li>`,
+      records: `<p>Fly.io takes your request at the point of its network closest to you and hands it on to nami. In general it does not store a record of each request, as ${link("https://community.fly.io/t/28598/2", "one of its employees wrote")} on
+5 September 2026. When it cannot hand a request on, it may write a line about that into nami’s log. It keeps nami’s log for 7 days, in the USA.</p>`,
+      transfer: `<li><b>The way to the USA.</b> Fly.io is certified under the EU-U.S. Data Privacy Framework, by its own statement in its privacy statement.</li>
+`,
+    };
+  return {
+    who: `<li><b>Railway</b>, the company whose server nami runs on. nami’s storage is in ${escaped(PLACES[region] ?? `Railway’s region ${region}`)}. Railway Corporation is a company in the USA
+and works on behalf of ${who}: ${link("https://railway.com/legal/dpa", "data processing addendum")}, ${link("https://railway.com/legal/privacy", "privacy policy")}.</li>`,
+    records: `<p>Railway records every request to nami by itself: the time, your IP address, the path, the method, the status, the size and duration, and the name your program gives itself (its user agent). It also records the network connections and name look-ups of the server. The fields its
+documentation lists hold no key and no content of a request. Railway keeps these records for 7 to 30 days, depending on the plan ${who} pays for, and may keep them in the USA.</p>`,
+    transfer: `<li><b>The way to the USA.</b> Railway is certified under the EU-U.S. Data Privacy Framework, by its own statement in its privacy policy.</li>
+`,
+  };
+}
 
 const page = (title: string, body: string) => html(200, title, `${body}
 <nav><a href="/">Start</a> <a href="/project">Your project</a> <a href="/privacy">Privacy</a> <a href="/support">Support</a> ${link(SOURCE, "Source code")}</nav>
@@ -113,7 +159,7 @@ has the project. With your own copy you choose the server, the keys and who gets
 
 /** Written from "What nami keeps about a person" in docs/specs/hosted.md, which was checked against the code. */
 function privacy(site: Site): Response {
-  const { limits, operator, region } = site, who = escaped(operator);
+  const { limits, operator } = site, who = escaped(operator), host = hostText(site);
   const kept = (what: string, text: string, why: string, until: string) => `<h3>${what}</h3><p>${text}</p><p class="hint"><b>Why:</b> ${why}<br><b>Until when:</b> ${until}</p>`;
   return page("Privacy", `
 <p>This page is about nami at ${escaped(site.origin)}. Last changed on ${PRIVACY_DATE}.</p>
@@ -149,14 +195,12 @@ personal data. Please do not send health data, or personal data of other people 
 <li><b>You</b>, through Claude. An answer goes to Claude, and so to Anthropic, for whoever connected with your key. What Anthropic does with it is in ${link("https://www.anthropic.com/legal/privacy", "Anthropic’s privacy policy")}.</li>
 <li><b>Whoever has your read key.</b> They can read the project and delete it. Treat the key like a password.</li>
 <li><b>${who}</b>, as the person who runs the server, can technically open what is stored on it, and does so only to keep nami running, to repair it, or when you ask for it.</li>
-${region === undefined ? `<li><b>The company whose server nami runs on.</b> Ask ${mail(site)} which one it is.</li>` : `<li><b>Railway</b>, the company whose server nami runs on. nami’s storage is in ${escaped(PLACES[region] ?? `Railway’s region ${region}`)}. Railway Corporation is a company in the USA
-and works on behalf of ${who}: ${link("https://railway.com/legal/dpa", "data processing addendum")}, ${link("https://railway.com/legal/privacy", "privacy policy")}.</li>`}
+${host.who}
 </ul>
 <p>Nobody else gets your telemetry, unless a law obliges ${who} to hand it over. It is not sold and not used for anything but your questions.</p>
 
 <h2 id="server">Records of the server</h2>
-${region === undefined ? "<p>The company that runs the server may record requests by itself, with your IP address in them.</p>" : `<p>Railway records every request to nami by itself: the time, your IP address, the path, the method, the status, the size and duration, and the name your program gives itself (its user agent). It also records the network connections and name look-ups of the server. The fields its
-documentation lists hold no key and no content of a request. Railway keeps these records for 7 to 30 days, depending on the plan ${who} pays for, and may keep them in the USA.</p>`}
+${host.records}
 <p>nami’s own log holds errors: the kind of an error and its place in the program, or the message of the database or of the runtime when nami itself fails. It also says that a connection was ended because its code or token came twice, without naming it, and
 the IDs of projects when the storage is full. nami writes no key, no telemetry, no question and no IP address into it.</p>
 
@@ -178,8 +222,7 @@ because a service on the open Internet has to be protected against abuse and rep
 interest (Articles 15 to 18, 20 and 21). With the read key you can see and delete everything in a project yourself. For the rest write to ${mail(site)}.</li>
 <li><b>What to write.</b> nami does not know which project is whose (Article 11). Name the ID of your project, which is on the page that showed your keys. Never send a key.</li>
 <li><b>You do not have to give any data.</b> Without telemetry there is nothing nami could answer from, and nothing else follows from it. nami makes no decisions about people by itself.</li>
-${region === undefined ? "" : `<li><b>The way to the USA.</b> Railway is certified under the EU-U.S. Data Privacy Framework, by its own statement in its privacy policy.</li>
-`}<li><b>Where to complain.</b> You can complain to a data protection authority, above all the one of the EU country in which you live or work (Article 77). In Austria that is the ${link("https://dsb.gv.at/", "Datenschutzbehörde")}.</li>
+${host.transfer}<li><b>Where to complain.</b> You can complain to a data protection authority, above all the one of the EU country in which you live or work (Article 77). In Austria that is the ${link("https://dsb.gv.at/", "Datenschutzbehörde")}.</li>
 </ul>
 <p class="hint">Earlier versions of this page are in ${link(`${SOURCE}/commits/main/src/nami.mcp/src/hosted/site.ts`, "the history of nami’s source code")}.</p>`);
 }

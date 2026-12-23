@@ -29,6 +29,8 @@ internal static class CollectorConfigurationKeys
     public const string HostedRemove = "NAMI_HOSTED_REMOVE";
     public const string RailwayPublicDomain = "RAILWAY_PUBLIC_DOMAIN";
     public const string RailwayReplicaRegion = "RAILWAY_REPLICA_REGION";
+    public const string FlyAppName = "FLY_APP_NAME";
+    public const string FlyRegion = "FLY_REGION";
     public const string ReadyFile = "NAMI_READY_FILE";
     public const string StopBudgetSeconds = "NAMI_STOP_BUDGET_SECONDS";
     public const string OtlpPort = "NAMI_OTLP_PORT";

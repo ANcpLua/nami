@@ -10,6 +10,7 @@ import { Engine, EngineError, type Credential } from "./engine.js";
 import { dnsRebindingResponse, isLoopbackBindHost, isWildcardHost, requestNames } from "./http-security.js";
 import { Intake } from "./hosted/intake.js";
 import { Projects } from "./hosted/projects.js";
+import { platformOf } from "./platform.js";
 import { configuredPort } from "./port.js";
 import { removeReadyManifest, writeReadyManifest } from "./ready.js";
 import { refuse } from "./refuse.js";
@@ -225,8 +226,8 @@ if (stdio) {
     const path = `${dataPath}.sign-in`;
     try {
       signIn = openSignIn({ origin: publicOrigin?.origin ?? new URL(mcpUrl).origin, path, keys: readKeys,
-        onRailway: domain !== undefined, report: message => console.error(message),
-        ...(projects ? { hosted: { projects, listener: bound!.otlp_http, site: { operator, contact, region: process.env[CONFIG.RailwayReplicaRegion]?.trim() || undefined } } } : {}) });
+        platform: platformOf(process.env), report: message => console.error(message),
+        ...(projects ? { hosted: { projects, listener: bound!.otlp_http, site: { operator, contact } } } : {}) });
     } catch (error) {
       refuse(`${path} cannot be opened (${error instanceof Error ? error.message : "unknown error"}). It holds the sign-ins only: `
         + "move it away and nami starts without them, and everybody signs in again.");

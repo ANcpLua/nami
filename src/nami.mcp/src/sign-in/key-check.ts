@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { BlockList, isIP } from "node:net";
+import type { Platform } from "../platform.js";
 import type { ReadKey } from "./store.js";
 
 /** The fewest characters of a read key that may be typed into a public page: what Railway's secret(32) makes. */
@@ -24,15 +25,22 @@ for (const [net, prefix] of [["::1", 128], ["fc00::", 7], ["fe80::", 10]] as con
 const plain = (address: string) => address.trim().replace(/^::ffff:(?=\d+\.)/i, "");
 
 /**
- * Who to count a wrong key against. A proxy adds the caller it saw as the last entry of X-Forwarded-For; Railway's
- * says it in X-Real-IP instead (docs.railway.com, read 2026-12-22), a header other proxies may pass on as the caller
- * wrote it, so it counts on Railway only; any other proxy has to set X-Forwarded-For. Either is believed only from a connection out of a private network, because
+ * Where a platform's proxy names the caller, whatever the caller wrote there: Railway in X-Real-IP (docs.railway.com, read
+ * 2026-12-22), Fly.io in Fly-Client-IP (docs.fly.io/networking/request-headers; a forged one came back replaced, tried at
+ * debug.fly.dev on 2026-12-23). The last entry of X-Forwarded-For is Fly.io's own address there, the same for everybody.
+ */
+const CALLER_HEADER: Readonly<Record<Platform["name"], string>> = { railway: "x-real-ip", fly: "fly-client-ip" };
+
+/**
+ * Who to count a wrong key against. A proxy adds the caller it saw as the last entry of X-Forwarded-For, and a platform's
+ * has a header of its own, which another proxy may pass on as the caller wrote it, so it counts on that platform only.
+ * Either is believed only from a connection out of a private network, because
  * a direct caller writes there what it likes. An IPv6 caller counts by its /64, the smallest network a customer gets.
  */
-export function caller(peer: string | undefined, headers: Headers, onRailway: boolean): string {
+export function caller(peer: string | undefined, headers: Headers, platform: Platform["name"] | undefined): string {
   const own = plain(peer ?? "");
   const family = isIP(own);
-  const told = plain((onRailway ? headers.get("x-real-ip") : headers.get("x-forwarded-for")?.split(",").at(-1)) ?? "");
+  const told = plain((platform ? headers.get(CALLER_HEADER[platform]) : headers.get("x-forwarded-for")?.split(",").at(-1)) ?? "");
   const address = family !== 0 && near.check(own, family === 4 ? "ipv4" : "ipv6") && isIP(told) !== 0 ? told : own;
   if (isIP(address) !== 6) return address;
   const [head = "", tail] = address.toLowerCase().split("::");

@@ -348,13 +348,15 @@ public sealed class SignInTests(TestContext context)
 
     [TestMethod]
     [Timeout(90000, CooperativeCancellation = true)]
-    public async Task Consent_TenWrongKeys_ClosesThePageToThatCallerAlone()
+    [DataRow("RAILWAY_PUBLIC_DOMAIN", "X-Real-IP", ArgumentsDisplayName = "Railway")]
+    [DataRow("FLY_APP_NAME", "Fly-Client-IP", ArgumentsDisplayName = "Fly.io")]
+    public async Task Consent_TenWrongKeys_ClosesThePageToThatCallerAlone(string platform, string header)
     {
-        var (host, steps) = await StartAsync(environment: new Dictionary<string, string?> { ["RAILWAY_PUBLIC_DOMAIN"] = "nami.example" });
+        var (host, steps) = await StartAsync(environment: new Dictionary<string, string?> { [platform] = "nami.example" });
         await using var _ = host;
         using var __ = steps;
         var sealedRequest = (await steps.AskAsync(await steps.RegisterAsync())).SealedRequest;
-        // On Railway the proxy's connection comes from a private network, like this test's, and names the caller.
+        // The platform's proxy connects from a private network, as this test does, and names the caller.
         for (var attempt = 0; attempt < 10; attempt++)
             Assert.AreEqual(HttpStatusCode.Forbidden, (await FromAsync("2001:db8:1:2::" + attempt.ToString(CultureInfo.InvariantCulture), "wrong")).Status);
         var closed = await FromAsync("2001:db8:1:2:ffff::1", AlphaRead);
@@ -364,7 +366,9 @@ public sealed class SignInTests(TestContext context)
         Assert.IsNotNull((await FromAsync("2001:db8:1:3::1", AlphaRead)).Redirected["code"], "Somebody else signs in as before.");
         Assert.IsNotNull((await steps.DecideAsync(sealedRequest, AlphaRead)).Redirected["code"]);
 
-        Task<Answered> FromAsync(string caller, string key) => steps.DecideAsync(sealedRequest, key, headers: ("X-Real-IP", caller));
+        // Fly.io ends X-Forwarded-For with an address of its own, the same for everybody.
+        Task<Answered> FromAsync(string caller, string key) =>
+            steps.DecideAsync(sealedRequest, key, headers: [(header, caller), ("X-Forwarded-For", caller + ", 2001:db8:f::1")]);
     }
 
     [TestMethod]
