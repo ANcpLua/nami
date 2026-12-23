@@ -84,11 +84,12 @@ bun eng/scripts/fly.ts up --yes
 [`fly.ts`](../eng/scripts/fly.ts) takes these steps in this order, with `fly`, Fly.io's command line, as whoever is signed in there. It asks first whatever could stop it, so
 that a stop leaves nothing half done. After a failure give the same command again: each step looks whether it is done already.
 
-1. The app `nami-otel`.
+1. The app `nami-otel`, in the account's organization `personal`.
 2. The volume, 3 GB in `fra`, without snapshots. If it is there and has them, they are switched off.
 3. The two secrets, over standard input. Neither is printed or stands in an argument.
 4. The deploy, with `--ha=false`: without it Fly.io adds a spare machine with an empty volume of its own. The image is the newest of `main`, or the
-   one `--image` names; one from before nami knew Fly.io is refused. A copy that runs already keeps its image unless one is named.
+   one `--image` names; one from before nami knew Fly.io is refused. A copy that runs keeps its image unless one is named or a secret was missing;
+   one that somebody stopped gets the newest.
 5. The certificate for `nami.otel.cc`. For it the command prints the one DNS record it needs and waits up to 15 minutes until the address answers:
 
    > In Cloudflare, zone `otel.cc`: a CNAME `nami` to `nami-otel.fly.dev`, **DNS only**
@@ -100,9 +101,9 @@ that a stop leaves nothing half done. After a failure give the same command agai
    After a deploy there is one more, below.
 
 **Does nami tell two visitors apart?** The command types a wrong key twelve times, six over IPv4 and six over IPv6, by which one machine is two visitors. Ten close the page to one visitor
-for a quarter of an hour, so nobody is turned away only if nami counts two. Were everybody one, five new projects a day would be all there are: then take the copy off the air. On a network
+for a quarter of an hour, so on the first round nobody is turned away only if nami counts two. Were everybody one, five new projects a day would be all there are: then take the copy off the air. On a network
 without IPv4 or IPv6 it says that this is not checked. `check --visitors` asks again. Twice within a quarter of an hour closes the page for deleting a project, and for typing a read key,
-to this network until the time is over, so a run that had nothing to deploy does not ask.
+to this network until the time is over, so a run that neither deployed nor waited for the address does not ask.
 
 **Then Claude.** Add `https://nami.otel.cc/mcp` as a custom connector in Claude on the web, press "Try it with sample data" and ask the
 [three example questions](directory-submission.md#9-the-texts-for-the-connector-form); then the same in the desktop app and in Cowork. Create a project, send something to it, ask about it, delete it.
