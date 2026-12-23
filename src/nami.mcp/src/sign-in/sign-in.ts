@@ -6,6 +6,7 @@ import { keyHash, NoProject, type NewProject, type Projects } from "../hosted/pr
 import { Sample, SAMPLE_NOTE, SAMPLE_SIGN_INS } from "../hosted/sample.js";
 import { siteAnswer, type Site } from "../hosted/site.js";
 import { iconAnswer } from "../icon.js";
+import type { Platform } from "../platform.js";
 import { allowsRedirect, boundedText, ClientRefusal, Clients, DocumentUnavailable, redirectTarget, type Client } from "./clients.js";
 import { caller, SHORTEST_KEY, Tries, typedKey } from "./key-check.js";
 import { consentPage, escaped, refusalPage, type ConsentPage } from "./page.js";
@@ -65,16 +66,16 @@ export interface SignInOptions {
   /** The file that keeps the sign-ins. */
   readonly path: string;
   readonly keys: readonly ReadKey[];
-  /** Whether Railway's proxy is in front, which names the caller in its own way (key-check.ts). */
-  readonly onRailway: boolean;
+  /** Whose proxy is in front, which names the caller in its own way (key-check.ts), and whose server the pages of a hosted copy name. */
+  readonly platform: Platform | undefined;
   /** On a hosted copy: the projects people create here, and what its pages say. */
-  readonly hosted?: { readonly projects: Projects; readonly site: Omit<Site, "origin" | "limits">; readonly listener: string };
+  readonly hosted?: { readonly projects: Projects; readonly site: Omit<Site, "origin" | "limits" | "platform">; readonly listener: string };
   /** Takes one line for the operator; never a key or a token. */
   report(message: string): void;
 }
 
 /** Opens the store and serves the sign-in; throws when the file is no store of sign-ins. */
-export function openSignIn({ origin, path, keys, onRailway, hosted, report }: SignInOptions): SignIn {
+export function openSignIn({ origin, path, keys, platform, hosted, report }: SignInOptions): SignIn {
   const resource = new URL("/mcp", origin);
   const signIns = new SignIns(path, resource.href, keys, report);
   const clients = new Clients(signIns);
@@ -87,7 +88,7 @@ export function openSignIn({ origin, path, keys, onRailway, hosted, report }: Si
   setInterval(() => {
     try { wrongKeys.forget(); created.forget(); looked.forget(); signIns.forget(); } catch (error) { report(`Sign-in: ${error instanceof Error ? error.message : "expired sign-ins could not be removed"}`); }
   }, 60 * 60_000).unref();
-  const site: Site | undefined = hosted && { origin, limits: hosted.projects.limits, ...hosted.site };
+  const site: Site | undefined = hosted && { origin, limits: hosted.projects.limits, platform, ...hosted.site };
   // The keys of the sample follow from this store's secret: the same after a restart, in no store, and shown to nobody.
   const sample = hosted && new Sample(hosted.projects, hosted.listener, signIns, `nami_read_${signIns.mac("sample", "read")}`, `nami_send_${signIns.mac("sample", "send")}`, report);
   if (sample) {
@@ -201,7 +202,7 @@ export function openSignIn({ origin, path, keys, onRailway, hosted, report }: Si
     const text = signIns.unseal("consent", sealed);
     const asked = text === undefined ? undefined : JSON.parse(text) as Asked;
     if (!asked || asked.until <= Date.now()) return refusalPage(400, "This page is too old, or it was not made by this nami.");
-    const who = caller(peer, request.headers, onRailway);
+    const who = caller(peer, request.headers, platform?.name);
     if (hosted && site && answer === "create") {
       const project = await create(hosted.projects, who);
       if ("status" in project) return consentPage(await pageOf(asked, sealed), project);
@@ -239,7 +240,7 @@ export function openSignIn({ origin, path, keys, onRailway, hosted, report }: Si
     if (request.method === "GET") return projectPage(site);
     if (request.method !== "POST") return only("GET, POST");
     if (request.headers.get("origin") !== origin) return refusalPage(403, `This form is taken from ${origin} only.`);
-    const fields = await form(request), answer = required(fields, "answer"), who = caller(peer, request.headers, onRailway);
+    const fields = await form(request), answer = required(fields, "answer"), who = caller(peer, request.headers, platform?.name);
     if (answer === "create") {
       const project = await create(hosted.projects, who);
       return "status" in project ? projectPage(site, project) : keysPage(site, project, `<h2>Connect Claude</h2>

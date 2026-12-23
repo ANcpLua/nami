@@ -305,6 +305,21 @@ public sealed partial class HostedTests(TestContext context)
         Assert.IsGreaterThan(1000, (await steps.GetAsync("/favicon.ico")).Body.Length);
     }
 
+    [TestMethod]
+    [Timeout(60000, CooperativeCancellation = true)]
+    public async Task Privacy_OnFly_SaysWhoseServerItIs_AndWhatThatCompanyKeeps()
+    {
+        var (host, steps) = await StartAsync(("FLY_APP_NAME", "nami"), ("FLY_REGION", "fra"));
+        await using var _ = host;
+        using var __ = steps;
+        var page = WebUtility.HtmlDecode((await steps.GetAsync("/privacy")).Body);
+        foreach (var said in (string[])["Fly.io, Inc. is a company in the USA", "Frankfurt in Germany, which is in the EU", "https://fly.io/compliance/",
+                     "https://fly.io/legal/privacy-policy/", "https://fly.io/legal/sub-processors/", "for 7 days, in the USA", "Fly.io is certified under the EU-U.S. Data Privacy Framework"])
+            Assert.Contains(said, page);
+        Assert.DoesNotContain("Railway", page);
+        Assert.DoesNotContain("which one it is", page, "The reader does not have to ask whose server it is.");
+    }
+
     /// <summary>What a browser fetches with a page by itself.</summary>
     [GeneratedRegex("<(?:img|link|iframe|source|video|audio|embed|object)[^>]*(?:src|href|data)=\"([^\"]*)\"")]
     private static partial Regex Loads();

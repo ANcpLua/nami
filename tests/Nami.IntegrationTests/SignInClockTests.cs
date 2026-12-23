@@ -53,11 +53,15 @@ public sealed class SignInClockTests(TestContext context)
                      ("direct", "203.0.113.7"), ("directThatClaimsAnother", "203.0.113.7"),
                      ("directThatClaimsAnotherOnRailway", "203.0.113.7"), ("throughAProxyThatPassesRealIpOn", "198.51.100.1"),
                      ("throughRailway", "198.51.100.1"), ("throughRailwayMapped", "198.51.100.1"),
+                     ("directThatClaimsAnotherOnFly", "203.0.113.7"), ("throughFly", "198.51.100.1"), ("throughAProxyThatPassesFlyClientIpOn", "198.51.100.1"),
                      ("throughAProxyThatAppends", "198.51.100.1"), ("throughAProxyThatSaysNonsense", "127.0.0.1"),
                      ("throughAProxyThatWritesHex", "198.51.100.1"),
                      ("overIpv6", "2001:db8:0:0"), ("overIpv6Neighbour", "2001:db8:0:0"), ("overIpv6Elsewhere", "2001:db8:0:1"),
                      ("unknown", "")])
             Assert.AreEqual(expected, callers.GetProperty(name).GetString(), name);
+        var platforms = seen.GetProperty("platforms");
+        foreach (var (name, expected) in ((string, string)[])[("railway", "railway europe-west4-drams3a"), ("fly", "fly fra"), ("aMacThatUsesFly", "nowhere")])
+            Assert.AreEqual(expected, platforms.GetProperty(name).GetString(), name);
 
         Assert.AreEqual("Claude Code", seen.GetProperty("document").GetString());
         Assert.AreEqual(1, seen.GetProperty("askedWhileFresh").GetInt32());

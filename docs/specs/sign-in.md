@@ -61,7 +61,7 @@ hosted service, would come on top.
 wrong one, so the key itself has to withstand guessing. 32 random characters do; 32 is what Railway's `${{secret(32)}}`
 makes. nami checks the length, not whether they are random. Beside that, ten wrong keys from one caller close the page to
 this caller until a quarter of an hour after the first of them. The count is per caller, not for all, because a stranger could otherwise lock the
-owner out. Behind a proxy the caller is the last entry of `X-Forwarded-For`, and on Railway `X-Real-IP`, believed only from
+owner out. Behind a proxy the caller is the last entry of `X-Forwarded-For`, on Railway `X-Real-IP` and on Fly.io `Fly-Client-IP`, believed only from
 a private network address. Any other proxy therefore has to set `X-Forwarded-For` itself; in nginx that is
 `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`. Behind one that does not, all callers count as one or name
 themselves, and the length of the key is what is left.
