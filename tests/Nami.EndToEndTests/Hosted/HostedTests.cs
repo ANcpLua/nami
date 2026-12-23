@@ -130,13 +130,14 @@ public sealed partial class HostedTests(TestContext context)
         var client = await steps.RegisterAsync();
         var page = await steps.AskAsync(client);
         Assert.AreEqual(HttpStatusCode.OK, page.Status, page.Body);
-        foreach (var said in (string[])["Create a project", "40,000 records or 100 MB a month", "for 14 days", "no email address", Public + "/privacy"])
+        foreach (var said in (string[])["Create a project", "deleted after 14 days", "no email address", Public + "/privacy"])
             Assert.Contains(said, page.Body);
 
         // "Create a project": both keys, once, and the settings with the right address and key in them.
         var shown = await steps.DecideAsync(page.SealedRequest, "", "create");
         var project = Keys(shown);
         Assert.AreEqual("no-store", shown.Headers.CacheControl!.ToString());
+        Assert.Contains("40,000 records or 100 MB a month", shown.Body);
         Assert.Contains($"\"OTEL_EXPORTER_OTLP_ENDPOINT\": \"{Public}\"", WebUtility.HtmlDecode(shown.Body));
         Assert.Contains($"\"OTEL_EXPORTER_OTLP_HEADERS\": \"x-otlp-api-key={project.Send}\"", WebUtility.HtmlDecode(shown.Body));
 
@@ -281,7 +282,7 @@ public sealed partial class HostedTests(TestContext context)
         await using var _ = host;
         using var __ = steps;
         var pages = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var path in (string[])["/", "/privacy", "/support", "/project"])
+        foreach (var path in (string[])["/", "/docs", "/privacy", "/support", "/project"])
         {
             var page = await steps.GetAsync(path);
             Assert.AreEqual(HttpStatusCode.OK, page.Status, path);
@@ -291,8 +292,9 @@ public sealed partial class HostedTests(TestContext context)
             pages[path] = WebUtility.HtmlDecode(page.Body);
         }
 
-        Assert.Contains(Public + "/mcp", pages["/"]);
-        Assert.Contains("12,345 records", pages["/"]);
+        Assert.Contains(Public + "/mcp", pages["/docs"]);
+        Assert.Contains("connectorUrl=" + Uri.EscapeDataString(Public + "/mcp"), pages["/"], "The button opens Claude with the address filled in.");
+        Assert.Contains("12,345 records", pages["/docs"]);
         // The policy states the settings of this copy, not the defaults, and who answers for it.
         foreach (var said in (string[])["9 days", "a project 21 days after the day it was last used", "at most 90 days after the day somebody last asked", "goes 7 days after its creation", Operator, "mailto:" + Contact, "Amsterdam", "Datenschutzbehörde", "Last changed on"])
             Assert.Contains(said, pages["/privacy"]);
@@ -357,7 +359,7 @@ public sealed partial class HostedTests(TestContext context)
         using var __ = steps;
         Assert.AreEqual(HttpStatusCode.NotFound, (await steps.GetAsync("/project")).Status);
         Assert.AreEqual(HttpStatusCode.NotFound, (await FormAsync(steps, "create")).Status);
-        foreach (var path in (string[])["/", "/privacy", "/support"]) Assert.AreEqual(HttpStatusCode.NotFound, (await steps.GetAsync(path)).Status, path);
+        foreach (var path in (string[])["/", "/docs", "/privacy", "/support"]) Assert.AreEqual(HttpStatusCode.NotFound, (await steps.GetAsync(path)).Status, path);
         Assert.AreEqual(HttpStatusCode.OK, (await steps.GetAsync("/favicon.ico")).Status, "Claude shows the icon of any connector.");
         Assert.AreEqual(HttpStatusCode.NotFound, (await SendAsync(steps, OperatorSend, Logs(1))).Status);
         var page = await steps.AskAsync(await steps.RegisterAsync());

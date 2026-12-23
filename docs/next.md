@@ -33,6 +33,10 @@ is not designed.
 - "yup die message ist so einfach einfach das was euch am besten tut nicht 1000, 10 oder 100, oder?" (typed on
   2026-12-22, about the number of tools). It has a limit, in this file's words: agents measure and propose, and none
   widens its own tools or rights because it would serve an agent. Alexander decides.
+- "genau das muss nami dir sagen das was du nicht weißt" (typed on 2026-12-22, after an agent admitted that it asks only when
+  it knows that something is missing), and "alles was claude--help dir gibt braucht nami nicht grob gesagt" (typed the same
+  day). In this file's words: nami is for what an agent cannot know from the code, the tests and its own transcript, and what
+  nami observed. What Claude Code can look up by itself is no reason for a new tool or a promise on the start page.
 - The question that stood open for a year: automatic .NET instrumentation "without a CLR profiler, without runtime IL
   rewriting, and without depending on JIT-based interception, while still supporting NativeAOT".
 

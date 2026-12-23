@@ -4,17 +4,14 @@ import { whenAProjectGoes, type Site } from "./site.js";
 
 const number = (value: number) => value.toLocaleString("en-US");
 
-/** What a person learns before they create a project: what it is for, what it costs, how long it lasts, what is kept. */
-export function newcomerText({ origin, limits }: Site): string {
-  return `<p>A project holds the telemetry your own programs send, so that Claude can answer questions about it. It is free, and nami asks for no
-account and no email address: two keys are all there is. nami takes up to ${number(limits.records)} records or ${number(limits.megabytes)} MB a month and
-refuses what is above that; it keeps them for ${limits.days} days. You can delete the project with everything in it at any time.</p>
-<p>Telemetry can hold personal data and secrets. <a href="${escaped(origin)}/privacy" target="_blank">What nami keeps and for how long</a></p>`;
+/** What a person learns before they create a project. How much one takes stands on the page after it and on /docs. */
+export function newcomerText({ limits }: Site): string {
+  return `<p class="hint">For your own programs. No account, no email address. What they send is deleted after ${limits.days} days.</p>`;
 }
 
-/** The only page that ever shows the two keys. `goOn` is the form that takes the person back to Claude. */
+/** The only page that ever shows the two keys. `goOn` is the form that takes the person back to Claude, or how to get there. */
 export function keysPage(site: Site, project: NewProject, goOn: string): Response {
-  const settings = `{
+  const claudeCode = `{
   "env": {
     "CLAUDE_CODE_ENABLE_TELEMETRY": "1",
     "OTEL_LOGS_EXPORTER": "otlp",
@@ -22,46 +19,49 @@ export function keysPage(site: Site, project: NewProject, goOn: string): Respons
     "OTEL_EXPORTER_OTLP_ENDPOINT": "${site.origin}",
     "OTEL_EXPORTER_OTLP_HEADERS": "x-otlp-api-key=${project.ingestKey}"
   }
-}`;
-  return html(200, "Your project is ready", `
-<p role="alert">Save both keys and the project’s ID now. nami keeps only fingerprints of the keys and cannot show this page again. A lost read key means a lost project.</p>
-<h2>The key that reads</h2>
-<p class="hint">You type it when you connect Claude, which can then read the project and nothing else. On nami’s own page the same key deletes the project, so keep it to yourself.</p>
-<p class="key">${escaped(project.readKey)}</p>
-<h2>The key that sends</h2>
-<p class="hint">Your programs send telemetry with it. It cannot read anything.</p>
-<p class="key">${escaped(project.ingestKey)}</p>
-<h2>The project’s ID</h2>
-<p class="hint">It opens nothing. Name it when you ask for help.</p>
-<p class="key">${escaped(project.id)}</p>
-<h2>Let Claude Code send</h2>
-<p class="hint">Claude Code is Claude’s tool for programmers. If you use it, add this to the file ~/.claude/settings.json and start it again:</p>
-<pre>${escaped(settings)}</pre>
-<p class="hint">What it sends holds your email address and account ID, but no prompts and no commands. To see in nami which commands ran and failed, add "OTEL_LOG_TOOL_DETAILS": "1"; nami then stores commands and file names too.</p>
-<h2>Let any other program send</h2>
-<p class="hint">For a program that uses OpenTelemetry, set these environment variables where it runs. Somebody else built it? Send them this block. It holds the key that sends, not the one that reads.</p>
-<pre>${escaped(`OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+}`, program = `OTEL_SERVICE_NAME=my-program
+OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
 OTEL_EXPORTER_OTLP_ENDPOINT=${site.origin}
-OTEL_EXPORTER_OTLP_HEADERS=x-otlp-api-key=${project.ingestKey}`)}</pre>
-${goOn}
-<p class="hint">${whenAProjectGoes(site.limits)} To delete it yourself, with everything in it, open ${escaped(site.origin)}/project and type the read key.</p>
+OTEL_EXPORTER_OTLP_HEADERS=x-otlp-api-key=${project.ingestKey}`;
+  return html(200, "Your project is ready", `
+<p class="lead">nami shows this page only once. It keeps no copy of your keys.</p>
+<div class="sheet"><section><h2>1. Save this key</h2>
+<p class="key">${escaped(project.readKey)}</p>
+<p class="hint">It opens your project and can delete it. Keep it to yourself. Without it the project is lost.</p></section></div>
+<div class="sheet"><section><h2>2. Let something send</h2>
+<p class="hint">The key in these settings only sends. It cannot read anything.</p></section>
+<details open><summary>Claude Code</summary><div>
+<p class="hint">Add this to <code>~/.claude/settings.json</code> and start Claude Code again:</p>
+<pre>${escaped(claudeCode)}</pre>
+<p class="hint">It sends what Claude Code did, how long it took and what it cost, with your email address and account ID. Not your prompts and not your commands.
+To see in nami which commands ran and failed, add <code>"OTEL_LOG_TOOL_DETAILS": "1"</code>; nami then stores commands and file names too.</p></div></details>
+<details><summary>Another program</summary><div>
+<p class="hint">If it uses OpenTelemetry, set these where it runs. Somebody else built it? Send them this block.</p>
+<pre>${escaped(program)}</pre>
+<p class="hint">Whoever built the program decided what it sends. That can be personal data, so ask before you let it send.</p></div></details></div>
+<div class="sheet">${goOn}<section><p class="hint">Then ask Claude: “Which programs have sent something to nami?”</p></section></div>
+<div class="sheet"><details><summary>Good to know</summary><div>
+<p class="hint">The project’s ID is <code>${escaped(project.id)}</code>. It opens nothing. Name it when you ask for help.</p>
+<p class="hint">A project takes up to ${number(site.limits.records)} records or ${number(site.limits.megabytes)} MB a month. A record is one log line or one step of a request. Above that nami refuses what is new until the next month, and its answers say so.</p>
+<p class="hint">${whenAProjectGoes(site.limits)}</p>
+<p class="hint">To delete it yourself, with everything in it, open ${escaped(site.origin)}/project and type the read key.</p></div></details></div>
 `);
 }
 
 /** The page for people who come without Claude: create a project, or delete one. */
 export function projectPage(site: Site, problem?: { status: number; text: string; wait?: number }): Response {
   return html(problem?.status ?? 200, "Your project", `
+<p class="lead">nami lets Claude read the telemetry of your programs. <a href="/docs">How it works</a></p>
 ${problem ? `<p role="alert">${escaped(problem.text)}</p>` : ""}
-<p>nami lets Claude read the telemetry of your programs. <a href="/">What it is and how to start</a>. Its address for Claude is <strong>${escaped(site.origin)}/mcp</strong></p>
-<h2>Create a project</h2>
-<form method="post" action="/project">${newcomerText(site)}<button name="answer" value="create">Create a project</button></form>
-<h2>Delete a project</h2>
-<form method="post" action="/project">
-<p>Everything in the project is deleted at once, nobody can bring it back, and Claude loses its access.</p>
+<div class="sheet"><form method="post" action="/project"><button class="go" name="answer" value="create">Create a project</button>
+${newcomerText(site)}</form>
+<details${problem?.status === 403 ? " open" : ""}><summary>Delete a project</summary><div><form method="post" action="/project">
+<p class="hint">Everything in it is deleted at once, nobody can bring it back, and Claude loses its access.</p>
 <label for="key">The project’s read key</label>
 <input id="key" name="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" required>
-<button name="answer" value="delete">Delete the project and everything in it</button></form>
-`, problem?.wait ? { "Retry-After": String(problem.wait) } : {});
+<button name="answer" value="delete">Delete the project and everything in it</button></form></div></details></div>
+`, problem?.wait ? { "Retry-After": String(problem.wait) } : {}, { home: true, footer: `
+<p>No cookies, no tracking, no ads. <a href="/privacy">What nami keeps</a></p>` });
 }
 
 export const deletedPage = (): Response => html(200, "The project is deleted", `

@@ -6,7 +6,8 @@ from, [section 9](#9-the-texts-for-the-connector-form) holds the texts to paste,
 waits for Alexander.
 
 - **The forms** (sections 1 to 5) were captured on 26 and 27 November 2026 from screenshots of the portal, in an account on
-  a paid plan. They have not been captured again since.
+  a paid plan. The connector form (section 3) was walked through again on 23 December 2026, empty and without submitting: the
+  same seven steps, fields and 20 errors. What reads differently since then has that date.
 - **The documentation** (sections 6 and 7) was read on 26 November 2026 and the pages that decide something again on
   22 December 2026; [the list](#pages-read) says which.
 - **nami's state** (section 8) is that of 22 December 2026, with nami's own sign-in, the changes to the tools, the hosted mode
@@ -63,7 +64,7 @@ Below the panel, **Your cases**: "Verified requests and appeals from your organi
 So two different things carry the word Verified:
 
 - **The organization's status** is requested, as above. It governs plugin bundles: whether a bundle may run code on the user's machine, the badge, custom icons and own-brand names. The plugin form's Source step adds: "Only Verified organizations can submit a plugin that includes a mod".
-- **The label on a connector's listing** cannot be requested. Every connector is scanned and listed as Community; Anthropic may then escalate a listing to a review in which a person tests each tool. (Documentation: "Connector verification".) A custom icon and images, URL patterns and default catalog placement come with this label, not with the organization's status.
+- **The label on a connector's listing** could not be requested in November. Since then the form says how, for a listing that is published: "To request a Verified review, email directory@anthropic.com." (23 December 2026). Every connector is scanned and listed as Community; Anthropic may then escalate a listing to a review in which a person tests each tool. (Documentation: "Connector verification".) A custom icon and images, URL patterns and default catalog placement come with this label, not with the organization's status.
 
 The Plugins page in the Claude app has the tabs All, Connectors and Skills, and a filter with the two values Verified and Community.
 
@@ -77,20 +78,22 @@ Steps: Source, Content, Listing, Test & launch, Data handling, Compliance, Revie
 
 | Field | Required | Portal's rule |
 | --- | --- | --- |
-| Server connection | yes | "Connect your MCP server as a custom connector so the URL and tool list can be verified at submission time." Button **Add custom connector** (dialog in section 5). "A connector you add here stays in Settings → Connectors until you remove it." |
+| Server connection | yes | "Connect your MCP server as a custom connector so the URL and tool list can be verified at submission time." Button **Add custom connector** (dialog in section 5). "A connector you add here stays in Plugins until you remove it." Below it, since 23 December 2026: "Or choose a connector you've already added", with the list; "Servers already in the directory aren't shown." |
 | Captured tool list | yes | Read from the connected server. |
 | URL configuration | default set | **Everyone uses the same URL** (default). **Multiple URLs**: "Users pick from a fixed list of URLs (e.g. regional endpoints)." **URL pattern**: "Users enter their own URL matching a regex (e.g. per-tenant subdomain)." **Per-customer URL**: "Each customer's URL differs by one part, like a subdomain or org id (e.g. Salesforce My Domain)." |
-| Authentication requirement | default set | **Always required** (default): "Users connect and sign in before any tools or resources are available." **Required when the server asks**: "Claude connects without credentials first, then prompts to sign in if the server requires it." **None**: "Anyone can use this server without signing in or providing credentials." |
+| Authentication requirement | default set | **Always required** (default): "Users connect and sign in before any tools or resources are available." **Required when the server asks**: "Claude connects without credentials first, then prompts to sign in if the server requires it." (Since 23 December 2026 also: "In every organization that has added this connector, Claude connects to your server for each member who can use the connector and hasn't disconnected it, even if they haven't selected Connect. Your server can get many more requests.") **None**: "Anyone can use this server without signing in or providing credentials." |
 | Method: OAuth sign-in | card, removable | OAuth client, one of: **Dynamic Client Registration** (default), "Clients register themselves with the server (RFC 7591)". **Client ID Metadata Document**, "The server accepts a published client metadata URL". **Anthropic-held client credentials**, "Anthropic stores one client ID used for every connection". **Installers bring their own OAuth client**, "Each organization supplies a client ID it registered with the server". |
 | OAuth: Additional request headers | optional | Add header. "Sent on every MCP request alongside the OAuth bearer token. Installers provide the values when they connect, unless you mark a header as held by Anthropic." |
 | Method: Static headers | card, added with "Add static headers" | Request headers. Each row: Header name (a dropdown), Required (checkbox, on by default), "Anthropic holds one shared value" (checkbox). "Declare the header names your server needs, such as an API key header. Each organization enters the values when they connect, unless you mark a header as held by Anthropic." |
 | Default method | default set | No preference (default), OAuth sign-in, Static headers. "The method Claude offers first when a user connects." |
+| Auto-connect (seen on 23 December 2026) | nothing to enter | "You can declare support once your listing is published and Verified. To request a Verified review, email directory@anthropic.com." |
+| Setup guide for admins (seen on 23 December 2026) | no | "Linked from the admin setup flow." |
 
 "What you set here is applied to connections exactly as entered." A header row added and left without a name is an error; delete empty rows.
 
 ### Step 2: Content
 
-Not captured. Documentation: the server's tools, prompts and resources are read from the connected server and grouped by whether their annotations say read-only or write; tools without a title or annotation are flagged and have to be fixed on the server.
+Without a connected server it says "Review the tools we found and their annotations. Fix anything flagged on your server, then reconnect." and "Select a server in the Connection step first." (23 December 2026); with one it has not been captured. Documentation: the server's tools, prompts and resources are read from the connected server and grouped by whether their annotations say read-only or write; tools without a title or annotation are flagged and have to be fixed on the server.
 
 ### Step 3: Listing
 
@@ -99,7 +102,7 @@ Not captured. Documentation: the server's tools, prompts and resources are read 
 | Field | Required | Portal's rule |
 | --- | --- | --- |
 | Name | yes | Documentation: up to 100 characters. |
-| Slug | yes, although labelled "(optional)" | "Permanent after submission. Lowercase letters, numbers, and hyphens." |
+| Slug | yes, although labelled "(optional)" | "Locked while in review and once approved. Lowercase letters, numbers, and hyphens." (23 December 2026; in November it said "Permanent after submission".) |
 | One-liner | yes | 200 characters. "A short tagline for your MCP server" |
 | Description | yes | 2000 characters. "Describe what your MCP server does and its key features…" |
 | Categories | yes | At least one. "Categories are used to filter MCP servers in the directory. Select up to 5." The list: Productivity, Communication, Data & Analytics, Development tools, Financial Services, Consumer Health, Health & Life Sciences, Media & Entertainment, Commerce & Shopping, Legal, Sales and marketing, Creative, Nonprofit, Education, Travel, Other. |
@@ -451,7 +454,7 @@ State of 22 December 2026; what changed later has its date.
 | Way to run nami | Form | Works in | Who pays for the server | What it needs that nami lacks |
 | --- | --- | --- | --- | --- |
 | One hosted address for everyone | MCP connector, "Everyone uses the same URL" | chat, Cowork, Claude Code | Alexander | the deploy. Since 23 December 2026 it is prepared for Fly.io ([deploy-fly.md](deploy-fly.md)). The sign-in, the mode for strangers, the pages and the sample project exist ([specs/hosted.md](specs/hosted.md)). No Verified of either kind; it lists as Community. |
-| Each user's own copy at their own address | MCP connector, URL pattern or Per-customer URL | chat, Cowork, Claude Code | each user | the Verified label on the listing, which Anthropic sets and nobody can request. The organization's status does not count for it (section 2). |
+| Each user's own copy at their own address | MCP connector, URL pattern or Per-customer URL | chat, Cowork, Claude Code | each user | the Verified label on the listing, which Anthropic sets; since December 2026 one can ask for that review by email once the listing is published. The organization's status does not count for it (section 2). |
 | Local server inside a bundle | Plugin bundle | Claude Code, and Cowork on the user's computer; chat ignores it | nobody | a Verified organization, because the bundle runs code on the user's machine (section 2): the request is open since 14 December 2026. After that: the native engine and the DuckDB library beside it are compiled binaries, which are held for a reviewer, and are expected to exceed the 5 MiB file limit (not measured); a pinned launcher would have to fetch them, and every version then waits for a reviewer. |
 | Skills and commands only, no server in the bundle | Plugin bundle | chat, Cowork and Claude Code for the skills; the tools only where a user has connected their own nami | each user, for their own copy | by the panel's wording no Verified organization, since nothing in the bundle runs on the user's machine. Not confirmed until the portal validates such a folder (open question 2). No plugin folder exists in the repository; the skill does (`skills/nami-debug`), and the server serves it by itself. |
 | Skills pointing at the hosted address | Plugin bundle, paired with the connector | chat, Cowork, Claude Code | nobody beyond the hosted address | the connector first. |
@@ -470,7 +473,7 @@ If a plugin bundle is submitted from nami's repository: the plugin path names it
 | Categories | Development tools; Data & Analytics (section 9). | Alexander approves |
 | Author, Company name, Company website | Alexander Nachtmann, `https://otel.cc`, as in the request for Verified (decided 22 December 2026). There is no company. | fact |
 | Icon | Ready: `nami-mcp` serves nami's icon as `/favicon.ico` (16, 32 and 48 pixels) and `/favicon.svg`, and its pages name both. Leave the field empty. What the portal shows is seen only once the address exists. | agents |
-| Documentation | Written: `/` of the hosted copy says what nami is, how to start, its limits, and what an administrator asks. | agents |
+| Documentation | Written: `/docs` of the hosted copy says what nami is, how to start, its limits, and what an administrator asks. | agents |
 | Support | Written: `/support` leads to the GitHub issues and shows the contact. The address is the setting `NAMI_HOSTED_CONTACT`; nami does not start in hosted mode while it is no email address, so the placeholder CONTACT_EMAIL cannot go live. | Alexander gives the address |
 | Privacy policy | Drafted: `/privacy`, from the list in [specs/hosted.md](specs/hosted.md#what-nami-keeps-about-a-person). "Missing or incomplete privacy policies result in immediate rejection" (Submit a connector, said there of local connectors). | agents draft, Alexander stands behind it |
 | Use cases | Written and tried: three, each with a prompt that the sample project answers (section 9). | agents |
@@ -541,16 +544,16 @@ breaks included; only the one-liner and the description have a limit there (sect
 | Categories | Development tools; Data & Analytics |
 | Author name, Author URL | Alexander Nachtmann, `https://otel.cc` |
 | Icon | leave empty: the favicon of the server's address is nami's icon |
-| Documentation | `https://nami.otel.cc/` |
+| Documentation | `https://nami.otel.cc/docs` |
 | Support | `https://nami.otel.cc/support` (it leads to the GitHub issues and to CONTACT_EMAIL) |
 | Privacy policy | `https://nami.otel.cc/privacy` |
 | Read/write capabilities | Read only |
 | Company name, Company website | Alexander Nachtmann, `https://otel.cc` |
 
-**One-liner** (154 of 200 characters)
+**One-liner** (140 of 200 characters)
 
 ```text
-Ask Claude what your programs and your Claude Code sessions did: errors, slow requests, changes, cost. Answers come from the OpenTelemetry data they sent.
+nami is your app’s diary. Claude can read it: what your app did, how long it took and what went wrong, from the OpenTelemetry data it sends.
 ```
 
 **Description** (1,616 of 2,000 characters)
