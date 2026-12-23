@@ -51,7 +51,7 @@ internal sealed record TracesSlowestQuery(WindowSpec Window, string? Operation, 
 ///     among all hits) on, at most <paramref name="Capacity" /> of them, and the number of all hits. A hit holds
 ///     <paramref name="Query" />, when there is one, in its body or in its exception.
 /// </summary>
-/// <param name="MinSeverityNumber">The lowest OTLP severity number of a hit, or null for every record.</param>
+/// <param name="MinSeverityNumber">The lowest OTLP severity number of a hit, or null for every record. A record without a number has that of its text.</param>
 /// <param name="WithStackTraces">Whether the hits bring the stack traces of their exceptions.</param>
 internal sealed record LogsSearchQuery(WindowSpec Window, string? Query, byte? MinSeverityNumber, bool WithStackTraces,
     int Offset, int Capacity);
@@ -93,6 +93,7 @@ internal sealed record SignalActivity(
 ///     The attributes an error is told by, in their stored form; all of them where SQL left the filters to the engine.
 /// </param>
 /// <param name="Logger">The scope of the record: its logger, in the SDKs of most languages.</param>
+/// <param name="SeverityNumber">The number that was sent, or the one its severity text stands for; 0 where neither says anything.</param>
 internal sealed record ErrorLogCandidate(
     string? TraceId,
     string? SpanId,
@@ -132,6 +133,7 @@ internal sealed record SlowTraceCandidate(
     bool RootMissing,
     long RootCount = 0);
 
+/// <param name="ExceptionJson">The attributes an error is told by, in their stored form; null when the record carries no exception.</param>
 internal sealed record LogSearchCandidate(
     string LogId,
     string? TraceId,
@@ -143,11 +145,13 @@ internal sealed record LogSearchCandidate(
     string? SeverityText,
     string? Body,
     string? ServiceName,
-    string? ExceptionTypeJson,
-    string? ExceptionMessageJson,
+    string? ExceptionJson,
     string? ExceptionStackTraceJson);
 
-/// <param name="ErrorRecords">Per service and signal, the records of the window that tell of an error; none where the pair is absent.</param>
+/// <param name="ErrorRecords">
+///     Per service and signal, how many records of the window tell of an error. A pair without a record in the window is absent: a signal is
+///     active by the time its records arrived, and what arrived late says nothing about the window.
+/// </param>
 internal sealed record SourcesStatusQueryResult(
     SnapshotHandle Snapshot,
     string[] Services,

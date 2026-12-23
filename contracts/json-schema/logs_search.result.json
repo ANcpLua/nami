@@ -145,14 +145,15 @@
             "description": "RFC 3339 timestamp preserved exactly as text, including fractional precision and offset. Leap seconds are not supported. Execution windows additionally require an instant representable by the telemetry store."
           },
           "severity": {
-            "type": "string"
+            "type": "string",
+            "description": "The severity text as the program sent it, or, without one, the name of the severity number; UNSPECIFIED when it sent neither."
           },
           "body": {
             "type": "string"
           },
           "exception_type": {
             "type": "string",
-            "description": "The class of the exception this record carries, as the program sent it. Absent when it carries none."
+            "description": "The class of the exception this record carries, as the program sent it; without one, its error.type, or the word exception. Groups of errors are named by it. Absent when the record carries no exception."
           },
           "exception_message": {
             "type": "string",

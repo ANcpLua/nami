@@ -56,7 +56,7 @@ internal static class SourcesStatusTool
             var signals = new List<SignalStatus>(3);
             foreach (var signal in new[] { "traces", "metrics", "logs" })
                 signals.Add(BuildSignalStatus(signal, lastSeenFor(service, signal), window,
-                    signal == "metrics" ? null : errorRecords.GetValueOrDefault((service, signal))));
+                    errorRecords.TryGetValue((service, signal), out var errors) ? errors : null));
 
             rows.Add(ToolValues.Json(new SourceStatus { Service = service, Signals = signals }));
         }
@@ -147,16 +147,16 @@ internal static class LogsSearchTool
     internal static byte? MinSeverityNumber(JsonElement input) =>
         ToolDispatcher.Text(input, "min_severity") is { } name ? ToolValues.SeverityNumber(name) : null;
 
+    /// <param name="exceptionJson">The attributes the exception of the record is told by; null when it carries none.</param>
     internal static JsonObject BuildLogHit(ulong timestamp, string? severityText, byte severityNumber, string body,
-        string? exceptionType, string? exceptionMessage, string? exceptionStackTrace, string? serviceName, string? traceId,
-        string? spanId) =>
+        string? exceptionJson, string? exceptionStackTrace, string? serviceName, string? traceId, string? spanId) =>
         ToolValues.Json(new LogHit
         {
             Timestamp = ToolDispatcher.Timestamp(timestamp),
-            Severity = severityText ?? ToolValues.Severity(severityNumber),
+            Severity = NullIfEmpty(severityText) ?? ToolValues.Severity(severityNumber),
             Body = body,
-            ExceptionType = NullIfEmpty(exceptionType),
-            ExceptionMessage = NullIfEmpty(exceptionMessage),
+            ExceptionType = exceptionJson is null ? null : RecordedErrors.NameOfException(exceptionJson),
+            ExceptionMessage = RecordedErrors.Attribute(exceptionJson, "exception.message"),
             ExceptionStacktrace = NullIfEmpty(exceptionStackTrace),
             Service = serviceName ?? "unknown",
             TraceId = traceId,
@@ -185,8 +185,7 @@ internal static class LogsSearchTool
                 l.SeverityText,
                 l.SeverityNumber,
                 ToolValues.Body(l.Body),
-                ToolValues.StoredText(l.ExceptionTypeJson),
-                ToolValues.StoredText(l.ExceptionMessageJson),
+                l.ExceptionJson,
                 ToolValues.StoredText(l.ExceptionStackTraceJson),
                 l.ServiceName,
                 l.TraceId,

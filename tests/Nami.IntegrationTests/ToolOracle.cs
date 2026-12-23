@@ -237,17 +237,27 @@ internal static class ToolOracle
             ErrorRecords(snapshot, window), window, evidenceCount);
     }
 
-    /// <summary>The records of the window that tell of an error, by service and signal.</summary>
+    /// <summary>How bad a log record is: by its number, or, where the sender gave none, by the name its text holds.</summary>
+    private static byte Severity(LogStorageRow log) => log.SeverityNumber > 0 ? log.SeverityNumber : (byte)(log.SeverityText?.ToUpperInvariant() switch
+    {
+        "TRACE" or "FINEST" => 1,
+        "DEBUG" or "VERBOSE" or "FINER" or "FINE" or "CONFIG" => 5,
+        "INFO" or "INFORMATION" or "INFORMATIONAL" or "NOTICE" => 9,
+        "WARN" or "WARNING" => 13,
+        "ERROR" or "ERR" or "SEVERE" or "DPANIC" or "PANIC" or "ALERT" => 17,
+        "FATAL" or "CRITICAL" or "CRIT" or "EMERGENCY" or "EMERG" => 21,
+        _ => 0
+    });
+
+    /// <summary>How many records of the window tell of an error, by service and signal; nothing for a pair without a record in it.</summary>
     private static Dictionary<(string Service, string Signal), long> ErrorRecords(StorageSnapshot snapshot, ToolWindow window)
     {
-        return LogsOf(snapshot, window).Where(static log => log.SeverityNumber >= 17 ||
-                log.SeverityNumber is 0 or > 8 && RecordedErrors.CarriesException(log.EventName, log.AttributesJson))
-            .Select(static log => (log.ServiceName ?? "unknown", "logs"))
-            .Concat(SpansOf(snapshot, window).Where(span => span.StatusCode == 2 ||
-                    (SpanChildStorage.DeserializeEvents(span.EventsJson) ?? []).Any(e => e.Name == "exception" &&
-                        window.Contains(e.TimeUnixNano == 0 ? span.StartTimeUnixNano : e.TimeUnixNano, "traces")))
-                .Select(static span => (span.ServiceName ?? "unknown", "traces")))
-            .CountBy(static record => record).ToDictionary(static record => record.Key, static record => (long)record.Value);
+        return LogsOf(snapshot, window).Select(static log => (Of: (log.ServiceName ?? "unknown", "logs"), IsError: Severity(log) >= 17 ||
+                Severity(log) is 0 or > 8 && RecordedErrors.CarriesException(log.EventName, log.AttributesJson)))
+            .Concat(SpansOf(snapshot, window).Select(span => (Of: (span.ServiceName ?? "unknown", "traces"), IsError: span.StatusCode == 2 ||
+                (SpanChildStorage.DeserializeEvents(span.EventsJson) ?? []).Any(e => e.Name == "exception" &&
+                    window.Contains(e.TimeUnixNano == 0 ? span.StartTimeUnixNano : e.TimeUnixNano, "traces")))))
+            .GroupBy(static record => record.Of).ToDictionary(static records => records.Key, static records => records.LongCount(static record => record.IsError));
     }
 
     private static IEnumerable<LogStorageRow> LogsOf(StorageSnapshot snapshot, ToolWindow window) => snapshot.Logs.Where(log =>
@@ -271,7 +281,7 @@ internal static class ToolOracle
         foreach (var log in logsOfTheWindow)
         {
             var span = log.TraceId is not null && log.SpanId is not null ? spans.GetValueOrDefault((log.TraceId, log.SpanId)) : null;
-            errors.AddLog(log.ServiceName, log.TraceId, log.SpanId, span?.Name, log.ScopeName, log.SeverityNumber,
+            errors.AddLog(log.ServiceName, log.TraceId, log.SpanId, span?.Name, log.ScopeName, Severity(log),
                 EffectiveTime(log) ?? log.ReceivedTimeUnixNano ?? 0, log.EventName, log.AttributesJson);
         }
 
@@ -280,7 +290,7 @@ internal static class ToolOracle
                 span.StatusCode, span.EventsJson, span.AttributesJson);
 
         return errors.Rows(logsOfTheWindow.Length + spansOfTheWindow.Length, logsOfTheWindow.Count(static log =>
-            log.SeverityNumber >= 17 && !RecordedErrors.CarriesException(log.EventName, log.AttributesJson)));
+            Severity(log) >= 17 && !RecordedErrors.CarriesException(log.EventName, log.AttributesJson)));
     }
 
     private static ToolRows TracesSlowest(StorageSnapshot snapshot, ToolWindow window, string? operation, int limit,
@@ -324,23 +334,26 @@ internal static class ToolOracle
     {
         string[] exception = ["exception.type", "exception.message", "exception.stacktrace"];
         var logs = snapshot.Logs.Where(l =>
-                window.Matches(l.ServiceName) && l.SeverityNumber >= minSeverity &&
+                window.Matches(l.ServiceName) && Severity(l) >= minSeverity &&
                 window.Contains(EffectiveTime(l) ?? l.ReceivedTimeUnixNano ?? 0, "logs") &&
                 window.MatchesAttributes(l.AttributesJson, l.ResourceJson, l.SessionId))
-            .Select(static l => (Row: l, Body: ToolValues.Body(l.Body)))
+            .Select(static l => (Row: l, Body: ToolValues.Body(l.Body),
+                ExceptionJson: RecordedErrors.CarriesException(l.EventName, l.AttributesJson) ? l.AttributesJson ?? "{}" : null))
             .Where(l => query is null || l.Body.Contains(query, StringComparison.Ordinal) || exception.Any(key =>
-                StoredAttributeJson.Attribute(l.Row.AttributesJson, key) is AttributeValue.StringValue text &&
-                text.Value.Contains(query, StringComparison.Ordinal)))
+                    StoredAttributeJson.Attribute(l.Row.AttributesJson, key) is AttributeValue.StringValue text &&
+                    text.Value.Contains(query, StringComparison.Ordinal)) ||
+                // An exception that was sent without a class is found by the name its group has.
+                l.ExceptionJson is not null && RecordedErrors.Attribute(l.ExceptionJson, exception[0]) is null &&
+                RecordedErrors.NameOfException(l.ExceptionJson).Contains(query, StringComparison.Ordinal))
             .OrderByDescending(static l => EffectiveTime(l.Row))
             .ThenBy(static l => l.Row.LogId, StringComparer.Ordinal)
             .Select(l => LogsSearchTool.BuildLogHit(EffectiveTime(l.Row) ?? l.Row.ReceivedTimeUnixNano ?? 0,
-                l.Row.SeverityText, l.Row.SeverityNumber, l.Body, Exception(l.Row, 0), Exception(l.Row, 1),
-                withStackTraces ? Exception(l.Row, 2) : null, l.Row.ServiceName, l.Row.TraceId, l.Row.SpanId))
+                l.Row.SeverityText, l.Row.SeverityNumber, l.Body, l.ExceptionJson,
+                withStackTraces ? ToolValues.Text(StoredAttributeJson.Attribute(l.Row.AttributesJson, exception[2])) : null,
+                l.Row.ServiceName, l.Row.TraceId, l.Row.SpanId))
             .ToArray();
         return new ToolRows("records", logs, snapshot.Logs.Count, ["logs"],
             ContractFields.For<ProjectedLogHit>());
-
-        string? Exception(LogStorageRow row, int part) => ToolValues.Text(StoredAttributeJson.Attribute(row.AttributesJson, exception[part]));
     }
 
     private static ToolRows TracesGet(StorageSnapshot snapshot, ToolWindow window, string traceId)
