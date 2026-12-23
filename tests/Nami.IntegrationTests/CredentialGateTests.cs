@@ -348,11 +348,11 @@ public sealed partial class CredentialGateTests(TestContext context)
             var name = table + "." + column;
             // A column without a row still counts as a column the gate must know.
             cells.Add((name, ""));
+            var from = CredentialShapeTests.Quote(table);
+            var value = CredentialShapeTests.Quote(column);
             using var read = connection.CreateCommand();
             // CA2100: the names are this store's own tables and columns, read from its catalog above.
-            read.CommandText = blob
-                ? $"SELECT \"{column}\" FROM \"{table}\" WHERE \"{column}\" IS NOT NULL"
-                : $"SELECT CAST(\"{column}\" AS VARCHAR) FROM \"{table}\" WHERE \"{column}\" IS NOT NULL";
+            read.CommandText = $"SELECT {(blob ? value : $"CAST({value} AS VARCHAR)")} FROM {from} WHERE {value} IS NOT NULL";
             using var reader = read.ExecuteReader();
             while (reader.Read())
             {

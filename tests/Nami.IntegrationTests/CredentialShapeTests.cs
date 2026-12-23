@@ -332,7 +332,7 @@ public sealed partial class CredentialShapeTests(TestContext context)
     private static partial Regex Planted();
 
     // A DuckDB identifier as SQL text: wrapped in double quotes, a double quote inside doubled.
-    private static string Quote(string name) => "\"" + name.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
+    internal static string Quote(string name) => "\"" + name.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
 
     private static JsonObject A(string key, JsonObject value) => new() { ["key"] = key, ["value"] = value };
     private static JsonObject Sv(string text) => new() { ["stringValue"] = text };

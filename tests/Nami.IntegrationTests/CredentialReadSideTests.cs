@@ -302,10 +302,11 @@ public sealed class CredentialReadSideTests(TestContext context)
 
         foreach (var (table, column) in columns)
         {
+            var name = CredentialShapeTests.Quote(column);
             using var update = connection.CreateCommand();
             // CA2100: the names are this store's own tables and columns, read from its catalog above.
-            update.CommandText = $"UPDATE \"{table}\" SET \"{column}\" = replace(CAST(\"{column}\" AS VARCHAR), $1, $2) " +
-                                 $"WHERE contains(CAST(\"{column}\" AS VARCHAR), $1)";
+            update.CommandText = $"UPDATE {CredentialShapeTests.Quote(table)} SET {name} = replace(CAST({name} AS VARCHAR), $1, $2) " +
+                                 $"WHERE contains(CAST({name} AS VARCHAR), $1)";
             update.Parameters.Add(new DuckDBParameter { Value = Placeholder });
             update.Parameters.Add(new DuckDBParameter { Value = planted });
             update.ExecuteNonQuery();
