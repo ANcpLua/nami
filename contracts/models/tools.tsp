@@ -27,7 +27,7 @@ model ActiveSignalStatus {
   kind: "active";
   @encodedName("application/json", "last_seen") lastSeen: Timestamp;
 
-  @doc("How many records of the window tell of an error: spans with status error or an exception event; log records at ERROR or FATAL, or with an exception unless at DEBUG or TRACE. One error can stand in several records and in both signals. Given in the list of services, for traces and logs; absent there when nothing that arrived is stamped inside the window, which says nothing about errors.")
+  @doc("How many records of the window tell of an error: spans with status error or an exception event; log records at ERROR or FATAL, or with an exception unless at DEBUG or TRACE. One error can stand in several records and in both signals. Given in the list of services, for traces and logs; absent there when nothing that arrived touches the window by its own time, which says nothing about errors.")
   @encodedName("application/json", "error_records")
   errorRecords?: Count;
 }
@@ -353,7 +353,7 @@ model ServiceCoverage {
   @doc("Distinct observed instrumentation scopes ordered by signal (traces, metrics, logs), record_count descending, then scope_name, scope_version, and scope_schema_url ascending (nulls last).")
   scopes: ObservedScope[];
 
-  @doc("What the service's own build reported about nami's coverage (NAMI001 to NAMI005 of Nami.Instrumentation), as carried by the service's latest resource before the snapshot; omitted when that resource carries no build report, and coverage_limits then holds build_diagnostics_unavailable. Where the report leaves projects out, coverage_limits holds build_projects_unchecked.")
+  @doc("What the service's own build reported about nami's coverage (diagnostics of Nami.Instrumentation, for the application itself NAMI001, NAMI002 and NAMI005), as carried by the service's latest resource before the snapshot; omitted when that resource carries no build report, and coverage_limits then holds build_diagnostics_unavailable. Where the report leaves projects out, coverage_limits holds build_projects_unchecked.")
   @encodedName("application/json", "build_diagnostics")
   buildDiagnostics?: BuildDiagnostics;
 
