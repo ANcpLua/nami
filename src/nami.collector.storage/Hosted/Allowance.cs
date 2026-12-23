@@ -11,8 +11,9 @@ internal readonly record struct Allowance(double Most, double AnHour, double Lef
 
     internal Allowance Take(double used, Moment now) => this with { Left = LeftAt(now) - used, At = now.Running };
 
-    /// <summary>The whole seconds until something is left again; 0 when something is.</summary>
-    internal int SecondsToWait(Moment now) => LeftAt(now) is var left and <= 0 ? (int)Math.Ceiling(-left / AnHour * 3600) + 1 : 0;
+    /// <summary>The whole seconds until more than this share of the most is left again; 0 when it is.</summary>
+    internal int SecondsToWait(Moment now, double kept = 0) =>
+        LeftAt(now) - Most * kept is var left and <= 0 ? (int)Math.Ceiling(-left / AnHour * 3600) + 1 : 0;
 
     private double LeftAt(Moment now) => Math.Min(Most, Left + (now.Running - At).TotalHours * AnHour);
 }

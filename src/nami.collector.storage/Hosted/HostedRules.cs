@@ -9,6 +9,8 @@ internal static class HostedRules
 {
     private const ulong Day = 24UL * 3600 * 1_000_000_000;
 
+    private const string Computed = "This nami has used the computing time it has for now.";
+
     internal static readonly Refusal Deleted = new("This project was deleted.", null);
     private static readonly Refusal s_full = new("This nami is full and takes no telemetry until older records expire.", null);
 
@@ -117,15 +119,37 @@ internal static class HostedRules
     internal static ProjectCount Forgotten(ProjectCount project, ulong beforeUnixNano) =>
         project with { Gaps = project.Gaps.RemoveAll(gap => gap.UntilUnixNano is not 0 && gap.UntilUnixNano < beforeUnixNano) };
 
-    /// <summary>What stands in the way of a tool call of this project.</summary>
-    internal static Refusal? Call(CopyCount copy, ProjectCount project, Moment now)
+    /// <summary>
+    ///     What stands in the way of a tool call of this project, and the project after it. Once an allowance is used up the project's
+    ///     questions rest for a while (<see cref="HostedLimits.Rest" />), and each call until then is refused with the same end. Only calls that
+    ///     were let in before move it: they take what they cost when they are over.
+    /// </summary>
+    internal static (ProjectCount Project, Refusal? Refusal) Call(CopyCount copy, ProjectCount project, Moment now)
     {
-        if (Busy(copy, now) is { } busy) return busy;
-        if (copy.Answers.SecondsToWait(now) is var full and > 0)
-            return After("This nami has answered as much as it does in a day.", full);
-        return project.Calls.SecondsToWait(now) is var wait and > 0
-            ? After("This project has asked as much as nami answers for one project in this time.", wait)
-            : null;
+        if ((UsedUp(copy, project, now) ?? (project.Rest is { } last && last.Until > now.Running ? last : null)) is not { } rest) return (project, null);
+        // Never in seconds: a model takes those for no wait and calls again at once. Without a wait to retry after, for the same reason.
+        var wait = Math.Max(120, (int)Math.Ceiling((rest.Until - now.Running).TotalSeconds));
+        return (project with { Rest = rest },
+            new Refusal(rest.Why + " nami answers this project again in " + Time(wait) + " and refuses every call until then.", null));
+    }
+
+    /// <summary>
+    ///     The rest that begins when what a call needs is used up: of several, what takes longest to come back. For the sample it is used
+    ///     up sooner, because a share is kept for the projects.
+    /// </summary>
+    private static Rest? UsedUp(CopyCount copy, ProjectCount project, Moment now)
+    {
+        var kept = project.IsSample ? HostedLimits.KeptFromTheSample : 0;
+        (string Why, int Wait)[] needed =
+        [
+            (Computed, copy.Processor.SecondsToWait(now, kept)),
+            ("This nami has answered as much as it does in a day.", copy.Answers.SecondsToWait(now, kept)),
+            ("This project has asked as much as nami answers for one project in this time.", project.IsSample ? 0 : project.Calls.SecondsToWait(now))
+        ];
+        var (why, wait) = needed.MaxBy(static need => need.Wait);
+        if (wait is 0) return null;
+        return new Rest(project.IsSample ? "Everybody who tries nami shares the sample project, and nami has answered as much for it as it can for now." : why,
+            now.Running + TimeSpan.FromSeconds(wait) + HostedLimits.Rest);
     }
 
     /// <summary>The megabytes an answer sends: the host sends each twice, as text and as structured content.</summary>
@@ -206,17 +230,17 @@ internal static class HostedRules
             null);
     }
 
-    private static Refusal? Busy(CopyCount copy, Moment now) => copy.Processor.SecondsToWait(now) is var wait and > 0
-        ? After("This nami has used the computing time it has for now.", wait)
-        : null;
+    private static Refusal? Busy(CopyCount copy, Moment now) => copy.Processor.SecondsToWait(now) is var wait and > 0 ? After(Computed, wait) : null;
 
-    private static Refusal After(string message, int seconds) => new(message + " Try again in " + seconds switch
+    private static Refusal After(string message, int seconds) => new(message + " Try again in " + Time(seconds) + ".", seconds) { Limit = message };
+
+    /// <summary>So many seconds in words, rounded up: whoever waits as long as it says has waited long enough.</summary>
+    private static string Time(int seconds) => seconds switch
     {
-        < 120 => Text($"{seconds} seconds."),
-        < 7200 => Text($"{(seconds + 59) / 60} minutes."),
-        _ => Text($"{(seconds + 3599) / 3600} hours.")
-    }, seconds)
-    { Limit = message };
+        < 120 => Text($"{seconds} seconds"),
+        < 7200 => Text($"{(seconds + 59) / 60} minutes"),
+        _ => Text($"{(seconds + 3599) / 3600} hours")
+    };
 
     private static string Text(FormattableString text) => FormattableString.Invariant(text);
 }

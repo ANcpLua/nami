@@ -47,9 +47,9 @@ export class Projects {
     return asked;
   }
 
-  /** Makes a project. Its keys say what they are for, so that a person can tell them apart, and carry 256 random bits. */
-  async create(readKey = `nami_read_${randomBytes(32).toString("base64url")}`, ingestKey = `nami_send_${randomBytes(32).toString("base64url")}`): Promise<NewProject> {
-    const project = await this.ask({ method: "create_project", readKeyHash: keyHash(readKey), ingestKeyHash: keyHash(ingestKey) });
+  /** Makes a project, somebody's own or the sample. Its keys say what they are for, so that a person can tell them apart, and carry 256 random bits. */
+  async create(readKey = `nami_read_${randomBytes(32).toString("base64url")}`, ingestKey = `nami_send_${randomBytes(32).toString("base64url")}`, sample = false): Promise<NewProject> {
+    const project = await this.ask({ method: "create_project", readKeyHash: keyHash(readKey), ingestKeyHash: keyHash(ingestKey), sample });
     return { id: project!.projectId, readKey, ingestKey };
   }
 

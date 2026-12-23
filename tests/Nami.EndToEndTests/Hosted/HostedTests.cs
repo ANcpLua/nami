@@ -35,7 +35,9 @@ public sealed partial class HostedTests(TestContext context)
         var environment = new Dictionary<string, string?>
         {
             ["NAMI_OTLP_AUTH_MODE"] = "ApiKey", ["NAMI_SIGN_IN"] = "on", ["NAMI_HOSTED"] = "on", ["NAMI_PUBLIC_URL"] = Public,
-            ["NAMI_HOSTED_OPERATOR"] = Operator, ["NAMI_HOSTED_CONTACT"] = Contact
+            ["NAMI_HOSTED_OPERATOR"] = Operator, ["NAMI_HOSTED_CONTACT"] = Contact,
+            // On Linux the kernel counts the processor time, on a machine that is no container that of everything on it, these tests included.
+            ["NAMI_HOSTED_CPU_PERCENT"] = "6400"
         };
         foreach (var (name, value) in settings) environment[name] = value;
         var host = await McpHarness.StartAsync(TestData.HostBinary, false, Directory, context.CancellationToken, OperatorKeys, OperatorRead, environment);
@@ -206,9 +208,32 @@ public sealed partial class HostedTests(TestContext context)
             versions = (await ToolAsync(steps, access, null, "changes_recent", """{"since":"-1h"}""")).GetProperty("changes").GetRawText();
             Assert.Contains("service.version", versions);
 
+            // Claude reads that it is the sample when it connects, over the old protocol and the new one, whose answer a cache keeps for nobody else.
+            Assert.Contains("\"instructions\":\"Made-up data: nami's sample project", (await steps.McpAsync(access, Connect)).Body);
+            var discovered = (await DiscoverAsync(steps, access, null)).GetProperty("result");
+            Assert.StartsWith("Made-up data: nami's sample project", discovered.GetProperty("instructions").GetString()!);
+            Assert.AreEqual("private 0", discovered.GetProperty("cacheScope").GetString() + " " + discovered.GetProperty("ttlMs").GetInt32());
+
+            // Every answer says first that it is the sample: from every tool, without a name of the shop among the fields, with nothing in it, and
+            // as a refusal of the engine's or the host's own.
+            var trace = (await ToolAsync(steps, access, null, "traces_slowest", """{"since":"-24h","limit":1}""")).GetProperty("traces")[0].GetProperty("trace_id").GetString();
+            foreach (var (tool, arguments) in ((string, string)[])[
+                         ("sources_status", "{}"), ("errors_recent", """{"since":"-24h","fields":["count"]}"""), ("traces_slowest", """{"since":"-24h","fields":["duration_ms"]}"""),
+                         ("traces_get", $$"""{"trace_id":"{{trace}}","fields":["span_count"]}"""), ("logs_search", """{"query":"nobody wrote this"}"""), ("changes_recent", """{"fields":["to"]}"""),
+                         ("conventions_check", """{"names":["http.method"]}"""), ("instrumentation_status", """{"service":"sample-shop-web","fields":["scope_count"]}"""),
+                         ("sessions_search", """{"since":"-30s"}"""), ("sessions_get", $$"""{"session_id":"{{sessions.GetProperty("sessions")[0].GetProperty("session_id").GetString()}}","fields":["duration_ms"]}"""),
+                         ("errors_recent", """{"service":"my-shop"}"""), ("errors_recent", """{"sinse":"-24h"}""")])
+                Assert.StartsWith("Made-up data: nami's sample project", First(await ToolAsync(steps, access, null, tool, arguments), "sample"), $"{tool} {arguments}");
+
             // It is a project apart, and one caller opens it so often a day.
             var own = await CreateAsync(steps);
-            Assert.DoesNotContain("shop-", (await ToolAsync(steps, null, own.Read, "sources_status")).GetRawText());
+            var ownAnswer = await ToolAsync(steps, null, own.Read, "sources_status");
+            Assert.DoesNotContain("shop-", ownAnswer.GetRawText());
+            Assert.IsFalse(ownAnswer.TryGetProperty("sample", out var _));
+            Assert.Contains("\"instructions\":\"nami answers questions", (await steps.McpAsync(null, Connect, own.Read)).Body);
+            discovered = (await DiscoverAsync(steps, null, own.Read)).GetProperty("result");
+            Assert.StartsWith("nami answers questions", discovered.GetProperty("instructions").GetString()!);
+            Assert.AreEqual("private", discovered.GetProperty("cacheScope").GetString(), "Whoever goes on to the sample gets its own.");
             for (var looks = 0; looks < 30; looks++)
                 Assert.IsNotNull((await steps.DecideAsync(page.SealedRequest, "", "sample", headers: ("X-Forwarded-For", "203.0.113.7"))).Redirected["code"]);
             Assert.AreEqual(HttpStatusCode.TooManyRequests, (await steps.DecideAsync(page.SealedRequest, "", "sample", headers: ("X-Forwarded-For", "203.0.113.7"))).Status);
@@ -220,6 +245,31 @@ public sealed partial class HostedTests(TestContext context)
         await SamplePageAsync(more, client);
         Assert.AreEqual(HttpStatusCode.OK, (await more.McpAsync(access)).Status, "The same project, so the same sign-in.");
         Assert.AreEqual(HttpStatusCode.OK, (await more.RefreshAsync(client, refresh)).Status);
+    }
+
+    /// <summary>How a client of the revision 2025-11-25 connects.</summary>
+    private const string Connect = """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}""";
+
+    /// <summary>What a client of the revision 2026-07-28 asks first.</summary>
+    private static async Task<JsonElement> DiscoverAsync(SignInSteps steps, string? token, string? key)
+    {
+        const string Ask = """
+                           {"jsonrpc":"2.0","id":1,"method":"server/discover","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28",
+                           "io.modelcontextprotocol/clientInfo":{"name":"test","version":"1"},"io.modelcontextprotocol/clientCapabilities":{}}}}
+                           """;
+        var answer = await steps.SendAsync(HttpMethod.Post, "/mcp", new StringContent(Ask, Encoding.UTF8, "application/json"),
+            ("Accept", "application/json, text/event-stream"), ("MCP-Protocol-Version", "2026-07-28"), ("Mcp-Method", "server/discover"),
+            ("Authorization", token is null ? null : "Bearer " + token), ("x-otlp-api-key", key));
+        Assert.AreEqual(HttpStatusCode.OK, answer.Status, answer.Body);
+        return answer.Json;
+    }
+
+    /// <summary>The first member of an answer, which has to be this one.</summary>
+    private static string First(JsonElement answer, string name)
+    {
+        var first = answer.EnumerateObject().First();
+        Assert.AreEqual(name, first.Name, answer.GetRawText());
+        return first.Value.GetString()!;
     }
 
     [TestMethod]
@@ -513,24 +563,37 @@ public sealed partial class HostedTests(TestContext context)
 
     [TestMethod]
     [Timeout(90000, CooperativeCancellation = true)]
-    public async Task Answers_InADay_HaveALimitForTheWholeCopy()
+    public async Task Answers_InADay_HaveALimitForTheWholeCopy_AndTheSampleTakesHalfOfThem()
     {
         var (host, steps) = await StartAsync(("NAMI_HOSTED_ANSWER_MB_PER_DAY", "1"));
         await using var _ = host;
         using var __ = steps;
         var project = await CreateAsync(steps);
         Assert.AreEqual(HttpStatusCode.OK, (await SendAsync(steps, project.Send, Logs(100, new string('x', 3000)))).Status);
+
+        // Whoever tries nami without end uses up half of a day, is told so for good and takes nothing from the projects.
+        var client = await steps.RegisterAsync();
+        var visitor = (await steps.ExchangeAsync(client, (await steps.DecideAsync((await SamplePageAsync(steps, client)).SealedRequest, "", "sample")).Redirected["code"]!)).Json
+            .GetProperty("access_token").GetString()!;
+        JsonElement enough;
+        while (!(enough = await ToolAsync(steps, visitor, null, "conventions_check", """{"names":["http.method","http.url"]}""")).TryGetProperty("code", out var _)) { }
+
+        Assert.StartsWith("Made-up data: nami's sample project", First(enough, "sample"));
+        Assert.Contains("Everybody who tries nami shares the sample project", enough.GetProperty("message").GetString()!);
+        Assert.EndsWith(" minutes and refuses every call until then.", enough.GetProperty("message").GetString()!);
+        Assert.IsFalse(enough.GetProperty("retryable").GetBoolean(), "A model takes a yes as word to call again at once.");
         var calls = 0;
         JsonElement answer;
         do
         {
             answer = await ToolAsync(steps, null, project.Read, "logs_search", """{"query":"xxx","max_bytes":49152}""");
-            Assert.IsLessThan(20, ++calls, "A megabyte is eleven such answers, each sent as text and as structure.");
+            Assert.IsLessThan(10, ++calls, "Half a megabyte is six such answers, each sent as text and as structure.");
         } while (!answer.TryGetProperty("code", out var _));
 
+        Assert.IsGreaterThan(4, calls, "The sample left the other half.");
         Assert.AreEqual("limit_reached", answer.GetProperty("code").GetString());
-        Assert.IsTrue(answer.GetProperty("retryable").GetBoolean());
-        Assert.Contains("answered as much as it does in a day. Try again in", answer.GetProperty("message").GetString()!);
+        Assert.IsFalse(answer.GetProperty("retryable").GetBoolean());
+        Assert.Contains("answered as much as it does in a day. nami answers this project again in ", answer.GetProperty("message").GetString()!);
         Assert.AreEqual(HttpStatusCode.OK, (await SendAsync(steps, project.Send, Logs(1))).Status, "Telemetry goes on being taken.");
     }
 

@@ -146,6 +146,8 @@ public sealed class EngineCreateProject
     public required string ReadKeyHash { get; init; }
     [JsonPropertyName("ingest_key_hash")]
     public required string IngestKeyHash { get; init; }
+    [JsonPropertyName("sample")]
+    public required bool Sample { get; init; }
 }
 
 public sealed class EngineFindProject

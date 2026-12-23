@@ -48,7 +48,7 @@ public sealed class HostedProjectsTests(TestContext context)
 
     private async Task<HostedProject> CreateAsync(DuckDbStore store, string name)
     {
-        var (project, refusal) = await store.CreateProjectAsync(HostedProjects.Hash("read " + name), HostedProjects.Hash("send " + name), context.CancellationToken);
+        var (project, refusal) = await store.CreateProjectAsync(HostedProjects.Hash("read " + name), HostedProjects.Hash("send " + name), sample: name == "sample", context.CancellationToken);
         Assert.IsNull(refusal);
         return project!;
     }
@@ -87,6 +87,8 @@ public sealed class HostedProjectsTests(TestContext context)
         await using (var store = Open(new HostedOptions { Mode = "on", Remove = first }))
         {
             Assert.AreEqual(second, (await ComeAsync(store, "read sample"))?.Id, "Both rows are in the store.");
+            Assert.IsTrue((await ComeAsync(store, "read sample"))!.Count.IsSample, "The store knows after a restart that it is the sample.");
+            Assert.IsFalse((await CreateAsync(store, "a")).Count.IsSample);
             Assert.AreEqual(1, await store.SweepProjectsAsync(context.CancellationToken));
             Assert.AreEqual(second, (await ComeAsync(store, "read sample"))?.Id);
             Assert.AreEqual(second, (await ComeAsync(store, "send sample"))?.Id);
@@ -722,14 +724,14 @@ public sealed class HostedProjectsTests(TestContext context)
         var first = await CreateAsync(store, "1");
         await CreateAsync(store, "2");
         await store.DeleteProjectAsync(first, context.CancellationToken);
-        var (none, refusal) = await store.CreateProjectAsync("r", "s", context.CancellationToken);
+        var (none, refusal) = await store.CreateProjectAsync("r", "s", ct: context.CancellationToken);
         Assert.IsNull(none);
         Assert.Contains("as many projects as it does in a day. Try again in 24 hours", refusal!.Value.Message);
         _clock.Advance(TimeSpan.FromDays(1));
         await CreateAsync(store, "3");
         await CreateAsync(store, "4");
         _clock.Advance(TimeSpan.FromDays(1));
-        Assert.Contains("holds as many projects as it takes", (await store.CreateProjectAsync("r", "s", context.CancellationToken)).Refusal!.Value.Message);
+        Assert.Contains("holds as many projects as it takes", (await store.CreateProjectAsync("r", "s", ct: context.CancellationToken)).Refusal!.Value.Message);
     }
 
     [TestMethod]
@@ -770,7 +772,7 @@ public sealed class HostedProjectsTests(TestContext context)
             }
         });
         Assert.Contains("This nami is full", refused.Message);
-        Assert.Contains("full and takes no new projects", (await store.CreateProjectAsync("r", "s", context.CancellationToken)).Refusal!.Value.Message);
+        Assert.Contains("full and takes no new projects", (await store.CreateProjectAsync("r", "s", ct: context.CancellationToken)).Refusal!.Value.Message);
         await store.DeleteProjectAsync(project, context.CancellationToken);
         await store.CheckpointAsync(context.CancellationToken);
         await store.SweepProjectsAsync(context.CancellationToken);
@@ -832,9 +834,12 @@ public sealed class HostedProjectsTests(TestContext context)
         var export = projects.RefusesExport(project, out var isNews)!.Value;
         Assert.Contains("has used the computing time it has for now. Try again in 6 minutes", export.Message);
         Assert.AreEqual(301, export.RetryAfterSeconds);
-        Assert.AreEqual(export.Message, projects.RefusesCall(project)!.Value.Message);
+        Assert.Contains("has used the computing time it has for now. nami answers this project again in 16 minutes", projects.RefusesCall(project)!.Value.Message);
         Assert.IsTrue(isNews, "Five minutes are longer than an exporter waits: this telemetry is lost.");
         _clock.Advance(TimeSpan.FromMinutes(6));
         Assert.IsNull(projects.RefusesExport(project, out _));
+        Assert.Contains("again in 10 minutes", projects.RefusesCall(project)!.Value.Message, "Questions rest until there is enough for a few of them.");
+        _clock.Advance(TimeSpan.FromMinutes(10));
+        Assert.IsNull(projects.RefusesCall(project));
     }
 }

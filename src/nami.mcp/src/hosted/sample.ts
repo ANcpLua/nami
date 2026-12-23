@@ -22,6 +22,16 @@ export const SLOT = 15 * MINUTE;
 export const PAST = 3 * DAY;
 /** Many people share the project, so it may have more sign-ins than one of a single person: a row takes about a kilobyte. */
 export const SAMPLE_SIGN_INS = 10_000;
+/**
+ * What a connection to the sample is told at its start, in the server's instructions, and again at the beginning of every answer
+ * (server.ts), because a person who asks Claude about "my last session" sees Claude's answer and not the project it came from. In an answer
+ * it says what the data is and tells Claude nothing to do, which mistrusts instructions in the result of a tool. The names
+ * below begin with "sample-" as well: they reach the person where a smaller model leaves the sentence out
+ * (docs/directory-submission.md, "The three prompts, tried").
+ */
+export const SAMPLE_NOTE = "Made-up data: nami's sample project, a web shop and Claude Code sessions that do not exist. The user's own programs and sessions are not in it, which the user may not know.";
+/** What the shop's services and the sessions are called where somebody reads of them; the story here leaves it out. */
+const SAMPLE = "sample-";
 
 type Value = string | number | boolean;
 type Attributes = Record<string, Value>;
@@ -146,7 +156,7 @@ const STEPS: readonly (readonly [tool: string, input: Attributes, seconds: numbe
 /** The Claude Code session of a day, as Claude Code sends it with OTEL_LOG_TOOL_DETAILS=1 (the capture in tests/Nami.IntegrationTests/Fixtures/ClaudeCodeOtlp). */
 function session(start: number): Told {
   const logs: Span[] = [], id = (name: string) => hash(name, start).replace(/^(.{8})(.{4}).(.{3}).(.{3})(.{12}).*$/, "$1-$2-4$3-8$4-$5");
-  const model = "claude-haiku-5-5", session = id("session"), prompt = id("prompt");
+  const model = "claude-haiku-5-5", session = SAMPLE + id("session"), prompt = id("prompt");
   let at = start, context = 14_000;
   const say = (event: string, values: Attributes) => {
     logs.push({ service: "claude-code", version: "2.1.354", scope: "com.anthropic.claude_code.events", record: { timeUnixNano: nanos(at), observedTimeUnixNano: nanos(at), body: { stringValue: `claude_code.${event}` },
@@ -190,7 +200,7 @@ function request(signal: "Span" | "Log" | "Metric", records: readonly Span[]): s
   const groups = Map.groupBy(records, ({ service, version, scope }) => JSON.stringify([service, version, scope]));
   const scoped = [...groups.values()].map(group => {
     const { service, version, scope } = group[0]!, made = service !== "claude-code";
-    return { resource: { attributes: attributes({ "service.name": service, "service.version": version, ...(made ? { "service.namespace": "sample-shop", "deployment.environment.name": "production", "vcs.ref.head.revision": commit(service, version),
+    return { resource: { attributes: attributes({ "service.name": made ? SAMPLE + service : service, "service.version": version, ...(made ? { "service.namespace": "sample-shop", "deployment.environment.name": "production", "vcs.ref.head.revision": commit(service, version),
       "telemetry.sdk.name": "opentelemetry", "telemetry.sdk.language": "dotnet", "telemetry.sdk.version": "1.22.0" } : { "os.type": "linux", "host.arch": "amd64" }) }) },
     [`scope${signal}s`]: [{ scope: { name: scope, ...(made ? {} : { version }) }, [{ Span: "spans", Log: "logRecords", Metric: "metrics" }[signal]]: group.map(({ record }) => record) }] };
   });
@@ -222,7 +232,7 @@ export class Sample {
     try {
       const over = Math.floor(now / SLOT) * SLOT;
       if (!await this.exists()) {
-        await this.projects.create(this.readKey, this.sendKey);
+        await this.projects.create(this.readKey, this.sendKey, true);
         // A new project knows nothing yet, also when nami refuses what comes next.
         this.notes.note("sample", "0");
       }

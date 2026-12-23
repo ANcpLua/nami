@@ -137,6 +137,7 @@ export interface ScopeOmission {
 }
 
 export interface ToolError {
+  "sample"?: string;
   "code": string;
   "message": string;
   "retryable": boolean;
@@ -182,6 +183,7 @@ export interface ToolReadInput {
 }
 
 export interface ToolResult {
+  "sample"?: string;
   "freshness": Freshness;
   "snapshot_id": string;
   "next_cursor"?: string;
@@ -843,6 +845,7 @@ export interface EngineCreateProject {
   "method": "create_project";
   "read_key_hash": string;
   "ingest_key_hash": string;
+  "sample": boolean;
 }
 
 export interface EngineFindProject {

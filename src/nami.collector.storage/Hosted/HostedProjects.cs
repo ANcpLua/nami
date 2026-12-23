@@ -146,7 +146,14 @@ internal sealed class HostedProjects
     internal Refusal? RefusesCall(HostedProject project)
     {
         var now = Now;
-        return HostedRules.Call(Measure(now), project.Count, now);
+        var copy = Measure(now);
+        Refusal? refusal = null;
+        project.Change(count =>
+        {
+            (count, refusal) = HostedRules.Call(copy, count, now);
+            return count;
+        });
+        return refusal;
     }
 
     /// <summary>Counts a tool call.</summary>

@@ -53,6 +53,10 @@
         "ToolResult": {
             "type": "object",
             "properties": {
+                "sample": {
+                    "type": "string",
+                    "description": "Only in an answer about the sample project of a hosted nami: says that its telemetry is made up. It comes on top of max_bytes."
+                },
                 "freshness": {
                     "$ref": "#/$defs/Freshness"
                 },

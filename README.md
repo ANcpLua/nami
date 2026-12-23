@@ -389,7 +389,7 @@ account and the session on every span ([what that saves](docs/directory-submissi
 
 A refusal is an `isError` result whose `content[0]` is the message and whose `content[1]` is a
 `ToolError` as JSON: `code`, `message`, `retryable`, and where they apply `field`, `allowed`,
-`hint`, `resource_type` and `resource_id`. It has no `structuredContent`, because that would have
+`hint`, `resource_type`, `resource_id`, and `sample` on [the sample of a hosted copy](docs/specs/hosted.md#the-sample-project). It has no `structuredContent`, because that would have
 to match the tool's `outputSchema`. Profiles and baggage answer `data_unavailable`. A `traceparent` in `_meta`
 makes the tool's span a child of the caller's span.
 

@@ -61,17 +61,30 @@ sent nothing. Metrics are left out on purpose: every data point is a record, and
 ## The sample project
 
 The button "Try it with sample data" lets somebody ask before they send anything, a reviewer of the directory among them. It
-opens a project like any other, with every limit of one, that nami fills by itself: a made-up web shop with four services
-(`shop-web`, `shop-orders`, `shop-payments`, `claude-code`). Every day of the shop is the same story, by UTC, so the last 24
+opens a project that nami fills by itself, with the limits of any other but those on tool calls ([below](#limits)) and on sign-ins: a made-up web shop with four services
+(`sample-shop-web`, `sample-shop-orders`, `sample-shop-payments`, `claude-code`). Every day of the shop is the same story, by UTC, so the last 24
 hours always hold the whole of it:
 
 | Time | What happens |
 | --- | --- |
-| 07:00 | A release of `shop-orders` reads the lines of an order one by one: the order page takes 2.5 to 3.5 seconds |
+| 07:00 | A release of `sample-shop-orders` reads the lines of an order one by one: the order page takes 2.5 to 3.5 seconds |
 | 10:39 | Somebody repairs it with Claude Code, in a session of about four and a half minutes with a failed test run, a run of every test, a commit and a failed push |
 | 12:00 | That commit is released: under 0.1 seconds |
 | 15:00 to 17:00 | The card gateway does not answer in time: most checkouts fail |
-| Every 45 minutes | The price job of `shop-web` gets no price for one product: an error that is always there, so that the last hour, the window of a tool when nobody names one, has one too |
+| Every 45 minutes | The price job of `sample-shop-web` gets no price for one product: an error that is always there, so that the last hour, the window of a tool when nobody names one, has one too |
+
+**Claude is told that it is the sample.** A person who asks about "my last session" sees Claude's answer and not the project it came from. In
+the night to 23 December 2026 none of eleven answers about the sample said that the data was made up. Since then it stands in three places
+([what each did](../directory-submission.md#the-three-prompts-tried)):
+
+- in every answer: the first member is `sample`, a short note (`SAMPLE_NOTE` in `sample.ts`), from every tool, also when it found nothing, refuses, or was asked
+  for `fields` that name no service. The host adds it, 184 bytes on top of `max_bytes`;
+- in the server's `instructions` for a connection to the sample, which begin with the same note and ask Claude to say so. The instructions are marked
+  `cacheScope: private` for everybody, those of the sample with `ttlMs: 0` as well, so that no cache hands them to a connection with another access token
+  ([caching](https://modelcontextprotocol.io/specification/2026-07-28/server/utilities/caching), read 2026-12-23), such as that of a person who goes on to a project of their own;
+- in the names of the shop's services and of the sessions, which begin with `sample-`.
+
+A connection to any other project gets none of the first two.
 
 **It stays fresh by itself.** nami tells the story in pieces of 15 minutes, each once it is over, over the same way as every
 export, so nothing outside nami has to run. A new sample begins with the three days before it, and a copy that was off fills its
@@ -83,7 +96,7 @@ the first day, and after a copy was off, it names the moment nami filled the gap
 Nobody is shown a key of the project, so nobody can delete it or send to it; nami derives both from the secret of the
 sign-ins and makes the project again if it is gone. It looks for it once a minute with the read key, so the sample counts as
 [used](#when-a-project-goes) on every day the copy runs. It may have 10,000 sign-ins at once, about 10 MB, the least recently used go first,
-and one caller opens it 30 times a day. All who look at it share the calls of one project (below): 200 units at once, then 60 an hour.
+and one caller opens it 30 times a day. All who look at it share one half of what the copy can answer ([below](#limits)).
 
 ## Limits
 
@@ -98,7 +111,8 @@ defaults come from [what was measured](#what-it-costs).
 | Services of a project; characters of a `service.name` | 50; 200 | none | `403` |
 | Exports of a project | 1,200 at once, then 2 a second; an export counts one more for each 64 KiB it unpacks to | none | `429` with `Retry-After`; gRPC `UNAVAILABLE` |
 | Bytes of one export; what it comes to in the store | 4 MiB; 8 MiB | `NAMI_INGEST_MAX_REQUEST_BYTES`, `NAMI_INGEST_MAX_STORED_BYTES` | `413` |
-| Tool calls of a project | 200 units at once, then 60 an hour; a call counts 0.2, a second of work 1, a megabyte sent 4 | none | `limit_reached`, with the wait |
+| Tool calls of a project | 200 units at once, then 60 an hour; a call counts 0.2, a second of work 1, a megabyte sent 4 | none | `limit_reached`; the project then rests (below) |
+| Tool calls of [the sample](#the-sample-project) | no units; it is answered while more than half is left of the copy's processor time and of its answers in a day, the last two rows | none | the same |
 | Calls of a project that run or wait | 8, one runs; the host passes 12 on at once, so that the refusals of one project do not hold the places of all | none | `limit_reached`, `collector_unavailable`: wait for the earlier answers |
 | Time of one call | 10 seconds | `NAMI_HOSTED_CALL_SECONDS` | `limit_reached`: ask for less |
 | Projects one caller creates in a day | 5 | none | the page says so, `429` |
@@ -131,6 +145,23 @@ the time in which nami itself was off: tried on 2026-12-22, `errors_recent` over
 errors, on a hosted copy and on one of one's own. The other way round, the sending key used where the read key belongs, at `/mcp` or on
 `/authorize`, begins a gap when an export would be refused at that moment, although none was sent.
 
+**After its allowance a project rests.** When a tool call finds that something it needs is used up, nami answers no call of that project until ten minutes after
+it is left again, for the sample more than half of it (`HostedLimits.Rest`); of several, the one that takes longest counts. Each refusal until then names the end, "nami answers this
+project again in 11 minutes and refuses every call until then", with `retryable: false`. A question takes Claude 2 to 15 calls. Until 23 December 2026 nami let the next call in as soon as there was room for one, said
+"Try again in 12 seconds" and `retryable: true`, and Claude did so at once: 38 refusals and 44 turns for one answer. Exports do not rest,
+because an exporter waits and sends again by itself.
+
+**The sample leaves the projects one half.** Everybody who tries nami shares it. With the units of one person's project it was used up after 34 visitors who
+asked the three questions of the start page, and came back for 10 an hour. Such a visitor costs 24 calls, 0.22 MB of answers and 0.15 seconds of a processor
+(measured on 23 December 2026 on an M-series Mac, with three days of telemetry in the store), so the 0.2 units for each call used it up and not what the calls cost. It
+therefore has no units. What is scarce are the 500 MB of a day. The sample may use them and the processor down to one half, which was enough for 1,114 visitors in a
+row; from then on it is about 90 an hour while the projects ask little.
+
+At worst somebody asks it without end. What nami answers them takes half of a day's answers (250 MB, some 2,500 of the largest pages) and half of the processor time that is
+saved up, and after that whatever comes back of both and no project needs. The other half stays for the projects, as long as nobody [floods nami with requests it
+refuses](#what-a-stranger-can-still-do). The limits that hold the [bill](#what-it-costs) are the same as before, but one stranger can now
+reach two of its rows by the sample alone, 0.75 USD a month for answers and 3 USD for the processor, where 60 units an hour ended at about 0.36 USD.
+
 **One project does not hold the places of the others.** 32 questions wait in front of the engine at once, for the whole copy: tool
 calls, at most 24 of them; for each request with a project's key or a sign-in, whose it is; projects that are made or deleted; and
 one question for `/health`. Requests with one key that wait at the same time share the question whose it is. Until 2026-12-22 each
@@ -150,7 +181,8 @@ goes on.
 is promised is that nothing is kept past its time, and a stranger could make a trace tens of thousands of spans deep.
 
 **The operator sees a full copy in the log**, with the ids of the five projects that sent most, and deletes projects with
-`NAMI_HOSTED_REMOVE=<ids>` at the next start. A project's id is on the page that shows its keys and opens nothing.
+`NAMI_HOSTED_REMOVE=<ids>` at the next start. A project's id is on the page that shows its keys and opens nothing. The id of the sample
+begins with `sample_`, so that it is known in that list; nami makes it anew when it is removed.
 
 ## When a project goes
 
@@ -289,9 +321,11 @@ The limits hold the bill and keep projects apart. They do not make strangers beh
 - **Cost traffic that is refused.** A request without a valid key costs nami about a millisecond and a few hundred bytes of
   answer. A thousand of them a second for a whole month would be about a terabyte sent, some 50 USD, before the processor's
   time; nothing in nami can prevent that. The host's hard limit ends it, and with it every other service of the
-  workspace. A workspace of its own, a proxy in front that drops floods, or a host with a fixed price would.
-- **Use up the sample.** All who try it share the calls of one project, about 300 small ones an hour after the first 1,000. Whoever asks
-  without end takes them from the others, a reviewer among them; nami names the wait.
+  workspace. A workspace of its own, a proxy in front that drops floods, or a host with a fixed price would. The processor's time for refusals counts against the share of the
+  copy like any other: some 150 a second use up what comes back of it, and once the saved-up hour is gone nami refuses the exports and questions of everybody until the flood ends.
+- **Close the sample.** Whoever asks it without end takes its half of the copy from the others who try it, a reviewer among them. It then opens every
+  ten minutes, for what some 15 visitors ask; nami names the wait. A limit for each visitor would end that. There is none. Projects that together take more than comes back, 21 MB of
+  answers an hour, close it as well, for as long as they do.
 - **Lose their project.** Whoever loses the read key has lost it. Whoever finds one can read and delete the project.
 - **Send what they should not.** nami replaces credentials it recognizes and nothing else; personal data in telemetry is stored
   as sent.
@@ -307,12 +341,14 @@ many calls of the same project run.
   by one caller and by all, also many at once; exports counted by what they unpack to; slow senders; the answers of a day;
   many questions at once, also while the engine stands still, and more unknown keys at once than there are places; two projects
   that ask for each other's traces, sessions and snapshots with every tool; and that neither store holds a key or a token.
-- The same tests open the sample with one button, find the answers to the three example questions in it, start the copy again and go on
+- The same tests open the sample with one button, find the answers to the three example questions in it, see that every tool's answer from it
+  begins by saying what it is, use up its half of a day's answers while a project goes on asking, start the copy again and go on
   with the same sign-in; and they read the pages: the settings of the copy in the policy, no script, nothing from elsewhere.
 - `SampleShopTests` tells forty days of the sample: its records below the month's limit, the whole story in any 24 hours, and every
   piece told once, also after nami refused it or was off.
 - `HostedRulesTests` holds each limit as the pure function it is in `HostedRules.cs`, without a store and without a clock: the last
-  tick of a month, which refusal comes first, when a gap begins and ends, that it names the limit that refused, that a later one leaves it known, the units of calls and exports, when a project expires, one second before and
+  tick of a month, which refusal comes first, when a gap begins and ends, that it names the limit that refused, that a later one leaves it known, the units of calls and exports, the rest after them,
+  the half of the copy that the sample leaves, when a project expires, one second before and
   at each deadline, also when the date is 33 days or eleven years ahead of nami's running time, or behind it,
   that the first one holds when a use and a deletion of a project fall into each other, when the store is full. `Allowance` and `Turns` are tested there too.
 - `HostedProjectsTests` turns the clock over a real store: a month in which nami was off, an outage of two hours right before a deadline, a

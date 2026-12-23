@@ -50,14 +50,14 @@ const engine = Bun.serve({ hostname: "127.0.0.1", port: 0, async fetch(request) 
   for (const { resource, scopeSpans } of body.resourceSpans ?? []) for (const { spans } of scopeSpans) for (const span of spans) arrived.push({ ...span, resource: read2(resource.attributes) });
   return Response.json({});
 } });
-const projects = { async byHash() { return exists ? { projectId: "p" } : undefined; }, async create(readKey: string, sendKey: string) { created++; exists = true; return { id: "p", readKey, ingestKey: sendKey }; } } as unknown as Projects;
+const projects = { async byHash() { return exists ? { projectId: "p" } : undefined; }, async create(readKey: string, sendKey: string, sample: boolean) { if (sample) created++; exists = true; return { id: "p", readKey, ingestKey: sendKey }; } } as unknown as Projects;
 const open = () => new Sample(projects, `http://127.0.0.1:${engine.port}`, { recall: name => notes.get(name), note: (name, text) => { notes.set(name, text); } }, "read", "send", text => reports.push(text));
 const until = () => Math.max(...arrived.map(span => read(span).end));
 let sample = open();
 await Promise.all([sample.goOn(now), sample.goOn(now)]);
 seen.hoursOfPast = Math.round((now - Math.min(...arrived.map(span => read(span).start))) / HOUR);
 seen.minutesBehind = Math.round((now - until()) / 60_000);
-seen.commitIsDeployed = commit !== undefined && arrived.some(span => { const { "service.name": service, "service.version": version, "vcs.ref.head.revision": revision } = span.resource as Record<string, string>; return service === "shop-orders" && version === "2026.12.22-2" && revision === commit; });
+seen.commitIsDeployed = commit !== undefined && arrived.some(span => { const { "service.name": service, "service.version": version, "vcs.ref.head.revision": revision } = span.resource as Record<string, string>; return service === "sample-shop-orders" && version === "2026.12.22-2" && revision === commit; });
 const before = arrived.length;
 await sample.goOn(now += 60_000);
 seen.toldWithinTheSamePiece = arrived.length - before;

@@ -197,11 +197,65 @@ public class HostedRulesTests(TestContext context)
         var asked = HostedRules.Called(Project(), TimeSpan.FromSeconds(9), HostedRules.AnswerMegabytes(500_000), s_now);
         Assert.AreEqual(200 - 13.2, asked.Calls.Left, 1e-9);
         var spent = asked with { Calls = asked.Calls.Take(187, s_now) };
-        Assert.AreEqual("This project has asked as much as nami answers for one project in this time. Try again in 13 seconds.",
-            HostedRules.Call(s_copy, spent, s_now)!.Value.Message, "0.2 units at sixty an hour.");
-        Assert.IsNull(HostedRules.Call(s_copy, spent, After(TimeSpan.FromSeconds(13))));
+        Assert.StartsWith("This project has asked as much as nami answers for one project in this time. ", RefusedCall(s_copy, spent, s_now).Refusal.Message);
         var answered = s_copy with { Answers = s_copy.Answers.Take(501, s_now) };
-        Assert.Contains("answered as much as it does in a day", HostedRules.Call(answered, Project(), s_now)!.Value.Message);
+        Assert.StartsWith("This nami has answered as much as it does in a day. ", RefusedCall(answered, Project(), s_now).Refusal.Message);
+    }
+
+    /// <summary>A call that is refused: the project after it and the refusal.</summary>
+    private static (ProjectCount Project, Refusal Refusal) RefusedCall(CopyCount copy, ProjectCount project, Moment now) =>
+        HostedRules.Call(copy, project, now) is ({ } rests, { } refusal) ? (rests, refusal) : throw new AssertFailedException("Not refused.");
+
+    private static ProjectCount Sample() => Project(static row => row with { ProjectId = ProjectCount.SampleIdPrefix + "1" });
+
+    [TestMethod]
+    public void Call_AfterAnAllowanceIsUsedUp_IsRefusedUntilThereIsEnoughForAFewQuestions()
+    {
+        // 0.2 units at sixty an hour are back after 13 seconds, which is one call; ten minutes more bring fifty.
+        var spent = Project() with { Calls = new Allowance(HostedLimits.CallUnits, HostedLimits.CallUnitsAnHour, -0.2, s_now.Running) };
+        var (project, refusal) = RefusedCall(s_copy, spent, s_now);
+        Assert.EndsWith(" nami answers this project again in 11 minutes and refuses every call until then.", refusal.Message);
+        Assert.IsNull(refusal.RetryAfterSeconds, "A model that reads that it may retry does so at once.");
+
+        var late = HostedRules.Called(project, TimeSpan.FromSeconds(9.8), 0, s_now);
+        Assert.Contains("again in 21 minutes", RefusedCall(s_copy, late, s_now).Refusal.Message, "A call that was let in before is over now and took ten units.");
+
+        (project, refusal) = RefusedCall(s_copy, project, After(TimeSpan.FromSeconds(30)));
+        Assert.Contains("again in 10 minutes", refusal.Message, "Something is left again, and the project still rests: the end stays where it was.");
+        (project, refusal) = RefusedCall(s_copy, project, After(TimeSpan.FromSeconds(612)));
+        Assert.Contains("again in 2 minutes", refusal.Message, "Never in seconds.");
+
+        var over = After(TimeSpan.FromSeconds(613));
+        var calls = 0;
+        for (; HostedRules.Call(s_copy, project, over).Refusal is null; calls++) project = HostedRules.Called(project, TimeSpan.Zero, 0, over);
+        Assert.AreEqual(51, calls, "A question of Claude's takes 2 to 15.");
+    }
+
+    [TestMethod]
+    public void Call_ToTheSample_IsAnsweredWhileHalfOfTheCopyIsLeft_AndTheRestIsForTheProjects()
+    {
+        // Three hundred visitors with their 24 calls each, five times what one person's project may ask at once.
+        var sample = Sample();
+        for (var calls = 0; calls < 300 * 24; calls++) sample = HostedRules.Called(sample, TimeSpan.FromMilliseconds(5), 0.01, s_now);
+        Assert.IsNull(HostedRules.Call(s_copy, sample, s_now).Refusal, "Everybody shares it, so it has no allowance of its own.");
+
+        // 500 MB of answers in a day and 540 seconds of a processor, saved up for an hour.
+        foreach (var (enough, half, minutes) in ((CopyCount, CopyCount, int)[])
+                 [
+                     (s_copy with { Answers = s_copy.Answers.Take(249, s_now) }, s_copy with { Answers = s_copy.Answers.Take(250, s_now) }, 11),
+                     (HostedRules.Worked(s_copy, TimeSpan.FromSeconds(269), s_now), HostedRules.Worked(s_copy, TimeSpan.FromSeconds(300), s_now), 14)
+                 ])
+        {
+            Assert.IsNull(HostedRules.Call(enough, sample, s_now).Refusal);
+            Assert.AreEqual($"Everybody who tries nami shares the sample project, and nami has answered as much for it as it can for now. nami answers this project again in {minutes} minutes and refuses every call until then.",
+                RefusedCall(half, sample, s_now).Refusal.Message);
+            Assert.IsNull(HostedRules.Call(half, Project(), s_now).Refusal, "The projects have the other half.");
+            Assert.IsNull(HostedRules.Call(half, RefusedCall(half, sample, s_now).Project, After(TimeSpan.FromMinutes(minutes))).Refusal, "Whoever comes back when it says is answered.");
+        }
+
+        // A second of the processor is missing and 50 MB of answers, which take 2.4 hours to come back.
+        var both = HostedRules.Worked(s_copy with { Answers = s_copy.Answers.Take(300, s_now) }, TimeSpan.FromSeconds(271), s_now);
+        Assert.Contains("again in 3 hours", RefusedCall(both, sample, s_now).Refusal.Message, "Of two that are used up, the one that takes longer.");
     }
 
     [TestMethod]
@@ -210,7 +264,9 @@ public class HostedRulesTests(TestContext context)
         var copy = CopyCount.Of(new HostedOptions { CpuPercent = 10 }, [], TimeSpan.FromHours(5), s_now);
         copy = HostedRules.Worked(copy, TimeSpan.FromHours(5) + TimeSpan.FromSeconds(390), s_now);
         Assert.AreEqual(copy, HostedRules.Worked(copy, TimeSpan.FromHours(5) + TimeSpan.FromSeconds(100), s_now));
-        Assert.AreEqual(301, HostedRules.Call(copy, Project(), s_now)!.Value.RetryAfterSeconds, "Thirty seconds at 360 an hour.");
+        Assert.AreEqual(301, HostedRules.Export(s_options, copy, Project(), s_now)!.Value.RetryAfterSeconds, "Thirty seconds at 360 an hour.");
+        Assert.AreEqual("This nami has used the computing time it has for now. nami answers this project again in 16 minutes and refuses every call until then.",
+            RefusedCall(copy, Project(), s_now).Refusal.Message, "An exporter sends again when something is left; a question needs more.");
     }
 
     [TestMethod]
@@ -332,6 +388,7 @@ public class HostedRulesTests(TestContext context)
         Assert.AreEqual(0, allowance.SecondsToWait(s_now));
         allowance = allowance.Take(31, s_now);
         Assert.AreEqual(1801, allowance.SecondsToWait(s_now), "Thirty units at sixty an hour.");
+        Assert.AreEqual(4801, allowance.SecondsToWait(s_now, kept: 0.5), "Eighty, for whoever half of it is not meant for.");
         var often = allowance;
         for (var minute = 1; minute <= 31; minute++) often = often.Take(0, After(TimeSpan.FromMinutes(minute)));
         Assert.AreEqual(1, often.Left, 1e-9);

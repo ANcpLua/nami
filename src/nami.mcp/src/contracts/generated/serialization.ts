@@ -117,7 +117,7 @@ export const ScopeOmissionJson = {
   toJson: (value: Model.ScopeOmission): Json.ScopeOmission => convert(value, ScopeOmissionShape, true) as Json.ScopeOmission,
   fromJson: (value: Json.ScopeOmission): Model.ScopeOmission => convert(value, ScopeOmissionShape, false) as Model.ScopeOmission,
 };
-const ToolErrorShape: Shape = { fields: [["code", "code", "string"], ["message", "message", "string"], ["retryable", "retryable", "boolean"], ["field", "field", "string"], ["allowed", "allowed", { array: "string" }], ["hint", "hint", "string"], ["resourceType", "resource_type", "string"], ["resourceId", "resource_id", "string"]] };
+const ToolErrorShape: Shape = { fields: [["sample", "sample", "string"], ["code", "code", "string"], ["message", "message", "string"], ["retryable", "retryable", "boolean"], ["field", "field", "string"], ["allowed", "allowed", { array: "string" }], ["hint", "hint", "string"], ["resourceType", "resource_type", "string"], ["resourceId", "resource_id", "string"]] };
 export const ToolErrorJson = {
   toJson: (value: Model.ToolError): Json.ToolError => convert(value, ToolErrorShape, true) as Json.ToolError,
   fromJson: (value: Json.ToolError): Model.ToolError => convert(value, ToolErrorShape, false) as Model.ToolError,
@@ -142,7 +142,7 @@ export const ToolReadInputJson = {
   toJson: (value: Model.ToolReadInput): Json.ToolReadInput => convert(value, ToolReadInputShape, true) as Json.ToolReadInput,
   fromJson: (value: Json.ToolReadInput): Model.ToolReadInput => convert(value, ToolReadInputShape, false) as Model.ToolReadInput,
 };
-const ToolResultShape: Shape = { fields: [["freshness", "freshness", () => FreshnessShape], ["snapshotId", "snapshot_id", "string"], ["nextCursor", "next_cursor", "string"]] };
+const ToolResultShape: Shape = { fields: [["sample", "sample", "string"], ["freshness", "freshness", () => FreshnessShape], ["snapshotId", "snapshot_id", "string"], ["nextCursor", "next_cursor", "string"]] };
 export const ToolResultJson = {
   toJson: (value: Model.ToolResult): Json.ToolResult => convert(value, ToolResultShape, true) as Json.ToolResult,
   fromJson: (value: Json.ToolResult): Model.ToolResult => convert(value, ToolResultShape, false) as Model.ToolResult,
@@ -262,7 +262,7 @@ export const SourcesStatusInputJson = {
   toJson: (value: Model.SourcesStatusInput): Json.SourcesStatusInput => convert(value, SourcesStatusInputShape, true) as Json.SourcesStatusInput,
   fromJson: (value: Json.SourcesStatusInput): Model.SourcesStatusInput => convert(value, SourcesStatusInputShape, false) as Model.SourcesStatusInput,
 };
-const SourcesStatusResultShape: Shape = { fields: [["services", "services", { array: () => ProjectedSourceStatusShape }], ["freshness", "freshness", () => FreshnessShape], ["snapshotId", "snapshot_id", "string"], ["nextCursor", "next_cursor", "string"]] };
+const SourcesStatusResultShape: Shape = { fields: [["services", "services", { array: () => ProjectedSourceStatusShape }], ["sample", "sample", "string"], ["freshness", "freshness", () => FreshnessShape], ["snapshotId", "snapshot_id", "string"], ["nextCursor", "next_cursor", "string"]] };
 export const SourcesStatusResultJson = {
   toJson: (value: Model.SourcesStatusResult): Json.SourcesStatusResult => convert(value, SourcesStatusResultShape, true) as Json.SourcesStatusResult,
   fromJson: (value: Json.SourcesStatusResult): Model.SourcesStatusResult => convert(value, SourcesStatusResultShape, false) as Model.SourcesStatusResult,
@@ -297,7 +297,7 @@ export const ErrorsRecentInputJson = {
   toJson: (value: Model.ErrorsRecentInput): Json.ErrorsRecentInput => convert(value, ErrorsRecentInputShape, true) as Json.ErrorsRecentInput,
   fromJson: (value: Json.ErrorsRecentInput): Model.ErrorsRecentInput => convert(value, ErrorsRecentInputShape, false) as Model.ErrorsRecentInput,
 };
-const ErrorsRecentResultShape: Shape = { fields: [["groups", "groups", { array: () => ProjectedErrorGroupShape }], ["freshness", "freshness", () => FreshnessShape], ["snapshotId", "snapshot_id", "string"], ["nextCursor", "next_cursor", "string"]] };
+const ErrorsRecentResultShape: Shape = { fields: [["groups", "groups", { array: () => ProjectedErrorGroupShape }], ["sample", "sample", "string"], ["freshness", "freshness", () => FreshnessShape], ["snapshotId", "snapshot_id", "string"], ["nextCursor", "next_cursor", "string"]] };
 export const ErrorsRecentResultJson = {
   toJson: (value: Model.ErrorsRecentResult): Json.ErrorsRecentResult => convert(value, ErrorsRecentResultShape, true) as Json.ErrorsRecentResult,
   fromJson: (value: Json.ErrorsRecentResult): Model.ErrorsRecentResult => convert(value, ErrorsRecentResultShape, false) as Model.ErrorsRecentResult,
@@ -317,7 +317,7 @@ export const TracesGetInputJson = {
   toJson: (value: Model.TracesGetInput): Json.TracesGetInput => convert(value, TracesGetInputShape, true) as Json.TracesGetInput,
   fromJson: (value: Json.TracesGetInput): Model.TracesGetInput => convert(value, TracesGetInputShape, false) as Model.TracesGetInput,
 };
-const TracesGetResultShape: Shape = { fields: [["trace", "trace", () => ProjectedTraceShape], ["freshness", "freshness", () => FreshnessShape], ["snapshotId", "snapshot_id", "string"], ["nextCursor", "next_cursor", "string"]] };
+const TracesGetResultShape: Shape = { fields: [["trace", "trace", () => ProjectedTraceShape], ["sample", "sample", "string"], ["freshness", "freshness", () => FreshnessShape], ["snapshotId", "snapshot_id", "string"], ["nextCursor", "next_cursor", "string"]] };
 export const TracesGetResultJson = {
   toJson: (value: Model.TracesGetResult): Json.TracesGetResult => convert(value, TracesGetResultShape, true) as Json.TracesGetResult,
   fromJson: (value: Json.TracesGetResult): Model.TracesGetResult => convert(value, TracesGetResultShape, false) as Model.TracesGetResult,
@@ -332,7 +332,7 @@ export const TracesSlowestInputJson = {
   toJson: (value: Model.TracesSlowestInput): Json.TracesSlowestInput => convert(value, TracesSlowestInputShape, true) as Json.TracesSlowestInput,
   fromJson: (value: Json.TracesSlowestInput): Model.TracesSlowestInput => convert(value, TracesSlowestInputShape, false) as Model.TracesSlowestInput,
 };
-const TracesSlowestResultShape: Shape = { fields: [["traces", "traces", { array: () => ProjectedSlowTraceShape }], ["freshness", "freshness", () => FreshnessShape], ["snapshotId", "snapshot_id", "string"], ["nextCursor", "next_cursor", "string"]] };
+const TracesSlowestResultShape: Shape = { fields: [["traces", "traces", { array: () => ProjectedSlowTraceShape }], ["sample", "sample", "string"], ["freshness", "freshness", () => FreshnessShape], ["snapshotId", "snapshot_id", "string"], ["nextCursor", "next_cursor", "string"]] };
 export const TracesSlowestResultJson = {
   toJson: (value: Model.TracesSlowestResult): Json.TracesSlowestResult => convert(value, TracesSlowestResultShape, true) as Json.TracesSlowestResult,
   fromJson: (value: Json.TracesSlowestResult): Model.TracesSlowestResult => convert(value, TracesSlowestResultShape, false) as Model.TracesSlowestResult,
@@ -352,7 +352,7 @@ export const LogsSearchInputJson = {
   toJson: (value: Model.LogsSearchInput): Json.LogsSearchInput => convert(value, LogsSearchInputShape, true) as Json.LogsSearchInput,
   fromJson: (value: Json.LogsSearchInput): Model.LogsSearchInput => convert(value, LogsSearchInputShape, false) as Model.LogsSearchInput,
 };
-const LogsSearchResultShape: Shape = { fields: [["records", "records", { array: () => ProjectedLogHitShape }], ["freshness", "freshness", () => FreshnessShape], ["snapshotId", "snapshot_id", "string"], ["nextCursor", "next_cursor", "string"]] };
+const LogsSearchResultShape: Shape = { fields: [["records", "records", { array: () => ProjectedLogHitShape }], ["sample", "sample", "string"], ["freshness", "freshness", () => FreshnessShape], ["snapshotId", "snapshot_id", "string"], ["nextCursor", "next_cursor", "string"]] };
 export const LogsSearchResultJson = {
   toJson: (value: Model.LogsSearchResult): Json.LogsSearchResult => convert(value, LogsSearchResultShape, true) as Json.LogsSearchResult,
   fromJson: (value: Json.LogsSearchResult): Model.LogsSearchResult => convert(value, LogsSearchResultShape, false) as Model.LogsSearchResult,
@@ -372,7 +372,7 @@ export const ChangesRecentInputJson = {
   toJson: (value: Model.ChangesRecentInput): Json.ChangesRecentInput => convert(value, ChangesRecentInputShape, true) as Json.ChangesRecentInput,
   fromJson: (value: Json.ChangesRecentInput): Model.ChangesRecentInput => convert(value, ChangesRecentInputShape, false) as Model.ChangesRecentInput,
 };
-const ChangesRecentResultShape: Shape = { fields: [["changes", "changes", { array: () => ProjectedChangeShape }], ["freshness", "freshness", () => FreshnessShape], ["snapshotId", "snapshot_id", "string"], ["nextCursor", "next_cursor", "string"]] };
+const ChangesRecentResultShape: Shape = { fields: [["changes", "changes", { array: () => ProjectedChangeShape }], ["sample", "sample", "string"], ["freshness", "freshness", () => FreshnessShape], ["snapshotId", "snapshot_id", "string"], ["nextCursor", "next_cursor", "string"]] };
 export const ChangesRecentResultJson = {
   toJson: (value: Model.ChangesRecentResult): Json.ChangesRecentResult => convert(value, ChangesRecentResultShape, true) as Json.ChangesRecentResult,
   fromJson: (value: Json.ChangesRecentResult): Model.ChangesRecentResult => convert(value, ChangesRecentResultShape, false) as Model.ChangesRecentResult,
@@ -392,7 +392,7 @@ export const ConventionsCheckInputJson = {
   toJson: (value: Model.ConventionsCheckInput): Json.ConventionsCheckInput => convert(value, ConventionsCheckInputShape, true) as Json.ConventionsCheckInput,
   fromJson: (value: Json.ConventionsCheckInput): Model.ConventionsCheckInput => convert(value, ConventionsCheckInputShape, false) as Model.ConventionsCheckInput,
 };
-const ConventionsCheckResultShape: Shape = { fields: [["specifications", "specifications", { array: () => SpecificationStateShape }], ["checkedCount", "checked_count", "number"], ["names", "names", { array: () => ProjectedCheckedNameShape }], ["freshness", "freshness", () => FreshnessShape], ["snapshotId", "snapshot_id", "string"], ["nextCursor", "next_cursor", "string"]] };
+const ConventionsCheckResultShape: Shape = { fields: [["specifications", "specifications", { array: () => SpecificationStateShape }], ["checkedCount", "checked_count", "number"], ["names", "names", { array: () => ProjectedCheckedNameShape }], ["sample", "sample", "string"], ["freshness", "freshness", () => FreshnessShape], ["snapshotId", "snapshot_id", "string"], ["nextCursor", "next_cursor", "string"]] };
 export const ConventionsCheckResultJson = {
   toJson: (value: Model.ConventionsCheckResult): Json.ConventionsCheckResult => convert(value, ConventionsCheckResultShape, true) as Json.ConventionsCheckResult,
   fromJson: (value: Json.ConventionsCheckResult): Model.ConventionsCheckResult => convert(value, ConventionsCheckResultShape, false) as Model.ConventionsCheckResult,
@@ -422,7 +422,7 @@ export const InstrumentationStatusInputJson = {
   toJson: (value: Model.InstrumentationStatusInput): Json.InstrumentationStatusInput => convert(value, InstrumentationStatusInputShape, true) as Json.InstrumentationStatusInput,
   fromJson: (value: Json.InstrumentationStatusInput): Model.InstrumentationStatusInput => convert(value, InstrumentationStatusInputShape, false) as Model.InstrumentationStatusInput,
 };
-const InstrumentationStatusResultShape: Shape = { fields: [["coverage", "coverage", () => ProjectedServiceCoverageShape], ["freshness", "freshness", () => FreshnessShape], ["snapshotId", "snapshot_id", "string"], ["nextCursor", "next_cursor", "string"]] };
+const InstrumentationStatusResultShape: Shape = { fields: [["coverage", "coverage", () => ProjectedServiceCoverageShape], ["sample", "sample", "string"], ["freshness", "freshness", () => FreshnessShape], ["snapshotId", "snapshot_id", "string"], ["nextCursor", "next_cursor", "string"]] };
 export const InstrumentationStatusResultJson = {
   toJson: (value: Model.InstrumentationStatusResult): Json.InstrumentationStatusResult => convert(value, InstrumentationStatusResultShape, true) as Json.InstrumentationStatusResult,
   fromJson: (value: Json.InstrumentationStatusResult): Model.InstrumentationStatusResult => convert(value, InstrumentationStatusResultShape, false) as Model.InstrumentationStatusResult,
@@ -472,7 +472,7 @@ export const SessionsSearchInputJson = {
   toJson: (value: Model.SessionsSearchInput): Json.SessionsSearchInput => convert(value, SessionsSearchInputShape, true) as Json.SessionsSearchInput,
   fromJson: (value: Json.SessionsSearchInput): Model.SessionsSearchInput => convert(value, SessionsSearchInputShape, false) as Model.SessionsSearchInput,
 };
-const SessionsSearchResultShape: Shape = { fields: [["sessions", "sessions", { array: () => ProjectedSessionSummaryShape }], ["freshness", "freshness", () => FreshnessShape], ["snapshotId", "snapshot_id", "string"], ["nextCursor", "next_cursor", "string"]] };
+const SessionsSearchResultShape: Shape = { fields: [["sessions", "sessions", { array: () => ProjectedSessionSummaryShape }], ["sample", "sample", "string"], ["freshness", "freshness", () => FreshnessShape], ["snapshotId", "snapshot_id", "string"], ["nextCursor", "next_cursor", "string"]] };
 export const SessionsSearchResultJson = {
   toJson: (value: Model.SessionsSearchResult): Json.SessionsSearchResult => convert(value, SessionsSearchResultShape, true) as Json.SessionsSearchResult,
   fromJson: (value: Json.SessionsSearchResult): Model.SessionsSearchResult => convert(value, SessionsSearchResultShape, false) as Model.SessionsSearchResult,
@@ -492,7 +492,7 @@ export const SessionsGetInputJson = {
   toJson: (value: Model.SessionsGetInput): Json.SessionsGetInput => convert(value, SessionsGetInputShape, true) as Json.SessionsGetInput,
   fromJson: (value: Json.SessionsGetInput): Model.SessionsGetInput => convert(value, SessionsGetInputShape, false) as Model.SessionsGetInput,
 };
-const SessionsGetResultShape: Shape = { fields: [["session", "session", () => ProjectedSessionDetailShape], ["freshness", "freshness", () => FreshnessShape], ["snapshotId", "snapshot_id", "string"], ["nextCursor", "next_cursor", "string"]] };
+const SessionsGetResultShape: Shape = { fields: [["session", "session", () => ProjectedSessionDetailShape], ["sample", "sample", "string"], ["freshness", "freshness", () => FreshnessShape], ["snapshotId", "snapshot_id", "string"], ["nextCursor", "next_cursor", "string"]] };
 export const SessionsGetResultJson = {
   toJson: (value: Model.SessionsGetResult): Json.SessionsGetResult => convert(value, SessionsGetResultShape, true) as Json.SessionsGetResult,
   fromJson: (value: Json.SessionsGetResult): Model.SessionsGetResult => convert(value, SessionsGetResultShape, false) as Model.SessionsGetResult,
@@ -552,7 +552,7 @@ export const EngineCancelJson = {
   toJson: (value: Model.EngineCancel): Json.EngineCancel => convert(value, EngineCancelShape, true) as Json.EngineCancel,
   fromJson: (value: Json.EngineCancel): Model.EngineCancel => convert(value, EngineCancelShape, false) as Model.EngineCancel,
 };
-const EngineCreateProjectShape: Shape = { fields: [["id", "id", "string"], ["revision", "revision", "string"], ["method", "method", { literal: "create_project" }], ["readKeyHash", "read_key_hash", "string"], ["ingestKeyHash", "ingest_key_hash", "string"]] };
+const EngineCreateProjectShape: Shape = { fields: [["id", "id", "string"], ["revision", "revision", "string"], ["method", "method", { literal: "create_project" }], ["readKeyHash", "read_key_hash", "string"], ["ingestKeyHash", "ingest_key_hash", "string"], ["sample", "sample", "boolean"]] };
 export const EngineCreateProjectJson = {
   toJson: (value: Model.EngineCreateProject): Json.EngineCreateProject => convert(value, EngineCreateProjectShape, true) as Json.EngineCreateProject,
   fromJson: (value: Json.EngineCreateProject): Model.EngineCreateProject => convert(value, EngineCreateProjectShape, false) as Model.EngineCreateProject,

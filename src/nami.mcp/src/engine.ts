@@ -15,9 +15,10 @@ import { readListeners, type EngineListeners } from "./ready.js";
 
 /**
  * Who asks: a key as the caller sent it, the hash of the read key a sign-in on a hosted copy stands for, or nobody.
- * Only this process can say the second; what a caller sends is always the first.
+ * Only this process can say the second; what a caller sends is always the first. A sign-in to the sample project comes with
+ * the note that says so (server.ts).
  */
-export type Credential = string | null | { readonly signedIn: string };
+export type Credential = string | null | { readonly signedIn: string; readonly sample?: string };
 /** A command without what the pipe adds to it. */
 type Ask = EngineCommand extends infer C ? C extends EngineCommand ? Omit<C, "id" | "revision"> : never : never;
 /**

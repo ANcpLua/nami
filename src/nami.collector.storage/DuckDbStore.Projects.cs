@@ -84,16 +84,16 @@ internal sealed partial class DuckDbStore
         return new HostedProjects(options, stored, _timeProvider, ran);
     }
 
-    /// <summary>Creates a project whose keys have these hashes, or says why nami takes no more.</summary>
+    /// <summary>Creates a project whose keys have these hashes, the sample or somebody's own, or says why nami takes no more.</summary>
     public async Task<(HostedProject? Project, Refusal? Refusal)> CreateProjectAsync(string readKeyHash,
-        string ingestKeyHash, CancellationToken ct = default)
+        string ingestKeyHash, bool sample = false, CancellationToken ct = default)
     {
         var projects = Projects ?? throw new InvalidOperationException("This copy is not hosted.");
         if (projects.RefusesCreation() is { } refusal) return (null, refusal);
         var now = projects.Now;
         var project = new HostedProject(ProjectCount.Of(new ProjectRow
         {
-            ProjectId = "p_" + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(12)),
+            ProjectId = (sample ? ProjectCount.SampleIdPrefix : "p_") + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(12)),
             ReadKeyHash = readKeyHash,
             IngestKeyHash = ingestKeyHash,
             CreatedUnixNano = now.UnixNano,
