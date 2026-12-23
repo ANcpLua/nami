@@ -95,11 +95,14 @@ that a stop leaves nothing half done. After a failure give the same command agai
 
    Behind Cloudflare's proxy Fly.io would see Cloudflare as the caller, and all visitors would share the few new projects and wrong keys that one person has. Make the record
    once the app exists and not before: until then somebody else could take the name `nami-otel`.
-6. The checks, which `bun eng/scripts/fly.ts check` repeats at any time: nami answers, `/privacy` names Frankfurt, Claude is sent to sign in at this address, nobody reads without
-   it, one machine with its health check passing, one volume without snapshots, no address that costs money, and nami tells two visitors apart.
+6. The checks: nami answers, `/privacy` names Frankfurt, Claude is sent to sign in at this address, nobody reads without it, the DNS record leads to Fly.io and not to
+   Cloudflare, one machine with its health check passing, one volume without snapshots, no address that costs money. `bun eng/scripts/fly.ts check` repeats them at any time.
+   After a deploy there is one more, below.
 
-For the last one the command types a wrong key twelve times, six over IPv4 and six over IPv6, by which one machine is two visitors. Ten close the page to one person for a
-quarter of an hour, so all twelve get `403` only if nami counts two. Were everybody one, five new projects a day would be all there are: then take the copy off the air.
+**Does nami tell two visitors apart?** The command types a wrong key twelve times, six over IPv4 and six over IPv6, by which one machine is two visitors. Ten close the page to one visitor
+for a quarter of an hour, so nobody is turned away only if nami counts two. Were everybody one, five new projects a day would be all there are: then take the copy off the air. On a network
+without IPv4 or IPv6 it says that this is not checked. `check --visitors` asks again. Twice within a quarter of an hour closes the page for deleting a project, and for typing a read key,
+to this network until the time is over, so a run that had nothing to deploy does not ask.
 
 **Then Claude.** Add `https://nami.otel.cc/mcp` as a custom connector in Claude on the web, press "Try it with sample data" and ask the
 [three example questions](directory-submission.md#9-the-texts-for-the-connector-form); then the same in the desktop app and in Cowork. Create a project, send something to it, ask about it, delete it.
@@ -117,7 +120,7 @@ Forwards or back; `fly releases -a nami-otel --image` lists what ran. The machin
 
 **An image with other tables does not start on this volume**: nami does not rewrite a store, and says so in its log. The command therefore stops when the files that make the tables
 differ between the image that runs and the one to come. Read the difference. If no table changed, add `--store-checked`. If one did, the choice is to stay, or to begin again
-with an empty volume (`down`, then `up`), which ends every project there is.
+with an empty volume (`down --yes`, then `up --yes`, which needs the name and the address again), which ends every project there is.
 
 ## Switching it off
 
@@ -161,7 +164,7 @@ seconds, nothing was swapped, the store took 633 MB, and nami held 153 MB at res
 python3 eng/scripts/hosted_cost.py --image ghcr.io/ancplua/nami:latest --what attack --memory 448 --swap 512 --cpus 1 --set DOTNET_GCHeapHardLimit=0xA000000
 ```
 
-If it does not hold after all, `memory = "1gb"` and no `DOTNET_GCHeapHardLimit` is what [the hosted mode was measured with](specs/hosted.md#what-it-costs). In Frankfurt that is
+If it does not hold after all, `memory = "1gb"` without `DOTNET_GCHeapHardLimit` and `NAMI_DB_MEMORY_LIMIT` is what [the hosted mode was measured with](specs/hosted.md#what-it-costs). In Frankfurt that is
 7.73 USD in 30 days, so ten days are about 2.75 USD with the volume, and a month is above the agreed 5 USD.
 
 ## What Fly.io's pages say

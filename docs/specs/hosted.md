@@ -307,7 +307,7 @@ volume, 0.05 USD for a GB sent; the Hobby plan costs 5 USD and includes 5 USD of
 | Answers sent | cents | 0.75 USD (500 MB a day) |
 | Sum | 1.50 to 3 USD, inside what the plan includes | about 14.50 USD |
 
-On Fly.io a machine has a fixed price. The smallest that holds nami, with 512 MB, costs 4.93 USD a month at its limits, and what it answers and refuses there was measured
+On Fly.io a machine has a fixed price. The smallest that holds nami, with 512 MB, costs 4.93 USD in a month of 31 days at its limits, and what it answers and refuses there was measured
 on its own ([deploy-fly.md](../deploy-fly.md#the-size)).
 
 Asleep (Serverless) it should cost the volume alone; Railway's pages do not say so outright. What the limits do not cover is

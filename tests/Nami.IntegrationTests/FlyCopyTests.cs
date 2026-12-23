@@ -46,13 +46,21 @@ public sealed class FlyCopyTests(TestContext context)
         AssertRun("failed", 1, [Create, Volume, Secrets, Deploy(newest)]);
         AssertRun("again", 0, [Deploy(newest), Certificate]);
         Assert.Contains("NEEDED NOW: the DNS record", Printed("again"));
+        Assert.Contains("ok     nami tells two visitors apart", Printed("again"));
         AssertRun("onceMore", 0, []);
+        Assert.Contains("not asked: whether nami tells two visitors apart", Printed("onceMore"), "Wrong keys count for a quarter of an hour, so a run with nothing to do types none.");
 
         // The privacy page promises that there is no backup.
         AssertRun("snapshotsOn", 1, []);
         AssertRun("snapshotsOff", 0, ["volumes update vol_1 -a nami-otel --scheduled-snapshots=false --json"]);
-        AssertRun("allAreOne", 1, []);
-        Assert.Contains("NOT OK nami tells two visitors apart", Printed("allAreOne"));
+        foreach (var run in (string[])["visitors", "visitorsAtOnceAgain"]) AssertRun(run, 0, []);
+        foreach (var run in (string[])["allAreOne", "allAreOneAtOnceAgain"])
+        {
+            AssertRun(run, 1, []);
+            Assert.Contains("NOT OK nami tells two visitors apart", Printed(run));
+        }
+
+        Assert.AreEqual(2, seen.GetProperty("nonsense").GetProperty("code").GetInt32());
 
         // Another image, and nami would not start on the store of the one that runs.
         AssertRun("otherTables", 1, []);

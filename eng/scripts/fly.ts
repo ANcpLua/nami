@@ -8,7 +8,7 @@ import { join } from "node:path";
 const USAGE = `bun eng/scripts/fly.ts            what "up" does and what it costs; changes nothing and asks Fly.io nothing
 bun eng/scripts/fly.ts local      the same configuration on this machine, until Ctrl-C
 bun eng/scripts/fly.ts up --yes   goes live; after a failure run it again, and it goes on where it stopped
-bun eng/scripts/fly.ts check      only the checks "up" ends with
+bun eng/scripts/fly.ts check      only the checks "up" ends with; add --visitors to type wrong keys as two visitors as well
 bun eng/scripts/fly.ts down --yes deletes the copy with everything in it, so that it costs nothing any more
 
 --image sha-<12 characters>       with up: this image; without it the newest of main, or the one that runs already
@@ -155,20 +155,22 @@ async function up(world: World, named: string | undefined, storeChecked: boolean
   if ((await list<{ hostname: string }>(world, ["certs", "list", "-a", app])).some(({ hostname }) => hostname === host)) say(`The certificate for ${host}: asked for already.`);
   else { await must(world, ["certs", "add", host, "-a", app, "--json"]); say(`The certificate for ${host}: asked for.`); }
   // Fly.io issues it when the name leads there. A first answer over HTTPS proves the record, the certificate and nami at once.
+  let waited = false;
   for (let turn = 0; !await answers(world, origin); turn++) {
+    waited = true;
     if (turn === 0) say(await world.resolves(host) ? `${host} leads somewhere; waiting until Fly.io has the certificate.`
       : `NEEDED NOW: the DNS record in Cloudflare, zone ${zone}, "DNS only": ${RECORD}. Waiting for it.`);
     if (turn === 60) throw new Stop(`nami runs, but ${origin} did not answer for 15 minutes. Is the record there (${RECORD}, "DNS only")? Then run the same command again: it goes on from here.`);
     await world.fly(["certs", "check", host, "-a", app, "--json"]);
     await world.wait(15);
   }
-  return check(world);
+  return check(world, next !== undefined || waited);
 }
 
 const answers = async (world: World, address: string) => { try { return (await world.fetch(`${address}/health`, { signal: AbortSignal.timeout(10_000) })).ok; } catch { return false; } };
 
-/** What anybody can see of a copy, and what "up" ends with. `wrongKey` types a wrong key as one of two people. */
-async function seen(world: World, address: string, wrongKey: (person: 0 | 1) => Promise<number | undefined>): Promise<boolean> {
+/** What anybody can see of a copy. `wrongKey` types a wrong key as one of two visitors; without it nobody asks whether nami tells them apart. */
+async function seen(world: World, address: string, wrongKey?: (visitor: 0 | 1) => Promise<number | undefined>): Promise<boolean> {
   let well = true;
   const say = (good: boolean, what: string) => { well &&= good; world.say(`${good ? "ok    " : "NOT OK"} ${what}`); };
   const text = async (path: string) => { try { return await (await world.fetch(address + path)).text(); } catch { return ""; } };
@@ -177,16 +179,21 @@ async function seen(world: World, address: string, wrongKey: (person: 0 | 1) => 
   say((await text("/privacy")).includes("Frankfurt in Germany"), "the privacy page names Fly.io's place");
   say((await text("/.well-known/oauth-protected-resource/mcp")).includes(`"${address}/mcp"`), "Claude is told to sign in at this address");
   say(await status("/mcp", { method: "POST" }) === 401, "nobody reads without a sign-in");
-  // Ten wrong keys close the page to one person for a quarter of an hour. Six from each of two stay open only if nami tells them apart.
+  if (!wrongKey) { world.say("not asked: whether nami tells two visitors apart (check --visitors)"); return well; }
+  // Ten wrong keys close the page to one visitor for a quarter of an hour. Six from each of two leave it open to both, and after an
+  // earlier round it closes to the first while the second is still let in. If all visitors were one, neither could happen.
   const typed: (number | undefined)[] = [];
-  for (const person of [0, 1] as const) for (let time = 0; time < 6; time++) typed.push(await wrongKey(person));
+  for (const visitor of [0, 1] as const) for (let time = 0; time < 6; time++) typed.push(await wrongKey(visitor));
   if (typed.includes(undefined)) world.say("not checked: whether nami tells two visitors apart. This network lacks IPv4 or IPv6, by which one machine is two visitors");
-  else say(typed.every(status => status === 403), "nami tells two visitors apart");
+  else {
+    const apart = typed.filter(status => status === 403).length > 10 || (typed.slice(0, 6).includes(429) && typed[6] === 403);
+    say(apart, `nami tells two visitors apart${apart ? "" : ". If this was asked before in the last quarter of an hour, ask again later"}`);
+  }
   return well;
 }
 
-async function check(world: World): Promise<boolean> {
-  let well = await seen(world, origin, person => world.wrongKey(person === 0 ? 4 : 6));
+async function check(world: World, visitors: boolean): Promise<boolean> {
+  let well = await seen(world, origin, visitors ? visitor => world.wrongKey(visitor === 0 ? 4 : 6) : undefined);
   const say = (good: boolean, what: string) => { well &&= good; world.say(`${good ? "ok    " : "NOT OK"} ${what}`); };
   // Cloudflare in front would be the one visitor Fly.io sees.
   const behind = await world.fetch(`${origin}/health`).then(answer => answer.headers.get("server") ?? "", () => "");
@@ -224,8 +231,8 @@ async function local(world: World): Promise<boolean> {
   process.on("SIGTERM", () => nami.kill("SIGTERM"));
   while (!await answers(world, address)) { if (nami.exitCode !== null) return false; await world.wait(0.2); }
   // As behind Fly.io's proxy: it names the visitor in its own header, and the last address it forwards is its own.
-  const well = await seen(world, address, async person => (await world.fetch(`${address}/project`, { method: "POST", body: new URLSearchParams({ answer: "delete", key: "wrong" }),
-    headers: { Origin: address, "Fly-Client-IP": `203.0.113.${person}`, "X-Forwarded-For": `203.0.113.${person}, 2001:db8:f::1` } })).status);
+  const well = await seen(world, address, async visitor => (await world.fetch(`${address}/project`, { method: "POST", body: new URLSearchParams({ answer: "delete", key: "wrong" }),
+    headers: { Origin: address, "Fly-Client-IP": `203.0.113.${visitor}`, "X-Forwarded-For": `203.0.113.${visitor}, 2001:db8:f::1` } })).status);
   world.say(`${address} runs until Ctrl-C, with its store in artifacts/fly-local. In Claude Code: claude mcp add --transport http nami-local ${address}/mcp`);
   return await nami.exited === 0 && well;
 }
@@ -257,11 +264,11 @@ const here: World = {
 /** The exit code: 0 when what was asked for is done and well. */
 export async function main(words: readonly string[], world: World): Promise<number> {
   const [word = "plan", ...rest] = words, yes = rest.includes("--yes"), at = rest.indexOf("--image"), named = at < 0 ? undefined : rest[at + 1] ?? "";
-  const unknown = rest.filter((flag, index) => !["--yes", "--image", "--store-checked"].includes(flag) && index !== at + 1);
+  const unknown = rest.filter((flag, index) => !["--yes", "--image", "--store-checked", "--visitors"].includes(flag) && (at < 0 || index !== at + 1));
   try {
     if (unknown.length > 0 || !["plan", "local", "up", "check", "down"].includes(word)) { world.say(USAGE); return 2; }
     if (word === "local") return await local(world) ? 0 : 1;
-    if (word === "check") { await signedIn(world); return await check(world) ? 0 : 1; }
+    if (word === "check") { await signedIn(world); return await check(world, rest.includes("--visitors")) ? 0 : 1; }
     if (word === "down") { await down(world, yes); return 0; }
     plan(world);
     if (word === "up" && yes) return await up(world, named, rest.includes("--store-checked")) ? 0 : 1;
