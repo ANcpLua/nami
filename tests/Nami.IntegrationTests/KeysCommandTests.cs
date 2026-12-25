@@ -36,6 +36,9 @@ public sealed class KeysCommandTests(TestContext context)
     public async Task AddRotateRevoke_ProgramAlwaysHasAKeyNamiTakes_AndNoKeyIsShown()
     {
         await using var nami = await StandIn.StartAsync(Folder, context.CancellationToken);
+        // Left behind by a command that was killed.
+        await File.WriteAllTextAsync(Path.Combine(Folder, ".keys.lock"), "999999999", context.CancellationToken);
+        await File.WriteAllTextAsync(Path.Combine(Folder, "agy-key.999999999.new"), "half", context.CancellationToken);
 
         var said = await ChangeAsync(nami, 0, "add", "agy");
         var first = KeyOf("agy");
@@ -54,10 +57,12 @@ public sealed class KeysCommandTests(TestContext context)
 
         var log = await File.ReadAllLinesAsync(Path.Combine(Folder, "keys.log"), context.CancellationToken);
         Assert.AreSequenceEqual(
-            (string[])[$"@tester|added|agy|{Print(first)}", $"@tester|rotated|agy|{Print(second)} after {Print(first)}", $"@tester|revoked|agy|{Print(first)}"],
+            (string[])[$"@tester [31m|added|agy|{Print(first)}", $"@tester [31m|rotated|agy|{Print(second)} after {Print(first)}", $"@tester [31m|revoked|agy|{Print(first)}"],
             log.Select(static line => string.Join('|', line.Split(" | ")[1..5])).ToArray());
         foreach (var key in (string[])[first, second, Shared, Reading])
             Assert.DoesNotContain(key, said + string.Join('\n', log));
+        Assert.AreSequenceEqual((string[])["agy-key", "keys.log", "project-keys.json", "read-key", "started"],
+            Directory.GetFiles(Folder).Select(Path.GetFileName).Order(StringComparer.Ordinal).ToArray(), "Nothing is left lying about.");
         if (!OperatingSystem.IsWindows())
         {
             foreach (var file in (string[])["agy-key", "project-keys.json", "keys.log"])
@@ -69,6 +74,7 @@ public sealed class KeysCommandTests(TestContext context)
     [Timeout(60000, CooperativeCancellation = true)]
     [DataRow("exit 3", DisplayName = "nami does not start")]
     [DataRow("exit 0", DisplayName = "nami goes on with the keys it had")]
+    [DataRow("kill -TERM $PPID", DisplayName = "somebody stops the command")]
     public async Task Rotate_WhenNamiDoesNotTakeTheNewKey_TheProgramKeepsTheOneItHas(string apply)
     {
         await using var nami = await StandIn.StartAsync(Folder, context.CancellationToken);
@@ -100,6 +106,36 @@ public sealed class KeysCommandTests(TestContext context)
 
     [TestMethod]
     [Timeout(60000, CooperativeCancellation = true)]
+    public async Task Change_ThatWouldLoseAKeyOrItsLine_IsRefusedBeforeAnythingHappens()
+    {
+        await using var nami = await StandIn.StartAsync(Folder, context.CancellationToken);
+        _ = await ChangeAsync(nami, 0, "add", "agy");
+        var (key, document, elsewhere) = (KeyOf("agy"), Document, Path.Combine(Folder, "elsewhere"));
+
+        // The program reads its key through a link to another folder.
+        _ = Directory.CreateDirectory(elsewhere);
+        File.Move(Path.Combine(Folder, "agy-key"), Path.Combine(elsewhere, "agy-key"));
+        File.CreateSymbolicLink(Path.Combine(Folder, "agy-key"), Path.Combine(elsewhere, "agy-key"));
+        Assert.Contains("agy uses this key", await ChangeAsync(nami, 1, "revoke", Print(key)));
+        Assert.Contains("is a link", await ChangeAsync(nami, 1, "rotate", "agy"));
+
+        // The log is a link, so its line would stand somewhere else.
+        File.Move(Path.Combine(Folder, "keys.log"), Path.Combine(elsewhere, "keys.log"));
+        File.CreateSymbolicLink(Path.Combine(Folder, "keys.log"), Path.Combine(elsewhere, "keys.log"));
+        Assert.Contains("keys.log cannot be written", await ChangeAsync(nami, 1, "revoke", Print(Shared)));
+        File.Delete(Path.Combine(Folder, "keys.log"));
+        Assert.AreEqual(document, Document);
+
+        // A project that stands there twice is one to a JSON parser, and half of its keys would go.
+        var twice = document.TrimEnd().TrimEnd('}') + $$""","default":[{"key":"a-loose-key-0001","roles":["ingest"]}]}""";
+        await File.WriteAllTextAsync(Path.Combine(Folder, "project-keys.json"), twice, context.CancellationToken);
+        Assert.Contains("twice", await ChangeAsync(nami, 1, "add", "claude"));
+        Assert.AreEqual(twice, Document);
+        Assert.AreEqual(200, await nami.AskAsync(key, context.CancellationToken));
+    }
+
+    [TestMethod]
+    [Timeout(60000, CooperativeCancellation = true)]
     public async Task List_NamesProgramsByFingerprint_AndABrokenDocumentIsNotQuoted()
     {
         // A second name for a key is a link and no program: old callers read the key through it.
@@ -115,13 +151,15 @@ public sealed class KeysCommandTests(TestContext context)
     private static string Print(string key) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(key)))[..8];
 
     private Task<string> ChangeAsync(StandIn nami, int exitCode, string action, string subject) =>
-        RunAsync(exitCode, [action, subject, "--apply", nami.Apply, "--url", nami.Url, "--by", "@tester"]);
+        RunAsync(exitCode, [action, subject, "--apply", nami.Apply, "--url", nami.Url, "--by", "@tester\u001b[31m"]);
 
     private async Task<string> RunAsync(int exitCode, string[] arguments)
     {
         var result = await ProcessRunner.RunAsync("bun",
             [Path.Combine(ProcessRunner.RepositoryRoot, "src/nami.mcp/src/cli.ts"), "keys", .. arguments, "--dir", Folder],
-            ProcessRunner.RepositoryRoot, context.CancellationToken);
+            ProcessRunner.RepositoryRoot, context.CancellationToken,
+            // Either would show the keys, if the command asked nami with Bun's fetch.
+            new Dictionary<string, string?> { ["BUN_CONFIG_VERBOSE_FETCH"] = "1", ["http_proxy"] = "http://127.0.0.1:9", ["NO_PROXY"] = null, ["no_proxy"] = null });
         Assert.AreEqual(exitCode, result.ExitCode, result.Output + result.Error);
         return result.Output + result.Error;
     }
@@ -163,7 +201,8 @@ public sealed class KeysCommandTests(TestContext context)
 
         public async Task<int> AskAsync(string key, CancellationToken cancellationToken)
         {
-            using var request = new HttpRequestMessage(HttpMethod.Post, Url + "/v1/logs") { Content = new StringContent("{}", Encoding.UTF8, "application/json") };
+            using var request = new HttpRequestMessage(HttpMethod.Post, Url + "/v1/logs");
+            request.Content = new StringContent("{}", Encoding.UTF8, "application/json");
             request.Headers.Add("x-otlp-api-key", key);
             using var answer = await Client.SendAsync(request, cancellationToken);
             return (int)answer.StatusCode;
