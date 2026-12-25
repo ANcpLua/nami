@@ -1,6 +1,6 @@
 # Start here: what nami is for, what works, what comes next
 
-As of 2026-12-25, after the `Nami.Instrumentation` audit fixes and transitive `ProjectReference` verification (2026-12-25, under "What works"), after hosted downtime `not_recorded` reporting and wave cursor pagination, truncation and incomplete-window caveats (2026-12-25, under "What works"), after the errors that programs write into their logs (2026-12-23, under "What works"), after what a stranger meets first in the hosted mode (2026-12-23, under "What works"), after the test claims that say only what nami saw (2026-12-22, under "What works"), after the pages and the sample project of the hosted mode (2026-12-22, under "What works"), after the hosted mode for strangers (2026-12-22, under "What works"), after the answers were made to cost fewer tokens (2026-12-22, under "What works"), after the bound on what one export comes to in the store (2026-12-22, under "What works"), after the tools were made ready for the Claude Directory (2026-12-22, under "What works"), after nami's own sign-in on `/mcp` (2026-12-22, under "What works"), after the build's NAMI diagnostics over OTLP for an application and the projects it references (Fork 4 B, 2026-12-21 and 2026-12-22, under "What works") and the MCP skill `nami-debug` (2026-12-21, under "What works"), and of 2026-12-18, after `Nami.Instrumentation` packaging and generator/runtime ABI versioning (step 2, now ABI `3`), real-app trials on `ANcpLua/Paperless` (`145b2c8` and `4b5befe`, step 3), and Step 1 Slice 1 through PR #86 (`b5183e7`: `instrumentation_status`, GenAI sessions with `telemetry_source`/`unobserved_fields`, `ILogger` + `UnhandledException` OTLP log export, `Microsoft.Agents.AI` `invoke_agent`, multi-root `root_count`, `session_id` GenAI pivoting, and live dogfooding fixes under Alexander's confirmed forks `1A`–`7A` in [specs/agent-tools.md](specs/agent-tools.md)). Written for the next agent, whichever model it is, so that nobody needs an old chat to go on. When you finish a step, change this file in the same pull request: a list that is wrong is worse than none.
+As of 2026-12-25, after `traces_get` uncovered self-time (`self_time_ns`), `logs_search` opt-in structured `attributes`, and Step 1 empirical tool-use baseline (2026-12-25, under "What works" and "Next steps"), after the `Nami.Instrumentation` audit fixes and transitive `ProjectReference` verification (2026-12-25, under "What works"), after hosted downtime `not_recorded` reporting and wave cursor pagination, truncation and incomplete-window caveats (2026-12-25, under "What works"), after the errors that programs write into their logs (2026-12-23, under "What works"), after what a stranger meets first in the hosted mode (2026-12-23, under "What works"), after the test claims that say only what nami saw (2026-12-22, under "What works"), after the pages and the sample project of the hosted mode (2026-12-22, under "What works"), after the hosted mode for strangers (2026-12-22, under "What works"), after the answers were made to cost fewer tokens (2026-12-22, under "What works"), after the bound on what one export comes to in the store (2026-12-22, under "What works"), after the tools were made ready for the Claude Directory (2026-12-22, under "What works"), after nami's own sign-in on `/mcp` (2026-12-22, under "What works"), after the build's NAMI diagnostics over OTLP for an application and the projects it references (Fork 4 B, 2026-12-21 and 2026-12-22, under "What works") and the MCP skill `nami-debug` (2026-12-21, under "What works"), and of 2026-12-18, after `Nami.Instrumentation` packaging and generator/runtime ABI versioning (step 2, now ABI `3`), real-app trials on `ANcpLua/Paperless` (`145b2c8` and `4b5befe`, step 3), and Step 1 Slice 1 through PR #86 (`b5183e7`: `instrumentation_status`, GenAI sessions with `telemetry_source`/`unobserved_fields`, `ILogger` + `UnhandledException` OTLP log export, `Microsoft.Agents.AI` `invoke_agent`, multi-root `root_count`, `session_id` GenAI pivoting, and live dogfooding fixes under Alexander's confirmed forks `1A`–`7A` in [specs/agent-tools.md](specs/agent-tools.md)). Written for the next agent, whichever model it is, so that nobody needs an old chat to go on. When you finish a step, change this file in the same pull request: a list that is wrong is worse than none.
 
 ## The whole goal: five points Alexander set on 2026-12-16
 
@@ -50,6 +50,17 @@ Alexander prefers a plain list of what works, what does not and what nobody has 
 - `conventions_check` judges OpenTelemetry names and says how old its own answer is
   ([decision 0005](decisions/0005-every-answer-says-how-old-its-conventions-are.md)). Renovate records new upstream
   releases in `registry/upstream.json`.
+- `traces_get` uncovered self-time and `logs_search` structured attributes (2026-12-25, Goal 3): every span in
+  `traces_get` with at least one stored direct child span now carries `self_time_ns` (serialized as a decimal
+  nanosecond string like `duration_ns`: wall time within the span not covered by any direct child, merging overlapping
+  child intervals, clipping children to the parent's bounds, and ignoring self-referencing spans where
+  `parent_span_id == span_id`, computed across the full trace before pagination; leaf spans omit `self_time_ns`).
+  `logs_search` now returns structured log `attributes` (when present, credential-redacted, value-shortened via
+  `ToolAnswerRedactor`, and trimmed with `omitted.attributes` when needed to fit `max_bytes`) when `fields` names
+  `"attributes"`, while leaving default `logs_search` responses unchanged and lean (`TraceTablesTests` exercises
+  `NamiToolService` directly, sharing `TracesGetTool.BuildTrace` with `ToolOracle.TracesGet`; `RecordedExceptionsTests`
+  verifies `logs_search` opt-in `attributes`, redaction, `omitted.attributes` trimming, and `ToolOracle` parity, while
+  shared `ToolAnswerRedactor` tests such as `AnswerSizeTests` cover value shortening).
 - The wave (2026-12-23, updated 2026-12-25, [specification](specs/wave.md)): a mod for Claude Code that asks the connected nami after each command that
   ran, with each message and before Claude ends such a turn, and tells Claude in one line how many new errors and error logs the program recorded, whether answers were truncated, missed (`not_recorded`), or incomplete (other than a lone unobserved signal), or that nami has no telemetry
   of that service. Claude Code installs it from this repository.
@@ -343,7 +354,6 @@ Alexander prefers a plain list of what works, what does not and what nobody has 
   `artifacts/sample-packages` cache in `samples/Nami.Uninstrumented/NuGet.Config`), so packing Release first is
   required before building the sample directly; `UninstrumentedApplicationTests` passes the active build configuration's
   package folder and a temporary cache.
-- `logs_search` filters on log `attributes` (`attributes: [{key, value}]`) and returns none of them but the exception (observed 2026-12-18 during live Claude Sonnet 5.5 HTTPS `/mcp` verification on PR #84's `UnhandledException` record; the exception since 2026-12-23).
 - Nobody has yet tried interactive Blazor Server SignalR circuits, NativeAOT publish of Paperless apps, Windows, non-`net11.0` target frameworks (`lib/net11.0` only), or OTLP/gRPC with Paperless. (The full 7-service Docker Paperless stack with PostgreSQL 19, RabbitMQ 4.4.2, MinIO, Elasticsearch 9.6.0, real PDF OCR, `ApiKey` auth, Railway Volume persistence, and PR #84 live container crash flush was verified on Railway on 2026-12-18; in transitive `ProjectReference` chains verified on 2026-12-25 in `InstrumentationTransitiveTests`, `PrivateAssets="none"` was verified under both JIT and NativeAOT, while default `PrivateAssets` / `NamiExport=false`, removed-analyzer gating, `PrivateAssets="all"`, and the direct-app middle-library case were verified under JIT only.)
 - The full list is "Offen" in the specification.
 
@@ -377,7 +387,19 @@ Keep the three distribution paths separate so documentation, templates, and prod
    The model Claude Fable 5.2 suggested the measure in a chat with Alexander, who said "yup" to it the same day: wrong
    picks, repeated calls and refusals per task. For a Claude Code session, `sessions_get` lists the tool calls in
    order with their outcome, so repeated and failed calls can be counted today. Which pick was wrong and where one
-   task ends it doesn't say.
+   task ends it doesn't say. First empirical baseline measured on Alexander's Mac on 2026-12-25 across 40 local
+   sessions (`232` unique `nami` MCP tool calls): in Claude Code (`~/.claude/projects`, `2026-12-18`–`2026-12-23`, 32
+   sessions, `153` calls), `3` refusals (`2.0%`, all 3 in one verification session `4e0f8493` probing error paths) and
+   `26` consecutive same-tool calls (`17.0%`, all with different arguments; `0` identical retries; `1` `cursor`
+   pagination call); in `agy` (`~/.gemini/antigravity-cli/brain`, `2026-12-16`–`2026-12-25`, 8 sessions, `79` calls
+   covering all 10 tools), `0` refusals and `16` consecutive same-tool calls (`15` different arguments, `1` identical).
+   Note: in Claude Code `2.1.352` (captured 2026-12-18) and `2.1.357` (captured 2026-12-24, verified in live local
+   `nami` telemetry on 2026-12-25; see
+   [claude-code-anthropic-reference.md](telemetry/claude-code-anthropic-reference.md#32-claude-code-cli)),
+   `claude_code.tool_result` OTel log events log `"tool_name": "mcp_tool"` without the MCP server or tool name, while
+   MCP calls' `claude_code.tool` spans carry `anthropic.mcp.server.name`, `gen_ai.tool.name` (unprefixed), and
+   `tool_name` (`mcp__<server>__<tool>`). Because `sessions_get` reads `tool_result` logs, per-tool counts for Claude
+   Code came from local session transcripts rather than `sessions_get`.
 2. ~~**A package, with a version between generator and library.**~~ Done on 2026-12-16 (local pack, not published to
    nuget.org yet): `Nami.Instrumentation` packs library, generator, `buildTransitive/Nami.Instrumentation.targets` and
    `README.md`; `samples/Nami.Uninstrumented` and the instrumentation tests consume the `.nupkg`; mismatched generator

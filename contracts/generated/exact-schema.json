@@ -33,6 +33,10 @@
       "end_time_unix_nano": {
         "kind": "uint64",
         "minimum": "0"
+      },
+      "self_time_ns": {
+        "kind": "uint64",
+        "minimum": "0"
       }
     },
     "OTel.Traces.SpanEvent": {

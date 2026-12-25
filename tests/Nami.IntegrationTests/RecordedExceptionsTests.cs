@@ -564,6 +564,101 @@ public sealed class RecordedExceptionsTests(TestContext context)
     }
 
     /// <summary>
+    ///     <c>logs_search</c> omits structured log <c>attributes</c> by default to keep results small, and returns them
+    ///     (losslessly, credential-redacted, matching <see cref="ToolOracle" />, and trimmed with <c>omitted.attributes</c>
+    ///     when needed to fit <c>max_bytes</c>) when <c>fields</c> names <c>"attributes"</c> — both unfiltered and under
+    ///     SQL-definite and ambiguous attribute filters.
+    /// </summary>
+    [TestMethod]
+    public async Task LogsSearch_Attributes_ReturnedOnlyWhenRequested_RedactedShrunkAndOracleMatched()
+    {
+        var clock = new FakeTimeProvider(s_now);
+        await using var store = new DuckDbStore(":memory:", timeProvider: clock);
+        var time = TestData.Nanos(s_now.AddSeconds(-5));
+        var manyAttrs = new JsonObject();
+        for (var i = 0; i < 40; i++)
+            manyAttrs[$"detail.{i:D2}"] = new string('z', 40);
+
+        await store.InsertLogsAsync(
+        [
+            new LogStorageRow
+            {
+                ProjectId = "default", LogId = "log-rich", TimeUnixNano = time + 2, ObservedTimeUnixNano = time + 2,
+                SeverityNumber = 17, Body = "\"order failed\"", ServiceName = "shop",
+                AttributesJson = """{"order.id":"4711","retry.count":{"type":"int","value":"3"},"ratio":{"type":"double","value":1.25},"api_key":"sk-secret-value-123456","tags":["a","b"]}""",
+                ResourceJson = """{"service.name":"shop"}"""
+            },
+            new LogStorageRow
+            {
+                ProjectId = "default", LogId = "log-empty", TimeUnixNano = time + 1, ObservedTimeUnixNano = time + 1,
+                SeverityNumber = 9, Body = "\"plain message\"", ServiceName = "shop",
+                AttributesJson = null,
+                ResourceJson = """{"service.name":"shop"}"""
+            },
+            new LogStorageRow
+            {
+                ProjectId = "default", LogId = "log-wide", TimeUnixNano = time, ObservedTimeUnixNano = time,
+                SeverityNumber = 13, Body = "\"wide attributes\"", ServiceName = "shop",
+                AttributesJson = manyAttrs.ToJsonString(),
+                ResourceJson = """{"service.name":"shop"}"""
+            }
+        ], context.CancellationToken);
+
+        // 1. Default logs_search omits attributes on every record.
+        var defaultRes = await AskAsync(store, "logs_search", new JsonObject());
+        foreach (var rec in defaultRes.GetProperty("records").EnumerateArray())
+            Assert.IsFalse(rec.TryGetProperty("attributes", out _), "Default logs_search must omit attributes.");
+
+        // 2. Requesting fields=["body","attributes"] returns structured redacted attributes (and omits when empty).
+        var withAttrs = await AskAsync(store, "logs_search", new JsonObject
+        {
+            ["fields"] = new JsonArray("body", "attributes")
+        });
+        var byBody = withAttrs.GetProperty("records").EnumerateArray()
+            .ToDictionary(static r => r.GetProperty("body").GetString()!, StringComparer.Ordinal);
+        var richAttrs = byBody["order failed"].GetProperty("attributes");
+        Assert.AreEqual("4711", richAttrs.GetProperty("order.id").GetString());
+        Assert.AreEqual("int", richAttrs.GetProperty("retry.count").GetProperty("kind").GetString());
+        Assert.AreEqual("3", richAttrs.GetProperty("retry.count").GetProperty("value").GetString());
+        Assert.AreEqual("double", richAttrs.GetProperty("ratio").GetProperty("kind").GetString());
+        Assert.AreEqual("[REDACTED]", richAttrs.GetProperty("api_key").GetString());
+        Assert.AreSequenceEqual(["a", "b"],
+            richAttrs.GetProperty("tags").EnumerateArray().Select(static x => x.GetString()!).ToArray());
+        Assert.IsFalse(byBody["plain message"].TryGetProperty("attributes", out _),
+            "Record without attributes must omit the attributes property.");
+
+        // 3. Filtered SQL-definite (string) and SQL-ambiguous (double) queries both return attributes and match oracle.
+        var definite = await AskAsync(store, "logs_search", new JsonObject
+        {
+            ["attributes"] = new JsonArray(new JsonObject { ["key"] = "order.id", ["value"] = "4711" }),
+            ["fields"] = new JsonArray("body", "attributes")
+        });
+        Assert.AreEqual("4711", Assert.ContainsSingle(definite.GetProperty("records").EnumerateArray().ToArray())
+            .GetProperty("attributes").GetProperty("order.id").GetString());
+
+        var ambiguous = await AskAsync(store, "logs_search", new JsonObject
+        {
+            ["attributes"] = new JsonArray(new JsonObject { ["key"] = "ratio", ["value"] = "1.25" }),
+            ["fields"] = new JsonArray("body", "attributes")
+        });
+        Assert.AreEqual("4711", Assert.ContainsSingle(ambiguous.GetProperty("records").EnumerateArray().ToArray())
+            .GetProperty("attributes").GetProperty("order.id").GetString());
+
+        // 4. Oversized attributes on a tight max_bytes page trim cleanly and report omitted.attributes.
+        var tight = await AskAsync(store, "logs_search", new JsonObject
+        {
+            ["query"] = "wide attributes",
+            ["fields"] = new JsonArray("body", "attributes"),
+            ["max_bytes"] = 1_024
+        });
+        var wideRec = Assert.ContainsSingle(tight.GetProperty("records").EnumerateArray().ToArray());
+        var keptCount = wideRec.GetProperty("attributes").EnumerateObject().Count();
+        var omittedCount = wideRec.GetProperty("omitted").GetProperty("attributes").GetInt32();
+        Assert.IsGreaterThan(0, omittedCount, "Oversized log attributes must record omitted.attributes.");
+        Assert.AreEqual(40, keptCount + omittedCount);
+    }
+
+    /// <summary>
     ///     Malformed exception types with trailing separators ("foo.", "bar.", "baz+") must not collapse to ""
     ///     and merge unrelated error groups or satisfy an unrelated failed span.
     /// </summary>

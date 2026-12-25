@@ -500,12 +500,13 @@ internal sealed partial class DuckDbStore
     private const string LogsSearchOrderSql =
         " ORDER BY coalesce(nullif(time_unix_nano, 0), nullif(observed_time_unix_nano, 0)) DESC NULLS LAST, log_id ASC";
 
-    private const string LogsSearchUnfilteredSql = LogsSearchHitSql + LogsSearchWindowSql + LogsSearchOrderSql;
+    private const string LogsSearchUnfilteredSql =
+        LogsSearchHitSql + ", CASE WHEN $9 THEN l.attributes_json END" + LogsSearchWindowSql + LogsSearchOrderSql;
 
     private const string LogsSearchFilteredSql =
         LogsSearchHitSql + ", " + RecordDefiniteP9 + " AS verified_in_sql, " +
         "CASE WHEN " + RecordDefiniteP9 + " THEN NULL ELSE session_id END, " +
-        "CASE WHEN " + RecordDefiniteP9 + " THEN NULL ELSE attributes_json END, " +
+        "CASE WHEN NOT $10 AND " + RecordDefiniteP9 + " THEN NULL ELSE attributes_json END, " +
         "CASE WHEN " + RecordDefiniteP9 + " THEN NULL ELSE resource_json END" +
         LogsSearchWindowSql + "AND " + RecordMaybeP9 + LogsSearchOrderSql;
 
@@ -1310,16 +1311,29 @@ internal sealed partial class DuckDbStore
             cmd.Parameters.Add(new DuckDBParameter { Value = (object?)search.MinSeverityNumber ?? DBNull.Value });
             cmd.Parameters.Add(new DuckDBParameter { Value = search.WithStackTraces });
             if (hasFilter)
+            {
                 cmd.Parameters.Add(new DuckDBParameter { Value = AttributeFilterMatcher.SerializeSqlFilters(attributes!) });
+                cmd.Parameters.Add(new DuckDBParameter { Value = search.WithAttributes });
+            }
+            else
+            {
+                cmd.Parameters.Add(new DuckDBParameter { Value = search.WithAttributes });
+            }
 
             using var reader = cmd.ExecuteReader();
             while (reader.Read())
             {
                 ct.ThrowIfCancellationRequested();
-                if (hasFilter && !reader.GetBoolean(14) &&
-                    !AttributeFilterMatcher.MatchesRecord(attributes, DuckDbValueReader.ReadString(reader, 16),
-                        DuckDbValueReader.ReadString(reader, 17), DuckDbValueReader.ReadString(reader, 15)))
-                    continue;
+                string? rawAttributes = null;
+                var readRawAttributes = false;
+                if (hasFilter && !reader.GetBoolean(14))
+                {
+                    rawAttributes = DuckDbValueReader.ReadString(reader, 16);
+                    readRawAttributes = true;
+                    if (!AttributeFilterMatcher.MatchesRecord(attributes, rawAttributes,
+                            DuckDbValueReader.ReadString(reader, 17), DuckDbValueReader.ReadString(reader, 15)))
+                        continue;
+                }
                 var exceptionJson = DuckDbValueReader.ReadString(reader, 10);
                 if (search.Query is { } query && !reader.GetBoolean(12) &&
                     !LogMatchesQuery(query, DuckDbValueReader.ReadString(reader, 8), exceptionJson is not null,
@@ -1327,6 +1341,9 @@ internal sealed partial class DuckDbStore
                     continue;
                 if (matched++ < search.Offset || logs.Count == search.Capacity)
                     continue;
+                var attributesJson = search.WithAttributes
+                    ? (readRawAttributes ? rawAttributes : DuckDbValueReader.ReadString(reader, hasFilter ? 16 : 14))
+                    : null;
                 logs.Add(new LogSearchCandidate(
                     reader.GetString(0),
                     DuckDbValueReader.ReadString(reader, 1),
@@ -1339,7 +1356,8 @@ internal sealed partial class DuckDbStore
                     DuckDbValueReader.ReadString(reader, 8),
                     DuckDbValueReader.ReadString(reader, 9),
                     exceptionJson,
-                    DuckDbValueReader.ReadString(reader, 11)));
+                    DuckDbValueReader.ReadString(reader, 11),
+                    attributesJson));
             }
         }
 

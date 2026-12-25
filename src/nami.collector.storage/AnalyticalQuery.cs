@@ -53,8 +53,9 @@ internal sealed record TracesSlowestQuery(WindowSpec Window, string? Operation, 
 /// </summary>
 /// <param name="MinSeverityNumber">The lowest OTLP severity number of a hit, or null for every record. A record without a number has that of its text.</param>
 /// <param name="WithStackTraces">Whether the hits bring the stack traces of their exceptions.</param>
+/// <param name="WithAttributes">Whether the hits bring their structured log attributes.</param>
 internal sealed record LogsSearchQuery(WindowSpec Window, string? Query, byte? MinSeverityNumber, bool WithStackTraces,
-    int Offset, int Capacity);
+    bool WithAttributes, int Offset, int Capacity);
 
 internal sealed record ChangesRecentQuery(WindowSpec Window);
 
@@ -134,6 +135,7 @@ internal sealed record SlowTraceCandidate(
     long RootCount = 0);
 
 /// <param name="ExceptionJson">The attributes an error is told by, in their stored form; null when the record carries no exception.</param>
+/// <param name="AttributesJson">The full stored attributes JSON when requested by <see cref="LogsSearchQuery.WithAttributes" />; null otherwise.</param>
 internal sealed record LogSearchCandidate(
     string LogId,
     string? TraceId,
@@ -146,7 +148,8 @@ internal sealed record LogSearchCandidate(
     string? Body,
     string? ServiceName,
     string? ExceptionJson,
-    string? ExceptionStackTraceJson);
+    string? ExceptionStackTraceJson,
+    string? AttributesJson = null);
 
 /// <param name="ErrorRecords">
 ///     Per service and signal, how many records of the window tell of an error. A pair without a record in the window is absent: a signal is

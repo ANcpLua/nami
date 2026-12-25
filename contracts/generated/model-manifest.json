@@ -6182,6 +6182,12 @@
         "nullable": false
       },
       {
+        "code": "selfTimeNs",
+        "json": "selfTimeNs",
+        "optional": false,
+        "nullable": true
+      },
+      {
         "code": "attributes",
         "json": "attributes",
         "optional": false,

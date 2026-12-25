@@ -514,7 +514,7 @@ internal sealed class NamiToolService(INamiStore store)
                 // A page item is at least "{}" and a comma, so max_bytes / 3 + 2 hits are more than any page holds.
                 "logs_search" => new LogsSearchQuery(windowSpec, ToolDispatcher.Text(input, "query"),
                     LogsSearchTool.MinSeverityNumber(input), LogsSearchTool.WantsStackTraces(fields),
-                    ToolPaginator.CursorOffset(input), maxBytes / 3 + 2),
+                    LogsSearchTool.WantsAttributes(fields), ToolPaginator.CursorOffset(input), maxBytes / 3 + 2),
                 "sessions_search" => new SessionsSearchQuery(windowSpec, ToolDispatcher.Text(input, "agent_name")),
                 "sessions_get" => new SessionsGetQuery(windowSpec, ToolDispatcher.RequiredText(input, "session_id")),
                 "changes_recent" => new ChangesRecentQuery(windowSpec),

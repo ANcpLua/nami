@@ -43,6 +43,7 @@ internal sealed partial record SpanApiValues
     public required string ResourceId { get; init; }
     public required string? ScopeId { get; init; }
     public required Nami.Api.Contracts.OTel.Enums.SpanKind Kind { get; init; }
+    public required ulong? SelfTimeNs { get; init; }
     public required IReadOnlyDictionary<string, Nami.Api.Contracts.Common.AttributeValue?>? Attributes { get; init; }
     public required long? DroppedAttributesCount { get; init; }
     public required long? DroppedEventsCount { get; init; }

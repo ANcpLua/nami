@@ -76,7 +76,8 @@ internal static class ToolOracle
                         ? ContractJson.ReadInteger(limit)
                         : TracesSlowestInput.LimitDefault, out matched),
                 "logs_search" => LogsSearch(snapshot, window, ToolDispatcher.Text(input, "query"),
-                    LogsSearchTool.MinSeverityNumber(input) ?? 0, LogsSearchTool.WantsStackTraces(fields)),
+                    LogsSearchTool.MinSeverityNumber(input) ?? 0, LogsSearchTool.WantsStackTraces(fields),
+                    LogsSearchTool.WantsAttributes(fields)),
                 "sessions_search" => SessionsSearch(snapshot, window, ToolDispatcher.Text(input, "agent_name")),
                 "sessions_get" => SessionsGet(snapshot, window, ToolDispatcher.RequiredText(input, "session_id")),
                 "changes_recent" => ChangesRecentTool.ComputeChanges(snapshot.Resources, snapshot.Resources.Count, window),
@@ -330,7 +331,7 @@ internal static class ToolOracle
     }
 
     private static ToolRows LogsSearch(StorageSnapshot snapshot, ToolWindow window, string? query, byte minSeverity,
-        bool withStackTraces)
+        bool withStackTraces, bool withAttributes)
     {
         string[] exception = ["exception.type", "exception.message", "exception.stacktrace"];
         var logs = snapshot.Logs.Where(l =>
@@ -350,7 +351,8 @@ internal static class ToolOracle
             .Select(l => LogsSearchTool.BuildLogHit(EffectiveTime(l.Row) ?? l.Row.ReceivedTimeUnixNano ?? 0,
                 l.Row.SeverityText, l.Row.SeverityNumber, l.Body, l.ExceptionJson,
                 withStackTraces ? ToolValues.Text(StoredAttributeJson.Attribute(l.Row.AttributesJson, exception[2])) : null,
-                l.Row.ServiceName, l.Row.TraceId, l.Row.SpanId))
+                l.Row.ServiceName, l.Row.TraceId, l.Row.SpanId,
+                withAttributes ? l.Row.AttributesJson : null))
             .ToArray();
         return new ToolRows("records", logs, snapshot.Logs.Count, ["logs"],
             ContractFields.For<ProjectedLogHit>());

@@ -80,7 +80,7 @@ model ErrorGroup {
 }
 
 @summary("Read one trace")
-@doc("Returns one trace by its 32-character lowercase hex trace ID: its root span, duration, services, error flag and every span with attributes, events (including exception events) and links. For the question what happened inside one request, once its trace ID is known. What spans have in common stands once: resource_id and scope_id of a span name its entry in resources (the service instance that sent it) and in scopes (the library that recorded it), and an attribute that every span of a resource carries with the same value stands in attributes_on_every_span of that resource, not on the spans. convention_status lists the attribute keys that are deprecated, removed, unknown or still in development; a key that is not listed is stable. The trace is read whole whatever since says, up to the snapshot; with service, session_id or attributes, it is found only when one of its spans matches them. Spans are ordered by start time and paged: next_cursor is present while more follow. fields without spans, for example [\"trace_id\",\"root_span\",\"span_count\",\"duration_ns\",\"has_error\"], keeps the answer small. A span too large for a page of its own is returned shortened, and so are the entries it points to: each cut value names its size, and omitted counts the entries left out.")
+@doc("Returns one trace by its 32-character lowercase hex trace ID: its root span, duration, services, error flag and every span with attributes, events (including exception events) and links. Spans that have stored child spans carry self_time_ns: time within the span not covered by any direct child span across the full trace before pagination. For the question what happened inside one request, once its trace ID is known. What spans have in common stands once: resource_id and scope_id of a span name its entry in resources (the service instance that sent it) and in scopes (the library that recorded it), and an attribute that every span of a resource carries with the same value stands in attributes_on_every_span of that resource, not on the spans. convention_status lists the attribute keys that are deprecated, removed, unknown or still in development; a key that is not listed is stable. The trace is read whole whatever since says, up to the snapshot; with service, session_id or attributes, it is found only when one of its spans matches them. Spans are ordered by start time and paged: next_cursor is present while more follow. fields without spans, for example [\"trace_id\",\"root_span\",\"span_count\",\"duration_ns\",\"has_error\"], keeps the answer small. A span too large for a page of its own is returned shortened, and so are the entries it points to: each cut value names its size, and omitted counts the entries left out.")
 @jsonSchema
 model TracesGetInput extends ToolReadInput {
   @encodedName("application/json", "trace_id") traceId: TraceId;
@@ -134,7 +134,7 @@ model SlowTrace {
 }
 
 @summary("Search logs")
-@doc("Finds log records, newest first, in the window (since, default the last hour). query is literal, case-sensitive text (not a regular expression, no wildcards) that stands in the body of a record or in the exception it carries: its type, message or stack trace. min_severity leaves the less severe records out. For finding a message by a distinctive part of its text, such as an error code or an exception class name, and for reading every line at ERROR. Other attributes and the service name are not searched; service, session_id and attributes narrow the records. Each record has its timestamp, severity, body, service and, when the log was written inside a span, trace_id and span_id; one that carries an exception has exception_type and exception_message, and exception_stacktrace when fields names it.")
+@doc("Finds log records, newest first, in the window (since, default the last hour). query is literal, case-sensitive text (not a regular expression, no wildcards) that stands in the body of a record or in the exception it carries: its type, message or stack trace. min_severity leaves the less severe records out. For finding a message by a distinctive part of its text, such as an error code or an exception class name, and for reading every line at ERROR. Other attributes and the service name are not searched; service, session_id and attributes narrow the records. Each record has its timestamp, severity, body, service and, when the log was written inside a span, trace_id and span_id; one that carries an exception has exception_type and exception_message, and exception_stacktrace when fields names it; structured log attributes are returned when fields names attributes.")
 @jsonSchema
 model LogsSearchInput extends ToolReadInput {
   @doc("Literal, case-sensitive text to find, 1 to 4096 characters, for example OutOfMemoryException or order 4711. Default: every record the other arguments leave.")
@@ -150,6 +150,10 @@ model LogsSearchInput extends ToolReadInput {
 @jsonSchema
 model LogsSearchResult extends ToolResult {
   records: ProjectedLogHit[];
+}
+@doc("How many entries of a log record's attributes a page leaves out. The first entries stay.")
+model LogHitOmission {
+  attributes?: Count;
 }
 @doc("A matching log with optional trace correlation.")
 model LogHit {
@@ -171,6 +175,12 @@ model LogHit {
   @doc("The stack trace of that exception. It is long, so it comes only when fields names it.")
   @encodedName("application/json", "exception_stacktrace")
   exceptionStacktrace?: string;
+
+  @doc("Structured attributes of this log record by key, as stored. They can be large, so they come only when fields names attributes, and are absent when the record has none.")
+  attributes?: Record<AttributeValue>;
+
+  @doc("How many entries this page leaves out of attributes to fit max_bytes. A larger max_bytes returns more of them, up to its maximum. Absent when nothing is left out.")
+  omitted?: LogHitOmission;
 
   @encodedName("application/json", "trace_id") traceId?: TraceId;
   @encodedName("application/json", "span_id") spanId?: SpanId;

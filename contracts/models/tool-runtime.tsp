@@ -48,6 +48,7 @@ model SpanApiValues {
   resourceId: Nami.Api.Contracts.OTel.Traces.Span.resourceId;
   scopeId: Nami.Api.Contracts.OTel.Traces.Span.scopeId | null;
   kind: Nami.Api.Contracts.OTel.Traces.Span.kind;
+  selfTimeNs: Nami.Api.Contracts.OTel.Traces.Span.selfTimeNs | null;
   attributes: Nami.Api.Contracts.OTel.Traces.Span.attributes | null;
   droppedAttributesCount:
     | Nami.Api.Contracts.OTel.Traces.Span.droppedAttributesCount

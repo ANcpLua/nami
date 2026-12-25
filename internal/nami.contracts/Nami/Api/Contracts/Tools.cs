@@ -554,6 +554,12 @@ public sealed class ProjectedLogHit
     [JsonPropertyName("exception_stacktrace")]
     public string? ExceptionStacktrace { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("attributes")]
+    public IReadOnlyDictionary<string, Nami.Api.Contracts.Common.AttributeValue?>? Attributes { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("omitted")]
+    public Nami.Api.Contracts.Tools.LogHitOmission? Omitted { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("trace_id")]
     public string? TraceId { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -562,6 +568,16 @@ public sealed class ProjectedLogHit
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("service")]
     public string? Service { get; init; }
+}
+
+public sealed class LogHitOmission
+{
+    public const long AttributesMinimum = 0;
+    public const long AttributesMaximum = 9007199254740991;
+    [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<long>))]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("attributes")]
+    public long? Attributes { get; init; }
 }
 
 public sealed class LogHit
@@ -581,6 +597,12 @@ public sealed class LogHit
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("exception_stacktrace")]
     public string? ExceptionStacktrace { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("attributes")]
+    public IReadOnlyDictionary<string, Nami.Api.Contracts.Common.AttributeValue?>? Attributes { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("omitted")]
+    public Nami.Api.Contracts.Tools.LogHitOmission? Omitted { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("trace_id")]
     public string? TraceId { get; init; }

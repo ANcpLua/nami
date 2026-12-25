@@ -56,6 +56,10 @@ model Span {
   @encodedName("application/json", "end_time_unix_nano")
   endTimeUnixNano: UnixNanos;
 
+  @doc("Time within this span not covered by any direct child span stored in the trace, in nanoseconds (overlapping child intervals are merged and clipped to this span's bounds). Computed across all stored spans of the trace before pagination. Absent on leaf spans with no stored child spans.")
+  @encodedName("application/json", "self_time_ns")
+  selfTimeNs?: DurationNs;
+
   @doc("Attributes of this span by key. One that every span of its resource carries with the same value stands in attributes_on_every_span of that resource instead. Absent when none is left.")
   attributes?: Record<AttributeValue>;
 

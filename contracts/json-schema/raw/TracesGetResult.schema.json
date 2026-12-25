@@ -309,6 +309,10 @@
                     "$ref": "#/$defs/UnixNanos",
                     "description": "End timestamp in nanoseconds since epoch"
                 },
+                "selfTimeNs": {
+                    "$ref": "#/$defs/DurationNs",
+                    "description": "Time within this span not covered by any direct child span stored in the trace, in nanoseconds (overlapping child intervals are merged and clipped to this span's bounds). Computed across all stored spans of the trace before pagination. Absent on leaf spans with no stored child spans."
+                },
                 "attributes": {
                     "$ref": "#/$defs/RecordAttributeValue",
                     "description": "Attributes of this span by key. One that every span of its resource carries with the same value stands in attributes_on_every_span of that resource instead. Absent when none is left."
