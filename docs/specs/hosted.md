@@ -146,13 +146,18 @@ time and the limit of each such gap, and the headline says it in words. Without 
 - The refusal that begins a gap is answered after the store has the gap, so a stop does not turn it into silence. If that write fails, nami
   logs it, and the next round stores it, or the stop when it is a clean one.
 - A gap that is over goes with a round, once its end is older than the telemetry nami keeps (`NAMI_RETENTION_DAYS`).
+- **Downtime on a hosted copy** (since 2026-12-25): `running_time` records the last UTC timestamp (`last_utc_unix_nano`) every five
+  minutes between rounds (when `NAMI_RETENTION_INTERVAL_MINUTES` is above 5), on each round, on startup when recording a gap over 60 seconds,
+  and at a clean stop. When nami starts again more than 60 seconds after that timestamp (skipping backward clock jumps), it records one global
+  gap in `refused_times` (`project_id = ""`, `reason = "nami was not running"`) from that timestamp to the restart time. Tool answers merge
+  global downtime gaps whose end is after the project's creation time (operator projects not in `projects` see all retained global gaps),
+  include gaps that overlap the requested window in `not_recorded` with `complete: false`, and say in the headline that nami was not running
+  (or mention both refusal and downtime when both overlap the window). Non-hosted copies still do not record downtime in `not_recorded`.
 
 Not in `not_recorded`: an export refused for its
-size (`413`) or because its body did not arrive or found no room (`408`, `503`), and a refusal whose wait is 60 seconds or
-less, which an exporter outlasts. Neither is what a full store refuses of a project in `NAMI_OTLP_PROJECT_KEYS`, nor
-the time in which nami itself was off: tried on 2026-12-22, `errors_recent` over four such hours answered `complete: true` with no
-errors, on a hosted copy and on one of one's own. Since 2026-12-23 `examined` is 0 in such an answer, which says that nothing
-arrived and not why. The other way round, the sending key used where the read key belongs, at `/mcp` or on
+size (`413`) or because its body did not arrive or found no room (`408`, `503`), a refusal whose wait is 60 seconds or
+less (or downtime of 60 seconds or less), which an exporter outlasts, and what a full store refuses of a project in
+`NAMI_OTLP_PROJECT_KEYS`. The other way round, the sending key used where the read key belongs, at `/mcp` or on
 `/authorize`, begins a gap when an export would be refused at that moment, although none was sent.
 
 **After its allowance a project rests.** When a tool call finds that something it needs is used up, nami answers no call of that project until ten minutes after
@@ -215,7 +220,7 @@ days as long.
 for weeks, and nobody can use a project of a nami that is not there. So nami measures these days in the time it has been running, all its
 runs together: that time stands still while nami is off, and it does not follow the date, so a system clock that jumps ahead or back
 deletes no project. After an outage each project stays longer by as much as the outage took. nami notes the time with each round, ten seconds after a start and then every
-hour (`NAMI_RETENTION_INTERVAL_MINUTES`), and at a stop. A hard stop forgets what has passed since the last note, which keeps the projects that much longer; a store
+hour (`NAMI_RETENTION_INTERVAL_MINUTES`), every five minutes between rounds, and at a stop. A hard stop forgets what has passed since the last note, which keeps the projects that much longer; a store
 without a note begins at zero, which does the same. What nami cannot see still counts: time in which it ran and the network in front
 of it did not, or in which the host froze it while the machine's clock went on. The month's limit and the 14 days of telemetry follow the date.
 
@@ -232,7 +237,7 @@ that was let in before and waited meanwhile is refused. Deleting by the read key
 
 ## What nami keeps about a person
 
-This is the whole list; the privacy page (`src/nami.mcp/src/hosted/site.ts`) is written from it, and a change here changes the page and its date. "Kept" means on the volume unless it says otherwise.
+This table is the whole list of data about a person or project; the privacy page (`src/nami.mcp/src/hosted/site.ts`) is written from it, and a change to the table changes the page and its date. "Kept" means on the volume unless it says otherwise.
 
 | What | Why | Until |
 | --- | --- | --- |
@@ -245,7 +250,8 @@ This is the whole list; the privacy page (`src/nami.mcp/src/hosted/site.ts`) is 
 | **In memory only:** the caller's IP address (of IPv6 the first half), with a count, when somebody types a wrong key, creates a project or opens the sample | To stop guessing and bulk creation | 15 minutes after the first wrong key; 24 hours after the first project or look at the sample; removed within the hour after that, or with a restart |
 | nami's own log: an export nami could not read or store, or that was too large, and a failed question, each by the type of the error and its place in the code (an export over a limit of the project is not logged); a sign-in ended because its code or token came twice; a full store with project ids; and faults of nami itself (the database, the hourly round, the store of the sign-ins, the sample, the engine, the transport) with the message of the error | To run the copy | The host's rule. nami writes no address, key, telemetry or question into it; the message of a fault comes from the database or the runtime |
 
-Beside these stands one number about the copy and nobody in it: how long nami has been running.
+Beside these stand two facts about the copy and nobody in it: how long nami has been running with its last UTC timestamp (`running_time`),
+and the stretches in which nami itself was not running (`refused_times` with empty `project_id`), expired after `NAMI_RETENTION_DAYS`.
 
 Not kept: the keys themselves, tokens, cookies (none are set), names, passwords, payment data, anything Claude does not
 send in a tool call. nami records no telemetry about its own calls in this mode, loads nothing into its pages but its own icon, and asks one other
@@ -352,7 +358,7 @@ many calls of the same project run.
   and the deletion; a start without what the mode needs; the month's records over the public port, the engine's port and
   gRPC, with the note in the answers, also after a restart; what the intake refuses (path, method, key, role, origin, size, no JSON); creation
   by one caller and by all, also many at once; exports counted by what they unpack to; slow senders; the answers of a day;
-  many questions at once, also while the engine stands still, and more unknown keys at once than there are places; two projects
+  many questions at once, also while the engine stands still, and more unknown keys at once than there are places; concurrent wrong keys on `/authorize`; stopped-and-restarted downtime reported in `not_recorded` (`"nami was not running"`) for pre-outage projects only; two projects
   that ask for each other's traces, sessions and snapshots with every tool; and that neither store holds a key or a token.
 - The same tests open the sample with one button, find the answers to the three example questions in it, see that every tool's answer from it
   begins by saying what it is, use up its half of a day's answers while a project goes on asking, start the copy again and go on
@@ -363,10 +369,13 @@ many calls of the same project run.
   tick of a month, which refusal comes first, what a metric stream counts, when a gap begins and ends, that it names the limit that refused, that a later one leaves it known, the units of calls and exports, the rest after them,
   the half of the copy that the sample leaves, when a project expires, one second before and
   at each deadline, also when the date is 33 days or eleven years ahead of nami's running time, or behind it,
-  that the first one holds when a use and a deletion of a project fall into each other, when the store is full. `Allowance` and `Turns` are tested there too.
+  that the first one holds when a use and a deletion of a project fall into each other, when the store is full, that a rest window does not
+  slide forward on rejected calls, and that deleted-project tombstones expire and stay bounded. `Allowance` and `Turns` are tested there too.
 - `HostedProjectsTests` turns the clock over a real store: a month in which nami was off, an outage of two hours right before a deadline, a
   hard stop, a date that jumps by 60 days in both directions, a store without a note of its time, a gap that a hard stop follows at once, two gaps
-  days apart, one before and one after the clock was set back, a gap and a use that could not be written before a clean stop; the month, unused projects, a project that is refused every day for a month, a
+  days apart, one before and one after the clock was set back, a gap and a use that could not be written before a clean stop; downtime
+  longer than the 60-second grace (reported for existing projects, not for projects created after restart, and skipped on backward clocks);
+  duplicate metric series in one export counted once; creation-slot rollback on write failure; the month, unused projects, a project that is refused every day for a month, a
   forgotten program for 90 days, a use while the round deletes another project, a use right before a stop, the writes of a day, a deletion that
   a stop interrupted, one that fails while the round goes on, an export that waited during one, every table empty after a deletion, the month's bytes, a day of metrics from an idle service and its next month, a value that comes late, a stream that begins small and grows, one that retention takes, the tools' answers beside those of a project of the operator, the services, the ceiling of the store, the share of processor time.
 - Without a test of their own: the 10 seconds of a call, the 8 MiB of an export in this mode (the bound itself is tested in

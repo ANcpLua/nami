@@ -2826,6 +2826,16 @@
           "order": 1,
           "merge": "replace"
         }
+      },
+      {
+        "code": "lastUtcUnixNano",
+        "json": "lastUtcUnixNano",
+        "optional": false,
+        "nullable": false,
+        "column": {
+          "order": 2,
+          "merge": "replace"
+        }
       }
     ]
   },

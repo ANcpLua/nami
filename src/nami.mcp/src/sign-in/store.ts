@@ -146,7 +146,7 @@ export class SignIns {
     const row = this.row(this.signInOf("code", code));
     if (!row) return undefined;
     if (row.challenge === null) return this.replayed(row, "An authorization code came back after its use");
-    if (!same(row.code, digest(code)) || row.client !== client || (redirectUri !== null && row.redirect_uri !== redirectUri)
+    if (!same(row.code, digest(code)) || row.client !== client || row.redirect_uri !== redirectUri
       || digest(verifier).toString("base64url") !== row.challenge) {
       this.remove(row.id);
       return undefined;

@@ -235,6 +235,7 @@ internal sealed partial class DuckDbStore
             await transaction.CommitAsync(token).ConfigureAwait(false);
             InvalidateLatestResources();
             _oldestHistorySequence = oldestHistory is 0 && kept > 0 ? version.Sequence : oldestHistory;
+            Projects?.ForgetDowntime(cutoffUnixNano);
             foreach (var project in Projects?.All ?? [])
             {
                 project.Change(count => HostedRules.Forgotten(count, cutoffUnixNano));

@@ -226,11 +226,14 @@ export function openSignIn({ origin, path, keys, platform, hosted, report }: Sig
     if (answer !== "allow") return back(asked, { error: "access_denied", error_description: "The person said no." });
     const wait = wrongKeys.wait(who);
     if (wait > 0) return consentPage(await pageOf(asked, sealed), { status: 429, wait, text: `Too many wrong keys. Try again in ${Math.ceil(wait / 60)} minutes.` });
-    const key = await typed((fields.get("key") ?? "").trim());
+    // Counted before the engine is asked, as in /project: a burst of concurrent wrong keys would otherwise all see the count below the limit.
+    wrongKeys.count(who);
+    let key: ReadKey | undefined;
+    try { key = await typed((fields.get("key") ?? "").trim()); } catch (error) { wrongKeys.uncount(who); throw error; }
     if (!key) {
-      wrongKeys.count(who);
       return consentPage(await pageOf(asked, sealed), { status: 403, text: "That is not a read key of this nami." });
     }
+    wrongKeys.uncount(who);
     return back(asked, { code: signIns.start({ key, client: asked.client.id, redirectUri: asked.redirectUri, challenge: asked.challenge }) });
   }
 

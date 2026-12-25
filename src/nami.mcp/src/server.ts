@@ -251,11 +251,20 @@ function signalNames(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
 }
 /** Distinguishes never-sent signals ("nothing arrived") from observed signals lagging behind the window end. */
-/** What a hosted copy refused of the project's telemetry in the window; it comes before every other note on silence. */
+const NOT_RUNNING_REASON = "nami was not running";
+/** What a hosted copy missed of the project's telemetry in the window (refusals or downtime); it comes before every other note on silence. */
 function refusedNote(freshness: Record<string, unknown>): string {
-  const refused = (Array.isArray(freshness.not_recorded) ? freshness.not_recorded : []).filter(isRecord);
-  const each = refused.map(({ since, until, reason }) => `From ${since} ${until ? `to ${until}` : "until now"}: ${reason}`);
-  return each.length > 0 ? `INCOMPLETE: nami refused this project's telemetry, and what it refused is missing here. ${each.join(" ")}` : "";
+  const gaps = (Array.isArray(freshness.not_recorded) ? freshness.not_recorded : []).filter(isRecord);
+  if (gaps.length === 0) return "";
+  const each = gaps.map(({ since, until, reason }) => `From ${since} ${until ? `to ${until}` : "until now"}: ${reason}`);
+  const hasDowntime = gaps.some(({ reason }) => reason === NOT_RUNNING_REASON);
+  const hasRefusal = gaps.some(({ reason }) => reason !== NOT_RUNNING_REASON);
+  const lead = hasRefusal && hasDowntime
+    ? "INCOMPLETE: nami refused this project's telemetry and was not running during part of this window, so telemetry from those times is missing here."
+    : hasDowntime
+      ? "INCOMPLETE: nami was not running during part of this window, so telemetry from that time is missing here."
+      : "INCOMPLETE: nami refused this project's telemetry, and what it refused is missing here.";
+  return `${lead} ${each.join(" ")}`;
 }
 function windowStatus(freshness: Record<string, unknown>): string {
   if (freshness.complete === true) return "complete window";

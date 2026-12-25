@@ -15,11 +15,24 @@ const SETTLE_MS = 6_000;
 /** The conversation itself. A subagent goes by its id, and only the latest are remembered. */
 const MAIN = "main";
 const SUBAGENTS = 32;
+/** Maximum pages of `errors_recent` read within PATIENCE_MS before surfacing truncation to Claude. */
+const MAX_PAGES = 5;
+/** Service names are identifiers without spaces or control characters, so untrusted project settings cannot inject prose. */
+const SERVICE_NAME = /^[\p{L}\p{N}._:/@-]{1,256}$/u;
 /** Kept with the conversation, so a resumed session has still heard what it heard, and `/clear` starts anew. */
 const heard = atom({ plugin: "nami-wave", key: "heard" } as const, null, { shape: "heard-1" });
 
 /** What nami counts since a moment. `logs` are ERROR records without an exception, which stand in none of its groups. */
-interface Count { readonly errors: number; readonly logs: number; readonly first: number; readonly last: number }
+interface Count {
+  readonly errors: number;
+  readonly logs: number;
+  readonly first: number;
+  readonly last: number;
+  readonly truncated: boolean;
+  readonly missedGap: number;
+  readonly missedCount: number;
+  readonly incomplete: boolean;
+}
 /** `all` is counted since `from`, where the reader's story began, and `kept` since `since`, where it goes on. */
 interface Answer { readonly asked: number; readonly from: number; readonly all: Count; readonly since: number; readonly kept: Count }
 /** A line for Claude, and what its reader has been told if Claude never got to read it. */
@@ -27,9 +40,11 @@ interface News { readonly line: string; readonly forget: (told: Told) => Told }
 interface Group { readonly count: number; readonly first_seen: string; readonly last_seen: string }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
-const isGroup = (value: unknown): value is Group => isRecord(value) && typeof value.count === "number"
+const isCount = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value >= 0;
+const isGroup = (value: unknown): value is Group => isRecord(value) && isCount(value.count)
   && typeof value.first_seen === "string" && typeof value.last_seen === "string";
 const some = (count: number, what: string): string => `${count} ${what}${count === 1 ? "" : "s"}`;
+const safeLast = (value: unknown): number => typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : 0;
 
 function ago(milliseconds: number): string {
   const seconds = Math.max(0, Math.round(milliseconds / 1000));
@@ -38,7 +53,9 @@ function ago(milliseconds: number): string {
 
 /** The session's own connection to nami, known by two of its tools: people name their servers as they like. */
 async function connected($: EngineInterface): Promise<string | undefined> {
-  const names = new Set((await $.tool.list()).map(tool => tool.name));
+  const listed = await $.tool.list().catch(() => undefined);
+  if (!listed) return undefined;
+  const names = new Set(listed.map(tool => tool.name));
   const servers = [...names].flatMap(name => /^mcp__(.+)__errors_recent$/.exec(name)?.[1] ?? []).filter(server => names.has(`mcp__${server}__sources_status`));
   return servers.length === 1 ? servers[0] : servers.find(server => server === "nami");
 }
@@ -55,46 +72,96 @@ function isUnknownService(text: string): boolean {
 }
 
 /** Asks nami for one service's errors since a moment. That is all it is sent: no command, no output, no message. */
-async function count($: EngineInterface, server: string, service: string, since: number): Promise<Count | "unknown service" | undefined> {
-  // Of the groups it asks for numbers and times alone, so no word that a program sent comes even this far.
-  const answer = await $.mcp.call(server, "errors_recent", { service, since: new Date(since).toISOString(), fields: ["count", "first_seen", "last_seen"] }).catch(() => undefined);
-  if (!answer) return undefined;
-  const text = answer.content.findLast(block => block.type === "text")?.text ?? "null";
-  if (answer.isError) return isUnknownService(text) ? "unknown service" : undefined;
-  // Where another plugin or a hook listens to results, only the text is left of them.
-  const result: unknown = answer.structuredContent ?? JSON.parse(text);
-  if (!isRecord(result) || !Array.isArray(result.groups)) return undefined;
-  const groups = result.groups.filter(isGroup), logs = result.error_logs_without_exception;
-  return {
-    errors: groups.reduce((sum, group) => sum + group.count, 0),
-    logs: typeof logs === "number" ? logs : 0,
-    first: Math.min(...groups.map(group => Date.parse(group.first_seen))),
-    last: Math.max(0, ...groups.map(group => Date.parse(group.last_seen))),
-  };
+async function count($: EngineInterface, server: string, service: string, since: number, signal: AbortSignal): Promise<Count | "unknown service" | "bad" | undefined> {
+  const sinceIso = new Date(since).toISOString();
+  const fields = ["count", "first_seen", "last_seen"];
+  let errors = 0, logs = 0, first = Number.POSITIVE_INFINITY, last = 0;
+  let truncated = false, missedGap = 0, missedCount = 0, incomplete = false;
+  let cursor: string | undefined;
+
+  for (let page = 0; page < MAX_PAGES; page++) {
+    if (signal.aborted) return undefined;
+    // Of the groups it asks for numbers and times alone, so no word that a program sent comes even this far.
+    const args: Record<string, unknown> = cursor === undefined ? { service, since: sinceIso, fields } : { service, since: sinceIso, fields, cursor };
+    const answer = await $.mcp.call(server, "errors_recent", args).catch(() => undefined);
+    if (!answer) return undefined;
+    const text = answer.content.findLast(block => block.type === "text")?.text ?? "null";
+    if (answer.isError) return isUnknownService(text) ? "unknown service" : undefined;
+    // Where another plugin or a hook listens to results, only the text is left of them.
+    let result: unknown = answer.structuredContent;
+    if (result === undefined) {
+      try { result = JSON.parse(text); } catch { return "bad"; }
+    }
+    if (!isRecord(result) || !Array.isArray(result.groups)) return "bad";
+
+    const groups = result.groups.filter(isGroup);
+    errors += groups.reduce((sum, group) => sum + group.count, 0);
+    for (const group of groups) {
+      const seenFirst = Date.parse(group.first_seen), seenLast = Date.parse(group.last_seen);
+      if (Number.isFinite(seenFirst) && seenFirst < first) first = seenFirst;
+      if (Number.isFinite(seenLast) && seenLast > last) last = seenLast;
+    }
+
+    const freshness = isRecord(result.freshness) ? result.freshness : undefined;
+    if (page === 0) {
+      logs = isCount(result.error_logs_without_exception) ? result.error_logs_without_exception : 0;
+      if (freshness) {
+        const gaps = Array.isArray(freshness.not_recorded) ? freshness.not_recorded.filter(isRecord) : [];
+        if (gaps.length > 0) {
+          missedCount = gaps.length;
+          const gapTimes = gaps.map(gap => typeof gap.since === "string" ? Date.parse(gap.since) : Number.NaN).filter(Number.isFinite);
+          missedGap = gapTimes.length > 0 ? Math.max(...gapTimes) : 1;
+        }
+        const lagging = Array.isArray(freshness.lagging_signals) && freshness.lagging_signals.length > 0;
+        const unobserved = Array.isArray(freshness.unobserved_signals) ? freshness.unobserved_signals.filter(s => typeof s === "string") : [];
+        // A service that only exports traces or only exports logs has one unobserved signal on every call; do not cry wolf for that.
+        const onlySingleUnobserved = !lagging && gaps.length === 0 && unobserved.length === 1;
+        if (freshness.complete === false && gaps.length === 0 && !onlySingleUnobserved) incomplete = true;
+      }
+    }
+
+    const pageTruncated = freshness?.truncated === true;
+    const nextCursor = typeof result.next_cursor === "string" && result.next_cursor.length > 0 ? result.next_cursor : undefined;
+    if (!pageTruncated) {
+      truncated = false;
+      break;
+    }
+    if (nextCursor === undefined || page + 1 >= MAX_PAGES) {
+      truncated = true;
+      break;
+    }
+    cursor = nextCursor;
+  }
+
+  return { errors, logs, first, last, truncated, missedGap, missedCount, incomplete };
 }
 
 /** Two questions of one millisecond stand in their order. */
 let questions = 0;
 
-async function ask($: EngineInterface, told: Told): Promise<Answer | "unknown service" | undefined> {
+async function ask($: EngineInterface, told: Told, signal: AbortSignal): Promise<Answer | "unknown service" | "bad" | undefined> {
   const server = await connected($);
-  if (server === undefined) return undefined;
+  if (server === undefined || signal.aborted) return undefined;
   const now = await $.clock.now(), asked = now + (++questions % 1000) / 1000, from = Math.max(told.since, now - FURTHEST_MS);
   // A window that only grows gets slow: over two days nami needed half a second (2026-12-23). So a story older than two hours
   // goes on from an hour ago. That count is taken first: what arrives between the two is told now, and once more later, but never lost.
   const since = from < now - 2 * HOUR_MS ? now - HOUR_MS : from;
-  const kept = since === from ? undefined : await count($, server, told.service, since);
-  const all = await count($, server, told.service, from);
-  if (all === undefined || all === "unknown service") return all;
-  if (kept === "unknown service" || (kept === undefined && since !== from)) return undefined;
+  const kept = since === from ? undefined : await count($, server, told.service, since, signal);
+  if (kept === "unknown service" || kept === "bad") return kept;
+  if (kept === undefined && since !== from) return undefined;
+  const all = await count($, server, told.service, from, signal);
+  if (all === undefined || all === "unknown service" || all === "bad") return all;
   return { asked, from, all, since, kept: kept ?? all };
 }
 
 /** No answer in time is "late", which is not "no errors". Whoever interrupts Claude does not wait for nami either. */
-async function inTime<T>($: EngineInterface, interrupted: AbortSignal, work: Promise<T>): Promise<T | "late"> {
+async function inTime<T>($: EngineInterface, interrupted: AbortSignal, start: (signal: AbortSignal) => Promise<T>): Promise<T | "late"> {
   const enough = new AbortController(), stop = () => enough.abort();
   interrupted.addEventListener("abort", stop);
   if (interrupted.aborted) stop();
+  const work = start(enough.signal);
+  // If the timeout or abort wins the race, a late rejection from `work` must not become an unhandled rejection.
+  void work.catch(() => undefined);
   try {
     return await Promise.race([work, $.clock.sleep(PATIENCE_MS, { signal: enough.signal }).then(() => "late" as const, () => "late" as const)]);
   } finally {
@@ -105,15 +172,23 @@ async function inTime<T>($: EngineInterface, interrupted: AbortSignal, work: Pro
 
 /** Until when nobody asks, because nami did not answer the last question. */
 let pausedUntil = 0;
-/** From when on the end of a turn looks once more, because a command ran that may have changed something. */
-let owedFrom: number | undefined;
+/** Pending end-of-turn look (an object token so each mutating command owns its own identity even in the same ms). */
+let owed: { readonly at: number } | undefined;
+
+const sameTold = (a: Told, b: Told): boolean =>
+  a.service === b.service && a.since === b.since && a.asked === b.asked
+  && a.errors === b.errors && a.logs === b.logs && safeLast(a.last) === safeLast(b.last)
+  && a.isUnknown === b.isUnknown && (a.epoch ?? 0) === (b.epoch ?? 0)
+  && (a.isTruncated ?? false) === (b.isTruncated ?? false)
+  && (a.missedGap ?? 0) === (b.missedGap ?? 0) && (a.missedCount ?? 0) === (b.missedCount ?? 0)
+  && (a.isIncomplete ?? false) === (b.isIncomplete ?? false);
 
 /** What nami recorded that this reader has not been told, and from here on has. */
 async function news($: EngineInterface, options: PluginOptions, reader: string, since: number, interrupted: AbortSignal): Promise<News | undefined> {
   const service = await $.env.get("NAMI_SERVICE") || String(options.service ?? "");
   if (service === "") return undefined;
   // The name stands in the line, so it is a name and nothing else.
-  if (!/^[\p{L}\p{N}._:/@ -]{1,256}$/u.test(service)) throw new Error("the service's name holds a character that no name has");
+  if (!SERVICE_NAME.test(service)) throw new Error("the service's name holds a character that no name has");
   const own = (all: Heard | null): Told => all?.[reader]?.service === service ? all[reader] : { service, since, asked: 0, errors: 0, logs: 0, last: 0, isUnknown: false };
   const put = (all: Heard | null, told: Told): Heard => {
     const readers = Object.entries(all ?? {}).filter(([name]) => name !== reader).concat([[reader, told]]);
@@ -122,64 +197,132 @@ async function news($: EngineInterface, options: PluginOptions, reader: string, 
   let session = await read($, heard);
   if (session?.[reader]?.service !== service) session = await update($, heard, all => put(all, own(all)), { lasts: "transcript" });
 
-  const before = own(session), answer = await inTime($, interrupted, ask($, before));
+  const before = own(session), answer = await inTime($, interrupted, signal => ask($, before, signal));
   if (interrupted.aborted) return undefined;
-  pausedUntil = answer === "late" ? await $.clock.now() + PAUSE_MS : 0;
+  pausedUntil = answer === "late" || answer === "bad" ? await $.clock.now() + PAUSE_MS : 0;
   // Claude is told nothing of it, because it could do nothing about it. The person sees it under the prompt until nami answers.
-  $.ui.status(answer === "late" || answer === undefined ? "no answer from nami: errors can go unseen"
+  $.ui.status(answer === "late" || answer === "bad" || answer === undefined ? "no answer from nami: errors can go unseen"
     : answer === "unknown service" ? `nami has no telemetry from ${service}` : undefined);
-  if (answer === "late" || answer === undefined) return undefined;
+  if (answer === "late" || answer === "bad" || answer === undefined) return undefined;
   if (answer === "unknown service") {
     // A mistyped name would else be as quiet as a healthy program. Said once: a program may well send its first word later.
     if (before.isUnknown) return undefined;
     let isNew = false;
     await update($, heard, all => {
-      isNew = !own(all).isUnknown;
-      return put(all, { ...own(all), isUnknown: true });
+      if (all?.[reader]?.service !== service) return all;
+      isNew = !all[reader].isUnknown;
+      return put(all, { ...all[reader], isUnknown: true });
     }, { lasts: "transcript" });
-    return isNew ? { line: `nami: no telemetry from a service named ${service}, so its errors cannot be seen. Look: sources_status.`, forget: told => ({ ...told, isUnknown: false }) } : undefined;
+    return isNew
+      ? {
+        line: `nami: no telemetry from a service named ${service}, so its errors cannot be seen. Look: sources_status.`,
+        forget: told => told.service === service ? { ...told, isUnknown: false } : told,
+      }
+      : undefined;
   }
 
   const { asked, from, all: counted, since: goesOn, kept } = answer;
   // What was told before the furthest look back is not in the count.
-  const inReach = (told: Told): Told => told.since < from ? { ...told, since: from, errors: 0, logs: 0 } : told;
-  // nami started anew when every error it counts came after the last one told. The second signal of an error can move its time as
-  // well, by as long as its request took, but it leaves no fewer errors.
-  const isAnew = (told: Told): boolean => counted.first > told.last + (counted.errors < told.errors ? 0 : MINUTE_MS);
+  const inReach = (told: Told): Told => told.since < from
+    ? { ...told, since: from, errors: 0, logs: 0, isTruncated: false, missedGap: 0, missedCount: 0, isIncomplete: false } : told;
+  // nami started anew when all previously told errors vanished (count dropped to 0, or every counted error came after the last told)
+  // or when `error_logs_without_exception` fell below what was told in the same window.
+  const isErrorRestart = (told: Told): boolean =>
+    told.errors > 0 && (counted.errors === 0 || (Number.isFinite(counted.first) && counted.first > safeLast(told.last) + (counted.errors < told.errors ? 0 : MINUTE_MS)));
+  const isAnew = (told: Told): boolean => isErrorRestart(told) || counted.logs < told.logs;
   /** Totals and not kinds of error, because an error changes its kind as well when its second signal arrives. */
-  const untold = (told: Told) => ({
-    errors: isAnew(told) ? counted.errors : Math.max(0, counted.errors - told.errors),
-    logs: Math.max(0, counted.logs - told.logs),
-  });
-  const isNothing = (fresh: { errors: number; logs: number }): boolean => fresh.errors === 0 && fresh.logs === 0;
-  if (isNothing(untold(inReach(before))) && goesOn === before.since && counted.errors === before.errors && counted.logs === before.logs) return undefined;
+  const untold = (told: Told) => {
+    const anew = isAnew(told);
+    return {
+      errors: anew ? counted.errors : Math.max(0, counted.errors - told.errors),
+      logs: anew ? counted.logs : Math.max(0, counted.logs - told.logs),
+      truncated: counted.truncated && !(told.isTruncated ?? false),
+      missed: counted.missedCount > 0 && (counted.missedGap > (told.missedGap ?? 0) || counted.missedCount > (told.missedCount ?? 0)),
+      incomplete: counted.incomplete && !(told.isIncomplete ?? false),
+    };
+  };
+  const isNothing = (fresh: ReturnType<typeof untold>): boolean =>
+    fresh.errors === 0 && fresh.logs === 0 && !fresh.truncated && !fresh.missed && !fresh.incomplete;
+  if (isNothing(untold(inReach(before))) && goesOn === before.since
+    && counted.errors === before.errors && counted.logs === before.logs
+    && counted.truncated === (before.isTruncated ?? false)
+    && counted.missedGap === (before.missedGap ?? 0) && counted.missedCount === (before.missedCount ?? 0)
+    && counted.incomplete === (before.isIncomplete ?? false)) return undefined;
   // Two commands may end together. The one that writes first tells it; the other is called again and finds nothing new.
-  let fresh = { errors: 0, logs: 0 }, written = before;
+  let fresh = { errors: 0, logs: 0, truncated: false, missed: false, incomplete: false }, written = before, didMove = false;
   await update($, heard, all => {
-    fresh = { errors: 0, logs: 0 };
+    fresh = { errors: 0, logs: 0, truncated: false, missed: false, incomplete: false };
+    // A service switch happened in the meantime; do not overwrite the new service's state.
+    if (all?.[reader]?.service !== service) return all;
+    const current = all[reader];
     // The other one asked later, or has moved the story on and this count is from its old beginning. The next event asks again.
-    if (own(all).since !== before.since || own(all).asked > asked) return put(all, own(all));
-    const told = inReach(own(all)), isMoved = goesOn !== told.since;
+    if (current.since !== before.since || current.asked > asked) return all;
+    const told = inReach(current), isMoved = goesOn !== told.since, anew = isAnew(told);
+    didMove = isMoved;
     fresh = untold(told);
+    const nextCount = isMoved ? kept : counted;
     written = {
       // The count is kept also where it fell: two errors become one when a second signal shows that they were the same. With the
       // higher one the next error would go unsaid.
-      ...told, since: goesOn, asked, errors: isMoved ? kept.errors : counted.errors, logs: isMoved ? kept.logs : counted.logs,
-      last: Math.max(told.last, counted.last),
+      ...told,
+      since: goesOn,
+      asked,
+      errors: nextCount.errors,
+      logs: nextCount.logs,
+      last: anew ? nextCount.last : Math.max(safeLast(told.last), counted.last),
+      epoch: (told.epoch ?? 0) + (anew ? 1 : 0),
+      isTruncated: nextCount.truncated,
+      missedGap: nextCount.missedGap,
+      missedCount: nextCount.missedCount,
+      isIncomplete: nextCount.incomplete,
     };
     return put(all, written);
   }, { lasts: "transcript" });
   if (isNothing(fresh)) return undefined;
 
   // Numbers nami counted, a time computed here and the owner's name for the service. Every other word in telemetry may be a stranger's.
-  const what = [...fresh.errors > 0 ? [some(fresh.errors, "new error")] : [], ...fresh.logs > 0 ? [some(fresh.logs, "new error log")] : []].join(" and ");
-  const line = fresh.errors > 0
-    ? `nami: ${what} recorded from ${service}, the latest ${ago(await $.clock.now() - counted.last)}. Look: errors_recent, service "${service}".`
-    : `nami: ${what} recorded from ${service}. Look: logs_search, service "${service}", min_severity ERROR.`;
+  const errorPhrase = fresh.errors > 0 ? `${counted.truncated ? "at least " : ""}${some(fresh.errors, "new error")}` : "";
+  const logPhrase = fresh.logs > 0 ? some(fresh.logs, "new error log") : "";
+  const what = [errorPhrase, logPhrase].filter(Boolean).join(" and ");
+  const caveats = [
+    ...counted.truncated && fresh.errors === 0 ? ["errors_recent was truncated, so more errors may exist"] : [],
+    ...counted.missedCount > 0 ? ["nami missed telemetry in this window"] : [],
+    ...counted.incomplete ? ["telemetry in this window is incomplete"] : [],
+  ];
+  const suffix = caveats.length > 0 ? `; ${caveats.join("; ")}` : "";
+  let line: string;
+  if (fresh.errors > 0) {
+    const latest = counted.last > 0 ? `, the latest ${ago(await $.clock.now() - counted.last)}` : "";
+    line = `nami: ${what} recorded from ${service}${latest}${suffix}. Look: errors_recent, service "${service}".`;
+  } else if (fresh.logs > 0) {
+    const look = counted.truncated || counted.missedCount > 0 || counted.incomplete
+      ? `errors_recent, service "${service}"` : `logs_search, service "${service}", min_severity ERROR`;
+    line = `nami: ${what} recorded from ${service}${suffix}. Look: ${look}.`;
+  } else if (fresh.missed) {
+    line = `nami: nami missed telemetry in this window for ${service}, so errors may be missing. Look: errors_recent, service "${service}".`;
+  } else if (fresh.truncated) {
+    line = `nami: errors_recent for ${service} was truncated, so more errors may be recorded. Look: errors_recent, service "${service}".`;
+  } else {
+    line = `nami: telemetry in this window for ${service} is incomplete, so errors may be missing. Look: errors_recent, service "${service}".`;
+  }
   return {
     line,
-    forget: told => JSON.stringify(told) === JSON.stringify(written) ? before
-      : { ...told, errors: Math.max(0, told.errors - fresh.errors), logs: Math.max(0, told.logs - fresh.logs) },
+    forget: told => {
+      if (told.service !== service) return told;
+      if (sameTold(told, written)) return before;
+      // Do not subtract counts across a window shift or a nami restart.
+      if (told.since !== written.since || (told.epoch ?? 0) !== (written.epoch ?? 0)) return told;
+      const rewindErrors = didMove ? Math.min(fresh.errors, written.errors) : fresh.errors;
+      const rewindLogs = didMove ? Math.min(fresh.logs, written.logs) : fresh.logs;
+      return {
+        ...told,
+        errors: Math.max(0, told.errors - rewindErrors),
+        logs: Math.max(0, told.logs - rewindLogs),
+        ...(fresh.truncated ? { isTruncated: false } : {}),
+        ...(fresh.missed ? { missedGap: before.missedGap ?? 0, missedCount: before.missedCount ?? 0 } : {}),
+        ...(fresh.incomplete ? { isIncomplete: false } : {}),
+      };
+    },
   };
 }
 
@@ -203,7 +346,8 @@ export const register: Register = (on, options) => {
     const ended = await $.clock.now(), reader = e.agentId ?? MAIN;
     const said = ended < pausedUntil ? undefined : await news($, options, reader, began - 500, next.signal);
     // Claude Code says of every result whether the command only read, as `ls` and `git status` do. That sets nothing off.
-    if (ran.isReadOnly !== true) owedFrom = said ? ended : ended + SETTLE_MS;
+    // When MAIN already received a wave line on this command, do not schedule a redundant end-of-turn look.
+    if (ran.isReadOnly !== true) owed = said && reader === MAIN ? undefined : { at: said ? ended : ended + SETTLE_MS };
     return said ? { ...ran, context: [...(ran.context ?? []), said.line] } : ran;
   });
 
@@ -211,12 +355,24 @@ export const register: Register = (on, options) => {
   // Claude goes on, and the next end of that turn does not look again, so this cannot go round.
   on("classic.Stop", async ($, e, next) => {
     const ended = await next(e);
+    const target = owed;
+    if (target === undefined || e.stop_hook_active) return ended;
+    if (next.signal.aborted) {
+      if (owed === target) owed = undefined;
+      return ended;
+    }
     const now = await $.clock.now();
-    if (owedFrom === undefined || e.stop_hook_active || now < pausedUntil) return ended;
-    if (owedFrom > now) await $.clock.sleep(owedFrom - now, { signal: next.signal }).catch(() => undefined);
-    if (next.signal.aborted) return ended;
-    owedFrom = undefined;
-    const said = await news($, options, MAIN, await $.clock.now() - FURTHEST_MS, next.signal);
+    if (now < pausedUntil) return ended;
+    if (target.at > now) await $.clock.sleep(target.at - now, { signal: next.signal }).catch(() => undefined);
+    if (next.signal.aborted) {
+      if (owed === target) owed = undefined;
+      return ended;
+    }
+    if (owed !== target) return ended;
+    owed = undefined;
+    const after = await $.clock.now();
+    if (after < pausedUntil) return ended;
+    const said = await news($, options, MAIN, after - FURTHEST_MS, next.signal);
     return said ? { ...ended, additionalContext: [...(ended.additionalContext ?? []), said.line] } : ended;
   });
 

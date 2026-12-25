@@ -992,4 +992,123 @@ public sealed class HostedProjectsTests(TestContext context)
         _clock.Advance(TimeSpan.FromMinutes(10));
         Assert.IsNull(projects.RefusesCall(project));
     }
+
+    [TestMethod]
+    [Timeout(60000, CooperativeCancellation = true)]
+    public async Task Metric_WithDuplicateSeriesInOneExport_IsCountedAndStoredOnce()
+    {
+        string id;
+        await using (var store = Open())
+        {
+            var project = await CreateAsync(store, "dup");
+            id = project.Id;
+            var t1 = Nanos();
+            var longDesc = new string('d', 500);
+            await SendDuplicateSeriesAsync(store, id, t1, "short", longDesc);
+            Assert.AreEqual(1, project.Row.MonthRecords, "Duplicate SeriesId in one export must not double-charge records.");
+            var bytesAfterFirst = project.Row.MonthBytes;
+            Assert.IsGreaterThan(500, bytesAfterFirst, "Max series row bytes must be charged when duplicates differ in description length.");
+
+            // Updating the same stream with duplicate series rows at a newer time must neither double-charge nor fail.
+            _clock.Advance(TimeSpan.FromMinutes(1));
+            await SendDuplicateSeriesAsync(store, id, Nanos(), "short", longDesc);
+            Assert.AreEqual(1, project.Row.MonthRecords);
+            Assert.AreEqual(bytesAfterFirst, project.Row.MonthBytes, "Same-size replacement in the same month adds 0 bytes.");
+        }
+
+        var rows = RowsOf(id);
+        Assert.AreEqual((1L, 1L, 1L), (rows["metric_series"], rows["metric_observations"], rows["metric_points"]));
+
+        async Task SendDuplicateSeriesAsync(DuckDbStore store, string project, ulong at, string firstDesc, string secondDesc)
+        {
+            var request = ExportMetricsServiceRequest.Parser.ParseJson(TestData.ProtobufJson(
+                $$$"""{"resourceMetrics":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"quiet"}}]},"scopeMetrics":[{"scope":{"name":"Quiet.Runtime"},"metrics":[{"name":"dup.metric","description":"{{{firstDesc}}}","gauge":{"dataPoints":[{"timeUnixNano":"{{{at}}}","asInt":"1"}]}}]}]}]}"""));
+            var rows = MetricStorageMapper.ToStorageRows(OtlpConverter.ConvertMetrics(request, _clock, null), project);
+            var first = rows.Series[0];
+            var duplicateSeries = new[] { first, first with { Description = secondDesc } };
+            await store.InsertMetricsAsync(duplicateSeries, rows.Observations, context.CancellationToken);
+        }
+    }
+
+    [TestMethod]
+    [Timeout(60000, CooperativeCancellation = true)]
+    public async Task CreateProject_WhenWriteFails_RollsBackDailyCreationSlot()
+    {
+        var broken = true;
+        await using var store = DuckDbStore.CreateForTesting(static source => new DuckDBConnection(source), DataPath,
+            timeProvider: _clock, hosted: new HostedOptions { Mode = "on", ProjectsPerDay = 1 },
+            beforeWrite: _ => broken ? throw new IOException("disk full") : ValueTask.CompletedTask);
+        await Assert.ThrowsExactlyAsync<IOException>(() => store.CreateProjectAsync(HostedProjects.Hash("r1"), HostedProjects.Hash("s1"), ct: context.CancellationToken));
+        broken = false;
+        var (created, refusal) = await store.CreateProjectAsync(HostedProjects.Hash("r1"), HostedProjects.Hash("s1"), ct: context.CancellationToken);
+        Assert.IsNull(refusal);
+        Assert.IsNotNull(created);
+        var (second, secondRefusal) = await store.CreateProjectAsync(HostedProjects.Hash("r2"), HostedProjects.Hash("s2"), ct: context.CancellationToken);
+        Assert.IsNull(second);
+        Assert.IsNotNull(secondRefusal);
+    }
+
+    [TestMethod]
+    [Timeout(60000, CooperativeCancellation = true)]
+    public async Task Downtime_LongerThanGrace_ReportsNotRunningForExistingProject_NotForNewProject_AndHonorsGraceAndClockBack()
+    {
+        var options = new HostedOptions { Mode = "on", ProjectRecords = 5 };
+        string existingId;
+        ulong outageStart;
+        await using (var store = Open(options))
+        {
+            existingId = (await CreateAsync(store, "existing")).Id;
+            await SendAsync(store, existingId, 5);
+            outageStart = Nanos();
+        }
+
+        // 2-hour outage: exceeds 60s grace.
+        _clock.Advance(TimeSpan.FromHours(2));
+        var outageEnd = Nanos();
+        string createdAfterId;
+        await using (var store = Open(options))
+        {
+            createdAfterId = (await CreateAsync(store, "after")).Id;
+            _clock.Advance(TimeSpan.FromMinutes(5));
+            await SendAsync(store, createdAfterId, 1);
+
+            var existingMissing = (await NotRecordedAsync(store, existingId, "-3h")).EnumerateArray().ToArray();
+            var gap = Assert.ContainsSingle(existingMissing);
+            Assert.AreEqual(HostedLimits.NotRunningReason, gap.GetProperty("reason").GetString());
+            Assert.AreEqual(outageStart, (ulong)(gap.GetProperty("since").GetDateTimeOffset() - DateTimeOffset.UnixEpoch).Ticks * 100);
+            Assert.AreEqual(outageEnd, (ulong)(gap.GetProperty("until").GetDateTimeOffset() - DateTimeOffset.UnixEpoch).Ticks * 100);
+
+            // Brand-new project created after restart does not inherit the earlier outage.
+            Assert.AreEqual(JsonValueKind.Undefined, (await NotRecordedAsync(store, createdAfterId, "-3h")).ValueKind);
+            // Window strictly after restart does not report the earlier outage.
+            Assert.AreEqual(JsonValueKind.Undefined, (await NotRecordedAsync(store, existingId, "-1m")).ValueKind);
+
+            // Monthly limit refusal after restart merges with the downtime gap in chronological order.
+            await Assert.ThrowsExactlyAsync<ProjectLimitException>(() => SendAsync(store, existingId, 1, id: "over"));
+            _clock.Advance(TimeSpan.FromMinutes(1));
+            var merged = (await NotRecordedAsync(store, existingId, "-3h")).EnumerateArray().ToArray();
+            Assert.HasCount(2, merged);
+            Assert.AreEqual(HostedLimits.NotRunningReason, merged[0].GetProperty("reason").GetString());
+            Assert.Contains("limit for the month", merged[1].GetProperty("reason").GetString()!);
+        }
+
+        // Fast restart within 60s grace must not add a second downtime gap.
+        _clock.Advance(TimeSpan.FromSeconds(30));
+        await using (var store = Open(options))
+        {
+            var merged = (await NotRecordedAsync(store, existingId, "-4h")).EnumerateArray().ToArray();
+            Assert.HasCount(2, merged);
+        }
+
+        // Backward clock jump across restart must not add a downtime gap; retention deletes expired downtime gaps.
+        _clock.Jumped = TimeSpan.FromHours(-2);
+        await using (var store = Open(options))
+        {
+            Assert.HasCount(1, store.Projects!.Downtime);
+            _clock.Jumped = TimeSpan.Zero;
+            _clock.Advance(TimeSpan.FromDays(15));
+            await store.DeleteExpiredAsync(Nanos() - 14UL * 86_400 * 1_000_000_000, context.CancellationToken);
+            Assert.IsEmpty(store.Projects!.Downtime);
+        }
+    }
 }

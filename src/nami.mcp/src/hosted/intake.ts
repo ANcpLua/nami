@@ -51,12 +51,16 @@ export class Intake {
     own.exports++;
     this.senders.set(sender, own);
     let taken = 0;
+    const release = () => {
+      if (taken === 0) return;
+      this.held -= taken; own.bytes -= taken; taken = 0;
+    };
     try {
-      const body = await this.read(request.body, most, bytes => {
-        if (own.bytes + bytes > HELD_BYTES_OF_ONE || !this.room(bytes)) return false;
+      const body = await this.read(request.body, most, (bytes, self) => {
+        if (own.bytes + bytes > HELD_BYTES_OF_ONE || !this.room(bytes, self)) return false;
         own.bytes += bytes; this.held += bytes; taken += bytes;
         return true;
-      });
+      }, release);
       if (body === "late") return refusal(type, 408, "The export did not arrive in time.");
       if (body === "long") return long();
       if (body === "full") return busy();
@@ -69,30 +73,30 @@ export class Intake {
     } catch {
       return refusal(type, 503, "nami could not store the export; send it again.", 5);
     } finally {
-      this.held -= taken; own.exports--; own.bytes -= taken;
+      release(); own.exports--;
       if (own.exports === 0) this.senders.delete(sender);
     }
   }
 
   /** Whether so many more bytes fit, after bodies that have been arriving for too long were given up, the oldest first. */
-  private room(bytes: number): boolean {
-    let free = HELD_BYTES - this.held;
+  private room(bytes: number, self: Arriving): boolean {
     for (const body of this.arriving) {
-      if (free >= bytes || performance.now() - body.since < PATIENCE_MS) break;
+      if (HELD_BYTES - this.held >= bytes || performance.now() - body.since < PATIENCE_MS) break;
+      if (body === self) continue;
       this.arriving.delete(body);
       body.giveUp();
-      free += body.bytes;
     }
-    return free >= bytes;
+    return HELD_BYTES - this.held >= bytes;
   }
 
   /** The whole body, or why there is none: it came too slowly, it is longer than `limit`, or there is no room for it. */
-  private async read(body: ReadableStream<Uint8Array> | null, limit: number, take: (bytes: number) => boolean): Promise<Uint8Array<ArrayBuffer> | "late" | "long" | "full"> {
+  private async read(body: ReadableStream<Uint8Array> | null, limit: number,
+    take: (bytes: number, self: Arriving) => boolean, release: () => void): Promise<Uint8Array<ArrayBuffer> | "late" | "long" | "full"> {
     if (!body) return new Uint8Array(0);
     const reader = body.getReader(), chunks: Uint8Array[] = [];
     const cancel = () => { void reader.cancel().catch(() => { /* the sender is gone */ }); };
     let late = false;
-    const giveUp = () => { late = true; cancel(); };
+    const giveUp = () => { late = true; chunks.length = 0; release(); cancel(); };
     const own: Arriving = { bytes: 0, since: performance.now(), giveUp };
     this.arriving.add(own);
     const timer = setTimeout(giveUp, BODY_WAIT_MS);
@@ -102,7 +106,7 @@ export class Intake {
         if (late) return "late";
         if (done) break;
         if (own.bytes + value.byteLength > limit) { cancel(); return "long"; }
-        if (!take(value.byteLength)) { cancel(); return "full"; }
+        if (!take(value.byteLength, own)) { cancel(); return "full"; }
         own.bytes += value.byteLength;
         chunks.push(value);
       }
@@ -114,12 +118,24 @@ export class Intake {
   }
 }
 
+/** Encodes a non-negative 32-bit integer as unsigned protobuf base-128 varint. */
+function varint(value: number): number[] {
+  const bytes: number[] = [];
+  let remaining = value >>> 0;
+  while (remaining >= 0x80) {
+    bytes.push((remaining & 0x7f) | 0x80);
+    remaining >>>= 7;
+  }
+  bytes.push(remaining);
+  return bytes;
+}
+
 /** An OTLP failure as the engine writes it (OtlpHttpResult.cs): a google.rpc.Status with a message, in the encoding of the request. */
-function refusal(contentType: string, status: number, message: string, retryAfter: number | null = null): Response {
+export function refusal(contentType: string, status: number, message: string, retryAfter: number | null = null): Response {
   const headers: Record<string, string> = retryAfter === null ? {} : { "Retry-After": String(retryAfter) };
   if (contentType.split(";")[0]!.trim().toLowerCase() !== "application/x-protobuf")
     return Response.json({ message }, { status, headers });
-  // Status { string message = 2; }: one tag, a length of up to two bytes and the text.
-  const text = Buffer.from(message), length = text.byteLength < 128 ? [text.byteLength] : [text.byteLength & 127 | 128, text.byteLength >> 7];
-  return new Response(Buffer.concat([Buffer.from([18, ...length]), text]), { status, headers: { ...headers, "Content-Type": "application/x-protobuf" } });
+  // Status { string message = 2; }: field 2 wire type 2 (tag 18), varint length, UTF-8 bytes.
+  const text = Buffer.from(message);
+  return new Response(Buffer.concat([Buffer.from([18, ...varint(text.byteLength)]), text]), { status, headers: { ...headers, "Content-Type": "application/x-protobuf" } });
 }

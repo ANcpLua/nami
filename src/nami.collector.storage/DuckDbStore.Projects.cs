@@ -62,9 +62,44 @@ internal sealed partial class DuckDbStore
         }
 
         // A copy that never noted its time begins at nothing. Its projects stay for longer then, which is the side to err on.
-        command.CommandText = "SELECT coalesce(max(running_nano), 0) FROM " + RunningTimeRow.TableName;
-        var ran = TimeSpan.FromTicks((long)(Convert.ToUInt64(command.ExecuteScalar(), CultureInfo.InvariantCulture) / 100));
+        ulong runningNano = 0, lastUtcUnixNano = 0;
+        command.CommandText = "SELECT " + RunningTimeRow.SelectColumnList + " FROM " + RunningTimeRow.TableName + " WHERE id = 1";
+        using (var reader = command.ExecuteReader())
+        {
+            if (reader.Read())
+            {
+                var row = RunningTimeRow.MapFromReader(reader);
+                runningNano = row.RunningNano;
+                lastUtcUnixNano = row.LastUtcUnixNano;
+            }
+        }
+
+        var ran = TimeSpan.FromTicks((long)(runningNano / 100));
         var now = new Moment(_timeProvider.GetUtcNow(), ran);
+        var downtime = gaps[""].ToList();
+        // Record a global downtime gap when the copy was off longer than an exporter's retry window; skip backward clock jumps.
+        if (lastUtcUnixNano > 0 && now.UnixNano > lastUtcUnixNano && now.UnixNano - lastUtcUnixNano > HostedLimits.DowntimeGraceUnixNano)
+        {
+            var gap = new RefusedTimeRow
+            {
+                ProjectId = "",
+                FromUnixNano = lastUtcUnixNano,
+                UntilUnixNano = now.UnixNano,
+                Reason = HostedLimits.NotRunningReason
+            };
+            using (var transaction = connection.BeginTransaction())
+            {
+                StoreGap(connection, transaction, gap);
+                StoreRunningTime(connection, transaction, now);
+                transaction.Commit();
+            }
+
+            var existing = downtime.FindIndex(item => item.FromUnixNano == gap.FromUnixNano && item.Reason == gap.Reason);
+            if (existing >= 0) downtime[existing] = gap;
+            else downtime.Add(gap);
+            downtime.Sort(static (one, other) => one.FromUnixNano.CompareTo(other.FromUnixNano));
+        }
+
         var stored = new List<HostedProject>();
         command.CommandText = "SELECT " + ProjectRow.SelectColumnList + " FROM " + ProjectRow.TableName;
         using (var reader = command.ExecuteReader())
@@ -81,7 +116,7 @@ internal sealed partial class DuckDbStore
         var removed = (options.Remove ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         foreach (var project in stored)
             if (removed.Contains(project.Id, StringComparer.Ordinal)) project.MarkDeleting();
-        return new HostedProjects(options, stored, _timeProvider, ran);
+        return new HostedProjects(options, stored, _timeProvider, ran, downtime: downtime);
     }
 
     /// <summary>Creates a project whose keys have these hashes, the sample or somebody's own, or says why nami takes no more.</summary>
@@ -89,8 +124,7 @@ internal sealed partial class DuckDbStore
         string ingestKeyHash, bool sample = false, CancellationToken ct = default)
     {
         var projects = Projects ?? throw new InvalidOperationException("This copy is not hosted.");
-        if (projects.RefusesCreation() is { } refusal) return (null, refusal);
-        var now = projects.Now;
+        if (projects.BeginCreation(out var now) is { } refusal) return (null, refusal);
         var project = new HostedProject(ProjectCount.Of(new ProjectRow
         {
             ProjectId = (sample ? ProjectCount.SampleIdPrefix : "p_") + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(12)),
@@ -105,12 +139,21 @@ internal sealed partial class DuckDbStore
             MonthBytes = 0,
             Deleting = 0
         }, [], [], now));
-        await ExecutePriorityWriteAsync<int>((connection, _) =>
+        try
         {
-            StoreProject(connection, null, project.Row);
-            project.Stored = project.Count;
-            return new ValueTask<int>(0);
-        }, ct: ct).ConfigureAwait(false);
+            await ExecutePriorityWriteAsync<int>((connection, _) =>
+            {
+                StoreProject(connection, null, project.Row);
+                project.Stored = project.Count;
+                return new ValueTask<int>(0);
+            }, ct: ct).ConfigureAwait(false);
+        }
+        catch
+        {
+            projects.RollbackCreation(now.UnixNano);
+            throw;
+        }
+
         projects.Add(project);
         return (project, null);
     }
@@ -215,15 +258,26 @@ internal sealed partial class DuckDbStore
         }
 
         if (deleted > 0) await CheckpointAsync(ct).ConfigureAwait(false);
+        projects.PruneDeleted();
         await ExecuteMaintenanceWriteAsync((connection, _) =>
         {
             StoreCounts(connection, projects.All);
-            StoreRunningTime(connection, projects);
+            StoreRunningTime(connection, null, projects.Now);
             LookAtTheStore(connection, null, projects);
             return new ValueTask<int>(0);
         }, ct).ConfigureAwait(false);
         return deleted;
     }
+
+    /// <summary>Lightweight heartbeat persisting the current running time and UTC timestamp for crash-gap accuracy.</summary>
+    public Task RecordRunningTimeAsync(CancellationToken ct = default) =>
+        Projects is not { } projects
+            ? Task.CompletedTask
+            : ExecuteMaintenanceWriteAsync((connection, _) =>
+            {
+                StoreRunningTime(connection, null, projects.Now);
+                return new ValueTask<int>(0);
+            }, ct);
 
     /// <summary>
     ///     Gives DuckDB's buffers back: a lower limit makes it drop every page nobody uses, and the old limit follows at once.
@@ -349,7 +403,7 @@ internal sealed partial class DuckDbStore
         try
         {
             StoreCounts(connection, projects.All);
-            StoreRunningTime(connection, projects);
+            StoreRunningTime(connection, null, projects.Now);
             return null;
         }
         catch (Exception error)
@@ -358,11 +412,17 @@ internal sealed partial class DuckDbStore
         }
     }
 
-    private static void StoreRunningTime(DuckDBConnection connection, HostedProjects projects)
+    private static void StoreRunningTime(DuckDBConnection connection, DbTransaction? transaction, Moment now)
     {
         using var command = connection.CreateCommand();
+        command.Transaction = transaction;
         command.CommandText = RunningTimeRow.InsertSql;
-        RunningTimeRow.AddParameters(command, new RunningTimeRow { Id = 1, RunningNano = projects.Now.RunningNano });
+        RunningTimeRow.AddParameters(command, new RunningTimeRow
+        {
+            Id = 1,
+            RunningNano = now.RunningNano,
+            LastUtcUnixNano = now.UnixNano
+        });
         command.ExecuteNonQuery();
     }
 

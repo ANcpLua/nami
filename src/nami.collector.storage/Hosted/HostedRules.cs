@@ -143,10 +143,12 @@ internal static class HostedRules
     /// </summary>
     internal static (ProjectCount Project, Refusal? Refusal) Call(CopyCount copy, ProjectCount project, Moment now)
     {
-        if ((UsedUp(copy, project, now) ?? (project.Rest is { } last && last.Until > now.Running ? last : null)) is not { } rest) return (project, null);
+        // Once resting, keep the existing end instead of sliding Rest.Until forward on each rejected call.
+        var rest = project.Rest is { } last && last.Until > now.Running ? last : UsedUp(copy, project, now);
+        if (rest is null) return (project, null);
         // Never in seconds: a model takes those for no wait and calls again at once. Without a wait to retry after, for the same reason.
         var wait = Math.Max(120, (int)Math.Ceiling((rest.Until - now.Running).TotalSeconds));
-        return (project with { Rest = rest },
+        return (ReferenceEquals(rest, project.Rest) ? project : project with { Rest = rest },
             new Refusal(rest.Why + " nami answers this project again in " + Time(wait) + " and refuses every call until then.", null));
     }
 
@@ -173,11 +175,20 @@ internal static class HostedRules
     internal static double AnswerMegabytes(long bytes) => bytes * 2 / 1e6;
 
     /// <summary>The project after a tool call that took so long and sent so much.</summary>
-    internal static ProjectCount Called(ProjectCount project, TimeSpan took, double megabytes, Moment now) => project with
+    internal static ProjectCount Called(ProjectCount project, TimeSpan took, double megabytes, Moment now)
     {
-        Calls = project.Calls.Take(HostedLimits.CallUnit + took.TotalSeconds * HostedLimits.CallUnitsASecond +
-                                   megabytes * HostedLimits.CallUnitsAMegabyte, now)
-    };
+        var calls = project.Calls.Take(HostedLimits.CallUnit + took.TotalSeconds * HostedLimits.CallUnitsASecond +
+                                       megabytes * HostedLimits.CallUnitsAMegabyte, now);
+        var rest = project.Rest;
+        if (rest is not null && !project.IsSample && calls.SecondsToWait(now) is var wait and > 0)
+        {
+            var until = now.Running + TimeSpan.FromSeconds(wait) + HostedLimits.Rest;
+            if (until > rest.Until)
+                rest = new Rest("This project has asked as much as nami answers for one project in this time.", until);
+        }
+
+        return project with { Calls = calls, Rest = rest };
+    }
 
     /// <summary>The project after an export that came to so many bytes, whether it was stored or not.</summary>
     internal static ProjectCount Exported(ProjectCount project, long bytes, Moment now) =>

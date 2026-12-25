@@ -5,6 +5,7 @@ using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using DuckDB.NET.Data;
 using Grpc.Core;
 using Grpc.Net.Client;
 using Nami.EndToEndTests.SignIn;
@@ -761,4 +762,92 @@ public sealed partial class HostedTests(TestContext context)
     /// </summary>
     private Task ArriveAsync(params IEnumerable<Task> requests) =>
         Task.WhenAny([.. requests, Task.Delay(TimeSpan.FromSeconds(1), context.CancellationToken)]);
+
+    [TestMethod]
+    [Timeout(60000, CooperativeCancellation = true)]
+    public async Task Authorize_ConcurrentWrongKeysFromOneCaller_RespectsTenTryLimit()
+    {
+        var (host, steps) = await StartAsync();
+        await using var _ = host;
+        using var __ = steps;
+        var project = await CreateAsync(steps);
+        var client = await steps.RegisterAsync();
+        var sealedRequest = (await steps.AskAsync(client)).SealedRequest;
+
+        // 20 concurrent wrong-key attempts from one caller must hit the 10-try cap without racing past it.
+        var attempts = await Task.WhenAll(Enumerable.Range(0, 20).Select(index =>
+            steps.DecideAsync(sealedRequest, $"wrong-key-{index:D2}-0123456789abcdef0123456789",
+                headers: ("X-Forwarded-For", "203.0.113.99"))));
+        Assert.HasCount(10, attempts.Where(static answer => answer.Status == HttpStatusCode.Forbidden));
+        Assert.HasCount(10, attempts.Where(static answer => answer.Status == HttpStatusCode.TooManyRequests));
+
+        // Another caller is unaffected and signs in with a valid read key.
+        var ok = await steps.DecideAsync(sealedRequest, project.Read, headers: ("X-Forwarded-For", "203.0.113.100"));
+        Assert.IsNotNull(ok.Redirected["code"]);
+    }
+
+    [TestMethod]
+    [Timeout(90000, CooperativeCancellation = true)]
+    public async Task Downtime_StoppedAndRestartedHostedNami_ReportsNotRunningForPreOutageProjectOnly()
+    {
+        Project before;
+        var (host, steps) = await StartAsync();
+        await using (host)
+        using (steps)
+        {
+            before = await CreateAsync(steps);
+            Assert.AreEqual(HttpStatusCode.OK, (await SendAsync(steps, before.Send, Logs(1, "before outage"))).Status);
+            var clean = await ToolAsync(steps, null, before.Read, "errors_recent");
+            Assert.IsFalse(clean.GetProperty("freshness").TryGetProperty("not_recorded", out var _));
+        }
+
+        // Verify clean shutdown persisted running_time.last_utc_unix_nano, then backdate it by 10 minutes
+        // (and the pre-outage project's creation by 15 minutes) to simulate a 10-minute outage.
+        const ulong TenMinutesNano = 10UL * 60 * 1_000_000_000;
+        const ulong FifteenMinutesNano = 15UL * 60 * 1_000_000_000;
+        await using (var connection = new DuckDBConnection("DataSource=" + Path.Combine(Directory, "nami.duckdb")))
+        {
+            await connection.OpenAsync(context.CancellationToken);
+            await using var cmd = connection.CreateCommand();
+            cmd.CommandText = "SELECT last_utc_unix_nano FROM running_time WHERE id = 1";
+            var lastUtc = Convert.ToUInt64(await cmd.ExecuteScalarAsync(context.CancellationToken), CultureInfo.InvariantCulture);
+            Assert.IsGreaterThan(0UL, lastUtc, "Clean shutdown must persist running_time.last_utc_unix_nano.");
+
+            cmd.CommandText = "UPDATE running_time SET last_utc_unix_nano = last_utc_unix_nano - $1 WHERE id = 1";
+            cmd.Parameters.Add(new DuckDBParameter { Value = TenMinutesNano });
+            Assert.AreEqual(1, await cmd.ExecuteNonQueryAsync(context.CancellationToken));
+
+            cmd.Parameters.Clear();
+            cmd.CommandText = "UPDATE projects SET created_unix_nano = created_unix_nano - $1 WHERE project_id = $2";
+            cmd.Parameters.Add(new DuckDBParameter { Value = FifteenMinutesNano });
+            cmd.Parameters.Add(new DuckDBParameter { Value = before.Id });
+            Assert.AreEqual(1, await cmd.ExecuteNonQueryAsync(context.CancellationToken));
+        }
+
+        var (again, more) = await StartAsync();
+        await using var _ = again;
+        using var __ = more;
+        var after = await CreateAsync(more);
+        Assert.AreEqual(HttpStatusCode.OK, (await SendAsync(more, after.Send, Logs(1, "after restart"))).Status);
+
+        // Pre-outage project sees complete=false, not_recorded with "nami was not running", and an accurate headline.
+        var rawBefore = await more.McpAsync(null, Call("errors_recent", "{}"), before.Read);
+        Assert.AreEqual(HttpStatusCode.OK, rawBefore.Status, rawBefore.Body);
+        Assert.Contains("INCOMPLETE: nami was not running during part of this window", rawBefore.Body);
+        Assert.DoesNotContain("INCOMPLETE: nami refused this project", rawBefore.Body);
+        var beforeResult = await ToolAsync(more, null, before.Read, "errors_recent");
+        var beforeFreshness = beforeResult.GetProperty("freshness");
+        Assert.IsFalse(beforeFreshness.GetProperty("complete").GetBoolean());
+        var gap = Assert.ContainsSingle(beforeFreshness.GetProperty("not_recorded").EnumerateArray().ToArray());
+        Assert.AreEqual("nami was not running", gap.GetProperty("reason").GetString());
+        Assert.AreEqual(JsonValueKind.String, gap.GetProperty("since").ValueKind);
+        Assert.AreEqual(JsonValueKind.String, gap.GetProperty("until").ValueKind);
+
+        // Project created after restart does not inherit the earlier outage.
+        var rawAfter = await more.McpAsync(null, Call("errors_recent", "{}"), after.Read);
+        Assert.AreEqual(HttpStatusCode.OK, rawAfter.Status, rawAfter.Body);
+        Assert.DoesNotContain("nami was not running", rawAfter.Body);
+        var afterResult = await ToolAsync(more, null, after.Read, "errors_recent");
+        Assert.IsFalse(afterResult.GetProperty("freshness").TryGetProperty("not_recorded", out var _));
+    }
 }

@@ -13,24 +13,31 @@ internal readonly record struct ProjectKey(HostedProject Project, bool Reads);
 /// </summary>
 internal sealed class HostedProjects
 {
+    private static readonly TimeSpan s_deletedTtl = TimeSpan.FromHours(1);
+    private const int MaxDeleted = 4096;
+
     private readonly TimeProvider _clock;
-    private readonly ConcurrentDictionary<string, bool> _deleted = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, TimeSpan> _deleted = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, ProjectKey> _keys = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, HostedProject> _projects = new(StringComparer.Ordinal);
     private readonly Func<TimeSpan> _processorTime;
     private readonly TimeSpan _ran;
     private readonly long _started;
     private CopyCount _copy;
+    private RefusedTimeRow[] _downtime;
 
     /// <param name="ran">How long the copy had been running before this start (<see cref="Moment.Running" />).</param>
     internal HostedProjects(HostedOptions options, IEnumerable<HostedProject> stored, TimeProvider clock,
-        TimeSpan ran = default, Func<TimeSpan>? processorTime = null)
+        TimeSpan ran = default, Func<TimeSpan>? processorTime = null, IEnumerable<RefusedTimeRow>? downtime = null)
     {
         Options = options;
         _clock = clock;
         _ran = ran;
         _started = clock.GetTimestamp();
         _processorTime = processorTime ?? ProcessorTime.Now;
+        _downtime = downtime is null
+            ? []
+            : [.. downtime.OrderBy(static gap => gap.FromUnixNano).ThenBy(static gap => gap.UntilUnixNano).ThenBy(static gap => gap.Reason, StringComparer.Ordinal)];
         // One that is being deleted goes first, so that a project made anew with the same keys has them.
         foreach (var project in stored.OrderBy(static project => !project.IsDeleting)) Add(project);
         _copy = CopyCount.Of(options, _projects.Values.Select(static project => project.Row.CreatedUnixNano), _processorTime(), Now);
@@ -39,6 +46,10 @@ internal sealed class HostedProjects
     internal HostedOptions Options { get; }
 
     internal IReadOnlyCollection<HostedProject> All => [.. _projects.Values];
+
+    internal int DeletedCount => _deleted.Count;
+
+    internal IReadOnlyList<RefusedTimeRow> Downtime => Volatile.Read(ref _downtime);
 
     /// <summary>
     ///     One question of all hosted projects is answered at a time, in turn from project to project: the largest take
@@ -95,14 +106,66 @@ internal sealed class HostedProjects
         _keys.TryRemove(KeyValuePair.Create(row.ReadKeyHash, new ProjectKey(project, true)));
         _keys.TryRemove(KeyValuePair.Create(row.IngestKeyHash, new ProjectKey(project, false)));
         // First: an export of it may still wait for its place, and a project that is simply unknown here is the operator's own.
-        _deleted[row.ProjectId] = true;
+        var now = Now.Running;
+        _deleted[row.ProjectId] = now;
         _projects.TryRemove(row.ProjectId, out _);
+        PruneDeleted(now);
     }
 
-    /// <summary>What stands in the way of one more project; counts it when nothing does.</summary>
-    internal Refusal? RefusesCreation()
+    /// <summary>Removes expired or excess tombstones from <see cref="_deleted" /> so memory stays bounded over process lifetime.</summary>
+    internal void PruneDeleted() => PruneDeleted(Now.Running);
+
+    private void PruneDeleted(TimeSpan now)
     {
-        var now = Now;
+        foreach (var (id, removedAt) in _deleted)
+        {
+            if (now - removedAt >= s_deletedTtl)
+                _deleted.TryRemove(KeyValuePair.Create(id, removedAt));
+        }
+
+        if (_deleted.Count <= MaxDeleted) return;
+        foreach (var (id, removedAt) in _deleted.OrderBy(static pair => pair.Value).Take(_deleted.Count - MaxDeleted))
+            _deleted.TryRemove(KeyValuePair.Create(id, removedAt));
+    }
+
+    /// <summary>Drops global downtime gaps whose end predates the retention cutoff.</summary>
+    internal void ForgetDowntime(ulong beforeUnixNano) =>
+        ImmutableInterlocked.Update(ref _downtime,
+            static (gaps, cutoff) => [.. gaps.Where(gap => gap.UntilUnixNano is 0 || gap.UntilUnixNano >= cutoff)],
+            beforeUnixNano);
+
+    /// <summary>
+    ///     All unrecorded stretches for <paramref name="projectId" />: the project's own refusal gaps merged with global
+    ///     downtime gaps whose end is strictly after the project's creation time, sorted by start time.
+    /// </summary>
+    internal IReadOnlyList<RefusedTimeRow>? GapsFor(string projectId)
+    {
+        var downtime = Downtime;
+        if (Find(projectId) is not { } project) return downtime.Count is 0 ? null : downtime;
+        var own = project.Count.Gaps;
+        if (downtime.Count is 0) return own;
+        var created = project.Row.CreatedUnixNano;
+        List<RefusedTimeRow>? merged = null;
+        foreach (var gap in downtime)
+        {
+            if (gap.UntilUnixNano <= created) continue;
+            merged ??= [.. own];
+            merged.Add(gap);
+        }
+
+        if (merged is null) return own;
+        merged.Sort(static (one, other) =>
+        {
+            var cmp = one.FromUnixNano.CompareTo(other.FromUnixNano);
+            return cmp != 0 ? cmp : one.UntilUnixNano.CompareTo(other.UntilUnixNano);
+        });
+        return merged;
+    }
+
+    /// <summary>What stands in the way of one more project; counts it when nothing does and returns the timestamp used.</summary>
+    internal Refusal? BeginCreation(out Moment now)
+    {
+        now = Now;
         while (true)
         {
             var copy = Copy;
@@ -110,6 +173,10 @@ internal sealed class HostedProjects
             if (ReferenceEquals(Interlocked.CompareExchange(ref _copy, next, copy), copy)) return refusal;
         }
     }
+
+    /// <summary>Releases a creation slot reserved by <see cref="BeginCreation" /> when storing the new project fails.</summary>
+    internal void RollbackCreation(ulong createdUnixNano) =>
+        ImmutableInterlocked.Update(ref _copy, static (copy, at) => copy with { Created = copy.Created.Remove(at) }, createdUnixNano);
 
     /// <summary>What stands in the way of an export of this project before anything of it is read.</summary>
     /// <param name="project">The project the export is for.</param>

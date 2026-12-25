@@ -619,6 +619,10 @@ model RunningTimeRow {
 
   @duckDbColumn(#{ order: 1, merge: "replace" })
   runningNano: uint64;
+
+  /** Last UTC wall-clock time recorded while this hosted copy was running; 0 if never recorded. */
+  @duckDbColumn(#{ order: 2, merge: "replace" })
+  lastUtcUnixNano: uint64;
 }
 
 /**

@@ -25,6 +25,7 @@ public sealed class SignInClockTests(TestContext context)
         var seen = document.RootElement;
 
         foreach (var (name, expected) in ((string, bool)[])[
+                     ("missingRedirectUriRejected", true), ("missingRedirectUriConsumedCode", true),
                      ("codeInTime", true), ("codeTooLate", false),
                      ("earlierAccessWithinItsHour", true), ("earlierAccessAfterItsHour", false),
                      ("accessWithinItsHour", true), ("accessAfterItsHour", false),
@@ -70,5 +71,10 @@ public sealed class SignInClockTests(TestContext context)
         Assert.AreEqual(JsonValueKind.Null, seen.GetProperty("documentAfterADayOutOfOrder").ValueKind);
         Assert.AreEqual("Claude Code", seen.GetProperty("documentAfterwards").GetString());
         Assert.AreEqual("http://localhost/callback", Assert.ContainsSingle(seen.GetProperty("forgedClientMaySendTo").EnumerateArray()).GetString());
+        Assert.IsTrue(seen.GetProperty("longProtoRefusalValid").GetBoolean(), "Protobuf varint encoding must handle messages >= 16384 bytes.");
+        Assert.AreEqual(200, seen.GetProperty("intakeEvictionFastStatus").GetInt32());
+        Assert.IsGreaterThanOrEqualTo(1, seen.GetProperty("intakeEvictionEvictedCount").GetInt32());
+        Assert.IsTrue(seen.GetProperty("intakeMaxHeldWithinLimit").GetBoolean(), "Evicted slow readers must release held bytes synchronously so held never exceeds 32 MiB.");
+        Assert.AreEqual(0, seen.GetProperty("intakeHeldAfterCleanup").GetInt32());
     }
 }

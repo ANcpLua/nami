@@ -219,6 +219,9 @@ public sealed class ToolContractTests(TestContext context)
         }
 
         Assert.AreEqual(JsonValueKind.Number, result.Content.GetProperty("error_logs_without_exception").ValueKind);
+        var freshness = result.Content.GetProperty("freshness");
+        Assert.AreEqual(JsonValueKind.True, freshness.GetProperty("complete").ValueKind);
+        Assert.AreEqual(JsonValueKind.False, freshness.GetProperty("truncated").ValueKind);
     }
 
     /// <summary>The mod nami-wave knows a mistyped service by this refusal, and says so once (docs/specs/wave.md).</summary>

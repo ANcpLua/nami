@@ -445,12 +445,13 @@ internal sealed partial record MetricExemplarRow
     public required string TraceId { get; init; }
 }
 
-[DuckDbTable("running_time", Hosted = true, OnConflict = "ON CONFLICT (\"id\") DO UPDATE SET\n    \"running_nano\" = EXCLUDED.\"running_nano\"")]
+[DuckDbTable("running_time", Hosted = true, OnConflict = "ON CONFLICT (\"id\") DO UPDATE SET\n    \"running_nano\" = EXCLUDED.\"running_nano\",\n    \"last_utc_unix_nano\" = EXCLUDED.\"last_utc_unix_nano\"")]
 internal sealed partial record RunningTimeRow
 {
     [DuckDbColumn(PrimaryKeyOrdinal = 0)]
     public required byte Id { get; init; }
     public required ulong RunningNano { get; init; }
+    public required ulong LastUtcUnixNano { get; init; }
 }
 
 [DuckDbTable("refused_times", Hosted = true, OnConflict = "ON CONFLICT (\"project_id\", \"from_unix_nano\", \"reason\") DO UPDATE SET\n    \"until_unix_nano\" = EXCLUDED.\"until_unix_nano\"")]

@@ -267,6 +267,68 @@ public class HostedRulesTests(TestContext context)
     }
 
     [TestMethod]
+    public void Call_WhileAlreadyResting_DoesNotSlideRestUntilForwardOnRejectedCalls()
+    {
+        var spent = Project() with { Calls = new Allowance(HostedLimits.CallUnits, HostedLimits.CallUnitsAnHour, -10.0, s_now.Running) };
+        var (resting, _) = RefusedCall(s_copy, spent, s_now);
+        var originalUntil = resting.Rest!.Until;
+
+        // Repeated rejected calls at fractional seconds and even while CPU is also tight must not slide Rest.Until forward.
+        var busyCopy = HostedRules.Worked(s_copy, TimeSpan.FromHours(2), After(TimeSpan.FromMilliseconds(900)));
+        foreach (var offset in new[] { TimeSpan.FromMilliseconds(500), TimeSpan.FromMilliseconds(900), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(30.9), TimeSpan.FromMinutes(5) })
+        {
+            var (after, _) = RefusedCall(busyCopy, resting, After(offset));
+            Assert.AreEqual(originalUntil, after.Rest!.Until, $"Rejected call at +{offset} must not extend Rest.Until.");
+            resting = after;
+        }
+    }
+
+    private sealed class SteppingClock(DateTimeOffset start) : TimeProvider
+    {
+        private DateTimeOffset _utc = start;
+        public void Advance(TimeSpan delta) => _utc += delta;
+        public override DateTimeOffset GetUtcNow() => _utc;
+        public override long GetTimestamp() => _utc.Ticks;
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+    }
+
+    [TestMethod]
+    public void DeletedTombstones_ExpireAfterTtl_AndStayBounded()
+    {
+        var clock = new SteppingClock(s_now.Utc);
+        var projects = new HostedProjects(s_options, [], clock);
+
+        HostedProject Make(string id) => new(ProjectCount.Of(new ProjectRow
+        {
+            ProjectId = id, ReadKeyHash = "r_" + id, IngestKeyHash = "s_" + id,
+            CreatedUnixNano = projects.Now.UnixNano, CreatedRunningNano = projects.Now.RunningNano,
+            LastAskedDay = 0, LastSentDay = 0, UsageMonth = projects.Now.Month,
+            MonthRecords = 0, MonthBytes = 0, Deleting = 0
+        }, [], [], projects.Now));
+
+        var first = Make("p_first");
+        projects.Add(first);
+        projects.Remove(first);
+        Assert.AreEqual(1, projects.DeletedCount);
+        Assert.ThrowsExactly<ProjectLimitException>(() => projects.Charge("p_first", 1, 10, ["app"]));
+
+        // After 1 hour, tombstones are pruned.
+        clock.Advance(TimeSpan.FromHours(1));
+        projects.PruneDeleted();
+        Assert.AreEqual(0, projects.DeletedCount);
+
+        // Rapid deletions within the TTL stay capped at MaxDeleted (4096).
+        for (var i = 0; i < 4200; i++)
+        {
+            var p = Make($"p_burst_{i}");
+            projects.Add(p);
+            projects.Remove(p);
+        }
+
+        Assert.IsLessThanOrEqualTo(4096, projects.DeletedCount, "Deleted tombstone dictionary must remain bounded.");
+    }
+
+    [TestMethod]
     public void Call_ToTheSample_IsAnsweredWhileHalfOfTheCopyIsLeft_AndTheRestIsForTheProjects()
     {
         // Three hundred visitors with their 24 calls each, five times what one person's project may ask at once.

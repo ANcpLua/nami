@@ -385,7 +385,8 @@ public sealed class SignInTests(TestContext context)
         foreach (var (what, attempt) in ((string, Func<string, Task<Answered>>)[])[
                      ("another verifier", code => steps.ExchangeAsync(client, code, new string('a', 64))),
                      ("another program", code => steps.ExchangeAsync(other, code)),
-                     ("another redirect address", code => steps.ExchangeAsync(client, code, redirectUri: "http://localhost:3119/callback"))])
+                     ("another redirect address", code => steps.ExchangeAsync(client, code, redirectUri: "http://localhost:3119/callback")),
+                     ("missing redirect address", code => steps.PostAsync("/token", ("grant_type", "authorization_code"), ("client_id", client), ("code", code), ("code_verifier", steps.Verifier), ("resource", steps.Resource)))])
         {
             var code = await steps.CodeAsync(client, AlphaRead);
             AssertRefused(await attempt(code), "invalid_grant");
