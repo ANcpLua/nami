@@ -4,7 +4,9 @@
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { platformOf, type Platform } from "../../../src/nami.mcp/src/platform.js";
+import { EngineError, type Engine } from "../../../src/nami.mcp/src/engine.js";
 import { Intake, refusal } from "../../../src/nami.mcp/src/hosted/intake.js";
+import { Projects } from "../../../src/nami.mcp/src/hosted/projects.js";
 import { allowsRedirect, Clients } from "../../../src/nami.mcp/src/sign-in/clients.js";
 import { caller, Tries } from "../../../src/nami.mcp/src/sign-in/key-check.js";
 import { SignIns, type ReadKey, type Tokens } from "../../../src/nami.mcp/src/sign-in/store.js";
@@ -106,6 +108,12 @@ seen.callers = {
   overIpv6: from("2001:db8::a:b:c:d"),
   overIpv6Neighbour: from("2001:db8:0:0:1:2:3:4"),
   overIpv6Elsewhere: from("2001:db8:0:1::1"),
+  nonCanonicalMappedA: from("0:0:0:0:0:ffff:192.0.2.1"),
+  nonCanonicalMappedB: from("0:0:0:0:0:ffff:192.99.99.99"),
+  compressedMappedA: from("0::ffff:1.2.3.4"),
+  compressedMappedB: from("0::ffff:1.9.9.9"),
+  ipv4Compatible: from("::1.2.3.4"),
+  embeddedIpv4: from("2001:db8::192.0.2.1"),
   unknown: from(undefined),
 };
 const on = (environment: NodeJS.ProcessEnv) => { const platform = platformOf(environment); return platform ? `${platform.name} ${platform.region}` : "nowhere"; };
@@ -194,5 +202,42 @@ try {
 } finally {
   performance.now = origPerfNow;
   globalThis.fetch = origFetch;
+}
+
+// Projects.byHash concurrency cap: at most MAX_LOOKUPS (8) distinct uncached lookups in flight at once;
+// duplicates coalesce and excess distinct lookups fail fast with EngineError("collector_unavailable").
+{
+  const resolvers: Array<() => void> = [];
+  const fakeEngine = {
+    project: () => new Promise(resolve => {
+      resolvers.push(() => resolve({ isError: true, code: "not_found", message: "no such project" }));
+    }),
+  } as unknown as Engine;
+  const projects = new Projects(fakeEngine, {
+    records: 1000, megabytes: 10, days: 7, requestBytes: 4 * 1024 * 1024,
+    idleDays: 14, unusedDays: 1, sendingDays: 30, roundMinutes: 60,
+  });
+  const pending: Array<Promise<unknown>> = [];
+  for (let i = 0; i < 8; i++) pending.push(projects.byHash(`k_${i}`));
+  // Duplicate of an in-flight lookup coalesces onto the same promise.
+  const coalesced = projects.byHash("k_0");
+  let rejectedCodes: string[] = [];
+  for (const extra of ["k_8", "k_9"]) {
+    try {
+      await projects.byHash(extra);
+    } catch (error) {
+      rejectedCodes.push(error instanceof EngineError ? error.code : "other");
+    }
+  }
+  seen.projectsMaxLookupsEngineCalls = resolvers.length;
+  seen.projectsCoalescedSamePromise = coalesced === pending[0];
+  seen.projectsExcessRejectedCodes = rejectedCodes;
+  // Releasing one slot allows the next distinct lookup to proceed.
+  resolvers[0]!();
+  await pending[0];
+  const afterFree = projects.byHash("k_10");
+  seen.projectsAcceptedAfterSlotFreed = resolvers.length === 9;
+  for (let i = 1; i < resolvers.length; i++) resolvers[i]!();
+  await Promise.all([...pending.slice(1), afterFree]);
 }
 console.log(JSON.stringify(seen));

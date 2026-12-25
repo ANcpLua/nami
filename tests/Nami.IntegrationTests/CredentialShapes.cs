@@ -130,6 +130,10 @@ internal static class CredentialShapes
         P(true, "redis URL with password only", c => "redis://:" + c + "@cache.example.test:6379/0");
         P(true, "mongodb+srv URL", c => "mongodb+srv://svc:" + c + "@cluster0.example.test/orders?retryWrites=true");
         P(true, "URL with a quote inside the password", c => "open \"https://svc:pa'" + c + "@host.example.test/x\"");
+        P(true, "URL with a double quote inside the password", c => "https://svc:pa\"" + c + "@host.example.test/x");
+        P(true, "escaped quote around password=", c => "cmd password=\\\"" + c + "\\\" done");
+        P(true, "escaped quote around Bearer", c => "Authorization: Bearer \\\"" + c + "\\\"");
+        P(true, "backtick around password=", c => "cmd password=`" + c + "` done");
         P(true, "URL with %40 in the password", c => "https://svc:p%40ss" + c + "@host.example.test/");
         P(true, "URL in upper case", c => "HTTPS://SVC:" + c + "@HOST.EXAMPLE.TEST/");
         P(true, "URL with user:password and an IPv6 host", c => "http://svc:" + c + "@[::1]:8080/x");

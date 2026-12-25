@@ -743,11 +743,12 @@ internal static class OtlpValueBounds
     // of the length, the content.
     private static long LengthDelimited(long content) => 1 + VarintLength((ulong)content) + content;
 
-    // The UTF-8 length of the string the reader is on, with its escapes resolved.
+    // The UTF-8 length of the string the reader is on, with its escapes resolved and invalid UTF-8 counted at its U+FFFD length.
     private static long Utf8Length(ref Utf8JsonReader reader)
     {
         var raw = reader.ValueSpan;
-        if (!reader.ValueIsEscaped) return raw.Length;
+        if (!reader.ValueIsEscaped)
+            return System.Text.Unicode.Utf8.IsValid(raw) ? raw.Length : OtlpUtf8Replacement.ReplacedLength(raw);
         long length = 0;
         for (var i = 0; i < raw.Length; i++)
         {

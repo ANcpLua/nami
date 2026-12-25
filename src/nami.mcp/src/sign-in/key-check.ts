@@ -43,11 +43,18 @@ export function caller(peer: string | undefined, headers: Headers, platform: Pla
   const told = plain((platform ? headers.get(CALLER_HEADER[platform]) : headers.get("x-forwarded-for")?.split(",").at(-1)) ?? "");
   const address = family !== 0 && near.check(own, family === 4 ? "ipv4" : "ipv6") && isIP(told) !== 0 ? told : own;
   if (isIP(address) !== 6) return address;
+  const expandV4 = (parts: string[]) => {
+    const tail = parts.at(-1);
+    if (!tail || !tail.includes(".")) return parts;
+    const octets = tail.split(".").map(Number);
+    return [...parts.slice(0, -1), ((octets[0]! << 8) | octets[1]!).toString(16), ((octets[2]! << 8) | octets[3]!).toString(16)];
+  };
   const [head = "", tail] = address.toLowerCase().split("::");
-  const first = head === "" ? [] : head.split(":"), last = tail ? tail.split(":") : [];
+  const first = head === "" ? [] : expandV4(head.split(":"));
+  const last = tail ? expandV4(tail.split(":")) : [];
   const all = tail === undefined ? first : [...first, ...Array<string>(Math.max(0, 8 - first.length - last.length)).fill("0"), ...last];
   const groups = all.map(group => Number.parseInt(group, 16));
-  // An IPv4 address inside IPv6, written in hex: it counts as itself, not by a /64 that all of them share.
+  // An IPv4 address inside IPv6, written in hex or non-canonical mapped dotted form: counts as itself, not a shared /64.
   if (groups.slice(0, 5).every(group => group === 0) && groups[5] === 0xffff)
     return [groups[6]! >> 8, groups[6]! & 255, groups[7]! >> 8, groups[7]! & 255].join(".");
   return groups.slice(0, 4).map(group => group.toString(16)).join(":");

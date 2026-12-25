@@ -181,22 +181,22 @@ internal static partial class OtlpConverter
                 var entryCheckpoint = budget.Save();
                 if (budget.FitsAttribute(counted, kept))
                 {
-                    var key = Kept(attribute.Key, budget);
+                    var rawKey = WellFormed(attribute.Key, budget);
+                    var key = Bounded(CredentialRedaction.Redact(rawKey));
+                    if (attributes.ContainsKey(key))
+                    {
+                        budget.Restore(entryCheckpoint);
+                        dropped++;
+                        budget.RecordDropped();
+                        continue;
+                    }
+
                     budget.ChargeStored(StoredString(key) + 2);
                     budget.BeginValue();
-                    var value = ConvertValue(attribute.Value, key, budget, nesting);
+                    var value = ConvertValue(attribute.Value, rawKey, budget, nesting);
                     if (!budget.IsExhausted)
                     {
-                        if (attributes.ContainsKey(key))
-                        {
-                            dropped++;
-                            budget.RecordDropped();
-                        }
-                        else
-                        {
-                            kept++;
-                        }
-
+                        kept++;
                         attributes[key] = value;
                         keys?.TryAdd(attribute.Key, key);
                         continue;
@@ -227,10 +227,17 @@ internal static partial class OtlpConverter
             {
                 if (!TryAcceptWireKey(seen, member)) continue;
 
-                var key = Kept(member.Key, budget);
+                var memberCheckpoint = budget.Save();
+                var rawKey = WellFormed(member.Key, budget);
+                var key = Bounded(CredentialRedaction.Redact(rawKey));
+                if (members.ContainsKey(key))
+                {
+                    budget.Restore(memberCheckpoint);
+                    continue;
+                }
                 budget.ChargeDecoded(Utf8Bytes(key));
                 budget.ChargeStored(StoredString(key) + (members.Count > 0 ? 2 : 1));
-                members[key] = ConvertValue(member.Value, credentialKey ?? key, budget, nesting);
+                members[key] = ConvertValue(member.Value, credentialKey ?? rawKey, budget, nesting);
                 if (budget.IsExhausted) return false;
             }
 
