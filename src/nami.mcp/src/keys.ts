@@ -17,7 +17,8 @@ nami-mcp keys add NAME             a key for a program that has none
 nami-mcp keys rotate NAME          a new key for it; the one before stays valid until it is revoked
 nami-mcp keys revoke FINGERPRINT   end a key that no program has any more
   --dir FOLDER     where project-keys.json, the NAME-key files and keys.log are
-  --apply COMMAND  starts nami again, so that it reads project-keys.json, and returns (all but list need it)
+  --apply COMMAND  starts nami again, so that it reads project-keys.json; it must
+                   return and can ask for nothing, as it has no terminal (all but list need it)
   --url URL        nami's OTLP address, http://127.0.0.1:${CONFIG_DEFAULTS.OtlpPort} if not given
   --wait SECONDS   how long that command and nami may take together, 30 if not given
   --role ROLE      ingest (as it is without) or read, for add
@@ -101,7 +102,7 @@ function now(): string {
 function known(url: URL, key: string): Promise<boolean | undefined> {
   const { promise, resolve: done } = Promise.withResolvers<boolean | undefined>();
   // Something that cannot stand in a header is no key anybody could use.
-  if (!/^[\x21-\x7e]+$/.test(key)) return Promise.resolve(undefined);
+  if (!/^[\x21-\x7e]([\x20-\x7e]*[\x21-\x7e])?$/.test(key)) return Promise.resolve(undefined);
   const asked = (url.protocol === "https:" ? httpsRequest : httpRequest)(new URL("/v1/logs", url), { method: "POST", agent: false,
     timeout: 2000, headers: { "content-type": "application/json", "x-otlp-api-key": key } }, answer => {
     answer.resume();
