@@ -172,8 +172,15 @@ internal sealed partial class DuckDbStore
         }, ct: ct).ConfigureAwait(false);
         // One statement a job, so that exports of other projects are taken in between.
         foreach (var table in s_projectTables)
-            await ExecuteMaintenanceWriteAsync((connection, _) => new ValueTask<long>(DeleteRowsOf(connection, table, project.Id)), ct)
-                .ConfigureAwait(false);
+        {
+            await ExecuteMaintenanceWriteAsync((connection, _) =>
+            {
+                var deleted = DeleteRowsOf(connection, table, project.Id);
+                if (table == ResourceObservationRow.TableName)
+                    InvalidateLatestResourcesForProject(project.Id);
+                return new ValueTask<long>(deleted);
+            }, ct).ConfigureAwait(false);
+        }
         await ExecuteMaintenanceWriteAsync((connection, _) =>
         {
             var rows = DeleteRowsOf(connection, ProjectRow.TableName, project.Id);

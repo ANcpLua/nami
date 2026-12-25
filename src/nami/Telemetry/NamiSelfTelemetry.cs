@@ -42,6 +42,8 @@ internal static partial class NamiTelemetry
 
 internal static class NamiSelfTelemetry
 {
+    internal const int DefaultMetricExportIntervalMs = 30_000;
+
     public static void AddNamiSelfTelemetry(this IServiceCollection services,
         IConfiguration configuration)
     {
@@ -61,6 +63,8 @@ internal static class NamiSelfTelemetry
             .AddService(NamiTelemetry.ServiceName, serviceVersion: BuildVersion.ProductVersion)
             .AddAttributes([new KeyValuePair<string, object>(NamiAttributes.ProjectId, NamiTelemetry.ServiceName)]);
         var headers = $"{OtlpConstants.ApiKeyHeaderName}={credential.Key}";
+        services.PostConfigure<MetricReaderOptions>(reader =>
+            reader.PeriodicExportingMetricReaderOptions.ExportIntervalMilliseconds ??= DefaultMetricExportIntervalMs);
         services.AddOpenTelemetry()
             .WithTracing(tracing => tracing.SetResourceBuilder(resource).AddSource(NamiTelemetry.ServiceName)
                 .AddOtlpExporter(options => Configure(options, loopback, port, "/v1/traces", headers)))
@@ -69,7 +73,7 @@ internal static class NamiSelfTelemetry
                 .AddOtlpExporter((options, reader) =>
                 {
                     Configure(options, loopback, port, "/v1/metrics", headers);
-                    reader.PeriodicExportingMetricReaderOptions.ExportIntervalMilliseconds = 1000;
+                    reader.PeriodicExportingMetricReaderOptions.ExportIntervalMilliseconds ??= DefaultMetricExportIntervalMs;
                 }));
         services.AddLogging(logging => logging.AddOpenTelemetry(options =>
         {

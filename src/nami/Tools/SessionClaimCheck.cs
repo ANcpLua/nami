@@ -141,6 +141,7 @@ internal static class SessionClaimCheck
     // is after two minutes unless the call names another time, ten at most, and three for a subagent in the background.
     private static bool Ended(ObservedToolResult call) =>
         !call.RunInBackground &&
+        double.IsFinite(call.DurationMs) &&
         call.DurationMs < Math.Min(call.TimeoutMs ?? 120_000, call.SubagentId is null ? 600_000 : 180_000);
 
     // A git commit that recorded none may have been stopped by a hook that rewrote the files; behind a pipe it succeeds.
@@ -170,10 +171,14 @@ internal static class SessionClaimCheck
             });
     }
 
-    private static ulong StartOf(ObservedToolResult call)
+    internal static ulong StartOf(ObservedToolResult call)
     {
+        if (!double.IsFinite(call.DurationMs)) return 0;
+        if (call.DurationMs <= 0d) return call.TimeUnixNano;
         var duration = call.DurationMs * 1_000_000d;
-        return duration < call.TimeUnixNano ? call.TimeUnixNano - (ulong)duration : 0;
+        if (!double.IsFinite(duration) || duration >= call.TimeUnixNano) return 0;
+        var durationNs = (ulong)duration;
+        return durationNs < call.TimeUnixNano ? call.TimeUnixNano - durationNs : 0;
     }
 
     private static TestRun Evidence(ObservedToolResult run) => new()

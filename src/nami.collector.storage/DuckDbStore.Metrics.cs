@@ -7,10 +7,10 @@ internal sealed partial class DuckDbStore
     private static readonly StagedInsert<MetricSeriesRow> s_metricSeriesStage = new(MetricSeriesRow.StageTableName,
         MetricSeriesRow.CreateStageSql, MetricSeriesRow.StageKeyOccurrencesSql, MetricSeriesRow.MergeStageSql,
         MetricSeriesRow.MergeStageOccurrenceSql, MetricSeriesRow.DropStageSql, MetricSeriesRow.AppendStageRow,
-        MetricSeriesRow.InsertSql, MetricSeriesRow.AddParameters, MetricSeriesRow.AppendStageBatchArrow,
+        MetricSeriesRow.InsertSql, MetricSeriesRow.AddParameters, MetricSeriesRow.InsertPlainSql,
+        MetricSeriesRow.MergePlainStageSql, MetricSeriesRow.AppendStageBatchArrow,
         new RowVersions<MetricSeriesRow>(VersionedTable.MetricSeries,
-            static (row, sequence) => row.StampIngest(sequence), MetricSeriesRow.InsertNewSql,
-            MetricSeriesRow.MergeNewStageSql));
+            static (row, sequence) => row.StampIngest(sequence)));
 
     /// <summary>The metric series retention removes: those no observation belongs to any more.</summary>
     private const string OrphanedMetricSeriesSql = """
@@ -29,6 +29,7 @@ internal sealed partial class DuckDbStore
         MetricObservationRow.StageKeyOccurrencesSql, MetricObservationRow.MergeStageSql,
         MetricObservationRow.MergeStageOccurrenceSql, MetricObservationRow.DropStageSql,
         MetricObservationRow.AppendStageRow, MetricObservationRow.InsertSql, MetricObservationRow.AddParameters,
+        MetricObservationRow.InsertPlainSql, MetricObservationRow.MergePlainStageSql,
         MetricObservationRow.AppendStageBatchArrow);
 
     public async Task InsertMetricsAsync(
@@ -43,32 +44,86 @@ internal sealed partial class DuckDbStore
         // A project of the operator keeps every value; a hosted one the newest of each stream (HostedRules.Stream).
         var newestOnly = Projects?.Find(observations[0].ProjectId) is not null;
         var weight = Weigh(series, MetricSeriesRow.StoredBytes, static row => (row.ProjectId, row.ServiceName));
+        var uniqueObservations = HasUniqueObservationKeys(observations);
         await ExecuteWriteAsync(async (con, token) =>
         {
-            await using var tx = await con.BeginTransactionAsync(token).ConfigureAwait(false);
-            using var rollbackUninterrupted = WriterInterrupt.EndBeforeTheTransactionDoes();
-            var news = newestOnly ? NewestOfEachStream(con, tx, series, observations) : null;
-            var values = news?.Values ?? observations;
-            var charge = Charge(con, tx, news is null ? weight : weight with { Records = news.Records, Bytes = news.Bytes });
-            var version = BeginWrite();
-            // Series first: a point is only reachable through its series row, so writing the
-            // point first would expose an unjoinable sample to a concurrent reader.
-            var kept = InsertRowsStaged(con, tx, series, s_metricSeriesStage, token, version: version);
-            // An export's first observation of a timestamp is the one that arrived first.
-            var arriving = new Dictionary<MetricObservationKey, MetricObservationRow>(values.Count);
-            foreach (var row in values)
-                arriving.TryAdd(new MetricObservationKey(row.ProjectId, row.SeriesId, row.TimeUnixNano), row);
-            List<MetricObservationKey> changed = [.. arriving.Keys];
-            if (news is { Replaced.Count: > 0 }) changed.AddRange(DeleteValues(con, tx, series[0].ProjectId, news.Replaced));
-            InsertRowsStaged(con, tx, values, s_metricObservationStage, token);
-            RefreshMetricProjections(con, tx, changed, arriving, token);
+            if (uniqueObservations)
+            {
+                try
+                {
+                    await WriteMetricsTransactionAsync(con, series, observations, weight, newestOnly,
+                        useConflictPath: false, token).ConfigureAwait(false);
+                    return;
+                }
+                catch (DuckDBException error) when (IsPrimaryKeyViolation(error))
+                {
+                    token.ThrowIfCancellationRequested();
+                    WriterInterrupt.Resume();
+                }
+            }
 
-            RecordIngestion(con, tx, "metrics", version.Sequence,
-                series.Select(static row => new ArrivingResource(row.ProjectId, row.ServiceName, row.ResourceJson)), token);
-            await tx.CommitAsync(token).ConfigureAwait(false);
-            CommitWrite(version, kept);
-            CommitCharge(charge);
+            await WriteMetricsTransactionAsync(con, series, observations, weight, newestOnly,
+                useConflictPath: true, token).ConfigureAwait(false);
         }, ct).ConfigureAwait(false);
+    }
+
+    private async ValueTask WriteMetricsTransactionAsync(
+        DuckDBConnection con,
+        IReadOnlyList<MetricSeriesRow> series,
+        IReadOnlyList<MetricObservationRow> observations,
+        WriteWeight weight,
+        bool newestOnly,
+        bool useConflictPath,
+        CancellationToken token)
+    {
+        await using var tx = await con.BeginTransactionAsync(token).ConfigureAwait(false);
+        using var rollbackUninterrupted = WriterInterrupt.EndBeforeTheTransactionDoes();
+        var news = newestOnly ? NewestOfEachStream(con, tx, series, observations) : null;
+        var values = news?.Values ?? observations;
+        var charge = Charge(con, tx, news is null ? weight : weight with { Records = news.Records, Bytes = news.Bytes });
+        var version = BeginWrite();
+        // Series first: a point is only reachable through its series row, so writing the
+        // point first would expose an unjoinable sample to a concurrent reader.
+        var kept = InsertRowsStaged(con, tx, series, s_metricSeriesStage, token, version: version);
+        // An export's first observation of a timestamp is the one that arrived first.
+        var arriving = new Dictionary<MetricObservationKey, MetricObservationRow>(values.Count);
+        foreach (var row in values)
+            arriving.TryAdd(new MetricObservationKey(row.ProjectId, row.SeriesId, row.TimeUnixNano), row);
+        List<MetricObservationKey> changed = [.. arriving.Keys];
+        var replacedExisting = news is { Replaced.Count: > 0 };
+        if (replacedExisting) changed.AddRange(DeleteValues(con, tx, series[0].ProjectId, news!.Replaced));
+        if (useConflictPath)
+            InsertRowsStaged(con, tx, values, s_metricObservationStage, token);
+        else
+            InsertRowsPlain(con, tx, values, s_metricObservationStage, token);
+        RefreshMetricProjections(con, tx, changed, arriving, token,
+            allowPlainPointInsert: !useConflictPath && !replacedExisting,
+            noArrivingExemplars: values.All(static row => row.ExemplarsJson is null));
+
+        var resources = RecordIngestion(con, tx, "metrics", version.Sequence,
+            series.Select(static row => new ArrivingResource(row.ProjectId, row.ServiceName, row.ResourceJson)), token);
+        await tx.CommitAsync(token).ConfigureAwait(false);
+        CommitWrite(version, kept);
+        CommitCharge(charge);
+        CommitLatestResources(resources);
+    }
+
+    private static bool HasUniqueObservationKeys(IReadOnlyList<MetricObservationRow> rows)
+    {
+        if (rows.Count is 1)
+            return rows[0].ProjectId is not null && rows[0].SeriesId is not null && rows[0].ObservationId is not null;
+        var seen = new HashSet<(string ProjectId, string SeriesId, string ObservationId)>(rows.Count);
+        for (var i = 0; i < rows.Count; i++)
+        {
+            var row = rows[i];
+            if (row.ProjectId is null || row.SeriesId is null || row.ObservationId is null ||
+                !seen.Add((row.ProjectId, row.SeriesId, row.ObservationId)))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>What an export of a hosted project changes: the values to store, the streams that lose the one they have, and what counts.</summary>

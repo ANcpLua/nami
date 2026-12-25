@@ -515,6 +515,37 @@ public sealed class McpSupervisorTests(TestContext context)
             "A stale ready manifest referencing a dead PID must be cleaned up.");
     }
 
+    [TestMethod]
+    [Timeout(30000, CooperativeCancellation = true)]
+    public async Task OversizedEngineResponse_ThrowsTypedEngineError_AndServerMapsUnavailable()
+    {
+        using var result = await RunAsync("oversize-response");
+        var observed = result.RootElement;
+        Assert.IsTrue(observed.GetProperty("lineIsEngineError").GetBoolean(), "Oversized complete frame must throw EngineError.");
+        Assert.AreEqual("collector_unavailable", observed.GetProperty("lineCode").GetString());
+        Assert.AreEqual("Engine response exceeds its bound.", observed.GetProperty("lineMessage").GetString());
+        Assert.IsTrue(observed.GetProperty("streamIsEngineError").GetBoolean(), "Oversized partial stream must throw EngineError.");
+        Assert.AreEqual("collector_unavailable", observed.GetProperty("streamCode").GetString());
+        Assert.AreEqual("Engine response exceeds its bound.", observed.GetProperty("streamMessage").GetString());
+        Assert.IsTrue(observed.GetProperty("serverIsError").GetBoolean());
+        Assert.AreEqual("collector_unavailable", observed.GetProperty("serverCode").GetString());
+        Assert.IsTrue(observed.GetProperty("serverRetryable").GetBoolean());
+        Assert.AreEqual("Engine response exceeds its bound.", observed.GetProperty("serverMessage").GetString());
+    }
+
+    [TestMethod]
+    [Timeout(30000, CooperativeCancellation = true)]
+    public async Task ChunkedEngineResponse_ReassemblesLargeMultibytePayloadIntact()
+    {
+        using var result = await RunAsync("chunked-response");
+        var observed = result.RootElement;
+        Assert.IsFalse(observed.GetProperty("isError").GetBoolean());
+        Assert.AreEqual(400_009, observed.GetProperty("length").GetInt32());
+        Assert.IsTrue(observed.GetProperty("startsWithUmlaut").GetBoolean(), "Split UTF-8 sequence must decode intact.");
+        Assert.IsTrue(observed.GetProperty("containsMidUmlaut").GetBoolean());
+        Assert.IsTrue(observed.GetProperty("healthOk").GetBoolean(), "Subsequent requests keep working after chunked frame.");
+    }
+
     private async Task<JsonDocument> RunAsync(string scenario)
     {
         var directory = context.TestTempDirectory ?? throw new InvalidOperationException("Missing test temp directory.");

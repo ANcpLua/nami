@@ -9,16 +9,18 @@ internal sealed partial class DuckDbStore : INamiStore
     private static readonly StagedInsert<SpanStorageRow> s_spanStage = new(SpanStorageRow.StageTableName,
         SpanStorageRow.CreateStageSql, SpanStorageRow.StageKeyOccurrencesSql, SpanStorageRow.MergeStageSql,
         SpanStorageRow.MergeStageOccurrenceSql, SpanStorageRow.DropStageSql, SpanStorageRow.AppendStageRow,
-        SpanStorageRow.InsertSql, SpanStorageRow.AddParameters, SpanStorageRow.AppendStageBatchArrow,
-        new RowVersions<SpanStorageRow>(VersionedTable.Spans, static (row, sequence) => row.StampIngest(sequence),
-            SpanStorageRow.InsertNewSql, SpanStorageRow.MergeNewStageSql));
+        SpanStorageRow.InsertSql, SpanStorageRow.AddParameters, SpanStorageRow.InsertPlainSql,
+        SpanStorageRow.MergePlainStageSql, SpanStorageRow.AppendStageBatchArrow,
+        new RowVersions<SpanStorageRow>(VersionedTable.Spans, static (row, sequence) => row.StampIngest(sequence)),
+        static row => row.TraceId);
 
     private static readonly StagedInsert<LogStorageRow> s_logStage = new(LogStorageRow.StageTableName,
         LogStorageRow.CreateStageSql, LogStorageRow.StageKeyOccurrencesSql, LogStorageRow.MergeStageSql,
         LogStorageRow.MergeStageOccurrenceSql, LogStorageRow.DropStageSql, LogStorageRow.AppendStageRow,
-        LogStorageRow.InsertSql, LogStorageRow.AddParameters, LogStorageRow.AppendStageBatchArrow,
-        new RowVersions<LogStorageRow>(VersionedTable.Logs, static (row, sequence) => row.StampIngest(sequence),
-            LogStorageRow.InsertNewSql, LogStorageRow.MergeNewStageSql));
+        LogStorageRow.InsertSql, LogStorageRow.AddParameters, LogStorageRow.InsertPlainSql,
+        LogStorageRow.MergePlainStageSql, LogStorageRow.AppendStageBatchArrow,
+        new RowVersions<LogStorageRow>(VersionedTable.Logs, static (row, sequence) => row.StampIngest(sequence)),
+        static row => row.TraceId);
 
     private const int ArrowBatchThreshold = 64;
 
@@ -472,19 +474,59 @@ internal sealed partial class DuckDbStore : INamiStore
             }).ToArray()
             : logs;
         var weight = Weigh(knownTimes, LogStorageRow.StoredBytes, static row => (row.ProjectId, row.ServiceName));
+        var uniqueInBatch = HasUniqueLogKeys(knownTimes);
         await ExecuteWriteAsync(async (con, token) =>
         {
-            await using var tx = await con.BeginTransactionAsync(token).ConfigureAwait(false);
-            using var rollbackUninterrupted = WriterInterrupt.EndBeforeTheTransactionDoes();
-            var charge = Charge(con, tx, weight);
-            var version = BeginWrite();
-            var kept = InsertRowsStaged(con, tx, knownTimes, s_logStage, token, version: version);
-            RecordIngestion(con, tx, "logs", version.Sequence,
-                knownTimes.Select(static row => new ArrivingResource(row.ProjectId, row.ServiceName, row.ResourceJson)), token);
-            await tx.CommitAsync(token).ConfigureAwait(false);
-            CommitWrite(version, kept);
-            CommitCharge(charge);
+            if (uniqueInBatch)
+            {
+                try
+                {
+                    await WriteLogsTransactionAsync(con, knownTimes, weight, useConflictPath: false, token)
+                        .ConfigureAwait(false);
+                    return;
+                }
+                catch (DuckDBException error) when (IsPrimaryKeyViolation(error))
+                {
+                    token.ThrowIfCancellationRequested();
+                    WriterInterrupt.Resume();
+                }
+            }
+
+            await WriteLogsTransactionAsync(con, knownTimes, weight, useConflictPath: true, token)
+                .ConfigureAwait(false);
         }, ct).ConfigureAwait(false);
+    }
+
+    private async ValueTask WriteLogsTransactionAsync(DuckDBConnection con, IReadOnlyList<LogStorageRow> knownTimes,
+        WriteWeight weight, bool useConflictPath, CancellationToken token)
+    {
+        await using var tx = await con.BeginTransactionAsync(token).ConfigureAwait(false);
+        using var rollbackUninterrupted = WriterInterrupt.EndBeforeTheTransactionDoes();
+        var charge = Charge(con, tx, weight);
+        var version = BeginWrite();
+        var kept = useConflictPath
+            ? InsertRowsStaged(con, tx, knownTimes, s_logStage, token, version: version)
+            : InsertRowsPlain(con, tx, knownTimes, s_logStage, token, version);
+        var resources = RecordIngestion(con, tx, "logs", version.Sequence,
+            knownTimes.Select(static row => new ArrivingResource(row.ProjectId, row.ServiceName, row.ResourceJson)), token);
+        await tx.CommitAsync(token).ConfigureAwait(false);
+        CommitWrite(version, kept);
+        CommitCharge(charge);
+        CommitLatestResources(resources);
+    }
+
+    private static bool HasUniqueLogKeys(IReadOnlyList<LogStorageRow> rows)
+    {
+        if (rows.Count is 1) return rows[0].ProjectId is not null && rows[0].LogId is not null;
+        var seen = new HashSet<(string ProjectId, string LogId)>(rows.Count);
+        for (var i = 0; i < rows.Count; i++)
+        {
+            var row = rows[i];
+            if (row.ProjectId is null || row.LogId is null || !seen.Add((row.ProjectId, row.LogId)))
+                return false;
+        }
+
+        return true;
     }
 
 
@@ -695,54 +737,62 @@ internal sealed partial class DuckDbStore : INamiStore
         Action<IDuckDBAppenderRow, T, long> Append,
         string InsertSql,
         Action<DuckDBCommand, T> AddParameters,
+        string InsertPlainSql,
+        string MergePlainStageSql,
         Action<DuckDBConnection, IReadOnlyList<T>, CancellationToken>? AppendArrow = null,
-        RowVersions<T>? Versions = null);
+        RowVersions<T>? Versions = null,
+        Func<T, string?>? TraceIdOf = null);
 
     /// <summary>
-    ///     What a <see cref="VersionedTable" /> adds to its batch: the write's number on every row, and the two
-    ///     statements of the row type that store new keys and leave stored ones alone.
+    ///     What a <see cref="VersionedTable" /> adds to its batch: the write's number on every row.
     /// </summary>
     private sealed record RowVersions<T>(
         VersionedTable Table,
-        Action<T, ulong> Stamp,
-        string InsertNewSql,
-        string MergeNewSql);
+        Action<T, ulong> Stamp);
+
+    private const int MaxTraceIdIndexLookups = 64;
+
+    private static bool IsPrimaryKeyViolation(DuckDBException error) =>
+        error.Message.Contains("Duplicate key", StringComparison.OrdinalIgnoreCase) ||
+        error.Message.Contains("violates primary key constraint", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
-    ///     Writes a batch in the caller's transaction: DuckDB's Arrow appender (for batches &gt;= 64 on Arrow-eligible
-    ///     tables) or row appender fills a temporary table of the writer's connection, and one statement moves the rows
-    ///     into the table, in the order of the batch and under the table's conflict rule. A batch that holds a key more
-    ///     than once is moved one occurrence after the other, so a later row meets the earlier one as it would in a
-    ///     later batch. When the transaction is rolled back, the temporary table goes with it. A batch of one row, what
-    ///     a sender without batching exports, is one prepared INSERT of bound parameters.
-    ///     <para>
-    ///         While a snapshot is live, a <see cref="VersionedTable" /> first stores the keys that are new, which
-    ///         replaces nothing a snapshot read and is the whole batch unless a sender exports a record again. Only
-    ///         when a key is stored already are the stored rows of the batch's keys kept in the history before the
-    ///         batch replaces them. Returns how many rows were kept.
-    ///     </para>
+    ///     Fast path for batches whose primary keys are all new (the common ingest case): runs a plain INSERT with no
+    ///     ON CONFLICT clause, which DuckDB 2.0.1 executes as a direct Batch Insert checked against the primary-key ART
+    ///     index without scanning the target table. Throws a DuckDB constraint error if any key already exists, in which
+    ///     case the caller rolls back the aborted transaction and retries through <see cref="InsertRowsStaged{T}" />.
+    ///     Always returns 0 kept history rows because no existing row was replaced.
     /// </summary>
-    private static long InsertRowsStaged<T>(DuckDBConnection con, DbTransaction tx, IReadOnlyList<T> rows,
-        in StagedInsert<T> stage, CancellationToken ct, bool keysUniqueInBatch = false, WriteVersion version = default)
+    private static long InsertRowsPlain<T>(DuckDBConnection con, DbTransaction tx, IReadOnlyList<T> rows,
+        in StagedInsert<T> stage, CancellationToken ct, WriteVersion version = default)
     {
         if (rows.Count is 0) return 0;
-        var versions = stage.Versions;
-        if (versions is not null)
+        if (stage.Versions is { } versions)
             for (var i = 0; i < rows.Count; i++) versions.Stamp(rows[i], version.Sequence);
-        var keeps = versions is not null && version.KeepsHistory;
         using var command = con.CreateCommand();
         command.Transaction = tx;
         // CA2100: every statement below is a constant of the generated row type; the rows are bound parameters or go
         // through the appender.
         if (rows.Count is 1)
         {
-            command.CommandText = keeps ? versions!.InsertNewSql : stage.InsertSql;
+            command.CommandText = stage.InsertPlainSql;
             stage.AddParameters(command, rows[0]);
-            // A stored key goes on through the stage, which names the row to keep.
-            if (command.ExecuteNonQuery() is 1 || !keeps) return 0;
-            command.Parameters.Clear();
+            command.ExecuteNonQuery();
+            return 0;
         }
 
+        StageRows(con, command, rows, stage, ct);
+        command.CommandText = stage.MergePlainStageSql;
+        command.ExecuteNonQuery();
+        command.CommandText = stage.DropSql;
+        command.ExecuteNonQuery();
+        return 0;
+    }
+
+    private static void StageRows<T>(DuckDBConnection con, DuckDBCommand command, IReadOnlyList<T> rows,
+        in StagedInsert<T> stage, CancellationToken ct)
+    {
+        // CA2100: CreateSql is a constant of the generated row type.
         command.CommandText = stage.CreateSql;
         command.ExecuteNonQuery();
         if (rows.Count >= ArrowBatchThreshold && stage.AppendArrow is { } appendArrow)
@@ -758,6 +808,43 @@ internal sealed partial class DuckDbStore : INamiStore
                 stage.Append(appender.CreateRow(), rows[i], i);
             }
         }
+    }
+
+    /// <summary>
+    ///     Writes a batch with conflict handling in the caller's transaction: DuckDB's Arrow appender (for batches
+    ///     &gt;= 64 on Arrow-eligible tables) or row appender fills a temporary table of the writer's connection, and
+    ///     one statement moves the rows into the table, in the order of the batch and under the table's conflict rule.
+    ///     A batch that holds a key more than once is moved one occurrence after the other, so a later row meets the
+    ///     earlier one as it would in a later batch. When the transaction is rolled back, the temporary table goes with
+    ///     it. A batch of one row without active snapshot versioning is one prepared INSERT of bound parameters.
+    ///     <para>
+    ///         While a snapshot is live, a <see cref="VersionedTable" /> copies any colliding rows visible to a live
+    ///         snapshot into its history table (narrowed by <c>trace_id</c> index scan where available), merges with
+    ///         <c>RETURNING</c>, and removes unchanged history rows from the history table directly without re-scanning
+    ///         the main table. Returns how many rows remain kept.
+    ///     </para>
+    /// </summary>
+    private static long InsertRowsStaged<T>(DuckDBConnection con, DbTransaction tx, IReadOnlyList<T> rows,
+        in StagedInsert<T> stage, CancellationToken ct, bool keysUniqueInBatch = false, WriteVersion version = default)
+    {
+        if (rows.Count is 0) return 0;
+        var versions = stage.Versions;
+        if (versions is not null)
+            for (var i = 0; i < rows.Count; i++) versions.Stamp(rows[i], version.Sequence);
+        var keeps = versions is not null && version.KeepsHistory;
+        using var command = con.CreateCommand();
+        command.Transaction = tx;
+        // CA2100: every statement below is a constant of the generated row type; the rows are bound parameters or go
+        // through the appender.
+        if (rows.Count is 1 && !keeps)
+        {
+            command.CommandText = stage.InsertSql;
+            stage.AddParameters(command, rows[0]);
+            command.ExecuteNonQuery();
+            return 0;
+        }
+
+        StageRows(con, command, rows, stage, ct);
 
         long occurrences = 1;
         if (!keysUniqueInBatch && stage.KeyOccurrencesSql.Length > 0)
@@ -768,27 +855,49 @@ internal sealed partial class DuckDbStore : INamiStore
 
         long kept = 0;
         if (keeps)
+            kept = KeepStagedRows(con, tx, rows, stage, versions!.Table, version, ct);
+
+        List<object[]>? unchangedKeys = null;
+        if (occurrences <= 1)
         {
-            if (occurrences <= 1)
+            if (kept > 0)
             {
-                command.CommandText = versions!.MergeNewSql;
-                if (command.ExecuteNonQuery() == rows.Count)
+                command.CommandText = stage.MergeSql + versions!.Table.ReturningKeyVersionSql;
+                unchangedKeys = ReadUnchangedKeys(command, versions.Table.KeyColumnCount, version.Sequence, ct);
+            }
+            else
+            {
+                command.CommandText = stage.MergeSql;
+                command.ExecuteNonQuery();
+            }
+        }
+        else if (kept > 0)
+        {
+            var keyCount = versions!.Table.KeyColumnCount;
+            var unchangedByKey = new Dictionary<object[], bool>(KeyTupleComparer.Instance);
+            command.CommandText = stage.MergeOccurrenceSql + versions.Table.ReturningKeyVersionSql;
+            command.Prepare();
+            var occurrence = new DuckDBParameter();
+            command.Parameters.Add(occurrence);
+            for (long current = 1; current <= occurrences; current++)
+            {
+                ct.ThrowIfCancellationRequested();
+                occurrence.Value = current;
+                using var reader = command.ExecuteReader();
+                while (reader.Read())
                 {
-                    command.CommandText = stage.DropSql;
-                    command.ExecuteNonQuery();
-                    return 0;
+                    var key = new object[keyCount];
+                    for (var k = 0; k < keyCount; k++) key[k] = reader.GetValue(k);
+                    var resultingSeq = DuckDbValueReader.Read<ulong>(reader, keyCount, 0);
+                    unchangedByKey[key] = resultingSeq != version.Sequence;
                 }
             }
 
-            // The rows stored just now carry this write's number, which is above every snapshot's, so only rows
-            // that were stored before are kept. The statements below then apply the batch to all of its keys.
-            kept = Execute(con, tx, versions!.Table.KeepStagedSql, version.Sequence, version.NewestLiveSnapshot);
-        }
-
-        if (occurrences <= 1)
-        {
-            command.CommandText = stage.MergeSql;
-            command.ExecuteNonQuery();
+            command.Parameters.Clear();
+            foreach (var (key, unchanged) in unchangedByKey)
+            {
+                if (unchanged) (unchangedKeys ??= []).Add(key);
+            }
         }
         else
         {
@@ -808,9 +917,127 @@ internal sealed partial class DuckDbStore : INamiStore
 
         command.CommandText = stage.DropSql;
         command.ExecuteNonQuery();
-        // A record that came again and changed nothing left its row as it was: no version of it ended.
-        if (kept > 0) kept -= Execute(con, tx, versions!.Table.UnkeepUnchangedSql, version.Sequence);
+        // A record that came again and changed nothing left its row as it was: remove its kept copy from history
+        // directly by key without touching the main table.
+        if (kept > 0 && unchangedKeys is { Count: > 0 })
+            kept -= UnkeepKeys(con, tx, versions!.Table, version.Sequence, unchangedKeys, ct);
         return kept;
+    }
+
+    private static long KeepStagedRows<T>(DuckDBConnection con, DbTransaction tx, IReadOnlyList<T> rows,
+        in StagedInsert<T> stage, VersionedTable table, WriteVersion version, CancellationToken ct)
+    {
+        if (table.KeepStagedByTraceIdSql is { } byTraceSql && stage.TraceIdOf is { } traceIdOf)
+        {
+            var traceIds = new HashSet<string>(StringComparer.Ordinal);
+            var canUseTraceIndex = true;
+            for (var i = 0; i < rows.Count; i++)
+            {
+                var traceId = traceIdOf(rows[i]);
+                if (traceId is null || (traceIds.Add(traceId) && traceIds.Count > MaxTraceIdIndexLookups))
+                {
+                    canUseTraceIndex = false;
+                    break;
+                }
+            }
+
+            if (canUseTraceIndex && traceIds.Count > 0)
+            {
+                using var command = con.CreateCommand();
+                command.Transaction = tx;
+                // CA2100: VersionedTable builds KeepStagedByTraceIdSql from generated row-type constants.
+                command.CommandText = byTraceSql;
+                var writeParam = new DuckDBParameter { Value = version.Sequence };
+                var snapshotParam = new DuckDBParameter { Value = version.NewestLiveSnapshot };
+                var traceParam = new DuckDBParameter();
+                command.Parameters.Add(writeParam);
+                command.Parameters.Add(snapshotParam);
+                command.Parameters.Add(traceParam);
+                command.Prepare();
+                long kept = 0;
+                foreach (var traceId in traceIds)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    traceParam.Value = traceId;
+                    kept += command.ExecuteNonQuery();
+                }
+
+                return kept;
+            }
+        }
+
+        return Execute(con, tx, table.KeepStagedSql, version.Sequence, version.NewestLiveSnapshot);
+    }
+
+    private static List<object[]>? ReadUnchangedKeys(DuckDBCommand command, int keyCount, ulong writeSequence,
+        CancellationToken ct)
+    {
+        List<object[]>? unchanged = null;
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            ct.ThrowIfCancellationRequested();
+            if (DuckDbValueReader.Read<ulong>(reader, keyCount, 0) == writeSequence)
+                continue;
+            var key = new object[keyCount];
+            for (var k = 0; k < keyCount; k++) key[k] = reader.GetValue(k);
+            (unchanged ??= []).Add(key);
+        }
+
+        return unchanged;
+    }
+
+    private static long UnkeepKeys(DuckDBConnection con, DbTransaction tx, VersionedTable table, ulong writeSequence,
+        List<object[]> unchangedKeys, CancellationToken ct)
+    {
+        using var command = con.CreateCommand();
+        command.Transaction = tx;
+        // CA2100: VersionedTable builds UnkeepKeySql from generated row-type constants.
+        command.CommandText = table.UnkeepKeySql;
+        var seqParam = new DuckDBParameter { Value = writeSequence };
+        command.Parameters.Add(seqParam);
+        var keyParams = new DuckDBParameter[table.KeyColumnCount];
+        for (var k = 0; k < keyParams.Length; k++)
+        {
+            keyParams[k] = new DuckDBParameter();
+            command.Parameters.Add(keyParams[k]);
+        }
+
+        command.Prepare();
+        long removed = 0;
+        for (var i = 0; i < unchangedKeys.Count; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            var key = unchangedKeys[i];
+            for (var k = 0; k < keyParams.Length; k++) keyParams[k].Value = key[k];
+            removed += command.ExecuteNonQuery();
+        }
+
+        return removed;
+    }
+
+    private sealed class KeyTupleComparer : IEqualityComparer<object[]>
+    {
+        internal static readonly KeyTupleComparer Instance = new();
+
+        public bool Equals(object[]? x, object[]? y)
+        {
+            if (ReferenceEquals(x, y)) return true;
+            if (x is null || y is null || x.Length != y.Length) return false;
+            for (var i = 0; i < x.Length; i++)
+            {
+                if (!Equals(x[i], y[i])) return false;
+            }
+
+            return true;
+        }
+
+        public int GetHashCode(object[] obj)
+        {
+            var hash = new HashCode();
+            for (var i = 0; i < obj.Length; i++) hash.Add(obj[i]);
+            return hash.ToHashCode();
+        }
     }
 
     private async Task WriterLoopAsync()
@@ -968,18 +1195,45 @@ internal sealed partial class DuckDbStore : INamiStore
         if (batch.Spans.Count is 0)
             return;
 
+        var folded = FoldRepeatedSpans(batch.Spans);
+        try
+        {
+            await WriteSpansTransactionAsync(con, batch, folded, weight, useConflictPath: false, ct)
+                .ConfigureAwait(false);
+            return;
+        }
+        catch (DuckDBException error) when (IsPrimaryKeyViolation(error))
+        {
+            ct.ThrowIfCancellationRequested();
+            WriterInterrupt.Resume();
+        }
+
+        await WriteSpansTransactionAsync(con, batch, folded, weight, useConflictPath: true, ct)
+            .ConfigureAwait(false);
+    }
+
+    private async ValueTask WriteSpansTransactionAsync(
+        DuckDBConnection con,
+        SpanBatch batch,
+        IReadOnlyList<SpanStorageRow> folded,
+        WriteWeight weight,
+        bool useConflictPath,
+        CancellationToken ct)
+    {
         await using var tx = await con.BeginTransactionAsync(ct).ConfigureAwait(false);
         using var rollbackUninterrupted = WriterInterrupt.EndBeforeTheTransactionDoes();
 
         var charge = Charge(con, tx, weight);
         var version = BeginWrite();
-        var kept = InsertRowsStaged(con, tx, FoldRepeatedSpans(batch.Spans), s_spanStage, ct,
-            keysUniqueInBatch: true, version);
-        RecordIngestion(con, tx, "traces", version.Sequence,
+        var kept = useConflictPath
+            ? InsertRowsStaged(con, tx, folded, s_spanStage, ct, keysUniqueInBatch: true, version)
+            : InsertRowsPlain(con, tx, folded, s_spanStage, ct, version);
+        var resources = RecordIngestion(con, tx, "traces", version.Sequence,
             batch.Spans.Select(static row => new ArrivingResource(row.ProjectId, row.ServiceName, row.ResourceJson)), ct);
         await tx.CommitAsync(ct).ConfigureAwait(false);
         CommitWrite(version, kept);
         CommitCharge(charge);
+        CommitLatestResources(resources);
     }
 
     /// <summary>
@@ -1607,6 +1861,8 @@ internal sealed partial class DuckDbStore : INamiStore
 
         internal static Ending EndBeforeTheTransactionDoes() => new(s_current.Value);
 
+        internal static void Resume() => s_current.Value?.ResumeDelivery();
+
         internal void Deliver()
         {
             lock (_gate)
@@ -1618,6 +1874,11 @@ internal sealed partial class DuckDbStore : INamiStore
         private void EndDelivery()
         {
             lock (_gate) _ended = true;
+        }
+
+        private void ResumeDelivery()
+        {
+            lock (_gate) _ended = false;
         }
 
         internal readonly struct Ending(WriterInterrupt? interrupt) : IDisposable

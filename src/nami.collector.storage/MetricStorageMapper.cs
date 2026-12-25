@@ -64,16 +64,21 @@ internal static class MetricStorageMapper
 
             // One export can carry many points for one stream. Collapse them here rather than
             // sending N conflicting inserts through the writer for the same primary key.
-            if (!series.TryGetValue(key, out var existing)) budget.Add(MetricSeriesRow.StoredBytes(row));
-            series[key] = existing is not null
+            var hasExisting = series.TryGetValue(key, out var existing);
+            var merged = hasExisting
                 ? row with
                 {
-                    AttributeRenames = existing.AttributeRenames.Concat(row.AttributeRenames).Distinct().ToArray(),
+                    AttributeRenames = existing!.AttributeRenames.Concat(row.AttributeRenames).Distinct().ToArray(),
                     Description = LongerDescription(existing.Description, row.Description),
                     FirstSeenUnixNano = Math.Min(existing.FirstSeenUnixNano, record.TimeUnixNano),
                     LastSeenUnixNano = Math.Max(existing.LastSeenUnixNano, record.TimeUnixNano)
                 }
                 : row;
+            var seriesDelta = hasExisting
+                ? MetricSeriesRow.StoredBytes(merged) - MetricSeriesRow.StoredBytes(existing!)
+                : MetricSeriesRow.StoredBytes(merged);
+            if (seriesDelta > 0) budget.Add(seriesDelta);
+            series[key] = merged;
 
             var observation = MetricObservationCodec.FromIngestion(record, projectId, seriesId);
             budget.Add(MetricObservationRow.StoredBytes(observation));

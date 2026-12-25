@@ -70,6 +70,28 @@ function readCommands() {
       reply(command.id, result);
     } else if (command.name === "malformed") {
       console.log("not-json");
+    } else if (command.name === "oversize-line" || command.input?.service === "oversize-reply") {
+      process.stdout.write(JSON.stringify({ id: command.id, revision: CONTRACT_REVISION, is_error: false,
+        result: { ...result, pad: "x".repeat(1_048_600) } }) + "\n");
+    } else if (command.name === "oversize-stream") {
+      const chunk = Buffer.alloc(65_536, 0x78);
+      for (let i = 0; i < 17; i++) process.stdout.write(chunk);
+    } else if (command.name === "chunked") {
+      // ~512 KB valid reply with multi-byte UTF-8 ("ü" = 0xC3 0xBC) cut across small pipe writes, followed by a coalesced reply.
+      const payload = Buffer.from(JSON.stringify({
+        id: command.id, revision: CONTRACT_REVISION, is_error: false,
+        result: { ...result, snapshot_id: "grüße-" + "a".repeat(200_000) + "-ü-" + "b".repeat(200_000) }
+      }) + "\n", "utf8");
+      const split = payload.indexOf(0xc3) + 1;
+      const chunks: Buffer[] = [payload.subarray(0, split)];
+      for (let offset = split; offset < payload.length; offset += 2048)
+        chunks.push(payload.subarray(offset, Math.min(payload.length, offset + 2048)));
+      (async () => {
+        for (const chunk of chunks) {
+          process.stdout.write(chunk);
+          await new Promise(resolve => setImmediate(resolve));
+        }
+      })();
     } else {
       reply(command.id, result);
     }
