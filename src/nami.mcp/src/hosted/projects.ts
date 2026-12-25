@@ -24,6 +24,8 @@ const LONGEST_KEY = 256;
 
 /** The projects of a hosted copy as the host sees them: every question goes to the engine, which alone keeps them. */
 export class Projects {
+  /** Most distinct uncached project-key lookups allowed in flight at once, keeping engine slots free for /mcp and /health. */
+  private static readonly MAX_LOOKUPS = 8;
   /** The questions for a project that wait for their answer, by the hash of its key. */
   private readonly looking = new Map<string, Promise<EngineProject | undefined>>();
   constructor(private readonly engine: Engine, readonly limits: HostedLimits) {}
@@ -37,10 +39,14 @@ export class Projects {
    * The project of a key, by the key's hash. Every request asks this first, so requests with one key that wait at the same
    * time share one question and its answer. Each asked for itself until 2026-12-22: a burst of one project then took the
    * places in which the others' questions wait for the engine, before the limit on its calls (engine.ts) could count one.
+   * Since 2026-12-25, distinct concurrent lookups are also capped at MAX_LOOKUPS so a flood of unknown keys cannot fill
+   * the engine's max_pending (32) queue and starve /mcp or /health.
    */
   byHash(hash: string): Promise<EngineProject | undefined> {
     const waiting = this.looking.get(hash);
     if (waiting) return waiting;
+    if (this.looking.size >= Projects.MAX_LOOKUPS)
+      return Promise.reject(new EngineError("collector_unavailable", "Too many concurrent project key lookups; retry shortly."));
     const asked = this.ask({ method: "find_project", keyHash: hash })
       .finally(() => { if (this.looking.get(hash) === asked) this.looking.delete(hash); });
     this.looking.set(hash, asked);

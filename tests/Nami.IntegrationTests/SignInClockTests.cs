@@ -58,6 +58,9 @@ public sealed class SignInClockTests(TestContext context)
                      ("throughAProxyThatAppends", "198.51.100.1"), ("throughAProxyThatSaysNonsense", "127.0.0.1"),
                      ("throughAProxyThatWritesHex", "198.51.100.1"),
                      ("overIpv6", "2001:db8:0:0"), ("overIpv6Neighbour", "2001:db8:0:0"), ("overIpv6Elsewhere", "2001:db8:0:1"),
+                     ("nonCanonicalMappedA", "192.0.2.1"), ("nonCanonicalMappedB", "192.99.99.99"),
+                     ("compressedMappedA", "1.2.3.4"), ("compressedMappedB", "1.9.9.9"),
+                     ("ipv4Compatible", "0:0:0:0"), ("embeddedIpv4", "2001:db8:0:0"),
                      ("unknown", "")])
             Assert.AreEqual(expected, callers.GetProperty(name).GetString(), name);
         var platforms = seen.GetProperty("platforms");
@@ -76,5 +79,10 @@ public sealed class SignInClockTests(TestContext context)
         Assert.IsGreaterThanOrEqualTo(1, seen.GetProperty("intakeEvictionEvictedCount").GetInt32());
         Assert.IsTrue(seen.GetProperty("intakeMaxHeldWithinLimit").GetBoolean(), "Evicted slow readers must release held bytes synchronously so held never exceeds 32 MiB.");
         Assert.AreEqual(0, seen.GetProperty("intakeHeldAfterCleanup").GetInt32());
+        Assert.AreEqual(8, seen.GetProperty("projectsMaxLookupsEngineCalls").GetInt32());
+        Assert.IsTrue(seen.GetProperty("projectsCoalescedSamePromise").GetBoolean());
+        Assert.AreSequenceEqual(["collector_unavailable", "collector_unavailable"],
+            seen.GetProperty("projectsExcessRejectedCodes").EnumerateArray().Select(static code => code.GetString()!));
+        Assert.IsTrue(seen.GetProperty("projectsAcceptedAfterSlotFreed").GetBoolean());
     }
 }

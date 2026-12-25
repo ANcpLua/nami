@@ -84,6 +84,29 @@ public sealed class CredentialRedactionTests
     [DataRow("posted as " + SlackUser + " to #ops", "posted as " + R + " to #ops", ArgumentsDisplayName = "xoxp- token")]
     [DataRow("signed with " + Aws + " in eu-central-1", "signed with " + R + " in eu-central-1",
         ArgumentsDisplayName = "AKIA access key id")]
+    [DataRow("password=\\\"" + Opaque + "\\\" ok", "password=\\\"" + R + "\\\" ok",
+        ArgumentsDisplayName = "escaped double-quoted password")]
+    [DataRow("Authorization: Bearer \\\"" + Opaque + "\\\"", "Authorization: Bearer \\\"" + R + "\\\"",
+        ArgumentsDisplayName = "escaped double-quoted Authorization Bearer")]
+    [DataRow("deploy --api-key=\\\"" + Opaque + "\\\" --env prod", "deploy --api-key=\\\"" + R + "\\\" --env prod",
+        ArgumentsDisplayName = "escaped double-quoted flag value")]
+    [DataRow("requirepass \\\"" + Opaque + "\\\"", "requirepass \\\"" + R + "\\\"",
+        ArgumentsDisplayName = "escaped double-quoted redis requirepass")]
+    [DataRow("aws configure set aws_secret_access_key \\\"" + Opaque + "\\\"",
+        "aws configure set aws_secret_access_key \\\"" + R + "\\\"",
+        ArgumentsDisplayName = "escaped double-quoted aws configure value")]
+    [DataRow("upstream sent Bearer \\\"" + Opaque + "\\\" twice", "upstream sent Bearer \\\"" + R + "\\\" twice",
+        ArgumentsDisplayName = "escaped double-quoted bare Bearer")]
+    [DataRow("upstream sent Bearer \"" + Opaque + "\" twice", "upstream sent Bearer \"" + R + "\" twice",
+        ArgumentsDisplayName = "quoted bare Bearer")]
+    [DataRow("password=`" + Opaque + "` ok", "password=`" + R + "` ok",
+        ArgumentsDisplayName = "backtick-quoted password")]
+    [DataRow("upstream sent Bearer `" + Opaque + "` twice", "upstream sent Bearer `" + R + "` twice",
+        ArgumentsDisplayName = "backtick-quoted bare Bearer")]
+    [DataRow("https://admin:p\"c" + Opaque + "@db.internal/app", "https://" + R + "@db.internal/app",
+        ArgumentsDisplayName = "URL userinfo with double quote inside password")]
+    [DataRow("https://admin:p'c" + Opaque + "@db.internal/app", "https://" + R + "@db.internal/app",
+        ArgumentsDisplayName = "URL userinfo with single quote inside password")]
     public void Redact_ACredential_IsReplaced_AndTheRestStays(string text, string expected)
     {
         var redacted = CredentialRedaction.Redact(text);
@@ -129,6 +152,8 @@ public sealed class CredentialRedactionTests
     [DataRow("curl -u svc https://api.example.test/v1/items", ArgumentsDisplayName = "curl with a user name alone")]
     [DataRow("curl --user-agent probe:1.0 https://api.example.test/v1/items", ArgumentsDisplayName = "curl's user agent")]
     [DataRow("run --max-tokens 100 --token-file /run/secrets/t --bypass cache --password", ArgumentsDisplayName = "flags that carry no credential")]
+    [DataRow("{\"url\":\"https://example.com\",\"email\":\"user@example.com\"}", ArgumentsDisplayName = "compact JSON with URL and email")]
+    [DataRow("{\"url\":\"https://example.com\",\"email\":\"user@example.com\"", ArgumentsDisplayName = "truncated compact JSON with URL and email")]
     [DataRow("", ArgumentsDisplayName = "empty text")]
     public void Redact_OrdinaryTelemetry_ComesThroughAsSent(string text)
     {
@@ -164,6 +189,11 @@ public sealed class CredentialRedactionTests
     [DataRow("AWS_SECRET_ACCESS_KEY", true)]
     [DataRow("http.response.header.set-cookie", true)]
     [DataRow("access_token", true)]
+    [DataRow("http.request.header.x-amz-signature", true)]
+    [DataRow("webhook.signature", true)]
+    [DataRow("kms.signing_key", true)]
+    [DataRow("vault.master_key", true)]
+    [DataRow("aws.access.key", true)]
     [DataRow("k8s.pod.uid", false)]
     [DataRow("user.id", false)]
     [DataRow("gen_ai.usage.input_tokens", false)]
@@ -291,6 +321,85 @@ public sealed class CredentialRedactionTests
         Assert.AreEqual(R, attributes["db.password"].AsString());
         Assert.AreEqual("0f8fad5b-d9cb-469f-a165-70867728950e", attributes["k8s.pod.uid"].AsString());
         Assert.AreEqual("plainvalue", attributes["gen_ai.request.model"].AsString());
+    }
+
+    /// <summary>
+    ///     Credential-name detection runs on the raw well-formed wire key before truncation or key redaction can
+    ///     strip its suffix, and distinct wire keys that collide after redaction preserve the first value instead of
+    ///     overwriting it while counting the drop.
+    /// </summary>
+    [TestMethod]
+    public void Convert_OversizedOrRedactedCredentialKey_StillRedactsValue_AndCollidingKeysKeepFirst()
+    {
+        var oversizedPasswordKey = new string('a', OtlpConverter.MaxValueUtf8Bytes) + ".password";
+        var oversizedIntKey = new string('b', OtlpConverter.MaxValueUtf8Bytes) + ".pin_token";
+        var oversizedBytesKey = new string('c', OtlpConverter.MaxValueUtf8Bytes) + ".cookie";
+
+        var credentialKeysSpan = new Span
+        {
+            TraceId = ByteString.CopyFrom(Convert.FromHexString("0af7651916cd43dd8448eb211c80319c")),
+            SpanId = ByteString.CopyFrom(Convert.FromHexString("b7ad6b7169203331")),
+            Name = "keys", StartTimeUnixNano = 1_794_745_800_000_000_000, EndTimeUnixNano = 1_794_745_801_000_000_000,
+            Attributes =
+            {
+                Text(oversizedPasswordKey, "plain-secret"),
+                new KeyValue { Key = oversizedIntKey, Value = new AnyValue { IntValue = 987654 } },
+                new KeyValue { Key = oversizedBytesKey, Value = new AnyValue { BytesValue = ByteString.CopyFromUtf8("raw-secret") } },
+                Text("token:prefix.password", "redacted-key-secret"),
+                new KeyValue
+                {
+                    Key = "app.nested",
+                    Value = new AnyValue
+                    {
+                        KvlistValue = new KeyValueList
+                        {
+                            Values =
+                            {
+                                Text("token:nested.password", "nested-secret"),
+                                Text("password=first", "keep-nested"),
+                                Text("password=second", "drop-nested")
+                            }
+                        }
+                    }
+                }
+            }
+        };
+
+        var collidingSpan = new Span
+        {
+            TraceId = ByteString.CopyFrom(Convert.FromHexString("0af7651916cd43dd8448eb211c80319c")),
+            SpanId = ByteString.CopyFrom(Convert.FromHexString("b7ad6b7169203332")),
+            Name = "collide", StartTimeUnixNano = 1_794_745_800_000_000_000, EndTimeUnixNano = 1_794_745_801_000_000_000,
+            Attributes =
+            {
+                Text("password=first", "first-value"),
+                Text("password=second", "second-value")
+            }
+        };
+
+        var batch = OtlpConverter.ConvertTraceRequest(new ExportTraceServiceRequest
+        {
+            ResourceSpans = { new ResourceSpans { ScopeSpans = { new ScopeSpans { Spans = { credentialKeysSpan, collidingSpan } } } } }
+        });
+
+        var storedKeys = batch.Spans[0];
+        var truncatedPasswordKey = BoundedText.Truncate(oversizedPasswordKey, OtlpConverter.MaxValueUtf8Bytes);
+        var truncatedIntKey = BoundedText.Truncate(oversizedIntKey, OtlpConverter.MaxValueUtf8Bytes);
+        var truncatedBytesKey = BoundedText.Truncate(oversizedBytesKey, OtlpConverter.MaxValueUtf8Bytes);
+
+        Assert.AreEqual(R, storedKeys.Attributes[truncatedPasswordKey].AsString());
+        Assert.AreEqual(R, storedKeys.Attributes[truncatedIntKey].AsString());
+        Assert.IsFalse(storedKeys.Attributes.ContainsKey(truncatedBytesKey), "bytes under oversized credential key must be dropped");
+        Assert.AreEqual(1U, storedKeys.DroppedAttributesCount);
+        Assert.AreEqual(R, storedKeys.Attributes["token:" + R].AsString());
+
+        var nested = storedKeys.Attributes["app.nested"].AsKeyValueList()!;
+        Assert.AreEqual(R, nested["token:" + R].AsString());
+        Assert.AreEqual("keep-nested", nested["password=" + R].AsString());
+
+        var storedColliding = batch.Spans[1];
+        Assert.AreEqual("first-value", storedColliding.Attributes["password=" + R].AsString());
+        Assert.AreEqual(1U, storedColliding.DroppedAttributesCount);
     }
 
     /// <summary>

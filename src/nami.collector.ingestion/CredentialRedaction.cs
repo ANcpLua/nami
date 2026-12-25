@@ -40,7 +40,10 @@ internal static class CredentialRedaction
 
     // The user information of a URL, whatever it holds (a quote, an encoded '@') and however its slashes are
     // written (https:\/\/ in escaped JSON): everything between the slashes and the '@' before the host.
-    private static readonly Regex s_urlUserInfo = Pattern("(?<slashes>:(?:\\\\?/){2})[^\\s/?#@\\\\\"<>]+@", Linear);
+    // The second branch allows '"' inside a user:password@ segment while excluding ',' so broken JSON like
+    // {"url":"https://host","email":"a@b"} cannot match across fields.
+    private static readonly Regex s_urlUserInfo = Pattern(
+        "(?<slashes>:(?:\\\\?/){2})(?:[^\\s/?#@\\\\\"<>]+|[^\\s/?#@\\\\,\"<>:]+:[^\\s/?#@\\\\,<>]+)@", Linear);
 
     // A relative reference with a query or a fragment (GET /cb?access_token=...): the same rule as for an absolute
     // URL, the path stays and the query and the fragment go.
@@ -146,7 +149,7 @@ internal static class CredentialRedaction
         Pattern("\\bA[KS]IA[0-9A-Z]{16}[\"']?[ \\t]*[,;|\\t][ \\t]*[\"']?[A-Za-z0-9/+=]{30,}", Linear);
 
     private static readonly Regex s_authorizationValues =
-        Pattern("(?<scheme>\\b(?:Bearer|Basic)[ \\t]+)(?<value>[A-Za-z0-9._~+/=%-]+)");
+        Pattern("(?<scheme>\\b(?:Bearer|Basic)[ \\t]+)(?<open>\\\\?[\"']|\\x60)?(?<value>[A-Za-z0-9._~+/=%-]+)");
 
     // Three parts of a JSON Web Token, and the two more a JSON Web Encryption has.
     private static readonly Regex s_jwtCandidates =
@@ -164,7 +167,7 @@ internal static class CredentialRedaction
     // ssh.passphrase, SecretString. user and uid are not among them (k8s.pod.uid is no credential), neither is a bare
     // key (messaging.kafka.message.key) nor a count of tokens (input_tokens).
     private static readonly Regex s_credentialNames = Pattern(
-        "(?:authorization|api[-_. ]?key|access[-_ ]?key(?:[-_ ]?id)?|account[-_ ]?key|shared[-_ ]?access[-_ ]?(?:key|signature)|secret(?:[-_ ]?(?:key|string))?|private[-_ ]?key|encryption[-_ ]?key|session[-_ ]?key|passw(?:or)?d|passphrase|credentials?|token|cookie|(?:\\A|[^A-Za-z0-9])(?:pass|pwd|sshpass)|(?:\\A|[^A-Za-z0-9-])x-(?:[a-z0-9]+-)*auth)\\z");
+        "(?:authorization|api[-_. ]?key|access[-_. ]?key(?:[-_. ]?id)?|account[-_. ]?key|shared[-_. ]?access[-_. ]?(?:key|signature)|secret(?:[-_. ]?(?:key|string))?|private[-_. ]?key|encryption[-_. ]?key|signing[-_. ]?key|master[-_. ]?key|session[-_. ]?key|signature|passw(?:or)?d|passphrase|credentials?|token|cookie|(?:\\A|[^A-Za-z0-9])(?:pass|pwd|sshpass)|(?:\\A|[^A-Za-z0-9-])x-(?:[a-z0-9]+-)*auth)\\z");
 
     // The short words at the end of a name in camel case: DbPwd, smtpPass. Case matters, so compass and bypass stay.
     private static readonly Regex s_camelCaseCredentialNames = Pattern("[a-z0-9](?:Pwd|Pass)\\z", Linear);
@@ -508,17 +511,40 @@ internal static class CredentialRedaction
             var end = separator.Length > 1
                 ? WordEnd(text, start, line.End)
                 : SecretEnd(text, start, separator[0] == '=', match.Groups["scheme"].Success, ref line);
-            if (keepResults && text.AsSpan(start, end - start).Trim("\"'") is "true" or "false" or "True" or "False") continue;
-            // An empty quoted value ("password":"") holds nothing to remove.
-            if (end == start || (end == start + 2 && text[start] is '"' or '\'' && text[start + 1] == text[start])) continue;
+            var escapedQuote = IsEscapedQuote(text, start);
+            var valueSpan = text.AsSpan(start, end - start);
+            if (keepResults)
+            {
+                var trimmed = escapedQuote && valueSpan.Length >= 4 && valueSpan[^2] == '\\' && valueSpan[^1] == text[start + 1]
+                    ? valueSpan[2..^2]
+                    : valueSpan.Trim("\"'`");
+                if (trimmed is "true" or "false" or "True" or "False") continue;
+            }
+
+            // An empty quoted value ("password":"", \"password\":\"\", password=``) holds nothing to remove.
+            if (end == start ||
+                (end == start + 2 && text[start] is '"' or '\'' or '`' && text[start + 1] == text[start]) ||
+                (escapedQuote && end == start + 4 && text[start + 2] == '\\' && text[start + 3] == text[start + 1]))
+                continue;
             result ??= new StringBuilder(text.Length);
             result.Append(text, copied, start - copied);
-            var opening = text[start];
-            var closing = opening == '{' ? '}' : opening;
-            var quoted = opening is '"' or '\'' or '{' && end > start + 1 && text[end - 1] == closing;
-            if (quoted) result.Append(opening);
-            result.Append(Replacement);
-            if (quoted) result.Append(closing);
+            if (escapedQuote)
+            {
+                var closed = end >= start + 4 && text[end - 2] == '\\' && text[end - 1] == text[start + 1];
+                if (closed) result.Append(text, start, 2);
+                result.Append(Replacement);
+                if (closed) result.Append(text, end - 2, 2);
+            }
+            else
+            {
+                var opening = text[start];
+                var closing = opening == '{' ? '}' : opening;
+                var quoted = opening is '"' or '\'' or '{' or '`' && end > start + 1 && text[end - 1] == closing;
+                if (quoted) result.Append(opening);
+                result.Append(Replacement);
+                if (quoted) result.Append(closing);
+            }
+
             copied = end;
         }
 
@@ -628,13 +654,29 @@ internal static class CredentialRedaction
             else
             {
                 if (shape is not ValueShape.Token && text[start] == '-' && text[start - 1] != '=') continue;
-                var quoted = shape is not ValueShape.Token && text[start] is '"' or '\'';
-                if (shape is ValueShape.Quoted && !quoted) continue;
-                var end = quoted ? QuoteEnd(text, start) : WordEnd(text, start, text.Length);
+                var escapedQuote = shape is not ValueShape.Token && IsEscapedQuote(text, start);
+                var quoted = shape is not ValueShape.Token &&
+                             (text[start] is '"' or '\'' || (shape is not ValueShape.Quoted && text[start] == '`'));
+                if (shape is ValueShape.Quoted && !quoted && !escapedQuote) continue;
+                var end = escapedQuote
+                    ? EscapedQuoteEnd(text, start)
+                    : quoted
+                        ? QuoteEnd(text, start)
+                        : WordEnd(text, start, text.Length);
                 if (end == start) continue;
-                var closed = quoted && end > start + 1 && text[end - 1] == text[start];
-                from = quoted ? start + 1 : start;
-                to = closed ? end - 1 : end;
+                if (escapedQuote)
+                {
+                    var closed = end >= start + 4 && text[end - 2] == '\\' && text[end - 1] == text[start + 1];
+                    from = start + 2;
+                    to = closed ? end - 2 : end;
+                }
+                else
+                {
+                    var closed = quoted && end > start + 1 && text[end - 1] == text[start];
+                    from = quoted ? start + 1 : start;
+                    to = closed ? end - 1 : end;
+                }
+
                 if (shape is ValueShape.AfterColon)
                 {
                     var colon = text.IndexOf(':', from, to - from);
@@ -704,7 +746,8 @@ internal static class CredentialRedaction
     // after ':', which runs to the line's end.
     private static int SecretEnd(string text, int start, bool equalsSeparator, bool scheme, ref LineCursor line)
     {
-        if (text[start] is '"' or '\'' or '{') return QuoteEnd(text, start);
+        if (text[start] is '"' or '\'' or '{' or '`') return QuoteEnd(text, start);
+        if (IsEscapedQuote(text, start)) return EscapedQuoteEnd(text, start);
         if (scheme) return WordEnd(text, start, line.End);
         if (!equalsSeparator) return line.End;
 
@@ -714,8 +757,26 @@ internal static class CredentialRedaction
         return line.SemicolonBefore ? line.End : WordEnd(text, start, line.End);
     }
 
-    // The end of a value that opens with a quote or a brace: after its closing mark, a doubled mark and an escaped
-    // one being part of the value.
+    private static bool IsEscapedQuote(string text, int start) =>
+        start + 1 < text.Length && text[start] == '\\' && text[start + 1] is '"' or '\'';
+
+    // The end of a value wrapped in escaped quotes (\"...\" or \'...\'): stops right after the matching escaped
+    // closing quote, or at the end of the text when unterminated so a truncated secret never leaks.
+    private static int EscapedQuoteEnd(string text, int start)
+    {
+        var quote = text[start + 1];
+        for (var index = start + 2; index < text.Length; index++)
+        {
+            if (text[index] != '\\' || index + 1 >= text.Length) continue;
+            if (text[index + 1] == quote) return index + 2;
+            index++;
+        }
+
+        return text.Length;
+    }
+
+    // The end of a value that opens with a quote, backtick or brace: after its closing mark, a doubled mark and an
+    // escaped one being part of the value.
     private static int QuoteEnd(string text, int start)
     {
         var opening = text[start];
@@ -757,7 +818,7 @@ internal static class CredentialRedaction
         var value = match.Groups["value"].ValueSpan;
         if (value.Length < ProseWordLength && !value.ContainsAnyExcept(s_letters) && !value[1..].ContainsAnyInRange('A', 'Z'))
             return match.Value;
-        return match.Groups["scheme"].Value + Replacement;
+        return match.Groups["scheme"].Value + match.Groups["open"].Value + Replacement;
     }
 
     private static string RedactJwt(Match match)

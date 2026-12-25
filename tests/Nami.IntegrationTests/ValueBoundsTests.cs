@@ -295,6 +295,27 @@ public sealed class ValueBoundsTests(TestContext context)
         Assert.IsLessThan(24L * Values, allocated, "Fewer bytes than the smallest objects of a million values take.");
     }
 
+    /// <summary>
+    ///     In OTLP/JSON, raw invalid UTF-8 bytes inside an unescaped string expand from 1 byte to 3 bytes (U+FFFD)
+    ///     when decoded; <see cref="OtlpValueBounds.BoundJson" /> must account for the replacement length so an
+    ///     <c>arrayValue</c> that crosses the cap only after UTF-8 replacement is still replaced with the sentinel.
+    /// </summary>
+    [TestMethod]
+    public void AStructureWithInvalidUtf8ExpandingPastTheCap_IsReplacedInJson()
+    {
+        var prefix = "{\"resourceSpans\":[{\"scopeSpans\":[{\"spans\":[{\"attributes\":[{\"key\":\"k\",\"value\":{\"arrayValue\":{\"values\":[{\"stringValue\":\""u8;
+        var suffix = "\"}]}}}]}]}]}]}"u8;
+        var invalidRun = s_cap / 2; // 131,072 raw bytes (< 262,144), expands to 393,216 UTF-8 bytes (> 262,144).
+        var json = new byte[prefix.Length + invalidRun + suffix.Length];
+        prefix.CopyTo(json);
+        json.AsSpan(prefix.Length, invalidRun).Fill(0xFF);
+        suffix.CopyTo(json.AsSpan(prefix.Length + invalidRun));
+
+        Assert.AreEqual(new OtlpValueBoundsResult(1, 0), OtlpValueBounds.BoundJson(json, s_limits));
+        var parsed = JsonParser.Default.Parse<ExportTraceServiceRequest>(Encoding.UTF8.GetString(json));
+        Assert.AreEqual(Sentinel, parsed.ResourceSpans[0].ScopeSpans[0].Spans[0].Attributes[0].Value);
+    }
+
     // ------------------------------------------------------------------------------------------------ values
 
     private static ExportTraceServiceRequest Export(params AnyValue[] values)

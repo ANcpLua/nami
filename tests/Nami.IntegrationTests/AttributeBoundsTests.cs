@@ -672,12 +672,25 @@ public sealed class AttributeBoundsTests
     [TestMethod]
     public void Keys_ThatBecomeOneKeyAfterTheStage_CountTheAttributeThatIsGone()
     {
-        var span = Convert(Text("https://svc:ZQB001X000ZZZZZZ@host.example.test/", "first"),
-            Text("https://svc:ZQB002X000ZZZZZZ@host.example.test/", "second"), Text("acme.kept", "fits"));
+        KeyValue[] sent =
+        [
+            Text("https://svc:ZQB001X000ZZZZZZ@host.example.test/", "first"),
+            Text("https://svc:ZQB002X000ZZZZZZ@host.example.test/", "second"),
+            Text("acme.kept", "fits")
+        ];
+        var span = Convert(sent);
 
-        Assert.AreEqual("second", span.Attributes["https://[REDACTED]@host.example.test/"].AsString());
+        Assert.AreEqual("first", span.Attributes["https://[REDACTED]@host.example.test/"].AsString());
         Assert.AreEqual("fits", span.Attributes["acme.kept"].AsString());
         Assert.AreEqual(1U, span.DroppedAttributesCount);
+        var repeated = new Google.Protobuf.Collections.RepeatedField<KeyValue> { sent };
+        var log = Assert.ContainsSingle(OtlpConverter.ConvertLogs(new ExportLogsServiceRequest
+        {
+            ResourceLogs = { new ResourceLogs { ScopeLogs = { new ScopeLogs { LogRecords = { new LogRecord { TimeUnixNano = Time, Attributes = { repeated } } } } } } }
+        }, TimeProvider.System).Logs);
+        var serialized = Nami.Collector.Storage.PersistedAttributePolicy.SerializeAttributes(log.Attributes)!;
+        Assert.AreEqual(Encoding.UTF8.GetByteCount(serialized), OtlpConverter.StoredBytesOf(repeated),
+            "a dropped colliding key must not charge the record's stored-byte budget");
     }
 
     /// <summary>
