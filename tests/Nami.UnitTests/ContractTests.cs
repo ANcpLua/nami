@@ -135,7 +135,7 @@ public sealed class ContractTests
             Assert.Contains("calendar-ambiguous", error.Message, ambiguous);
         }
 
-        foreach (var zero in new[] { "PT0S", "-PT0S", "P0D", "P0DT0H0M0S", "P0W" })
+        foreach (var zero in new[] { "PT0S", "-PT0S", "P0D", "P0DT0H0M0S", "P0W", "-0s", "-0m", "-0h", "-0d", "-0.0m" })
         {
             var error = Assert.ThrowsExactly<ToolInputException>(
                 () => ToolDispatcher.ParseWindowSpec(zero, null), zero);

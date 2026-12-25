@@ -5,6 +5,7 @@ using Nami.Api.Contracts.Common;
 using Nami.Api.Contracts.Tools;
 using Nami.Collector.Storage;
 using Nami.SemanticConventions;
+using Nami.Telemetry;
 
 namespace Nami.Tools;
 
@@ -237,6 +238,8 @@ internal static class ToolDispatcher
                 NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var amount) &&
             double.IsFinite(amount))
         {
+            if (amount <= 0)
+                throw new ToolInputException("since", "Relative time duration must be greater than zero.");
             var duration = value[^1] switch
             {
                 's' => TimeSpan.FromSeconds(amount),
@@ -526,8 +529,12 @@ internal sealed class NamiToolService(INamiStore store)
                     $"Tool '{name}' is in Tools but has no case in NamiToolService.InvokeAsync.")
             };
 
-            var outcome = await store.QueryAnalyticsAsync(projectId, snapshotId, query, cancellationToken)
-                .ConfigureAwait(false);
+            AnalyticalResult? outcome;
+            using (NamiTelemetry.StartPhase("nami.tool.query", name))
+            {
+                outcome = await store.QueryAnalyticsAsync(projectId, snapshotId, query, cancellationToken)
+                    .ConfigureAwait(false);
+            }
 
             ToolRunResult PageResult(SnapshotHandle snapshot, ToolRows rows, ToolWindow window, int? matched = null) =>
                 ToolPaginator.Page(name, outputSchema, snapshot.Id, snapshot.Signals, input, rows, fields, maxBytes,
@@ -539,35 +546,38 @@ internal sealed class NamiToolService(INamiStore store)
                 return PageResult(snapshot, run(window), window);
             }
 
-            return outcome switch
+            using (NamiTelemetry.StartPhase("nami.tool.format", name))
             {
-                UnknownServiceResult unknown => ToolDispatcher.UnknownServiceError(unknown.Service,
-                    unknown.KnownServices, serviceRequired: name == "instrumentation_status"),
-                InvalidSinceResult invalid => ToolDispatcher.Error("invalid_argument", invalid.Message, "since"),
-                SourcesStatusQueryResult sources => PageWithWindow(sources.Snapshot,
-                    window => SourcesStatusTool.RunFromQuery(sources, window)),
-                ErrorsRecentQueryResult errors => PageWithWindow(errors.Snapshot,
-                    window => ErrorsRecentTool.RunFromQuery(errors, window)),
-                TracesSlowestQueryResult slowest => PageResult(slowest.Snapshot,
-                    TracesSlowestTool.RunFromQuery(slowest, out var matched),
-                    ToolDispatcher.BuildWindow(slowest.Snapshot, windowSpec), matched),
-                LogsSearchQueryResult logs => PageWithWindow(logs.Snapshot, _ => LogsSearchTool.RunFromQuery(logs)),
-                SessionsSearchQueryResult sessions => PageWithWindow(sessions.Snapshot,
-                    window => SessionsSearchTool.RunFromQuery(sessions, window,
-                        ToolDispatcher.Text(input, "agent_name"))),
-                SessionsGetQueryResult session => PageWithWindow(session.Snapshot,
-                    window => SessionsGetTool.RunFromQuery(session, window,
-                        ToolDispatcher.RequiredText(input, "session_id"))),
-                ChangesRecentQueryResult changes => PageWithWindow(changes.Snapshot,
-                    window => ChangesRecentTool.RunFromQuery(changes, window)),
-                TracesGetQueryResult trace => PageWithWindow(trace.Snapshot,
-                    window => TracesGetTool.RunFromQuery(trace, window, ToolDispatcher.RequiredText(input, "trace_id"))),
-                NamesSentQueryResult sent => PageWithWindow(sent.Snapshot,
-                    window => ConventionsCheckTool.RunFromQuery(sent, window, ConventionsCheckTool.RequestedNames(input))),
-                InstrumentationStatusQueryResult coverage => PageWithWindow(coverage.Snapshot,
-                    window => InstrumentationStatusTool.RunFromQuery(coverage, window)),
-                null => throw new InvalidOperationException("Unexpected empty analytical result.")
-            };
+                return outcome switch
+                {
+                    UnknownServiceResult unknown => ToolDispatcher.UnknownServiceError(unknown.Service,
+                        unknown.KnownServices, serviceRequired: name == "instrumentation_status"),
+                    InvalidSinceResult invalid => ToolDispatcher.Error("invalid_argument", invalid.Message, "since"),
+                    SourcesStatusQueryResult sources => PageWithWindow(sources.Snapshot,
+                        window => SourcesStatusTool.RunFromQuery(sources, window)),
+                    ErrorsRecentQueryResult errors => PageWithWindow(errors.Snapshot,
+                        window => ErrorsRecentTool.RunFromQuery(errors, window)),
+                    TracesSlowestQueryResult slowest => PageResult(slowest.Snapshot,
+                        TracesSlowestTool.RunFromQuery(slowest, out var matched),
+                        ToolDispatcher.BuildWindow(slowest.Snapshot, windowSpec), matched),
+                    LogsSearchQueryResult logs => PageWithWindow(logs.Snapshot, _ => LogsSearchTool.RunFromQuery(logs)),
+                    SessionsSearchQueryResult sessions => PageWithWindow(sessions.Snapshot,
+                        window => SessionsSearchTool.RunFromQuery(sessions, window,
+                            ToolDispatcher.Text(input, "agent_name"))),
+                    SessionsGetQueryResult session => PageWithWindow(session.Snapshot,
+                        window => SessionsGetTool.RunFromQuery(session, window,
+                            ToolDispatcher.RequiredText(input, "session_id"))),
+                    ChangesRecentQueryResult changes => PageWithWindow(changes.Snapshot,
+                        window => ChangesRecentTool.RunFromQuery(changes, window)),
+                    TracesGetQueryResult trace => PageWithWindow(trace.Snapshot,
+                        window => TracesGetTool.RunFromQuery(trace, window, ToolDispatcher.RequiredText(input, "trace_id"))),
+                    NamesSentQueryResult sent => PageWithWindow(sent.Snapshot,
+                        window => ConventionsCheckTool.RunFromQuery(sent, window, ConventionsCheckTool.RequestedNames(input))),
+                    InstrumentationStatusQueryResult coverage => PageWithWindow(coverage.Snapshot,
+                        window => InstrumentationStatusTool.RunFromQuery(coverage, window)),
+                    null => throw new InvalidOperationException("Unexpected empty analytical result.")
+                };
+            }
         }
         catch (SnapshotUnavailableException error)
         {

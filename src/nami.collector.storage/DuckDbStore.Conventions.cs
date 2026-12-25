@@ -50,8 +50,7 @@ internal sealed partial class DuckDbStore
 
     private const string SentMetricsSql =
         "WITH records AS (SELECT coalesce(service_name, 'unknown') AS service, last_seen_unix_nano AS seen, " +
-        "list_append(list_transform(list_distinct(list_concat(coalesce(json_keys(attributes_json), []), " +
-        "coalesce(json_keys(resource_json), [])))" + AsAttributes + ", {'kind': 'metric', 'name': metric_name}) AS names " +
+        "list_append(list_transform(" + RecordKeysSql + AsAttributes + ", {'kind': 'metric', 'name': metric_name}) AS names " +
         SentMetricsWindow + "AND ($3 = '[]' OR " + MetricDefiniteP3 + ")) " + SentFrom;
 
     // Records whose match SQL cannot decide, as in sources_status: read whole, and decided by AttributeFilterMatcher.
@@ -66,7 +65,7 @@ internal sealed partial class DuckDbStore
 
     private const string SentMetricsAmbiguousSql =
         "SELECT coalesce(service_name, 'unknown'), last_seen_unix_nano, attributes_json, resource_json, CAST(NULL AS VARCHAR), " +
-        "CAST(to_json(list_distinct(list_concat(coalesce(json_keys(attributes_json), []), coalesce(json_keys(resource_json), [])))) AS VARCHAR), metric_name " +
+        "CAST(to_json(" + RecordKeysSql + ") AS VARCHAR), metric_name " +
         SentMetricsWindow + "AND " + MetricMaybeP3 + " AND NOT " + MetricDefiniteP3;
 
     private const string SentSpansCountSql = "SELECT count(*) " + SentSpansWindow + "AND $3 IS NOT NULL";

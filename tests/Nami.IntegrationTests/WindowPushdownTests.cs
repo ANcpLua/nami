@@ -239,6 +239,7 @@ public sealed class WindowPushdownTests(TestContext context)
         ]), context.CancellationToken);
 
         var tools = new NamiToolService(store);
+        var snapshot = await store.ReadSnapshotAsync(Project, ct: context.CancellationToken);
         foreach (var input in new[] { "{}", """{"attributes":[{"key":"env","value":"prod"}]}""" })
         {
             var answer = await Invoke(tools, "traces_slowest", input);
@@ -246,6 +247,7 @@ public sealed class WindowPushdownTests(TestContext context)
             Assert.AreEqual(TraceId(1), trace.GetProperty("trace_id").GetString());
             Assert.AreEqual(20.0, trace.GetProperty("duration_ms").GetDouble(), 0.01);
             Assert.AreEqual("ok", trace.GetProperty("status").GetString());
+            _ = await ToolOracle.AnswerAsync(store, "traces_slowest", snapshot, input, context.CancellationToken);
         }
     }
 
@@ -290,21 +292,23 @@ public sealed class WindowPushdownTests(TestContext context)
         ], context.CancellationToken);
 
         var tools = new NamiToolService(store);
-        var sources = await Invoke(tools, "sources_status",
-            """{"service":"checkout","since":"-1h","attributes":[{"key":"env","value":"prod"}]}""");
+        var snapshot = await store.ReadSnapshotAsync(Project, ct: context.CancellationToken);
+        const string SourcesInput = """{"service":"checkout","since":"-1h","attributes":[{"key":"env","value":"prod"}]}""";
+        var sources = await Invoke(tools, "sources_status", SourcesInput);
         var signals = Assert.ContainsSingle(sources.GetProperty("services").EnumerateArray())
             .GetProperty("signals").EnumerateArray().ToDictionary(static s => s.GetProperty("signal").GetString()!);
         Assert.AreEqual("silent", signals["traces"].GetProperty("kind").GetString());
         Assert.AreEqual("silent", signals["metrics"].GetProperty("kind").GetString());
+        _ = await ToolOracle.AnswerAsync(store, "sources_status", snapshot, SourcesInput, context.CancellationToken);
 
-        var instr = await Invoke(tools, "instrumentation_status",
-            """{"service":"checkout","since":"-1h","attributes":[{"key":"env","value":"prod"}]}""");
+        var instr = await Invoke(tools, "instrumentation_status", SourcesInput);
         var instrSignals = instr.GetProperty("coverage").GetProperty("signals")
             .EnumerateArray().ToDictionary(static s => s.GetProperty("signal").GetString()!);
         Assert.AreEqual("silent", instrSignals["traces"].GetProperty("kind").GetString(),
             "future span should not mark traces active");
         Assert.AreEqual("silent", instrSignals["metrics"].GetProperty("kind").GetString(),
             "future metric should not mark metrics active");
+        _ = await ToolOracle.AnswerAsync(store, "instrumentation_status", snapshot, SourcesInput, context.CancellationToken);
     }
 
     private string DatabasePath(string name) =>

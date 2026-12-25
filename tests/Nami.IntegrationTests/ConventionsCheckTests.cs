@@ -256,4 +256,58 @@ public sealed class ConventionsCheckTests(TestContext context)
             """{"deprecated":[{"key":"gen_ai.system","replaced_by":"gen_ai.provider.name"}],"removed":[{"key":"browser.user_agent","replaced_by":"user_agent.original"}],"unknown":["acme.custom"],"development":["nami.project.id","gen_ai.agent.name"]}""",
             answer.Content.GetProperty("trace").GetProperty("convention_status").GetRawText());
     }
+
+    [TestMethod]
+    public async Task ConventionsCheck_MetricScopeAttributes_ReportedInUnfilteredAndAmbiguousFilteredQueries()
+    {
+        var clock = new FakeTimeProvider(TestData.s_now);
+        await using var store = new DuckDbStore(":memory:", timeProvider: clock);
+        var pointTime = TestData.Nanos(TestData.s_now.AddSeconds(-5));
+        await store.InsertMetricsAsync([
+            new MetricSeriesRow
+            {
+                ProjectId = "default",
+                SeriesId = "metric-scope-series",
+                MetricName = "checkout.latency",
+                MetricKind = 1,
+                Temporality = 2,
+                IsMonotonic = 0,
+                ServiceName = "checkout",
+                ResourceJson = """{"service.name":"checkout"}""",
+                AttributesJson = """{"tags":["a","b"]}""",
+                ScopeName = "Checkout.Metrics",
+                ScopeAttributesJson = """{"gen_ai.system":"anthropic","acme.scope_custom":"v1"}""",
+                FirstSeenUnixNano = pointTime,
+                LastSeenUnixNano = pointTime,
+                InstrumentId = "inst-scope"
+            }
+        ], [
+            new MetricObservationRow
+            {
+                ProjectId = "default",
+                SeriesId = "metric-scope-series",
+                ObservationId = "obs-scope-1",
+                MeasurementId = "meas-scope-1",
+                TimeUnixNano = pointTime,
+                DataJson = """{"kind":"gauge","data":{"value":{"kind":"double","value":1}}}""",
+                ExemplarsJson = "[]"
+            }
+        ], context.CancellationToken);
+        clock.Advance(TimeSpan.FromSeconds(1));
+        var snapshot = await store.ReadSnapshotAsync("default", ct: context.CancellationToken);
+
+        foreach (var input in new[]
+                 {
+                     """{"service":"checkout","names":["gen_ai.system","acme.scope_custom"]}""",
+                     """{"service":"checkout","names":["gen_ai.system","acme.scope_custom"],"attributes":[{"key":"tags","value":"[\"a\",\"b\"]"}]}"""
+                 })
+        {
+            var answer = await ToolOracle.AnswerAsync(store, "conventions_check", snapshot, input,
+                context.CancellationToken);
+            var byName = answer.Content.GetProperty("names").EnumerateArray()
+                .ToDictionary(static n => n.GetProperty("name").GetString()!);
+            Assert.AreEqual("deprecated", byName["gen_ai.system"].GetProperty("status").GetString(), input);
+            Assert.AreEqual("unknown", byName["acme.scope_custom"].GetProperty("status").GetString(), input);
+        }
+    }
 }

@@ -140,7 +140,7 @@ internal static class ToolOracle
                 log.AttributesJson, log.ResourceJson, log.SessionId, null, [log.ScopeAttributesJson]);
         foreach (var series in snapshot.Metrics)
             Record(null, series.ServiceName, series.LastSeenUnixNano, series.AttributesJson, series.ResourceJson, null,
-                series.MetricName, []);
+                series.MetricName, [series.ScopeAttributesJson]);
         return ConventionsCheckTool.RunFromQuery(new NamesSentQueryResult(
             new SnapshotHandle(snapshot.Id, snapshot.ProjectId, snapshot.CapturedAt, snapshot.Signals, 0),
             [
@@ -192,23 +192,30 @@ internal static class ToolOracle
             SourcesStatusTool.RecordMaxLastSeen(signalMax, svc, signal, lastSeen);
         }
 
+        var endNano = SignalEnd(window, null);
+        var tracesEnd = SignalEnd(window, "traces");
+        var logsEnd = SignalEnd(window, "logs");
+
         for (var i = 0; i < snapshot.Spans.Count; i++)
         {
             var span = snapshot.Spans[i];
             var svc = span.ServiceName ?? "unknown";
-            if (window.Matches(svc) && window.MatchesAttributes(span.AttributesJson, span.ResourceJson, span.SessionId))
-                RecordSignal(svc, "traces", Math.Max(span.StartTimeUnixNano, span.EndTimeUnixNano));
+            var lastSeen = Math.Max(span.StartTimeUnixNano, span.EndTimeUnixNano);
+            if (lastSeen <= tracesEnd && window.Matches(svc) &&
+                window.MatchesAttributes(span.AttributesJson, span.ResourceJson, span.SessionId))
+                RecordSignal(svc, "traces", lastSeen);
         }
 
         for (var i = 0; i < snapshot.Logs.Count; i++)
         {
             var log = snapshot.Logs[i];
             var svc = log.ServiceName ?? "unknown";
-            if (window.Matches(svc) && window.MatchesAttributes(log.AttributesJson, log.ResourceJson, log.SessionId))
+            var lastSeen = log.ReceivedTimeUnixNano is > 0
+                ? log.ReceivedTimeUnixNano.Value
+                : EffectiveTime(log) ?? 0;
+            if (lastSeen <= logsEnd && window.Matches(svc) &&
+                window.MatchesAttributes(log.AttributesJson, log.ResourceJson, log.SessionId))
             {
-                var lastSeen = log.ReceivedTimeUnixNano is > 0
-                    ? log.ReceivedTimeUnixNano.Value
-                    : EffectiveTime(log) ?? 0;
                 RecordSignal(svc, "logs", lastSeen);
             }
         }
@@ -217,7 +224,8 @@ internal static class ToolOracle
         {
             var series = snapshot.Metrics[i];
             var svc = series.ServiceName ?? "unknown";
-            if (window.Matches(svc) && window.MatchesAttributes(series.AttributesJson, series.ResourceJson))
+            if (series.LastSeenUnixNano <= endNano && window.Matches(svc) &&
+                window.MatchesAttributes(series.AttributesJson, series.ResourceJson))
                 RecordSignal(svc, "metrics", series.LastSeenUnixNano);
         }
 
@@ -297,7 +305,8 @@ internal static class ToolOracle
     private static ToolRows TracesSlowest(StorageSnapshot snapshot, ToolWindow window, string? operation, int limit,
         out int? matched)
     {
-        var ranked = snapshot.Spans.GroupBy(static s => s.TraceId).Select(g =>
+        var tracesEnd = SignalEnd(window, "traces");
+        var ranked = snapshot.Spans.Where(s => s.StartTimeUnixNano < tracesEnd).GroupBy(static s => s.TraceId).Select(g =>
             {
                 var spans = g.OrderBy(static s => s.StartTimeUnixNano)
                     .ThenBy(static s => s.SpanId, StringComparer.Ordinal).ToArray();
@@ -615,14 +624,19 @@ internal static class ToolOracle
         List<SignalActivity>? filteredSignals = null;
         if (hasFilters)
         {
+            var metricsEnd = SignalEnd(window, null);
+            var tracesEnd = SignalEnd(window, "traces");
+            var logsEnd = SignalEnd(window, "logs");
             var signalMax = new Dictionary<(string Service, string Signal), ulong>();
             if (includeTraces)
             {
                 foreach (var span in snapshot.Spans)
                 {
                     var svc = span.ServiceName ?? "unknown";
-                    if (svc == service && window.MatchesAttributes(span.AttributesJson, span.ResourceJson, span.SessionId))
-                        SourcesStatusTool.RecordMaxLastSeen(signalMax, svc, "traces", Math.Max(span.StartTimeUnixNano, span.EndTimeUnixNano));
+                    var lastSeen = Math.Max(span.StartTimeUnixNano, span.EndTimeUnixNano);
+                    if (lastSeen <= tracesEnd && svc == service &&
+                        window.MatchesAttributes(span.AttributesJson, span.ResourceJson, span.SessionId))
+                        SourcesStatusTool.RecordMaxLastSeen(signalMax, svc, "traces", lastSeen);
                 }
             }
 
@@ -631,9 +645,10 @@ internal static class ToolOracle
                 foreach (var log in snapshot.Logs)
                 {
                     var svc = log.ServiceName ?? "unknown";
-                    if (svc == service && window.MatchesAttributes(log.AttributesJson, log.ResourceJson, log.SessionId))
+                    var lastSeen = log.ReceivedTimeUnixNano is > 0 ? log.ReceivedTimeUnixNano.Value : EffectiveTime(log) ?? 0;
+                    if (lastSeen <= logsEnd && svc == service &&
+                        window.MatchesAttributes(log.AttributesJson, log.ResourceJson, log.SessionId))
                     {
-                        var lastSeen = log.ReceivedTimeUnixNano is > 0 ? log.ReceivedTimeUnixNano.Value : EffectiveTime(log) ?? 0;
                         SourcesStatusTool.RecordMaxLastSeen(signalMax, svc, "logs", lastSeen);
                     }
                 }
@@ -644,7 +659,8 @@ internal static class ToolOracle
                 foreach (var series in snapshot.Metrics)
                 {
                     var svc = series.ServiceName ?? "unknown";
-                    if (svc == service && window.MatchesAttributes(series.AttributesJson, series.ResourceJson))
+                    if (series.LastSeenUnixNano <= metricsEnd && svc == service &&
+                        window.MatchesAttributes(series.AttributesJson, series.ResourceJson))
                         SourcesStatusTool.RecordMaxLastSeen(signalMax, svc, "metrics", series.LastSeenUnixNano);
                 }
             }
@@ -657,5 +673,13 @@ internal static class ToolOracle
         return InstrumentationStatusTool.RunFromQuery(
             new InstrumentationStatusQueryResult(handle, service, signal, scopePrefix, scopes, orderedSdks,
                 sdksTruncated, examined, filteredSignals, buildReport), window);
+    }
+
+    private static ulong SignalEnd(ToolWindow window, string? signal)
+    {
+        var end = TestData.Nanos(window.End);
+        return signal is not null && window.Watermarks is { } watermarks && watermarks.TryGetValue(signal, out var watermark)
+            ? Math.Min(end, watermark)
+            : end;
     }
 }
