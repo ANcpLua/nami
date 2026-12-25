@@ -6,8 +6,10 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
+using Nami.Collector.Ingestion;
 using Nami.Collector.Storage;
 using Nami.Tests.Infrastructure;
+using OpenTelemetry.Proto.Collector.Metrics.V1;
 using ThreadState = System.Threading.ThreadState;
 
 namespace Nami.IntegrationTests;
@@ -888,6 +890,135 @@ public sealed class StorageLifetimeTests(TestContext context)
         Assert.IsNotNull(nativeFailure, "The real native query must observe the connection interrupt.");
         writer.BeforeRead = null;
         Assert.ContainsSingle((await store.ReadSnapshotAsync("default", ct: context.CancellationToken)).Spans);
+    }
+
+    [TestMethod]
+    [DataRow("spans", ArgumentsDisplayName = "Spans duplicate-key retry")]
+    [DataRow("logs", ArgumentsDisplayName = "Logs duplicate-key retry")]
+    [DataRow("metrics", ArgumentsDisplayName = "Metrics duplicate-key retry")]
+    public async Task DuplicateKeyRetry_ShutdownDuringNativeQuery_ResumesInterruptAndStopsCleanly(string signal)
+    {
+        var connections = new Connections();
+        using var gate = new ReadGate(context.CancellationToken);
+        var shutdownToken = CancellationToken.None;
+        var store = DuckDbStore.CreateForTesting(connections.Create, DatabasePath($"dup-retry-{signal}.duckdb"),
+            beforeWrite: token =>
+            {
+                shutdownToken = token;
+                return ValueTask.CompletedTask;
+            });
+
+        var spanRow = new SpanStorageRow
+        {
+            ProjectId = ProjectScope.DefaultProjectId,
+            TraceId = "0123456789abcdef0123456789abcdef",
+            SpanId = "0123456789abcdef",
+            Name = "initial",
+            Kind = 1,
+            StartTimeUnixNano = 1_000_000_000UL,
+            EndTimeUnixNano = 2_000_000_000UL,
+            DurationNs = 1_000_000_000UL,
+            StatusCode = 0,
+            ServiceName = "shop",
+            ResourceJson = """{"service.name":"shop"}"""
+        };
+        var logRow = new LogStorageRow
+        {
+            ProjectId = ProjectScope.DefaultProjectId,
+            LogId = "dup-log-1",
+            TimeUnixNano = 1_000_000_000UL,
+            ObservedTimeUnixNano = 1_000_000_000UL,
+            SeverityNumber = 9,
+            Body = "\"initial\"",
+            ServiceName = "shop",
+            ResourceJson = """{"service.name":"shop"}"""
+        };
+        var metricBatch = OtlpConverter.ConvertMetrics(
+            ExportMetricsServiceRequest.Parser.ParseJson(TestData.ProtobufJson(OtlpData.Metrics(TestData.Nanos(TestData.s_now)))));
+        var metricRows = MetricStorageMapper.ToStorageRows(metricBatch);
+        var metricObservation = metricRows.Observations[0];
+        var metricSeries = metricRows.Series.Single(s => s.SeriesId == metricObservation.SeriesId);
+
+        Task WriteOnce(CancellationToken ct) => signal switch
+        {
+            "spans" => store.EnqueueAsync(new SpanBatch([spanRow]), ct).AsTask(),
+            "logs" => store.InsertLogsAsync([logRow], ct),
+            "metrics" => store.InsertMetricsAsync([metricSeries], [metricObservation], ct),
+            _ => throw new ArgumentOutOfRangeException(nameof(signal), signal, null)
+        };
+
+        await WriteOnce(context.CancellationToken);
+        Assert.IsTrue(shutdownToken.CanBeCanceled);
+
+        // Register before the retry write starts: CancellationToken invokes callbacks LIFO, so the
+        // retry write's WriterInterrupt.Deliver callback runs before shutdownObserved completes.
+        var shutdownObserved = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var registration = shutdownToken.Register(
+            static state => ((TaskCompletionSource)state!).TrySetResult(), shutdownObserved);
+
+        var writer = connections.Items[0];
+        Action waitForRelease = gate.Wait;
+        writer.RegisterScalarFunction<int, int>("hold_retry", (_, output, count) =>
+        {
+            waitForRelease();
+            for (ulong row = 0; row < count; row++) output.WriteValue(1, row);
+        }, new ScalarFunctionOptions { IsPureFunction = false });
+
+        var expectedConflictSql = signal switch
+        {
+            "spans" => SpanStorageRow.InsertSql,
+            "logs" => LogStorageRow.InsertSql,
+            "metrics" => MetricObservationRow.InsertSql,
+            _ => throw new ArgumentOutOfRangeException(nameof(signal), signal, null)
+        };
+        OperationCanceledException? nativeFailure = null;
+        writer.BeforeNonQuery = command =>
+        {
+            if (!string.Equals(command.CommandText, expectedConflictSql, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            using var nativeQuery = new DuckDBCommand(
+                "SELECT sum(hold_retry(i::INTEGER)) FROM range(10000) AS t(i)", writer);
+            try
+            {
+                nativeQuery.ExecuteScalar();
+            }
+            catch (OperationCanceledException error)
+            {
+                nativeFailure = error;
+                throw;
+            }
+        };
+
+        Task? disposal = null;
+        try
+        {
+            var retry = WriteOnce(context.CancellationToken);
+            try
+            {
+                await gate.Entered.WaitAsync(context.CancellationToken);
+                disposal = store.DisposeAsync().AsTask();
+                await shutdownObserved.Task.WaitAsync(context.CancellationToken);
+            }
+            finally
+            {
+                gate.Release();
+            }
+
+            await Assert.ThrowsAsync<OperationCanceledException>(() => retry);
+            Assert.IsNotNull(nativeFailure, "WriterInterrupt.Resume() must re-arm native interrupts on duplicate-key retries.");
+        }
+        finally
+        {
+            writer.BeforeNonQuery = null;
+            await (disposal ?? store.DisposeAsync().AsTask());
+        }
+
+        Assert.AreEqual(1, writer.CheckpointCalls);
+        Assert.AreEqual(1, writer.DisposeCalls);
+        Assert.AreEqual(ConnectionState.Closed, writer.State);
     }
 
     [TestMethod]

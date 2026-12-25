@@ -537,6 +537,115 @@ public sealed class StorageBatchWriteTests(TestContext context)
         };
     }
 
+    [TestMethod]
+    public async Task ResourceObservationCache_IsolatesDistinctServicesWithIdenticalResourceInSameProject()
+    {
+        var path = DatabasePath("resource-cache-services.duckdb");
+        var now = DateTimeOffset.Parse("2026-12-20T00:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
+        var clock = new Microsoft.Extensions.Time.Testing.FakeTimeProvider(now);
+        var t0 = Nami.Tests.Infrastructure.TestData.Nanos(now);
+        const string sharedResource = """{"deployment.environment.name":"prod","service.version":"1.0"}""";
+
+        await using var store = new DuckDbStore(path, timeProvider: clock);
+        await store.InsertLogsAsync([
+            new LogStorageRow
+            {
+                ProjectId = ProjectScope.DefaultProjectId,
+                LogId = "svc-a-1",
+                TimeUnixNano = t0,
+                ObservedTimeUnixNano = t0,
+                SeverityNumber = 9,
+                Body = "\"a\"",
+                ServiceName = "svc-a",
+                ResourceJson = sharedResource
+            }
+        ], context.CancellationToken);
+        await store.InsertLogsAsync([
+            new LogStorageRow
+            {
+                ProjectId = ProjectScope.DefaultProjectId,
+                LogId = "svc-b-1",
+                TimeUnixNano = t0 + 1,
+                ObservedTimeUnixNano = t0 + 1,
+                SeverityNumber = 9,
+                Body = "\"b\"",
+                ServiceName = "svc-b",
+                ResourceJson = sharedResource
+            }
+        ], context.CancellationToken);
+
+        Assert.AreEqual(2, store.LatestResourceCacheCount);
+        Assert.AreEqual(2L, Scalar(path, "SELECT count(*) FROM resource_observations"));
+        Assert.AreEqual(1L, Scalar(path, "SELECT sequence_number FROM resource_observations WHERE service_name = 'svc-a'"));
+        Assert.AreEqual(1L, Scalar(path, "SELECT sequence_number FROM resource_observations WHERE service_name = 'svc-b'"));
+    }
+
+    [TestMethod]
+    public async Task KeepStagedRows_MoreThan64DistinctTraces_PreservesAllOldRowsForLiveSnapshot()
+    {
+        const int traceCount = 70;
+        var path = DatabasePath("keep-staged-over-64-traces.duckdb");
+        await using var store = new DuckDbStore(path);
+
+        var initial = DistinctTraceSpans(traceCount, "before");
+        await store.EnqueueAsync(new SpanBatch(initial), context.CancellationToken);
+
+        var live = await store.ReadSnapshotAsync(ProjectScope.DefaultProjectId, ct: context.CancellationToken);
+        Assert.HasCount(traceCount, live.Spans);
+
+        var updated = DistinctTraceSpans(traceCount, "after");
+        await store.EnqueueAsync(new SpanBatch(updated), context.CancellationToken);
+
+        var restored = await store.ReadSnapshotAsync(ProjectScope.DefaultProjectId, live.Id, context.CancellationToken);
+        Assert.HasCount(traceCount, restored.Spans);
+        for (var i = 0; i < traceCount; i++)
+        {
+            var expectedTraceId = TraceIdFor(i);
+            var span = restored.Spans.Single(s => s.TraceId == expectedTraceId);
+            Assert.AreEqual($"before-{i}", span.Name, $"Live snapshot lost historical row for trace index {i}.");
+        }
+
+        var latest = await store.ReadSnapshotAsync(ProjectScope.DefaultProjectId, ct: context.CancellationToken);
+        Assert.HasCount(traceCount, latest.Spans);
+        for (var i = 0; i < traceCount; i++)
+        {
+            var expectedTraceId = TraceIdFor(i);
+            var span = latest.Spans.Single(s => s.TraceId == expectedTraceId);
+            Assert.AreEqual($"after-{i}", span.Name);
+        }
+
+        static string TraceIdFor(int index) =>
+            string.Create(32, index, static (dst, value) =>
+            {
+                dst.Fill('0');
+                value.TryFormat(dst[24..], out _, "x8", System.Globalization.CultureInfo.InvariantCulture);
+            });
+
+        static List<SpanStorageRow> DistinctTraceSpans(int count, string prefix)
+        {
+            var rows = new List<SpanStorageRow>(count);
+            for (var i = 0; i < count; i++)
+            {
+                rows.Add(new SpanStorageRow
+                {
+                    ProjectId = ProjectScope.DefaultProjectId,
+                    TraceId = TraceIdFor(i),
+                    SpanId = "0000000000000001",
+                    Name = $"{prefix}-{i}",
+                    Kind = 1,
+                    StartTimeUnixNano = 1_000_000_000UL + (ulong)i,
+                    EndTimeUnixNano = 2_000_000_000UL + (ulong)i,
+                    DurationNs = 1_000_000_000UL,
+                    StatusCode = 0,
+                    ServiceName = "shop",
+                    ResourceJson = """{"service.name":"shop"}"""
+                });
+            }
+
+            return rows;
+        }
+    }
+
     private sealed class FailMidRecordIngestionList(IReadOnlyList<LogStorageRow> inner) : IReadOnlyList<LogStorageRow>
     {
         private int _enumerations;
