@@ -75,6 +75,8 @@ public sealed class KeysCommandTests(TestContext context)
     [DataRow("exit 3", DisplayName = "nami does not start")]
     [DataRow("exit 0", DisplayName = "nami goes on with the keys it had")]
     [DataRow("kill -TERM $PPID", DisplayName = "somebody stops the command")]
+    [DataRow("kill -TERM $PPID; sleep 50", DisplayName = "somebody stops it while nami starts")]
+    [DataRow("sleep 50; true", DisplayName = "the start command does not return")]
     public async Task Rotate_WhenNamiDoesNotTakeTheNewKey_TheProgramKeepsTheOneItHas(string apply)
     {
         await using var nami = await StandIn.StartAsync(Folder, context.CancellationToken);
@@ -119,6 +121,11 @@ public sealed class KeysCommandTests(TestContext context)
         Assert.Contains("agy uses this key", await ChangeAsync(nami, 1, "revoke", Print(key)));
         Assert.Contains("is a link", await ChangeAsync(nami, 1, "rotate", "agy"));
 
+        // The folder behind the link is away, as a volume can be, and nobody can say which key it holds.
+        Directory.Move(elsewhere, elsewhere + "-away");
+        Assert.Contains("cannot be read", await ChangeAsync(nami, 1, "revoke", Print(key)));
+        Directory.Move(elsewhere + "-away", elsewhere);
+
         // The log is a link, so its line would stand somewhere else.
         File.Move(Path.Combine(Folder, "keys.log"), Path.Combine(elsewhere, "keys.log"));
         File.CreateSymbolicLink(Path.Combine(Folder, "keys.log"), Path.Combine(elsewhere, "keys.log"));
@@ -143,6 +150,11 @@ public sealed class KeysCommandTests(TestContext context)
         var listed = await RunAsync(0, ["list"]);
         Assert.AreSequenceEqual((string[])[$"{Print(Shared)}  no program  ingest  default", $"{Print(Reading)}  read  read  default"],
             listed.Split('\n', StringSplitOptions.RemoveEmptyEntries));
+
+        // JavaScript puts a name made of digits first; that is no project that stands there twice.
+        await File.WriteAllTextAsync(Path.Combine(Folder, "project-keys.json"),
+            $$"""{"default":[{"key":"{{Shared}}","roles":["ingest"]}],"2026":[{"key":"{{Reading}}","roles":["read"]}]}""", context.CancellationToken);
+        Assert.Contains("read  read  2026", await RunAsync(0, ["list"]));
 
         await File.WriteAllTextAsync(Path.Combine(Folder, "project-keys.json"), $"{{\"default\":[{{\"key\":\"{Shared}\" oops", context.CancellationToken);
         Assert.DoesNotContain(Shared, await RunAsync(1, ["list"]));

@@ -2,9 +2,9 @@
 // person or agent who calls it nor a log. One folder holds all of it: project-keys.json, what NAMI_OTLP_PROJECT_KEYS is filled
 // from; NAME-key, the key of one program; keys.log, one line for each change. nami reads its keys at its start, so a change
 // needs --apply, the command that starts it again, and counts only once the running nami has answered to it.
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { chmodSync, closeSync, constants, fchmodSync, fstatSync, linkSync, lstatSync, openSync, readdirSync, readFileSync, renameSync,
+import { chmodSync, closeSync, constants, existsSync, fchmodSync, fstatSync, linkSync, lstatSync, openSync, readdirSync, readFileSync, renameSync,
   rmSync, writeFileSync, writeSync } from "node:fs";
 import { request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
@@ -17,9 +17,9 @@ nami-mcp keys add NAME             a key for a program that has none
 nami-mcp keys rotate NAME          a new key for it; the one before stays valid until it is revoked
 nami-mcp keys revoke FINGERPRINT   end a key that no program has any more
   --dir FOLDER     where project-keys.json, the NAME-key files and keys.log are
-  --apply COMMAND  starts nami again, so that it reads project-keys.json (all but list need it)
+  --apply COMMAND  starts nami again, so that it reads project-keys.json, and returns (all but list need it)
   --url URL        nami's OTLP address, http://127.0.0.1:${CONFIG_DEFAULTS.OtlpPort} if not given
-  --wait SECONDS   how long nami may take to start, 30 if not given
+  --wait SECONDS   how long that command and nami may take together, 30 if not given
   --role ROLE      ingest (as it is without) or read, for add
   --project ID     the project of the key, default if not given, for add
   --by WHO         who changes it, for keys.log
@@ -52,7 +52,8 @@ function readDocument(path: string): Document {
   if (!valid) throw new Refused(`${path} must be a JSON object that maps each project to its keys, as ${CONFIG.ProjectKeys} takes it.`);
   // A project that stands there twice is one to JSON.parse, and the keys of the other would be gone with the next change.
   const written = (text.match(/"(?:[^"\\]|\\.)*"|[{}[\]:,]/g) ?? []).map(part => part.startsWith('"') ? JSON.stringify(JSON.parse(part)) : part).join("");
-  if (written !== JSON.stringify(value)) throw new Refused(`${path} names something twice. nami refuses such a file, so mend it first.`);
+  // By their length, because a name made of digits moves to the front in JavaScript.
+  if (written.length !== JSON.stringify(value).length) throw new Refused(`${path} names something twice. nami refuses such a file, so mend it first.`);
   return value as Document;
 }
 
@@ -72,7 +73,10 @@ function holders(dir: string): Map<string, string> {
   const links = names.filter(file => lstatSync(join(dir, file)).isSymbolicLink());
   for (const file of [...names.filter(file => !links.includes(file)), ...links]) {
     let key: string;
-    try { key = readFileSync(join(dir, file), "utf8").trim(); } catch { continue; }
+    try { key = readFileSync(join(dir, file), "utf8").trim(); } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "EISDIR") continue;
+      throw new Refused(`${join(dir, file)} cannot be read, so nobody can say which key is in use there. Mend or remove it first.`);
+    }
     if (!found.has(key)) found.set(key, file.slice(0, -"-key".length));
   }
   return found;
@@ -96,6 +100,8 @@ function now(): string {
  */
 function known(url: URL, key: string): Promise<boolean | undefined> {
   const { promise, resolve: done } = Promise.withResolvers<boolean | undefined>();
+  // Something that cannot stand in a header is no key anybody could use.
+  if (!/^[\x21-\x7e]+$/.test(key)) return Promise.resolve(undefined);
   const asked = (url.protocol === "https:" ? httpsRequest : httpRequest)(new URL("/v1/logs", url), { method: "POST", agent: false,
     timeout: 2000, headers: { "content-type": "application/json", "x-otlp-api-key": key } }, answer => {
     answer.resume();
@@ -114,24 +120,36 @@ function known(url: URL, key: string): Promise<boolean | undefined> {
  */
 async function change(path: string, next: Document, running: Running, expected: [key: string, known: boolean][], follows: () => void): Promise<void> {
   const { apply, url, wait } = running, before = readFileSync(path, "utf8");
-  const start = (): boolean => spawnSync(apply, { shell: true, stdio: ["ignore", 2, 2] }).status === 0;
-  let stopped = false;
-  const stop = (): void => { stopped = true; };
+  let stopped = false, restoring = false, end = (): void => {};
+  /** Whether the command came to a good end in time. It is a group of its own, so whatever it started ends with it. */
+  const start = async (until: number): Promise<boolean> => {
+    const child = spawn(apply, { shell: true, detached: true, stdio: ["ignore", 2, 2] });
+    const { promise, resolve: done } = Promise.withResolvers<boolean>();
+    end = () => { try { process.kill(-child.pid!, "SIGKILL"); } catch { /* it has ended */ } done(false); };
+    child.on("error", () => done(false));
+    child.on("exit", code => done(code === 0));
+    const late = setTimeout(end, Math.max(0, until - Date.now()));
+    try { return await promise; } finally { clearTimeout(late); end = () => {}; }
+  };
+  const stop = (): void => { stopped = true; if (!restoring) end(); };
   const signals = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
   for (const signal of signals) process.on(signal, stop);
   try {
     write(path, `${JSON.stringify(next)}\n`);
-    let reason = `"${apply}" failed`;
-    if (start()) {
-      let taken = false;
-      for (const until = Date.now() + wait * 1000; !taken && !stopped && Date.now() < until; await new Promise(done => setTimeout(done, 250)))
+    const until = Date.now() + wait * 1000;
+    let reason: string, taken = false;
+    if (await start(until)) {
+      for (; !taken && !stopped && Date.now() < until; await new Promise(done => setTimeout(done, 250)))
         taken = (await Promise.all(expected.map(async ([key, wanted]) => await known(url, key) === wanted))).every(Boolean);
-      if (taken) {
-        try { follows(); return; } catch (error) { reason = `${(error as NodeJS.ErrnoException).code ?? "An error"} came up when nami had taken the change`; }
-      } else reason = stopped ? "The command was stopped" : `nami at ${url.origin} did not take the change within ${wait} seconds`;
+      reason = `nami at ${url.origin} did not take the change within ${wait} seconds`;
+    } else reason = `"${apply}" failed or took longer than ${wait} seconds`;
+    if (stopped) reason = "The command was stopped";
+    else if (taken) {
+      try { follows(); return; } catch (error) { reason = `${(error as NodeJS.ErrnoException).code ?? "An error"} came up when nami had taken the change`; }
     }
+    restoring = true;
     write(path, before);
-    throw new Refused(`${reason}. ${path} is as it was${start() ? "" : `, but "${apply}" failed again: look whether nami runs`}.`);
+    throw new Refused(`${reason}. ${path} is as it was${await start(Date.now() + wait * 1000) ? "" : `, but "${apply}" failed again: look whether nami runs`}.`);
   } finally { for (const signal of signals) process.off(signal, stop); }
 }
 
@@ -145,12 +163,15 @@ async function locked<T>(dir: string, action: () => Promise<T>): Promise<T> {
       throw error;
     }
   };
-  const holder = (): number => { try { return Number(readFileSync(lock, "utf8")) || 0; } catch { return 0; } };
+  const holder = (): number => {
+    try { return Number(readFileSync(lock, "utf8")) || 0; } catch { throw new Refused('Another "keys" command has just been at work. Try again.'); }
+  };
   const alive = (pid: number): boolean => {
     try { return pid > 0 && process.kill(pid, 0); } catch (error) { return (error as NodeJS.ErrnoException).code === "EPERM"; }
   };
   rmSync(mine, { force: true });
   writeFileSync(mine, String(process.pid), { mode: 0o600, flag: "wx" });
+  chmodSync(mine, 0o600);
   try {
     if (!claim(lock)) {
       const pid = holder(), over = `${lock}.over`;
@@ -243,7 +264,7 @@ export async function runKeys(args: string[]): Promise<number> {
         const replaced = old && fingerprint(old.entry.key);
         const project = old?.project ?? options.get("--project") ?? "default", key = randomBytes(24).toString("hex");
         await change(path, { ...document, [project]: [...document[project] ?? [], { key, roles: old?.entry.roles ?? [role] }] }, running, [[key, true], ...inUse], () => {
-          const had = old && readFileSync(file, "utf8");
+          const had = existsSync(file) ? readFileSync(file, "utf8") : undefined;
           write(file, `${key}\n`);
           try { note(old ? "rotated" : "added", name, replaced ? `${fingerprint(key)} after ${replaced}` : fingerprint(key), file, path); } catch (error) {
             if (had === undefined) rmSync(file); else write(file, had);
