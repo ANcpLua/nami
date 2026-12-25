@@ -97,6 +97,7 @@ public static class ContractTypes
         _ when type == typeof(global::Nami.Api.Contracts.Tools.InstrumentationStatusInput) => "Tools.InstrumentationStatusInput",
         _ when type == typeof(global::Nami.Api.Contracts.Tools.InstrumentationStatusResult) => "Tools.InstrumentationStatusResult",
         _ when type == typeof(global::Nami.Api.Contracts.Tools.LogHit) => "Tools.LogHit",
+        _ when type == typeof(global::Nami.Api.Contracts.Tools.LogHitOmission) => "Tools.LogHitOmission",
         _ when type == typeof(global::Nami.Api.Contracts.Tools.LogsSearchInput) => "Tools.LogsSearchInput",
         _ when type == typeof(global::Nami.Api.Contracts.Tools.LogsSearchResult) => "Tools.LogsSearchResult",
         _ when type == typeof(global::Nami.Api.Contracts.Tools.NameUse) => "Tools.NameUse",
@@ -211,6 +212,7 @@ public static class ContractTypes
         "Tools.InstrumentationStatusInput" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.InstrumentationStatusInput))!,
         "Tools.InstrumentationStatusResult" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.InstrumentationStatusResult))!,
         "Tools.LogHit" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.LogHit))!,
+        "Tools.LogHitOmission" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.LogHitOmission))!,
         "Tools.LogsSearchInput" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.LogsSearchInput))!,
         "Tools.LogsSearchResult" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.LogsSearchResult))!,
         "Tools.NameUse" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.NameUse))!,
@@ -327,6 +329,7 @@ public static class ContractTypes
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.InstrumentationStatusInput))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.InstrumentationStatusResult))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.LogHit))]
+[JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.LogHitOmission))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.LogsSearchInput))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.LogsSearchResult))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.NameUse))]

@@ -61,6 +61,7 @@ internal static class ModelMappings
         Kind = computed.Kind,
         StartTimeUnixNano = source.StartTimeUnixNano,
         EndTimeUnixNano = source.EndTimeUnixNano,
+        SelfTimeNs = computed.SelfTimeNs,
         Attributes = computed.Attributes,
         DroppedAttributesCount = computed.DroppedAttributesCount,
         Events = computed.Events,

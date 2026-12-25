@@ -36,7 +36,9 @@ below has Development stability.
   2.1.346; only the value of `gen_ai.response.id` changed (Spans).
 - Observed outside that capture: one recording of the sessions s4 to s7 on 24 Nov 2026 (2.1.331, not kept), which
   that README describes under "Sessions outside the fixture". The background Bash command and
-  `claude_code.skill_activated` in §3.2 come from it.
+  `claude_code.skill_activated` in §3.2 come from it. The MCP tool-call span and log note in §3.2 and §4 comes from
+  separate live captures of 2.1.352 (2026-12-18) and 2.1.357 (2026-12-24), verified on 2026-12-25 outside the
+  `Fixtures/ClaudeCodeOtlp` folder.
 
 Claude Code traces are beta, and Claude API tracing follows development-stability GenAI conventions (§3.3), so
 attribute and span names can still change between versions.
@@ -236,6 +238,11 @@ under its `claude_code.tool`, and `agent_id` on 4 of its 8 spans.
   `server.port` (`api.anthropic.com`, `443`).
 - Since 2.1.346 `claude_code.tool.execution` and `claude_code.tool.blocked_on_user` carry `tool_name` and
   `tool_name_safe` like `claude_code.tool`; `claude_code.tool.blocked_on_user` also carries `tool_use_id`.
+- For MCP tool calls (observed in live captures of 2.1.352 on 2026-12-18 and 2.1.357 on 2026-12-24, verified 2026-12-25),
+  `claude_code.tool` also carries `anthropic.mcp.server.name` (the MCP server name), `gen_ai.tool.name` (the unprefixed
+  MCP tool name), `tool_name` (`mcp__<server>__<tool>`), and `tool_name_safe` (`mcp_other`), whereas the corresponding
+  `claude_code.tool_result` and `claude_code.tool_decision` log events record `"tool_name": "mcp_tool"` without the MCP
+  server or tool name.
 - `gen_ai.usage.input_tokens` follows Anthropic's token rule (§2): it includes the cache tokens read and written.
   `input_tokens` on the same span does not, so the two numbers differ on every request that used the cache.
 - Since 2.1.346 Claude Code sends `gen_ai.usage.reasoning.output_tokens` on a request whose answer had reasoning:
@@ -460,7 +467,7 @@ The relation describes the values, not a renaming. Data keeps its original key.
 | `canonical_model` (Claude Code)                        | none among the names checked                                | vendor only: the model named the same way on every provider (changelog 2.1.345); equal to `model` throughout the capture, on Anthropic's own API |
 | `anthropic.request.service_tier`, `anthropic.response.service_tier` (SDK, API) | `gen_ai.request.service_tier`, `gen_ai.response.service_tier` | same values (the request's `service_tier`, the response's `usage.service_tier`), different names |
 | `anthropic.message.stop_reason` (SDK, API)             | `gen_ai.response.finish_reasons`                            | related: one string against an array (the API's `anthropic.chat.completions.create` sends `gen_ai.response.finish_reasons` instead) |
-| `tool_name` (Claude Code)                              | `gen_ai.tool.name`                                          | same value on `claude_code.tool`; `claude_code.tool.execution` and `claude_code.tool.blocked_on_user` carry only `tool_name` and `tool_name_safe` (since 2.1.346) |
+| `tool_name` (Claude Code)                              | `gen_ai.tool.name`                                          | same value on `claude_code.tool` for built-in tools; for MCP tool calls (observed in 2.1.352 on 2026-12-18 and 2.1.357 on 2026-12-24, verified 2026-12-25), `tool_name` is `mcp__<server>__<tool>` while `gen_ai.tool.name` is the unprefixed tool name; `claude_code.tool.execution` and `claude_code.tool.blocked_on_user` carry only `tool_name` and `tool_name_safe` (since 2.1.346) |
 | `cache_outcome`, `cache_ttl`, `context_window_size` (Claude Code) | none among the names checked                     | vendor only, since 2.1.346                                                                                                                                       |
 
 ## 5. Upstream References

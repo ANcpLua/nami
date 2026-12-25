@@ -48,6 +48,14 @@
                     "type": "string",
                     "description": "The stack trace of that exception. It is long, so it comes only when fields names it."
                 },
+                "attributes": {
+                    "$ref": "#/$defs/RecordAttributeValue",
+                    "description": "Structured attributes of this log record by key, as stored. They can be large, so they come only when fields names attributes, and are absent when the record has none."
+                },
+                "omitted": {
+                    "$ref": "#/$defs/LogHitOmission",
+                    "description": "How many entries this page leaves out of attributes to fit max_bytes. A larger max_bytes returns more of them, up to its maximum. Absent when nothing is left out."
+                },
                 "traceId": {
                     "$ref": "#/$defs/TraceId"
                 },
@@ -90,6 +98,25 @@
             "type": "string",
             "pattern": "^(?:[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|02-(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)[Tt](?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]+)?(?:[Zz]|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$",
             "description": "RFC 3339 timestamp preserved exactly as text, including fractional precision and offset. Leap seconds are not supported. Execution windows additionally require an instant representable by the telemetry store."
+        },
+        "RecordAttributeValue": {
+            "type": "object",
+            "properties": {},
+            "unevaluatedProperties": {
+                "$ref": "#/$defs/AttributeValue"
+            }
+        },
+        "LogHitOmission": {
+            "type": "object",
+            "properties": {
+                "attributes": {
+                    "$ref": "#/$defs/Count"
+                }
+            },
+            "unevaluatedProperties": {
+                "not": {}
+            },
+            "description": "How many entries of a log record's attributes a page leaves out. The first entries stay."
         },
         "TraceId": {
             "type": "string",
@@ -240,6 +267,40 @@
             "type": "string",
             "description": "Opaque pagination cursor: the next_cursor of one page selects the next page of the same query. Its content is not part of the contract."
         },
+        "AttributeValue": {
+            "anyOf": [
+                {
+                    "type": "null",
+                    "description": "Empty AnyValue"
+                },
+                {
+                    "type": "string",
+                    "description": "String value"
+                },
+                {
+                    "type": "boolean",
+                    "description": "Boolean value"
+                },
+                {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/AttributeValue"
+                    },
+                    "description": "Nested and heterogeneous array value"
+                },
+                {
+                    "$ref": "#/$defs/AttributeObjectValue",
+                    "description": "Tagged object value"
+                }
+            ],
+            "description": "Lossless JSON projection of an OpenTelemetry AnyValue attribute. Primitive variants are bare JSON values; object variants carry a `type` tag."
+        },
+        "Count": {
+            "type": "string",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Generic non-negative counter"
+        },
         "NotRecorded": {
             "type": "object",
             "properties": {
@@ -273,11 +334,131 @@
             },
             "description": "A stretch of time in which nami refused telemetry of the project because of one limit. When the same limit refuses again less than a day after a stretch ended, the stretch goes on, so nami may have taken some within it."
         },
-        "Count": {
+        "AttributeObjectValue": {
+            "anyOf": [
+                {
+                    "$ref": "#/$defs/AttributeIntValue",
+                    "description": "Lossless 64-bit integer value"
+                },
+                {
+                    "$ref": "#/$defs/AttributeDoubleValue",
+                    "description": "Lossless finite or non-finite 64-bit floating point value"
+                },
+                {
+                    "$ref": "#/$defs/AttributeBytesValue",
+                    "description": "Bytes value projected as an explicit tagged object"
+                },
+                {
+                    "$ref": "#/$defs/AttributeKeyValueListValue",
+                    "description": "Recursive key-value-list value"
+                }
+            ],
+            "description": "Object-shaped AttributeValue variants. The variant name is the wire `kind` tag."
+        },
+        "AttributeIntValue": {
+            "type": "object",
+            "properties": {
+                "kind": {
+                    "type": "string",
+                    "const": "int"
+                },
+                "value": {
+                    "$ref": "#/$defs/AttributeInt64"
+                }
+            },
+            "required": [
+                "kind",
+                "value"
+            ],
+            "unevaluatedProperties": {
+                "not": {}
+            },
+            "description": "Tagged OTLP signed 64-bit integer attribute."
+        },
+        "AttributeDoubleValue": {
+            "type": "object",
+            "properties": {
+                "kind": {
+                    "type": "string",
+                    "const": "double"
+                },
+                "value": {
+                    "$ref": "#/$defs/AttributeDouble"
+                }
+            },
+            "required": [
+                "kind",
+                "value"
+            ],
+            "unevaluatedProperties": {
+                "not": {}
+            },
+            "description": "Tagged OTLP double attribute."
+        },
+        "AttributeBytesValue": {
+            "type": "object",
+            "properties": {
+                "kind": {
+                    "type": "string",
+                    "const": "bytes"
+                },
+                "base64": {
+                    "type": "string",
+                    "contentEncoding": "base64"
+                }
+            },
+            "required": [
+                "kind",
+                "base64"
+            ],
+            "unevaluatedProperties": {
+                "not": {}
+            },
+            "description": "Base64 bytes projected by nami without colliding with an ordinary string attribute."
+        },
+        "AttributeKeyValueListValue": {
+            "type": "object",
+            "properties": {
+                "kind": {
+                    "type": "string",
+                    "const": "kvlist"
+                },
+                "values": {
+                    "$ref": "#/$defs/RecordAttributeValue"
+                }
+            },
+            "required": [
+                "kind",
+                "values"
+            ],
+            "unevaluatedProperties": {
+                "not": {}
+            },
+            "description": "Tagged recursive OTLP key-value-list, distinct from other object-shaped attribute variants."
+        },
+        "AttributeInt64": {
             "type": "string",
-            "minimum": 0,
-            "maximum": 9007199254740991,
-            "description": "Generic non-negative counter"
+            "description": "An OTLP signed 64-bit attribute integer encoded without JavaScript precision loss."
+        },
+        "AttributeDouble": {
+            "anyOf": [
+                {
+                    "type": "number"
+                },
+                {
+                    "type": "string",
+                    "const": "NaN"
+                },
+                {
+                    "type": "string",
+                    "const": "Infinity"
+                },
+                {
+                    "type": "string",
+                    "const": "-Infinity"
+                }
+            ],
+            "description": "An OTLP attribute double encoded as a JSON number when finite or a canonical named string when non-finite."
         }
     }
 }

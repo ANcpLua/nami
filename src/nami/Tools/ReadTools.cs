@@ -144,12 +144,17 @@ internal static class LogsSearchTool
     /// <summary>A stack trace is long, so a hit has one only when the call asks for the member by name.</summary>
     internal static bool WantsStackTraces(string[] fields) => fields.Contains("exception_stacktrace", StringComparer.Ordinal);
 
+    /// <summary>Log attributes can be large, so a hit carries them only when the call asks for the member by name.</summary>
+    internal static bool WantsAttributes(string[] fields) => fields.Contains("attributes", StringComparer.Ordinal);
+
     internal static byte? MinSeverityNumber(JsonElement input) =>
         ToolDispatcher.Text(input, "min_severity") is { } name ? ToolValues.SeverityNumber(name) : null;
 
     /// <param name="exceptionJson">The attributes the exception of the record is told by; null when it carries none.</param>
+    /// <param name="attributesJson">The stored log attributes JSON when requested by <see cref="WantsAttributes" />; null otherwise.</param>
     internal static JsonObject BuildLogHit(ulong timestamp, string? severityText, byte severityNumber, string body,
-        string? exceptionJson, string? exceptionStackTrace, string? serviceName, string? traceId, string? spanId) =>
+        string? exceptionJson, string? exceptionStackTrace, string? serviceName, string? traceId, string? spanId,
+        string? attributesJson = null) =>
         ToolValues.Json(new LogHit
         {
             Timestamp = ToolDispatcher.Timestamp(timestamp),
@@ -158,6 +163,7 @@ internal static class LogsSearchTool
             ExceptionType = exceptionJson is null ? null : RecordedErrors.NameOfException(exceptionJson),
             ExceptionMessage = RecordedErrors.Attribute(exceptionJson, "exception.message"),
             ExceptionStacktrace = NullIfEmpty(exceptionStackTrace),
+            Attributes = ToolValues.AttributeMap(attributesJson),
             Service = serviceName ?? "unknown",
             TraceId = traceId,
             SpanId = spanId
@@ -189,7 +195,8 @@ internal static class LogsSearchTool
                 ToolValues.StoredText(l.ExceptionStackTraceJson),
                 l.ServiceName,
                 l.TraceId,
-                l.SpanId);
+                l.SpanId,
+                l.AttributesJson);
     }
 }
 
@@ -496,7 +503,7 @@ internal static class ToolValues
     };
 
     // null for none: an answer leaves an empty map out.
-    private static OrderedDictionary<string, AttributeValue?>? AttributeMap(string? json, string? serviceName = null)
+    internal static OrderedDictionary<string, AttributeValue?>? AttributeMap(string? json, string? serviceName = null)
     {
         var map = new OrderedDictionary<string, AttributeValue?>(StringComparer.Ordinal);
         foreach (var (key, value) in StoredAttributeJson.Attributes(json))
@@ -542,12 +549,13 @@ internal static class ToolValues
             : scope;
     }
 
-    internal static Span SpanModel(SpanStorageRow span, string resourceId, string? scopeId) =>
+    internal static Span SpanModel(SpanStorageRow span, string resourceId, string? scopeId, ulong? selfTimeNs = null) =>
         ModelMappings.ToModel(span, new SpanApiValues
         {
             ResourceId = resourceId,
             ScopeId = scopeId,
             Kind = (SpanKind)span.Kind,
+            SelfTimeNs = selfTimeNs,
             Attributes = AttributeMap(span.AttributesJson, span.ServiceName),
             DroppedAttributesCount = Dropped(span.DroppedAttributesCount),
             DroppedEventsCount = Dropped(span.DroppedEventsCount),

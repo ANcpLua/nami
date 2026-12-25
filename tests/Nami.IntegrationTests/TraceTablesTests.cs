@@ -260,6 +260,92 @@ public sealed class TraceTablesTests(TestContext context)
         Assert.IsLessThan(1_200, Encoding.UTF8.GetByteCount(trace.GetRawText()) / spans.Length, "Bytes for a span, with its share of the tables.");
     }
 
+    /// <summary>
+    ///     Spans with stored direct children carry <c>self_time_ns</c> equal to the wall time within the span not covered
+    ///     by any direct child (merging overlapping children and clipping children that extend beyond the parent), computed
+    ///     across the full trace before pagination; leaf spans and self-referencing spans omit <c>self_time_ns</c>.
+    /// </summary>
+    [TestMethod]
+    [DataRow(ToolReadInput.MaxBytesMaximum, ArgumentsDisplayName = "Single page")]
+    [DataRow(1_800, ArgumentsDisplayName = "Multiple pages separating parent from children")]
+    public async Task SelfTimeNs_ComputesUncoveredTimeAcrossOverlappingClippedAndMultiPageChildren(int maxBytes)
+    {
+        var baseTime = TestData.Nanos(TestData.s_now.AddSeconds(-5));
+        var clock = new FakeTimeProvider(TestData.s_now);
+        await using var store = new DuckDbStore(":memory:", timeProvider: clock);
+        static SpanStorageRow MakeSpan(ulong origin, string id, string? parentId, ulong startOffset, ulong endOffset, string name) => new()
+        {
+            ProjectId = "default",
+            TraceId = Trace,
+            SpanId = id,
+            ParentSpanId = parentId,
+            Name = name,
+            Kind = 1,
+            StartTimeUnixNano = origin + startOffset,
+            EndTimeUnixNano = origin + endOffset,
+            DurationNs = endOffset > startOffset ? endOffset - startOffset : 0,
+            StatusCode = 1,
+            ServiceName = "shop",
+            ResourceJson = """{"service.name":"shop"}""",
+            AttributesJson = $$"""{"span.label":"{{name}}","payload":"{{new string('x', 80)}}"}"""
+        };
+
+        await store.EnqueueAsync(new SpanBatch(
+        [
+            // Root [0, 1000]: children A [100, 500], B [300, 700] (overlap), C [900, 1200] (clipped to 1000),
+            // D [1100, 1300] (outside parent). Covered union = [100, 700] (600) + [900, 1000] (100) = 700 -> self = 300.
+            MakeSpan(baseTime, "0000000000000001", null, 0, 1_000, "root"),
+            MakeSpan(baseTime, "0000000000000002", "0000000000000001", 100, 500, "child-a"),
+            MakeSpan(baseTime, "0000000000000003", "0000000000000002", 150, 250, "grandchild-a1"),
+            MakeSpan(baseTime, "0000000000000004", "0000000000000001", 300, 700, "child-b"),
+            MakeSpan(baseTime, "0000000000000005", "0000000000000001", 900, 1_200, "child-c"),
+            MakeSpan(baseTime, "0000000000000006", "0000000000000001", 1_100, 1_300, "child-d"),
+            // Fully covered parent [2000, 2500] with child [1900, 2600] -> clipped [2000, 2500] -> self = 0.
+            MakeSpan(baseTime, "0000000000000007", null, 2_000, 2_500, "covered-parent"),
+            MakeSpan(baseTime, "0000000000000008", "0000000000000007", 1_900, 2_600, "wider-child"),
+            // Self-referencing span must not count itself as a child (omits self_time_ns).
+            MakeSpan(baseTime, "0000000000000009", "0000000000000009", 3_000, 3_500, "self-loop"),
+            // Zero-duration parent [4000, 4000] with child -> self_time_ns = 0 (no underflow).
+            MakeSpan(baseTime, "000000000000000a", null, 4_000, 4_000, "instant-parent"),
+            MakeSpan(baseTime, "000000000000000b", "000000000000000a", 4_100, 4_200, "instant-child")
+        ]), context.CancellationToken);
+        clock.Advance(TimeSpan.FromSeconds(1));
+
+        var pages = await PagesAsync(store, new JsonObject(), maxBytes);
+        Assert.AreEqual(maxBytes == ToolReadInput.MaxBytesMaximum, pages.Count == 1);
+
+        var selfBySpanId = new Dictionary<string, string?>(StringComparer.Ordinal);
+        foreach (var page in pages)
+        {
+            foreach (var span in page.GetProperty("spans").EnumerateArray())
+            {
+                var id = span.GetProperty("span_id").GetString()!;
+                selfBySpanId[id] = Member(span, "self_time_ns");
+            }
+        }
+
+        Assert.HasCount(11, selfBySpanId);
+        Assert.AreEqual("300", selfBySpanId["0000000000000001"]);
+        Assert.AreEqual("300", selfBySpanId["0000000000000002"]);
+        Assert.IsNull(selfBySpanId["0000000000000003"], "Leaf grandchild must omit self_time_ns.");
+        Assert.IsNull(selfBySpanId["0000000000000004"], "Leaf child must omit self_time_ns.");
+        Assert.IsNull(selfBySpanId["0000000000000005"], "Leaf child must omit self_time_ns.");
+        Assert.IsNull(selfBySpanId["0000000000000006"], "Leaf child must omit self_time_ns.");
+        Assert.AreEqual("0", selfBySpanId["0000000000000007"]);
+        Assert.IsNull(selfBySpanId["0000000000000008"], "Leaf child must omit self_time_ns.");
+        Assert.IsNull(selfBySpanId["0000000000000009"], "Self-referencing span must omit self_time_ns.");
+        Assert.AreEqual("0", selfBySpanId["000000000000000a"]);
+        Assert.IsNull(selfBySpanId["000000000000000b"], "Leaf child must omit self_time_ns.");
+
+        // Legacy inverted-bounds row (end < start) also computes 0 without underflow.
+        var inverted = TraceTables.ComputeSelfTimes(
+        [
+            MakeSpan(baseTime, "000000000000000c", null, 5_500, 5_000, "inverted-parent"),
+            MakeSpan(baseTime, "000000000000000d", "000000000000000c", 5_100, 5_200, "inverted-child")
+        ]);
+        Assert.AreEqual(0UL, inverted["000000000000000c"]);
+    }
+
     /// <summary>Everything the row holds is on the page: on the span, on its resource or on its scope.</summary>
     private static void AssertWhole(SpanStorageRow row, JsonElement trace, JsonElement span)
     {

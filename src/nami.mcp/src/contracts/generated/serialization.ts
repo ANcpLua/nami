@@ -157,7 +157,7 @@ export const ResourceOmissionJson = {
   toJson: (value: Model.ResourceOmission): Json.ResourceOmission => convert(value, ResourceOmissionShape, true) as Json.ResourceOmission,
   fromJson: (value: Json.ResourceOmission): Model.ResourceOmission => convert(value, ResourceOmissionShape, false) as Model.ResourceOmission,
 };
-const SpanShape: Shape = { fields: [["spanId", "span_id", "string"], ["resourceId", "resource_id", "string"], ["scopeId", "scope_id", "string"], ["parentSpanId", "parent_span_id", "string"], ["traceState", "trace_state", "string"], ["name", "name", "string"], ["kind", "kind", "unknown"], ["startTimeUnixNano", "start_time_unix_nano", { decimal: true, minimum: "0" }], ["endTimeUnixNano", "end_time_unix_nano", { decimal: true, minimum: "0" }], ["attributes", "attributes", { record: () => AttributeValueShape }], ["droppedAttributesCount", "dropped_attributes_count", "number"], ["events", "events", { array: () => SpanEventShape }], ["droppedEventsCount", "dropped_events_count", "number"], ["links", "links", { array: () => SpanLinkShape }], ["omitted", "omitted", () => SpanOmissionShape], ["droppedLinksCount", "dropped_links_count", "number"], ["status", "status", () => SpanStatusShape], ["flags", "flags", "number"]] };
+const SpanShape: Shape = { fields: [["spanId", "span_id", "string"], ["resourceId", "resource_id", "string"], ["scopeId", "scope_id", "string"], ["parentSpanId", "parent_span_id", "string"], ["traceState", "trace_state", "string"], ["name", "name", "string"], ["kind", "kind", "unknown"], ["startTimeUnixNano", "start_time_unix_nano", { decimal: true, minimum: "0" }], ["endTimeUnixNano", "end_time_unix_nano", { decimal: true, minimum: "0" }], ["selfTimeNs", "self_time_ns", { decimal: true, minimum: "0" }], ["attributes", "attributes", { record: () => AttributeValueShape }], ["droppedAttributesCount", "dropped_attributes_count", "number"], ["events", "events", { array: () => SpanEventShape }], ["droppedEventsCount", "dropped_events_count", "number"], ["links", "links", { array: () => SpanLinkShape }], ["omitted", "omitted", () => SpanOmissionShape], ["droppedLinksCount", "dropped_links_count", "number"], ["status", "status", () => SpanStatusShape], ["flags", "flags", "number"]] };
 export const SpanJson = {
   toJson: (value: Model.Span): Json.Span => convert(value, SpanShape, true) as Json.Span,
   fromJson: (value: Json.Span): Model.Span => convert(value, SpanShape, false) as Model.Span,
@@ -357,12 +357,17 @@ export const LogsSearchResultJson = {
   toJson: (value: Model.LogsSearchResult): Json.LogsSearchResult => convert(value, LogsSearchResultShape, true) as Json.LogsSearchResult,
   fromJson: (value: Json.LogsSearchResult): Model.LogsSearchResult => convert(value, LogsSearchResultShape, false) as Model.LogsSearchResult,
 };
-const ProjectedLogHitShape: Shape = { fields: [["timestamp", "timestamp", "string"], ["severity", "severity", "string"], ["body", "body", "string"], ["exceptionType", "exception_type", "string"], ["exceptionMessage", "exception_message", "string"], ["exceptionStacktrace", "exception_stacktrace", "string"], ["traceId", "trace_id", "string"], ["spanId", "span_id", "string"], ["service", "service", "string"]] };
+const ProjectedLogHitShape: Shape = { fields: [["timestamp", "timestamp", "string"], ["severity", "severity", "string"], ["body", "body", "string"], ["exceptionType", "exception_type", "string"], ["exceptionMessage", "exception_message", "string"], ["exceptionStacktrace", "exception_stacktrace", "string"], ["attributes", "attributes", { record: () => AttributeValueShape }], ["omitted", "omitted", () => LogHitOmissionShape], ["traceId", "trace_id", "string"], ["spanId", "span_id", "string"], ["service", "service", "string"]] };
 export const ProjectedLogHitJson = {
   toJson: (value: Model.ProjectedLogHit): Json.ProjectedLogHit => convert(value, ProjectedLogHitShape, true) as Json.ProjectedLogHit,
   fromJson: (value: Json.ProjectedLogHit): Model.ProjectedLogHit => convert(value, ProjectedLogHitShape, false) as Model.ProjectedLogHit,
 };
-const LogHitShape: Shape = { fields: [["timestamp", "timestamp", "string"], ["severity", "severity", "string"], ["body", "body", "string"], ["exceptionType", "exception_type", "string"], ["exceptionMessage", "exception_message", "string"], ["exceptionStacktrace", "exception_stacktrace", "string"], ["traceId", "trace_id", "string"], ["spanId", "span_id", "string"], ["service", "service", "string"]] };
+const LogHitOmissionShape: Shape = { fields: [["attributes", "attributes", "number"]] };
+export const LogHitOmissionJson = {
+  toJson: (value: Model.LogHitOmission): Json.LogHitOmission => convert(value, LogHitOmissionShape, true) as Json.LogHitOmission,
+  fromJson: (value: Json.LogHitOmission): Model.LogHitOmission => convert(value, LogHitOmissionShape, false) as Model.LogHitOmission,
+};
+const LogHitShape: Shape = { fields: [["timestamp", "timestamp", "string"], ["severity", "severity", "string"], ["body", "body", "string"], ["exceptionType", "exception_type", "string"], ["exceptionMessage", "exception_message", "string"], ["exceptionStacktrace", "exception_stacktrace", "string"], ["attributes", "attributes", { record: () => AttributeValueShape }], ["omitted", "omitted", () => LogHitOmissionShape], ["traceId", "trace_id", "string"], ["spanId", "span_id", "string"], ["service", "service", "string"]] };
 export const LogHitJson = {
   toJson: (value: Model.LogHit): Json.LogHit => convert(value, LogHitShape, true) as Json.LogHit,
   fromJson: (value: Json.LogHit): Model.LogHit => convert(value, LogHitShape, false) as Model.LogHit,

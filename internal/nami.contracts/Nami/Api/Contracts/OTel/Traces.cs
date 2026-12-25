@@ -12,6 +12,7 @@ public sealed class Span
 {
     public const ulong StartTimeUnixNanoMinimum = 0;
     public const ulong EndTimeUnixNanoMinimum = 0;
+    public const ulong SelfTimeNsMinimum = 0;
     public const long DroppedAttributesCountMinimum = 0;
     public const long DroppedAttributesCountMaximum = 9007199254740991;
     public const long DroppedEventsCountMinimum = 0;
@@ -43,6 +44,10 @@ public sealed class Span
     [JsonConverter(typeof(global::Nami.Api.Contracts.UInt64StringConverter))]
     [JsonPropertyName("end_time_unix_nano")]
     public required ulong EndTimeUnixNano { get; init; }
+    [JsonConverter(typeof(global::Nami.Api.Contracts.UInt64StringConverter))]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("self_time_ns")]
+    public ulong? SelfTimeNs { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("attributes")]
     public IReadOnlyDictionary<string, Nami.Api.Contracts.Common.AttributeValue?>? Attributes { get; init; }

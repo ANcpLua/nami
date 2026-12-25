@@ -215,6 +215,7 @@ export interface Span {
   "kind": SpanKind;
   "startTimeUnixNano": string;
   "endTimeUnixNano": string;
+  "selfTimeNs"?: string;
   "attributes"?: Record<string, AttributeValue>;
   "droppedAttributesCount"?: number;
   "events"?: SpanEvent[];
@@ -491,9 +492,15 @@ export interface ProjectedLogHit {
   "exceptionType"?: string;
   "exceptionMessage"?: string;
   "exceptionStacktrace"?: string;
+  "attributes"?: Record<string, AttributeValue>;
+  "omitted"?: LogHitOmission;
   "traceId"?: string;
   "spanId"?: string;
   "service"?: string;
+}
+
+export interface LogHitOmission {
+  "attributes"?: number;
 }
 
 export interface LogHit {
@@ -503,6 +510,8 @@ export interface LogHit {
   "exceptionType"?: string;
   "exceptionMessage"?: string;
   "exceptionStacktrace"?: string;
+  "attributes"?: Record<string, AttributeValue>;
+  "omitted"?: LogHitOmission;
   "traceId"?: string;
   "spanId"?: string;
   "service": string;

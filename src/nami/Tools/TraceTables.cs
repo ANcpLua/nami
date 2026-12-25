@@ -29,6 +29,7 @@ internal sealed class TraceTables
     internal static (TraceTables Tables, JsonArray Rows) Of(IReadOnlyList<SpanStorageRow> spans)
     {
         var tables = new TraceTables();
+        var selfTimes = ComputeSelfTimes(spans);
         var resources = new Dictionary<(string?, string?, string?, string?, uint?), (string Id, List<JsonObject> Rows)>();
         var scopes = new Dictionary<(string?, string?, string?, string?, uint?), string?>();
         var rows = new JsonArray();
@@ -53,7 +54,8 @@ internal sealed class TraceTables
                 scopes.Add(library, scope);
             }
 
-            var row = ToolValues.Json(ToolValues.SpanModel(span, resource.Id, scope));
+            ulong? selfTimeNs = selfTimes.TryGetValue(span.SpanId, out var computed) ? computed : null;
+            var row = ToolValues.Json(ToolValues.SpanModel(span, resource.Id, scope, selfTimeNs));
             resource.Rows.Add(row);
             rows.Add((JsonNode)row);
         }
@@ -61,6 +63,90 @@ internal sealed class TraceTables
         foreach (var (id, sent) in resources.Values) TakeShared(tables._entries[id], sent);
         foreach (var entry in tables._entries.Values) ToolAnswerRedactor.Project(entry, []);
         return (tables, rows);
+    }
+
+    /// <summary>
+    ///     For every span that has at least one direct child stored in <paramref name="spans" />, computes the wall time
+    ///     within the span not covered by any direct child (overlapping child intervals merged and clipped to the parent's
+    ///     bounds). Leaf spans have no entry and omit <c>self_time_ns</c>.
+    /// </summary>
+    internal static Dictionary<string, ulong> ComputeSelfTimes(IReadOnlyList<SpanStorageRow> spans)
+    {
+        var childrenByParent = new Dictionary<string, List<(ulong Start, ulong End)>>(StringComparer.Ordinal);
+        foreach (var span in spans)
+        {
+            if (span.ParentSpanId is not { Length: > 0 } parentId ||
+                string.Equals(parentId, span.SpanId, StringComparison.Ordinal))
+                continue;
+            if (!childrenByParent.TryGetValue(parentId, out var list))
+            {
+                list = [];
+                childrenByParent.Add(parentId, list);
+            }
+
+            list.Add((span.StartTimeUnixNano, span.EndTimeUnixNano));
+        }
+
+        var selfTimes = new Dictionary<string, ulong>(childrenByParent.Count, StringComparer.Ordinal);
+        if (childrenByParent.Count == 0) return selfTimes;
+
+        var clipped = new List<(ulong Start, ulong End)>();
+        foreach (var span in spans)
+        {
+            if (!childrenByParent.TryGetValue(span.SpanId, out var children)) continue;
+            var start = span.StartTimeUnixNano;
+            var end = span.EndTimeUnixNano;
+            if (end <= start)
+            {
+                selfTimes[span.SpanId] = 0;
+                continue;
+            }
+
+            var duration = end - start;
+            clipped.Clear();
+            foreach (var (childStart, childEnd) in children)
+            {
+                if (childEnd <= childStart) continue;
+                var lo = Math.Max(start, childStart);
+                var hi = Math.Min(end, childEnd);
+                if (hi > lo) clipped.Add((lo, hi));
+            }
+
+            if (clipped.Count == 0)
+            {
+                selfTimes[span.SpanId] = duration;
+                continue;
+            }
+
+            clipped.Sort(static (a, b) =>
+            {
+                var byStart = a.Start.CompareTo(b.Start);
+                return byStart != 0 ? byStart : a.End.CompareTo(b.End);
+            });
+
+            ulong covered = 0;
+            var curStart = clipped[0].Start;
+            var curEnd = clipped[0].End;
+            for (var i = 1; i < clipped.Count; i++)
+            {
+                var (lo, hi) = clipped[i];
+                if (lo <= curEnd)
+                {
+                    if (hi > curEnd) curEnd = hi;
+                }
+                else
+                {
+                    covered += curEnd - curStart;
+                    curStart = lo;
+                    curEnd = hi;
+                }
+            }
+
+            covered += curEnd - curStart;
+            selfTimes[span.SpanId] = duration > covered ? duration - covered : 0;
+        }
+
+        return selfTimes;
     }
 
     // A sender such as Claude Code repeats who it is on every span. One span shares nothing: its attributes stay on it.
