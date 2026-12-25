@@ -45,4 +45,10 @@ internal static class HostedLimits
 
     /// <summary>Sending alone keeps a project for this many days after somebody last asked: a forgotten program sends for ever.</summary>
     internal const int SendingDays = 90;
+
+    /// <summary>Downtime shorter than an exporter's retry window (60 seconds) is not recorded as a missing-telemetry gap.</summary>
+    internal const ulong DowntimeGraceUnixNano = 60UL * 1_000_000_000;
+
+    /// <summary>Reason recorded in <c>refused_times</c> for a global hosted downtime gap (with empty <c>project_id</c>).</summary>
+    internal const string NotRunningReason = "nami was not running";
 }

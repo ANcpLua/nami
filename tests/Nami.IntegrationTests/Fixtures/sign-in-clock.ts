@@ -4,6 +4,7 @@
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { platformOf, type Platform } from "../../../src/nami.mcp/src/platform.js";
+import { Intake, refusal } from "../../../src/nami.mcp/src/hosted/intake.js";
 import { allowsRedirect, Clients } from "../../../src/nami.mcp/src/sign-in/clients.js";
 import { caller, Tries } from "../../../src/nami.mcp/src/sign-in/key-check.js";
 import { SignIns, type ReadKey, type Tokens } from "../../../src/nami.mcp/src/sign-in/store.js";
@@ -16,10 +17,15 @@ const open = () => new SignIns(join(process.argv[2]!, "clock.sign-in"), "https:/
 const signIns = open();
 const verifier = "v".repeat(43), challenge = createHash("sha256").update(verifier).digest("base64url");
 const code = () => signIns.start({ key, client: "client", redirectUri: "http://localhost/callback", challenge });
-const exchange = (given: string) => signIns.exchange(given, "client", null, verifier);
+const exchange = (given: string) => signIns.exchange(given, "client", "http://localhost/callback", verifier);
 const signIn = (): Tokens => exchange(code())!;
 const works = (tokens: Tokens) => signIns.access(tokens.access_token) !== undefined;
 const seen: Record<string, unknown> = {};
+
+// RFC 6749 §4.1.3: omitting redirect_uri must fail unconditionally and consume the code.
+const omittedRedirect = code();
+seen.missingRedirectUriRejected = signIns.exchange(omittedRedirect, "client", null, verifier) === undefined;
+seen.missingRedirectUriConsumedCode = exchange(omittedRedirect) === undefined;
 
 const late = code(), inTime = code();
 now += 5 * MINUTE - 1;
@@ -136,4 +142,57 @@ seen.documentAfterwards = await found();
 // Somebody who has read the store knows its secret and can seal what they like, but not name an address of theirs.
 const forged = await clients.find(`nami_client_${signIns.seal("client", JSON.stringify(["Claude", ["https://evil.example/cb", "http://localhost/callback"]]))}`);
 seen.forgedClientMaySendTo = ["https://evil.example/cb", "http://localhost/callback"].filter(uri => allowsRedirect(forged, uri));
+
+// Protobuf refusal varint encoding for messages >= 16,384 bytes (3-byte varint).
+const longMsg = "x".repeat(20_000);
+const protoBytes = new Uint8Array(await refusal("application/x-protobuf", 403, longMsg).arrayBuffer());
+// Field 2 wire type 2 => tag 0x12 (18), varint(20000) => [0xa0, 0x9c, 0x01], then 20000 'x' bytes.
+seen.longProtoRefusalValid = protoBytes.byteLength === 4 + 20_000 && protoBytes[0] === 18
+  && protoBytes[1] === ((20_000 & 0x7f) | 0x80) && protoBytes[2] === (((20_000 >>> 7) & 0x7f) | 0x80)
+  && protoBytes[3] === (20_000 >>> 14) && Buffer.from(protoBytes.subarray(4)).toString("utf8") === longMsg;
+
+// Intake eviction byte accounting: evicting stale slow readers must release held bytes synchronously so held never exceeds 32 MiB.
+let perfNow = 0;
+const origPerfNow = performance.now.bind(performance);
+performance.now = () => perfNow;
+const origFetch = globalThis.fetch;
+try {
+  globalThis.fetch = (async () => new Response("{}", { status: 200, headers: { "content-type": "application/json" } })) as unknown as typeof fetch;
+  const fakeProjects = { limits: { requestBytes: 4 * 1024 * 1024 }, find: async (k: string) => ({ projectId: k, role: "ingest", refusal: null, retryAfter: null }) };
+  const intake = new Intake(fakeProjects as never, "http://127.0.0.1:1", () => false);
+  const controllers: ReadableStreamDefaultController<Uint8Array>[] = [];
+  const slowPromises: Promise<Response | undefined>[] = [];
+  // Fill all 32 MiB across 8 distinct senders (4 MiB each, 1 chunk written and stream left open).
+  for (let i = 0; i < 8; i++) {
+    const stream = new ReadableStream<Uint8Array>({ start(c) { controllers.push(c); c.enqueue(new Uint8Array(4 * 1024 * 1024)); } });
+    slowPromises.push(intake.answer(new Request("http://nami.example/v1/logs", { method: "POST", headers: { "x-otlp-api-key": `p_${i}` }, body: stream }), new URL("http://nami.example/v1/logs")));
+  }
+  // Wait for all 8 readers to ingest their 4 MiB chunk.
+  for (let t = 0; t < 20; t++) await Promise.resolve();
+  // Advance past PATIENCE_MS (2000 ms) so the 8 slow readers become evictable, then send a 9th 4 MiB request.
+  perfNow = 3_000;
+  let maxHeld = 0;
+  const heldRef = intake as unknown as { held: number };
+  const ninthStream = new ReadableStream<Uint8Array>({
+    start(c) {
+      c.enqueue(new Uint8Array(4 * 1024 * 1024));
+      c.close();
+    },
+  });
+  const ninthPromise = intake.answer(new Request("http://nami.example/v1/logs", { method: "POST", headers: { "x-otlp-api-key": "p_fast" }, body: ninthStream }), new URL("http://nami.example/v1/logs"));
+  // Poll held across microtasks during eviction and completion.
+  for (let t = 0; t < 20; t++) { maxHeld = Math.max(maxHeld, heldRef.held); await Promise.resolve(); }
+  const ninth = await ninthPromise;
+  maxHeld = Math.max(maxHeld, heldRef.held);
+  // Close remaining slow streams cleanly.
+  for (const c of controllers) { try { c.close(); } catch { /* already cancelled */ } }
+  const slowAnswers = await Promise.all(slowPromises);
+  seen.intakeEvictionFastStatus = ninth?.status ?? 0;
+  seen.intakeEvictionEvictedCount = slowAnswers.filter(r => r?.status === 408).length;
+  seen.intakeMaxHeldWithinLimit = maxHeld <= 32 * 1024 * 1024;
+  seen.intakeHeldAfterCleanup = heldRef.held;
+} finally {
+  performance.now = origPerfNow;
+  globalThis.fetch = origFetch;
+}
 console.log(JSON.stringify(seen));

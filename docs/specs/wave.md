@@ -33,7 +33,23 @@ the one mistake it names by itself, once to each reader.
 
 `nami: 6 new error logs recorded from shop-orders. Look: logs_search, service "shop-orders", min_severity ERROR.`
 
+`nami: at least 6 new errors recorded from shop-orders, the latest 2 seconds ago; nami missed telemetry in this window. Look: errors_recent, service "shop-orders".`
+
+`nami: nami missed telemetry in this window for shop-orders, so errors may be missing. Look: errors_recent, service "shop-orders".`
+
+`nami: errors_recent for shop-orders was truncated, so more errors may be recorded. Look: errors_recent, service "shop-orders".`
+
+`nami: telemetry in this window for shop-orders is incomplete, so errors may be missing. Look: errors_recent, service "shop-orders".`
+
 `nami: no telemetry from a service named shop-ordrs, so its errors cannot be seen. Look: sources_status.`
+
+- **Caveats and truncation (since 2026-12-25).** When `errors_recent` is still truncated after five pages, the mod prefixes `at least `
+  when new errors were counted, or adds `errors_recent was truncated, so more errors may exist` (or emits a standalone truncation line
+  when no new errors or error logs were counted). When `freshness.not_recorded` carries gaps, it notes that nami missed telemetry in this
+  window; when `freshness.complete` is `false` without `not_recorded` gaps, it notes that telemetry in this window is incomplete — except
+  when there is no lagging signal and only a single `unobserved_signals` entry (a service exporting only traces or only logs stays quiet).
+  When error logs appear alongside truncation, `not_recorded`, or an incomplete window, `Look:` switches from `logs_search` to
+  `errors_recent, service "<name>"`.
 
 - **When.** After each command of Claude that ran in Bash or PowerShell, also one that failed, and beside the report of a subagent;
   with each message that reaches Claude: a person's, a notification, another session's; and once more before Claude ends a turn in
@@ -42,7 +58,8 @@ the one mistake it names by itself, once to each reader.
 - **The look at the end of a turn** is for servers. OpenTelemetry's SDKs send every five seconds unless told otherwise, so what a
   command set off can arrive after the command has ended, and without this look Claude had said by then that all was well. It comes
   six seconds after the last command that may have changed something, so a healthy turn ends that much later at most; writing the
-  answer takes a part of it. After a line it looks at once. Commands that only read, such as `ls` or `git status`, call for no look:
+  answer takes a part of it. When the main conversation's command already got a line, the end of the turn does not ask again; after a
+  subagent's command gets a line, it still looks at once for the main conversation. Commands that only read, such as `ls` or `git status`, call for no look:
   Claude Code says so of every result. With a line from here Claude goes on, and the next end of that turn does not look again.
 - **What counts.** The errors `errors_recent` counts, and beside them the log records at ERROR or FATAL that carry no exception,
   which stand in none of its groups. The line gives totals and no kinds: when the second signal of an error arrives, a span after
@@ -59,23 +76,28 @@ the one mistake it names by itself, once to each reader.
   it, and `/clear` or another service starts anew. A message that another hook stopped and a wait that the person interrupted were
   not read and do not count as told. A command that another mod runs has no reader.
 - **Facts, no orders.** The line holds numbers nami counted, a time the mod computed and the service's name from the person's or the
-  project's own settings. Every other word in telemetry may come from a stranger, and a line in Claude's context has weight.
+  project's own settings. The service's name accepts only 1 to 256 letters, digits, or `._:/@-` characters without spaces or control
+  characters (`/^[\p{L}\p{N}._:/@-]{1,256}$/u`), so a cloned project's `.claude/settings.json` cannot put prose into the line; a
+  rejected name throws an error that Claude Code skips and records in `claude --debug`. Every other word in telemetry may come from a stranger, and a line
+  in Claude's context has weight.
 - **A service nami has never heard of** is said once to each reader, with the first event that finds it so, and the person sees
   `nami has no telemetry from` and the name under the prompt. The name may be mistyped, or the program may not have sent anything
   yet. nami's refusal names the services it does know when there are at most 20; the line leaves them out, because programs chose
   those names. Once the program has sent something, its errors are told as usual.
-- **Silence is not "all is well".** The mod is also silent when nami does not answer within two seconds, answers with another error,
-  or is not connected. Nothing then counts as told, and a later event asks again, from the same moment. After a wait in vain nobody
-  asks for 30 seconds, so a nami that hangs costs two seconds and not two for each command and message. The person sees `no answer
-  from nami: errors can go unseen` under the prompt until nami answers.
+- **Silence is not "all is well".** The mod is also silent when nami does not answer within two seconds, returns a malformed answer
+  (invalid JSON or missing `groups`), answers with another error, or is not connected. Nothing then counts as told, and a later event
+  asks again, from the same moment. After a wait in vain or a malformed answer nobody asks for 30 seconds, so a nami that hangs or
+  misbehaves costs two seconds and not two for each command and message. The person sees `no answer from nami: errors can go unseen`
+  under the prompt until nami answers.
 - **Never a stop.** The mod adds a line and does nothing else: it approves, changes and refuses no command and no message. If it
   fails, Claude Code goes on without it and names the reason in its debug log (`claude --debug`). Whoever presses Esc while Claude
   waits for nami ends the wait, and Claude Code then records no result for the command, although it ran.
 
 ## What is sent
 
-The mod asks `errors_recent` for one service since one moment, over the connection the session already has to nami, now and then twice
-in a row. A whole request, as nami got it on 2026-12-22 from Claude Code 2.1.356:
+The mod asks `errors_recent` for one service since one moment, over the connection the session already has to nami. Since 2026-12-25
+it follows `next_cursor` through the `cursor` argument for up to five pages per query within the two-second wait (so up to ten calls
+in a row when a reader's window is older than two hours and both `since` and `from` are queried). A whole request, as nami got it on 2026-12-22 from Claude Code 2.1.356:
 
 ```json
 {"method":"tools/call","params":{"name":"errors_recent","arguments":{"service":"shop-orders","since":"2026-12-22T09:24:01.087Z"},"_meta":{"claudecode/toolUseId":"toolu_plugin_88df5012670a446f9ea4428e02188c76","progressToken":3}},"jsonrpc":"2.0","id":3}
@@ -164,14 +186,17 @@ the wave.
   ([directory-submission.md](../directory-submission.md)).
 - **`claude -p` with a nami that hangs** ends up to 60 seconds late, because Claude Code waits for the open call and a mod cannot break it
   off. `"timeout": 5000` on nami in the MCP configuration makes that five seconds. An interactive session leaves at once.
-- **"I do not know" is said for an unknown service only.** Silence still means no error, no answer in time, a nami that is not
-  connected or a program that stopped sending: nami goes on knowing a service after its retention has deleted what the service sent.
+- **What silence still covers.** While an unknown service, truncation, `not_recorded` gaps, and lagging or multi-signal incomplete
+  windows are now told, silence still means no error, no answer in time, a malformed answer, a nami that is not connected, or a
+  program that stopped sending: nami goes on knowing a service after its retention has deleted what the service sent.
 - **Two programs that send one `service.name`** to the same project of nami hear each other's errors.
 - **The program's clock.** `errors_recent` counts by the time the program wrote. Errors of a clock that runs ahead are told late,
   once nami's clock has got there, and nami refuses those more than five minutes ahead. Errors of a clock that runs behind are missed
   in a session that began with a command.
 - **Late telemetry** is told with the next command or message, not when it arrives. In a session that goes on from an hour ago, what
   arrives more than an hour late is not told.
-- **Very many kinds of error.** The mod reads the first page of the answer, which nami ends at 32 KiB, and counts no further.
+- **Very many kinds of error.** Since 2026-12-25 the mod follows `next_cursor` for up to five pages of `errors_recent` within the
+  two-second wait; if the answer is still truncated after page five (or has no `next_cursor`), it prefixes `at least ` when new errors
+  were counted or notes `errors_recent was truncated` instead of silently dropping later pages.
 - **claude.ai** has no mods. There the line would have to travel with an answer of nami.
 - **"Nothing arrived"** is not said: with an exporter that sends every five seconds it was wrong too often.

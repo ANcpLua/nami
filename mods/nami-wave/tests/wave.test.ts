@@ -26,14 +26,16 @@ interface Setup {
 function nami(on: On, { env = {}, servers = ["nami"], drops, ran, takes = 2000 }: Setup = {}) {
   const clock = mock.clock(on, { now: NOW });
   const asked: Asked[] = [], kept: { value: string; lasts: unknown }[] = [];
-  const state = { answer: "result" as "result" | "text alone" | "away" | "unknown service" | "refused" | "none, ever" | "no list, ever",
-    refusal: STRANGER, gate: undefined as Promise<void> | undefined, errors: [] as Recorded[], logs: [] as number[], shown: undefined as string | undefined };
+  const state = { answer: "result" as "result" | "text alone" | "bad json" | "away" | "unknown service" | "refused" | "none, ever" | "no list, ever" | "list fails" | "late fail",
+    refusal: STRANGER, gate: undefined as Promise<void> | undefined, errors: [] as Recorded[], logs: [] as number[], shown: undefined as string | undefined,
+    pageSize: 0, freshness: undefined as Record<string, unknown> | undefined, rawGroups: undefined as unknown[] | undefined, rawText: "<html>not json</html>" };
   const iso = (at: number) => new Date(at).toISOString();
   on("env.get", (_, { name }) => ({ value: env[name] }));
   on("ui.status", (_, { text }) => { state.shown = text; return { value: undefined }; });
   on("classic.Stop", () => ({ additionalContext: ["from a hook"] }));
   on("tool.list", async () => {
     if (state.answer === "no list, ever") await clock.sleep(HOUR);
+    if (state.answer === "list fails") return { deny: "tool list unavailable" };
     return { value: ["Bash", ...servers.flatMap(server => [`mcp__${server}__errors_recent`, `mcp__${server}__sources_status`]), "mcp__sentry__errors_recent"]
       .map(name => ({ name, description: "", mcp: name !== "Bash" })) };
   });
@@ -45,15 +47,28 @@ function nami(on: On, { env = {}, servers = ["nami"], drops, ran, takes = 2000 }
   on("mcp.call", async (_, { server, tool, args }) => {
     asked.push({ server, tool, args });
     if (state.answer === "none, ever") await clock.sleep(HOUR);
+    if (state.answer === "late fail") { await clock.sleep(3_000); return { deny: "late failure" }; }
     if (state.answer === "away") return { deny: "connection refused" };
+    if (state.answer === "bad json") return { value: { isError: false, content: [{ type: "text", text: state.rawText }] } };
     if (state.answer === "refused") return { value: { isError: true, content: [{ type: "text", text: state.refusal }] } };
     // As nami refuses it and Claude Code hands it over: one text, with the names nami does know, which strangers gave.
     if (state.answer === "unknown service") return await state.gate, { value: { isError: true, content: [{ type: "text",
       text: `service ${SHOP} has sent no telemetry to this project.\n${JSON.stringify({ code: "not_found", message: STRANGER, retryable: false, field: "service", allowed: [STRANGER], hint: STRANGER })}` }] } };
     const since = Date.parse(String(args.since)), groups = new Map<string, number[]>();
     for (const { operation, at } of state.errors) if (at >= since) groups.set(operation, [...groups.get(operation) ?? [], at]);
-    const result = { error_logs_without_exception: state.logs.filter(at => at >= since).length, groups: [...groups].map(([operation, times]) =>
-      ({ error_type: STRANGER, operation, count: times.length, first_seen: iso(Math.min(...times)), last_seen: iso(Math.max(...times)) })) };
+    const allGroups: unknown[] = state.rawGroups ?? [...groups].map(([operation, times]) =>
+      ({ error_type: STRANGER, operation, count: times.length, first_seen: iso(Math.min(...times)), last_seen: iso(Math.max(...times)) }));
+    const offset = typeof args.cursor === "string" ? Number(args.cursor) || 0 : 0;
+    const paged = state.pageSize > 0;
+    const pageGroups = paged ? allGroups.slice(offset, offset + state.pageSize) : allGroups;
+    const hasMore = paged && offset + state.pageSize < allGroups.length;
+    const freshness = { complete: true, truncated: hasMore, ...(state.freshness ?? {}) };
+    const result: Record<string, unknown> = {
+      error_logs_without_exception: state.logs.filter(at => at >= since).length,
+      groups: pageGroups,
+      freshness,
+      ...(hasMore ? { next_cursor: String(offset + state.pageSize) } : {}),
+    };
     const content = [{ type: "text", text: STRANGER }, { type: "text", text: JSON.stringify(result) }];
     // Counted when it was asked, and answered when it gets round to it.
     await state.gate;
@@ -252,13 +267,16 @@ describe("what Claude is told", () => {
   });
 
   test("what other plugins and hooks tell Claude stays", { options }, async ($, on) => {
-    const { fail } = nami(on, { ran: () => ({ result: "OK", context: ["from a hook"] }) });
+    const { clock, fail } = nami(on, { ran: () => ({ result: "OK", context: ["from a hook"] }) });
     fail("POST /checkout", 3);
     expect(await command($)).toEqual(["from a hook", ...line("3 errors")]);
     const withContext = { ...MESSAGE, context: ["from a plugin"] };
     expect((await $.prompt.submit(withContext)).context).toEqual(["from a plugin"]);
     fail("POST /checkout", 1);
     expect((await $.prompt.submit(withContext)).context).toEqual(["from a plugin", ...line("1 error", JUST_NOW)]);
+    // A quiet command schedules an end-of-turn look; late errors stand beside other Stop hook context.
+    expect(await command($)).toEqual(["from a hook"]);
+    await clock.advance(6000);
     fail("POST /checkout", 1);
     expect((await $.classic.Stop({ stop_hook_active: false })).additionalContext).toEqual(["from a hook", ...line("1 error", JUST_NOW)]);
   });
@@ -384,8 +402,8 @@ describe("the end of a turn", () => {
     await ending;
     expect(told).toEqual(line("6 errors"));
     // Claude goes on with it, and the end after that does not look, so it cannot go round. What came since is for the next turn's end.
-    fail("POST /checkout", 1);
-    expect(await command($)).toEqual(line("1 error"));
+    expect(await command($)).toBeUndefined();
+    await clock.advance(6000);
     fail("POST /checkout", 1);
     const before = asked.length;
     expect(await end($, true)).toEqual([]);
@@ -536,5 +554,250 @@ describe("whom the mod asks, and what", () => {
     fail("POST /checkout", 3);
     state.answer = "text alone";
     expect(await command($)).toEqual(line("3 errors"));
+  });
+});
+
+describe("truncation, incomplete telemetry, safety and races", () => {
+  test("pages through next_cursor up to the page bound and surfaces remaining truncation", { options }, async ($, on) => {
+    const { asked, fail, state } = nami(on);
+    state.pageSize = 2;
+    for (let i = 0; i < 4; i++) fail(`op-${i}`, 2);
+    // 4 groups across 2 pages: exact sum (8), no truncation caveat.
+    expect(await command($)).toEqual(line("8 errors"));
+    expect(asked).toHaveLength(2);
+    expect(asked[1]?.args.cursor).toBe("2");
+
+    // 12 groups across 6 pages exceeds the 5-page bound: reads 5 pages (10 groups, 20 errors; 12 new) and marks "at least".
+    for (let i = 4; i < 12; i++) fail(`op-${i}`, 2);
+    const before = asked.length;
+    expect(await command($)).toEqual([`nami: at least 12 new errors recorded from ${SHOP}, the latest 2 seconds ago. Look: errors_recent, service "${SHOP}".`]);
+    expect(asked.length - before).toBe(5);
+  });
+
+  test("truncated answer without next_cursor surfaces truncation even with zero new errors", { options }, async ($, on) => {
+    const { state } = nami(on);
+    state.freshness = { complete: true, truncated: true };
+    expect(await command($)).toEqual([`nami: errors_recent for ${SHOP} was truncated, so more errors may be recorded. Look: errors_recent, service "${SHOP}".`]);
+    // Said once while truncated with nothing else new.
+    expect(await command($)).toBeUndefined();
+  });
+
+  test("not_recorded and incomplete freshness are surfaced instead of silent all-clear", { options }, async ($, on) => {
+    const { fail, state } = nami(on);
+    // Single unobserved signal (e.g., a traces-only service without logs) is normal and stays silent.
+    state.freshness = { complete: false, truncated: false, unobserved_signals: ["logs"] };
+    expect(await command($)).toBeUndefined();
+
+    // Missing telemetry (not_recorded) surfaces once per gap, even with zero errors.
+    state.freshness = { complete: false, truncated: false, not_recorded: [{ since: new Date(NOW - 60_000).toISOString(), until: new Date(NOW).toISOString(), reason: "nami was not running" }] };
+    expect(await command($)).toEqual([`nami: nami missed telemetry in this window for ${SHOP}, so errors may be missing. Look: errors_recent, service "${SHOP}".`]);
+    expect(await command($)).toBeUndefined();
+
+    // New errors during a window with not_recorded carry the caveat.
+    fail("POST /checkout", 2);
+    expect(await command($)).toEqual([`nami: 2 new errors recorded from ${SHOP}, the latest 2 seconds ago; nami missed telemetry in this window. Look: errors_recent, service "${SHOP}".`]);
+
+    // A later gap surfaces again even without new errors.
+    state.freshness = {
+      complete: false, truncated: false, not_recorded: [
+        { since: new Date(NOW - 60_000).toISOString(), until: new Date(NOW).toISOString(), reason: "nami was not running" },
+        { since: new Date(NOW + 10_000).toISOString(), until: null, reason: "limit reached" },
+      ],
+    };
+    expect(await command($)).toEqual([`nami: nami missed telemetry in this window for ${SHOP}, so errors may be missing. Look: errors_recent, service "${SHOP}".`]);
+
+    // Lagging signals (incomplete without not_recorded) surface once until complete again.
+    state.freshness = { complete: false, truncated: false, lagging_signals: ["traces"] };
+    expect(await command($)).toEqual([`nami: telemetry in this window for ${SHOP} is incomplete, so errors may be missing. Look: errors_recent, service "${SHOP}".`]);
+    expect(await command($)).toBeUndefined();
+  });
+
+  test("service name rejects spaces and prose in env or options while allowing valid identifiers", { options: { service: "org/shop.orders:v1@prod_2-a" } }, async ($, on) => {
+    const { asked, env, fail } = nami(on);
+    fail("POST /checkout", 2);
+    expect(await command($)).toEqual(line("2 errors", "2 seconds ago", "org/shop.orders:v1@prod_2-a"));
+    // Untrusted repo NAMI_SERVICE with spaces / natural language prose is rejected and never injected.
+    env.NAMI_SERVICE = STRANGER;
+    fail("POST /checkout", 1);
+    const before = asked.length;
+    expect(await command($)).toBeUndefined();
+    expect(await message($)).toBeUndefined();
+    expect(asked).toHaveLength(before);
+  });
+
+  test("forget does not subtract counts across a service switch", { options }, async ($, on) => {
+    let stop = (_: boolean) => {};
+    const it = nami(on, { drops: () => new Promise<boolean>(resolve => { stop = resolve; }) });
+    it.fail("POST /checkout", 3);
+    const waiting = $.prompt.submit(MESSAGE);
+    while (it.kept.length < 2) await it.clock.settle();
+    it.env.NAMI_SERVICE = "billing";
+    expect(await command($)).toEqual(line("3 errors", "2 seconds ago", "billing"));
+    stop(true);
+    expect((await waiting).drop).toBe("not now");
+    // billing's 3 errors remain recorded and are not re-told.
+    expect(await command($)).toBeUndefined();
+  });
+
+  test("forget does not subtract counts across a window shift", { options }, async ($, on) => {
+    let stop = (_: boolean) => {};
+    const it = nami(on, { drops: () => new Promise<boolean>(resolve => { stop = resolve; }) });
+    it.fail("POST /checkout", 5, NOW - 10 * HOUR);
+    const waiting = $.prompt.submit(MESSAGE);
+    while (it.kept.length < 2) await it.clock.settle();
+    it.fail("POST /checkout", 2);
+    expect(await command($)).toEqual(line("2 errors"));
+    stop(true);
+    expect((await waiting).drop).toBe("not now");
+    // The 2 errors command told must not be subtracted and re-told.
+    expect(await command($)).toBeUndefined();
+  });
+
+  test("forget does not subtract counts across a nami restart", { options }, async ($, on) => {
+    let stop = (_: boolean) => {};
+    const it = nami(on, { drops: () => new Promise<boolean>(resolve => { stop = resolve; }) });
+    it.fail("POST /checkout", 4);
+    const waiting = $.prompt.submit(MESSAGE);
+    while (it.kept.length < 2) await it.clock.settle();
+    it.state.errors = [];
+    await it.clock.advance(2 * MINUTE);
+    it.fail("POST /checkout", 2);
+    expect(await command($)).toEqual(line("2 errors"));
+    stop(true);
+    expect((await waiting).drop).toBe("not now");
+    // Post-restart errors already told by command must not be re-told.
+    expect(await command($)).toBeUndefined();
+  });
+
+  test("error_logs_without_exception resets properly across a nami restart", { options }, async ($, on) => {
+    const { clock, fail, log, state } = nami(on);
+    // Restart with both errors and error logs: fewer new logs than before restart are all told.
+    fail("POST /checkout", 4);
+    log(4);
+    expect(await command($)).toEqual(line("4 errors and 4 error logs"));
+    state.errors = [];
+    state.logs = [];
+    await clock.advance(2 * MINUTE);
+    fail("POST /checkout", 2);
+    log(2);
+    expect(await command($)).toEqual(line("2 errors and 2 error logs"));
+    expect(await command($)).toBeUndefined();
+
+    // Restart with error logs only (counted.logs < told.logs): new logs are not dropped.
+    state.errors = [];
+    state.logs = [];
+    log(1);
+    expect(await command($)).toEqual(LOGS("1 error log"));
+    expect(await command($)).toBeUndefined();
+  });
+
+  test("non-JSON text when isError is false pauses and updates status without throwing", { options }, async ($, on) => {
+    const { asked, clock, fail, state } = nami(on);
+    fail("POST /checkout", 2);
+    state.answer = "bad json";
+    expect(await command($)).toBeUndefined();
+    expect(state.shown).toBe("no answer from nami: errors can go unseen");
+    // Paused for 30s: next command does not ask while paused.
+    state.answer = "result";
+    const before = asked.length;
+    expect(await command($)).toBeUndefined();
+    expect(asked).toHaveLength(before);
+    await clock.advance(30_000);
+    expect(await command($)).toEqual(line("2 errors", "36 seconds ago"));
+    expect(state.shown).toBeUndefined();
+  });
+
+  test("NaN, Infinity, negative count, and invalid timestamps never poison state", { options }, async ($, on) => {
+    const { kept, state } = nami(on);
+    state.rawGroups = [
+      { count: Number.NaN, first_seen: "bad", last_seen: "bad" },
+      { count: Number.POSITIVE_INFINITY, first_seen: "bad", last_seen: "bad" },
+      { count: -5, first_seen: new Date(NOW).toISOString(), last_seen: new Date(NOW).toISOString() },
+      { count: 3, first_seen: "not-a-date", last_seen: "not-a-date" },
+    ];
+    expect(await command($)).toEqual([`nami: 3 new errors recorded from ${SHOP}. Look: errors_recent, service "${SHOP}".`]);
+    expect(await command($)).toBeUndefined();
+    for (const { value } of kept) {
+      expect(value).not.toContain("null");
+      expect(value).not.toContain("NaN");
+    }
+  });
+
+  test("tool.list failure and late rejection after timeout do not throw unhandled rejections", { options }, async ($, on) => {
+    const { clock, fail, state } = nami(on);
+    fail("POST /checkout", 2);
+    state.answer = "list fails";
+    expect(await command($)).toBeUndefined();
+    expect(state.shown).toBe("no answer from nami: errors can go unseen");
+
+    // Late failure after PATIENCE_MS timeout settles cleanly without unhandled rejection.
+    state.answer = "late fail";
+    const waiting = command($);
+    for (let i = 0; i < 20; i++) await clock.settle();
+    await clock.advance(2_000);
+    expect(await waiting).toBeUndefined();
+    await clock.advance(2_000);
+    await clock.settle();
+  });
+
+  test("classic.Stop skips redundant errors_recent when command already waved, re-checks pause after sleep, and respects newer commands", { options }, async ($, on) => {
+    const { asked, clock, fail, state } = nami(on);
+    // 1) Command already waved -> classic.Stop makes zero redundant errors_recent calls.
+    fail("POST /checkout", 2);
+    expect(await command($)).toEqual(line("2 errors"));
+    const afterWave = asked.length;
+    expect(await end($)).toEqual([]);
+    expect(asked).toHaveLength(afterWave);
+
+    // 2) Pause happens while classic.Stop is sleeping -> Stop re-checks pausedUntil after waking.
+    expect(await command($)).toBeUndefined();
+    let stopLines: string[] | undefined;
+    const sleepingStop = end($).then(lines => { stopLines = lines; });
+    await clock.advance(1000);
+    // A concurrent message hits a hanging nami and pauses for 30s.
+    state.answer = "none, ever";
+    const hanging = message($);
+    for (let i = 0; i < 20; i++) await clock.settle();
+    await clock.advance(2000);
+    expect(await hanging).toBeUndefined();
+    state.answer = "result";
+    fail("POST /checkout", 1);
+    const beforeWake = asked.length;
+    await clock.advance(4000);
+    await sleepingStop;
+    expect(stopLines).toEqual([]);
+    expect(asked).toHaveLength(beforeWake);
+    await clock.advance(30_000);
+    expect(await command($)).toEqual(line("1 error", "36 seconds ago"));
+
+    // 3) Newer mutating command updates owed during classic.Stop sleep -> old Stop does not clear it.
+    expect(await command($)).toBeUndefined();
+    const firstStop = end($);
+    await clock.advance(3000);
+    expect(await command($)).toBeUndefined();
+    await clock.advance(3000);
+    expect(await firstStop).toEqual([]);
+    // The newer command's settle window is still owed 3s later.
+    fail("POST /checkout", 1);
+    const secondStop = end($);
+    await clock.advance(3000);
+    expect(await secondStop).toEqual(line("1 error", "3 seconds ago"));
+  });
+
+  test("same-ms service switch during in-flight ask does not overwrite the new service state", { options }, async ($, on) => {
+    const it = nami(on, { takes: 0 });
+    let open = () => {};
+    it.fail("POST /checkout", 3);
+    it.state.gate = new Promise(resolve => { open = resolve; });
+    const oldService = command($);
+    while (it.asked.length < 1) await it.clock.settle();
+    // Switch service at the exact same millisecond while oldService's ask() is still in flight.
+    it.state.gate = undefined;
+    it.env.NAMI_SERVICE = "billing";
+    expect(await command($)).toEqual(line("3 errors", JUST_NOW, "billing"));
+    open();
+    // Late answer from old service must be discarded and must not overwrite billing's state.
+    expect(await oldService).toBeUndefined();
+    expect(await command($)).toBeUndefined();
   });
 });

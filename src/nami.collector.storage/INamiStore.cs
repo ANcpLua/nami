@@ -68,6 +68,9 @@ internal interface INamiStore : IAsyncDisposable
     /// <summary>The hourly round of a hosted copy; does nothing on every other one.</summary>
     Task<int> SweepProjectsAsync(CancellationToken ct = default) => Task.FromResult(0);
 
+    /// <summary>Persists the current running time and UTC timestamp for a hosted copy; does nothing on every other one.</summary>
+    Task RecordRunningTimeAsync(CancellationToken ct = default) => Task.CompletedTask;
+
     StorageFileMetrics GetStorageFileMetrics();
     Task<StorageStats> GetStorageStatsAsync(string projectId, CancellationToken ct = default);
 }

@@ -10,6 +10,7 @@ internal sealed partial class RetentionService(
     ILogger<RetentionService> logger) : BackgroundService
 {
     private static readonly TimeSpan s_initialDelay = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan s_heartbeatInterval = TimeSpan.FromMinutes(5);
 
     private readonly RetentionOptions _options = configured.Value;
 
@@ -42,15 +43,59 @@ internal sealed partial class RetentionService(
                 LogCycleFailed(logger, ex);
             }
 
+            if (!await WaitForNextCycleAsync(stoppingToken).ConfigureAwait(false))
+                return;
+        }
+    }
+
+    /// <summary>Waits until the next retention cycle, persisting lightweight running-time heartbeats on hosted copies.</summary>
+    private async Task<bool> WaitForNextCycleAsync(CancellationToken stoppingToken)
+    {
+        if (store.Projects is null || _options.Interval <= s_heartbeatInterval)
+        {
             try
             {
                 await Task.Delay(_options.Interval, timeProvider, stoppingToken).ConfigureAwait(false);
+                return true;
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
-                return;
+                return false;
             }
         }
+
+        var remaining = _options.Interval;
+        while (remaining > TimeSpan.Zero && !stoppingToken.IsCancellationRequested)
+        {
+            var step = remaining > s_heartbeatInterval ? s_heartbeatInterval : remaining;
+            try
+            {
+                await Task.Delay(step, timeProvider, stoppingToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                return false;
+            }
+
+            remaining -= step;
+            if (remaining <= TimeSpan.Zero)
+                break;
+
+            try
+            {
+                await store.RecordRunningTimeAsync(stoppingToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                return false;
+            }
+            catch (Exception ex)
+            {
+                LogCycleFailed(logger, ex);
+            }
+        }
+
+        return !stoppingToken.IsCancellationRequested;
     }
 
     private async Task RunCycleAsync(CancellationToken cancellationToken = default)

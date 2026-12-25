@@ -531,7 +531,7 @@ internal sealed class NamiToolService(INamiStore store)
 
             ToolRunResult PageResult(SnapshotHandle snapshot, ToolRows rows, ToolWindow window, int? matched = null) =>
                 ToolPaginator.Page(name, outputSchema, snapshot.Id, snapshot.Signals, input, rows, fields, maxBytes,
-                    window, matched, store.Projects?.Find(projectId)?.Count.Gaps);
+                    window, matched, store.Projects?.GapsFor(projectId));
 
             ToolRunResult PageWithWindow(SnapshotHandle snapshot, Func<ToolWindow, ToolRows> run)
             {

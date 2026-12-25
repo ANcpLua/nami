@@ -13,6 +13,16 @@ export interface Told {
   readonly last: number;
   /** Whether the reader heard that nami knows no such service. */
   readonly isUnknown: boolean;
+  /** Incremented whenever a nami restart is detected, so a dropped message from an earlier epoch never corrupts a newer one. */
+  readonly epoch?: number;
+  /** Whether this reader was already told that the current window's answer was truncated. */
+  readonly isTruncated?: boolean;
+  /** Numeric fingerprint of the latest `not_recorded` gap already told to this reader (0 when none). */
+  readonly missedGap?: number;
+  /** Number of `not_recorded` gaps already told to this reader (0 when none). */
+  readonly missedCount?: number;
+  /** Whether this reader was already told that telemetry in the current window is incomplete. */
+  readonly isIncomplete?: boolean;
 }
 
 /** By reader: the conversation itself, and each subagent by its id. What one of them read, the others have not. */

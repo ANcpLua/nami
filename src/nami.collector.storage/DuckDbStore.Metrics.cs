@@ -146,22 +146,30 @@ internal sealed partial class DuckDbStore
                 newest[row.SeriesId] = row;
         }
 
+        var seriesBytes = new Dictionary<string, long>(series.Count, StringComparer.Ordinal);
+        foreach (var row in series)
+        {
+            var stored = MetricSeriesRow.StoredBytes(row);
+            if (!seriesBytes.TryGetValue(row.SeriesId, out var existing) || stored > existing)
+                seriesBytes[row.SeriesId] = stored;
+        }
+
         var held = ReadStreams(connection, transaction, observations[0].ProjectId, [.. newest.Keys]);
         var now = Projects!.Now;
         List<MetricObservationRow> values = [];
         List<string> replaced = [];
         long records = 0, bytes = 0;
-        foreach (var row in series)
+        foreach (var (seriesId, rowBytes) in seriesBytes)
         {
-            if (!newest.TryGetValue(row.SeriesId, out var value)) continue;
-            StreamSize? before = held.TryGetValue(row.SeriesId, out var found) ? found : null;
+            if (!newest.TryGetValue(seriesId, out var value)) continue;
+            StreamSize? before = held.TryGetValue(seriesId, out var found) ? found : null;
             var counts = HostedRules.Stream(before, new StreamSize(value.TimeUnixNano,
-                MetricSeriesRow.StoredBytes(row), MetricObservationRow.StoredBytes(value)), now);
+                rowBytes, MetricObservationRow.StoredBytes(value)), now);
             records += counts.Records;
             bytes += counts.Bytes;
             if (!counts.Stores) continue;
             values.Add(value);
-            if (before is not null) replaced.Add(row.SeriesId);
+            if (before is not null) replaced.Add(seriesId);
         }
 
         return new StreamNews(values, replaced, records, bytes);
