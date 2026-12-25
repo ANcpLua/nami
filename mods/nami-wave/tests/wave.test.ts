@@ -740,16 +740,25 @@ describe("truncation, incomplete telemetry, safety and races", () => {
     await clock.settle();
   });
 
-  test("classic.Stop skips redundant errors_recent when command already waved, re-checks pause after sleep, and respects newer commands", { options }, async ($, on) => {
-    const { asked, clock, fail, state } = nami(on);
-    // 1) Command already waved -> classic.Stop makes zero redundant errors_recent calls.
+  test("after a line it looks at once, for Claude mends by editing, which is no event here", { options }, async ($, on) => {
+    const { asked, fail } = nami(on);
     fail("POST /checkout", 2);
     expect(await command($)).toEqual(line("2 errors"));
-    const afterWave = asked.length;
+    // Claude edits a file, the server loads it anew and throws. No clock moves here, so the look does not wait either.
+    fail("POST /checkout", 1);
+    expect(await end($)).toEqual(line("1 error", "0 seconds ago"));
+    expect(await command($)).toBeUndefined();
+    const { length } = asked;
+    fail("POST /checkout", 2);
+    expect(await command($)).toEqual(line("2 errors"));
     expect(await end($)).toEqual([]);
-    expect(asked).toHaveLength(afterWave);
+    expect(asked).toHaveLength(length + 2);
+  });
 
-    // 2) Pause happens while classic.Stop is sleeping -> Stop re-checks pausedUntil after waking.
+  test("classic.Stop re-checks pause after sleep, and respects newer commands", { options }, async ($, on) => {
+    const { asked, clock, fail, state } = nami(on);
+
+    // 1) Pause happens while classic.Stop is sleeping -> Stop re-checks pausedUntil after waking.
     expect(await command($)).toBeUndefined();
     let stopLines: string[] | undefined;
     const sleepingStop = end($).then(lines => { stopLines = lines; });
@@ -770,7 +779,7 @@ describe("truncation, incomplete telemetry, safety and races", () => {
     await clock.advance(30_000);
     expect(await command($)).toEqual(line("1 error", "36 seconds ago"));
 
-    // 3) Newer mutating command updates owed during classic.Stop sleep -> old Stop does not clear it.
+    // 2) Newer mutating command updates owed during classic.Stop sleep -> old Stop does not clear it.
     expect(await command($)).toBeUndefined();
     const firstStop = end($);
     await clock.advance(3000);

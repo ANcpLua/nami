@@ -58,9 +58,9 @@ the one mistake it names by itself, once to each reader.
 - **The look at the end of a turn** is for servers. OpenTelemetry's SDKs send every five seconds unless told otherwise, so what a
   command set off can arrive after the command has ended, and without this look Claude had said by then that all was well. It comes
   six seconds after the last command that may have changed something, so a healthy turn ends that much later at most; writing the
-  answer takes a part of it. When the main conversation's command already got a line, the end of the turn does not ask again; after a
-  subagent's command gets a line, it still looks at once for the main conversation. Commands that only read, such as `ls` or `git status`, call for no look:
-  Claude Code says so of every result. With a line from here Claude goes on, and the next end of that turn does not look again.
+  answer takes a part of it. After a line it looks at once: Claude mends by editing, and an edit is no event here, so what the mended
+  program throws would go unsaid. Commands that only read, such as `ls` or `git status`, call for no look: Claude Code says so of
+  every result. With a line from here Claude goes on, and the next end of that turn does not look again.
 - **What counts.** The errors `errors_recent` counts, and beside them the log records at ERROR or FATAL that carry no exception,
   which stand in none of its groups. The line gives totals and no kinds: when the second signal of an error arrives, a span after
   its log or a log after its span, nami names its kind otherwise, and by kinds it would be told twice. It can also show that two

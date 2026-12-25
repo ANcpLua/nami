@@ -346,8 +346,9 @@ export const register: Register = (on, options) => {
     const ended = await $.clock.now(), reader = e.agentId ?? MAIN;
     const said = ended < pausedUntil ? undefined : await news($, options, reader, began - 500, next.signal);
     // Claude Code says of every result whether the command only read, as `ls` and `git status` do. That sets nothing off.
-    // When MAIN already received a wave line on this command, do not schedule a redundant end-of-turn look.
-    if (ran.isReadOnly !== true) owed = said && reader === MAIN ? undefined : { at: said ? ended : ended + SETTLE_MS };
+    // After a line the end of the turn looks at once. Claude mends by editing, and an edit is no event here, so what the mended
+    // program throws would go unsaid while Claude says it is mended.
+    if (ran.isReadOnly !== true) owed = { at: said ? ended : ended + SETTLE_MS };
     return said ? { ...ran, context: [...(ran.context ?? []), said.line] } : ran;
   });
 
