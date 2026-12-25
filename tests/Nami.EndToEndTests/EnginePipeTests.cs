@@ -5,6 +5,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using Nami.Api.Contracts;
+using Nami.Api.Contracts.Engine;
 using Nami.Tests;
 using Nami.Tests.Infrastructure;
 
@@ -157,6 +158,142 @@ public sealed class EnginePipeTests(TestContext context)
                     "tested a freed slot; seed a larger trace.");
     }
 
+    [TestMethod]
+    [Timeout(90000, CooperativeCancellation = true)]
+    public async Task EngineProtocol_ConcurrentDistinguishableCalls_CorrelateEveryResponseToItsRequestId()
+    {
+        await using var engine = await EngineProcess.StartAsync(Directory, context.CancellationToken);
+        var now = TestData.Nanos(TimeProvider.System.GetUtcNow().AddSeconds(-10));
+        string[] services = ["svc-alpha", "svc-beta", "svc-gamma", "svc-delta", "svc-epsilon", "grüße-svc"];
+        for (var i = 0; i < services.Length; i++)
+        {
+            await engine.SendOtlpJsonAsync("traces", OtlpData.Traces(now, offset: i, service: services[i],
+                operation: "op-" + services[i]), context.CancellationToken);
+            await engine.SendOtlpJsonAsync("logs", OtlpData.Logs(now, body: $"pipe-log-{i:D2}", service: services[i]),
+                context.CancellationToken);
+        }
+
+        // First verify a multi-byte UTF-8 service name split across two writes arrives intact and resolves to itself.
+        var utf8Call = Encoding.UTF8.GetBytes(Call("utf8", "sources_status", """{"service":"grüße-svc"}"""));
+        var splitIndex = Array.IndexOf(utf8Call, (byte)0xC3) + 1;
+        Assert.IsGreaterThan(0, splitIndex);
+        await engine.WriteAsync(utf8Call[..splitIndex], context.CancellationToken);
+        await engine.WriteAsync(utf8Call[splitIndex..], context.CancellationToken);
+        var utf8Replies = await engine.ReadRepliesStrictAsync(["utf8"], TimeSpan.FromSeconds(20), context.CancellationToken);
+        var utf8Service = Assert.ContainsSingle(utf8Replies["utf8"].GetProperty("result").GetProperty("services").EnumerateArray().ToArray());
+        Assert.AreEqual("grüße-svc", utf8Service.GetProperty("service").GetString());
+
+        // Now send a coalesced burst of 14 distinguishable concurrent calls (sources_status, logs_search, traces_get,
+        // and two distinct missing trace_ids) and verify each request id receives its own matching payload once.
+        var burst = new StringBuilder();
+        var expectedIds = new List<string>();
+        for (var i = 0; i < 4; i++)
+        {
+            var id = $"src-{i}";
+            expectedIds.Add(id);
+            burst.Append(Call(id, "sources_status", $$"""{"service":"{{services[i]}}"}"""));
+        }
+
+        for (var i = 0; i < 4; i++)
+        {
+            var id = $"log-{i}";
+            expectedIds.Add(id);
+            burst.Append(Call(id, "logs_search", $$"""{"query":"pipe-log-{{i:D2}}"}"""));
+        }
+
+        for (var i = 0; i < 4; i++)
+        {
+            var id = $"trc-{i}";
+            var traceId = (i + 1).ToString("x32", CultureInfo.InvariantCulture);
+            expectedIds.Add(id);
+            burst.Append(Call(id, "traces_get", $$"""{"trace_id":"{{traceId}}"}"""));
+        }
+
+        const string MissingA = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeee01";
+        const string MissingB = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeee02";
+        expectedIds.Add("miss-a");
+        expectedIds.Add("miss-b");
+        burst.Append(Call("miss-a", "traces_get", $$"""{"trace_id":"{{MissingA}}"}"""));
+        burst.Append(Call("miss-b", "traces_get", $$"""{"trace_id":"{{MissingB}}"}"""));
+
+        await engine.WriteAsync(burst.ToString(), context.CancellationToken);
+        var replies = await engine.ReadRepliesStrictAsync(expectedIds, TimeSpan.FromSeconds(30), context.CancellationToken);
+        Assert.AreSequenceEqual(expectedIds.Order(StringComparer.Ordinal).ToArray(),
+            replies.Keys.Order(StringComparer.Ordinal).ToArray(), await engine.DescribeAsync());
+
+        for (var i = 0; i < 4; i++)
+        {
+            var reply = replies[$"src-{i}"];
+            Assert.IsFalse(reply.GetProperty("is_error").GetBoolean(), $"src-{i}: " + reply.GetRawText());
+            var svc = Assert.ContainsSingle(reply.GetProperty("result").GetProperty("services").EnumerateArray().ToArray());
+            Assert.AreEqual(services[i], svc.GetProperty("service").GetString(), $"src-{i}");
+        }
+
+        for (var i = 0; i < 4; i++)
+        {
+            var reply = replies[$"log-{i}"];
+            Assert.IsFalse(reply.GetProperty("is_error").GetBoolean(), $"log-{i}: " + reply.GetRawText());
+            var rec = Assert.ContainsSingle(reply.GetProperty("result").GetProperty("records").EnumerateArray().ToArray());
+            Assert.AreEqual($"pipe-log-{i:D2}", rec.GetProperty("body").GetString(), $"log-{i}");
+            Assert.AreEqual(services[i], rec.GetProperty("service").GetString(), $"log-{i}");
+        }
+
+        for (var i = 0; i < 4; i++)
+        {
+            var reply = replies[$"trc-{i}"];
+            Assert.IsFalse(reply.GetProperty("is_error").GetBoolean(), $"trc-{i}: " + reply.GetRawText());
+            var trace = reply.GetProperty("result").GetProperty("trace");
+            Assert.AreEqual((i + 1).ToString("x32", CultureInfo.InvariantCulture), trace.GetProperty("trace_id").GetString(), $"trc-{i}");
+            Assert.AreEqual(services[i], trace.GetProperty("root_span").GetProperty("service").GetString(), $"trc-{i}");
+        }
+
+        foreach (var (id, missingId) in new[] { ("miss-a", MissingA), ("miss-b", MissingB) })
+        {
+            var reply = replies[id];
+            Assert.IsTrue(reply.GetProperty("is_error").GetBoolean(), id);
+            Assert.AreEqual("not_found", reply.GetProperty("result").GetProperty("code").GetString(), id);
+            Assert.AreEqual(missingId, reply.GetProperty("result").GetProperty("resource_id").GetString(), id);
+        }
+
+        Assert.AreEqual(0, await engine.EndInputAndWaitAsync(TimeSpan.FromSeconds(30), context.CancellationToken));
+    }
+
+    [TestMethod]
+    [Timeout(90000, CooperativeCancellation = true)]
+    public async Task EngineProtocol_ExactFrameBoundary_AcceptsLimitAndDropsOneByteOver()
+    {
+        await using var engine = await EngineProcess.StartAsync(Directory, context.CancellationToken);
+
+        static string PaddedCall(string id, int exactFrameBytes)
+        {
+            const string Marker = "\"input\":{}";
+            var template = Call(id);
+            var baseBytes = Encoding.UTF8.GetByteCount(template) - 1;
+            var pad = exactFrameBytes - baseBytes;
+            Assert.IsGreaterThan(0, pad);
+            var frame = template.Replace(Marker, "\"input\":{" + new string(' ', pad) + "}", StringComparison.Ordinal);
+            Assert.AreEqual(exactFrameBytes + 1, Encoding.UTF8.GetByteCount(frame));
+            return frame;
+        }
+
+        var exact = PaddedCall("exact", EngineLimits.MaxFrameBytesDefault);
+        var over = PaddedCall("over", EngineLimits.MaxFrameBytesDefault + 1);
+        await engine.WriteAsync(exact + over + Call("after"), context.CancellationToken);
+
+        var replies = await engine.ReadRepliesStrictAsync(["exact", "after"], TimeSpan.FromSeconds(30), context.CancellationToken);
+        Assert.IsTrue(replies.TryGetValue("exact", out var exactReply) && !exactReply.GetProperty("is_error").GetBoolean(),
+            "A frame of exactly MaxFrameBytesDefault bytes must be accepted: " + await engine.DescribeAsync());
+        Assert.IsTrue(replies.TryGetValue("after", out var afterReply) && !afterReply.GetProperty("is_error").GetBoolean(),
+            "A call after a one-byte-over frame must still succeed: " + await engine.DescribeAsync());
+        Assert.IsFalse(replies.ContainsKey("over"), "A frame one byte over MaxFrameBytesDefault must be dropped.");
+
+        Assert.AreEqual(0, await engine.EndInputAndWaitAsync(TimeSpan.FromSeconds(30), context.CancellationToken));
+        var droppedLines = (await engine.DrainErrorsAsync(TimeSpan.FromSeconds(10), context.CancellationToken))
+            .Where(static line => line.Contains("dropped a frame longer than the frame limit", StringComparison.Ordinal))
+            .ToArray();
+        Assert.HasCount(1, droppedLines, "Exactly one stderr diagnostic line must report the dropped oversize frame.");
+    }
+
     /// <summary>The published engine started with <c>--engine</c>, as engine.ts starts it.</summary>
     private sealed class EngineProcess : IAsyncDisposable
     {
@@ -292,6 +429,54 @@ public sealed class EnginePipeTests(TestContext context)
             }
 
             return replies;
+        }
+
+        /// <summary>Replies by id, failing immediately if any id is answered more than once.</summary>
+        internal async Task<Dictionary<string, JsonElement>> ReadRepliesStrictAsync(IReadOnlyCollection<string> expected,
+            TimeSpan deadline, CancellationToken cancellationToken)
+        {
+            var replies = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+            var until = TimeProvider.System.GetTimestamp() + (long)(deadline.TotalSeconds * TimeProvider.System.TimestampFrequency);
+            while (!expected.All(replies.ContainsKey))
+            {
+                var left = TimeProvider.System.GetElapsedTime(TimeProvider.System.GetTimestamp(), until);
+                if (TimeProvider.System.GetTimestamp() >= until) break;
+                JsonElement? frame;
+                try
+                {
+                    frame = await ReadFrameAsync(left, cancellationToken);
+                }
+                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                {
+                    break;
+                }
+
+                if (frame is not { } reply) break;
+                var id = reply.GetProperty("id").GetString()!;
+                Assert.IsTrue(replies.TryAdd(id, reply), $"Engine answered id '{id}' more than once.");
+            }
+
+            return replies;
+        }
+
+        internal async Task<string[]> DrainErrorsAsync(TimeSpan timeout, CancellationToken cancellationToken)
+        {
+            try
+            {
+                await _stderr.WaitAsync(timeout, cancellationToken);
+            }
+            catch (TimeoutException)
+            {
+            }
+
+            return [.. _errors];
+        }
+
+        internal async Task SendOtlpJsonAsync(string signal, string json, CancellationToken cancellationToken)
+        {
+            using var content = new StringContent(json, Encoding.UTF8, "application/json");
+            using var response = await _http.PostAsync($"http://127.0.0.1:{_otlpPort}/v1/{signal}", content, cancellationToken);
+            Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, await response.Content.ReadAsStringAsync(cancellationToken));
         }
 
         internal async Task AssertServesAsync(string id, CancellationToken cancellationToken)

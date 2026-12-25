@@ -23,7 +23,8 @@ internal sealed class EngineProtocol(
     CancellationToken stopping,
     Stream? input = null,
     Stream? output = null,
-    TextWriter? diagnostics = null) : IAsyncDisposable
+    TextWriter? diagnostics = null,
+    TimeSpan? writeTimeout = null) : IAsyncDisposable
 {
     /// <summary>The longest id a refusal echoes; a longer one is the host's fault and is dropped like a frame without id.</summary>
     private const int MaxRefusedIdLength = 128;
@@ -31,7 +32,10 @@ internal sealed class EngineProtocol(
     // What nami's own telemetry says in place of a tool name that is none of nami's tools.
     private const string OtherTool = "_OTHER";
 
-    private static readonly byte[] s_lineTerminator = [10];
+    /// <summary>
+    ///     Maximum time to wait for a stalled peer to drain stdout before closing the private pipe connection.
+    /// </summary>
+    internal static readonly TimeSpan DefaultWriteTimeout = TimeSpan.FromSeconds(30);
 
     private readonly TextWriter _diagnostics = diagnostics ?? Console.Error;
     private readonly SemaphoreSlim _execution = new(EngineLimits.WorkersDefault);
@@ -41,13 +45,15 @@ internal sealed class EngineProtocol(
     private readonly PipeReader _reader = PipeReader.Create(input ?? Console.OpenStandardInput());
     private readonly List<Task> _tasks = [];
     private readonly SemaphoreSlim _writes = new(1);
+    private readonly TimeSpan _writeTimeout = ValidateWriteTimeout(writeTimeout);
+    private TimeoutException? _outputFailed;
 
     public async ValueTask DisposeAsync()
     {
         try
         {
             await _reader.CompleteAsync();
-            await _output.CompleteAsync();
+            await _output.CompleteAsync(_outputFailed);
         }
         finally
         {
@@ -58,10 +64,18 @@ internal sealed class EngineProtocol(
     }
 
     internal static async Task RunAsync(IServiceProvider services, CancellationToken stopping, Stream? input = null,
-        Stream? output = null, TextWriter? diagnostics = null)
+        Stream? output = null, TextWriter? diagnostics = null, TimeSpan? writeTimeout = null)
     {
-        await using var protocol = new EngineProtocol(services, stopping, input, output, diagnostics);
+        await using var protocol = new EngineProtocol(services, stopping, input, output, diagnostics, writeTimeout);
         await protocol.ProcessAsync();
+        if (protocol._outputFailed is { } failure) throw failure;
+    }
+
+    private static TimeSpan ValidateWriteTimeout(TimeSpan? writeTimeout)
+    {
+        var value = writeTimeout ?? DefaultWriteTimeout;
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(value, TimeSpan.Zero, nameof(writeTimeout));
+        return value;
     }
 
     private async Task ProcessAsync()
@@ -318,10 +332,9 @@ internal sealed class EngineProtocol(
 
     private async Task Respond(string id, JsonElement result, bool error)
     {
-        await _writes.WaitAsync(_lifetime.Token);
-        try
+        var buffer = new ArrayBufferWriter<byte>(256);
+        await using (var writer = new Utf8JsonWriter(buffer))
         {
-            await using var writer = new Utf8JsonWriter(_output);
             JsonSerializer.Serialize(writer, new EngineResponse
             {
                 Id = id,
@@ -329,14 +342,48 @@ internal sealed class EngineProtocol(
                 Result = result,
                 IsError = error
             }, ContractTypes.TypeInfo<EngineResponse>());
-            await writer.FlushAsync(_lifetime.Token);
-            await _output.WriteAsync(s_lineTerminator, _lifetime.Token);
-            await _output.FlushAsync(_lifetime.Token);
+        }
+
+        buffer.GetSpan(1)[0] = (byte)'\n';
+        buffer.Advance(1);
+
+        if (!await _writes.WaitAsync(_writeTimeout, _lifetime.Token))
+        {
+            var timeout = new TimeoutException(
+                $"Engine output write timed out waiting for the write lock after {_writeTimeout}.");
+            FailOutput(timeout);
+            throw timeout;
+        }
+
+        try
+        {
+            using var write = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+            try
+            {
+                await _output.WriteAsync(buffer.WrittenMemory, write.Token).AsTask()
+                    .WaitAsync(_writeTimeout, _lifetime.Token);
+            }
+            catch (TimeoutException timedOut)
+            {
+                await write.CancelAsync();
+                _output.CancelPendingFlush();
+                var timeout = new TimeoutException(
+                    $"Engine output write timed out after {_writeTimeout}; peer stopped reading stdout.", timedOut);
+                FailOutput(timeout);
+                throw timeout;
+            }
         }
         finally
         {
             _writes.Release();
         }
+    }
+
+    private void FailOutput(TimeoutException timeout)
+    {
+        if (Interlocked.CompareExchange(ref _outputFailed, timeout, null) is not null) return;
+        _diagnostics.WriteLine("nami engine: output write timed out; closing connection.");
+        _lifetime.Cancel();
     }
 
     /// <summary>

@@ -546,6 +546,298 @@ public sealed class McpSupervisorTests(TestContext context)
         Assert.IsTrue(observed.GetProperty("healthOk").GetBoolean(), "Subsequent requests keep working after chunked frame.");
     }
 
+    [TestMethod]
+    [Timeout(30000, CooperativeCancellation = true)]
+    public async Task ContractMismatch_BadRevisionReply_ReturnsMismatchWithoutLeakingPayloadAndExitsHost()
+    {
+        using var result = await RunContractScenarioAsync("bad-revision");
+        var observed = result.RootElement;
+        Assert.AreEqual(200, observed.GetProperty("httpStatus").GetInt32());
+        Assert.IsTrue(observed.GetProperty("isError").GetBoolean());
+        Assert.IsFalse(observed.GetProperty("hasStructuredContent").GetBoolean(),
+            "An error answer must not carry structuredContent.");
+        Assert.AreEqual("collector_contract_mismatch", observed.GetProperty("code").GetString());
+        Assert.IsFalse(observed.GetProperty("retryable").GetBoolean());
+        Assert.IsFalse(observed.GetProperty("leakedPayload").GetBoolean(),
+            "The unvalidated payload from a mismatched revision must never reach the MCP client.");
+        var exit = observed.GetProperty("hostExit");
+        Assert.AreEqual(JsonValueKind.Number, exit.ValueKind, "The host must exit after a revision mismatch; it was still " + exit);
+        Assert.AreNotEqual(0, exit.GetInt32(), "A revision mismatch must exit non-zero.");
+        Assert.IsTrue(observed.GetProperty("childGone").GetBoolean(), "No engine process may be left behind.");
+    }
+
+    [TestMethod]
+    [Timeout(30000, CooperativeCancellation = true)]
+    public async Task ContractMismatch_OutOfSchemaToolReply_ReturnsMismatchWithoutLeakingPayload()
+    {
+        using var result = await RunContractScenarioAsync("bad-schema");
+        var observed = result.RootElement;
+        foreach (var name in new[] { "badSuccess", "badError" })
+        {
+            var entry = observed.GetProperty(name);
+            Assert.AreEqual(200, entry.GetProperty("httpStatus").GetInt32(), name);
+            Assert.IsTrue(entry.GetProperty("isError").GetBoolean(), name);
+            Assert.IsFalse(entry.GetProperty("hasStructuredContent").GetBoolean(),
+                name + ": an error answer must not carry structuredContent.");
+            Assert.AreEqual("collector_contract_mismatch", entry.GetProperty("code").GetString(), name);
+            Assert.IsFalse(entry.GetProperty("retryable").GetBoolean(), name);
+            Assert.IsFalse(entry.GetProperty("leakedPayload").GetBoolean(),
+                name + ": unvalidated engine payload must never reach the MCP client.");
+        }
+
+        var after = observed.GetProperty("validAfter");
+        Assert.IsFalse(after.GetProperty("isError").GetBoolean(),
+            "A valid reply after an out-of-schema tool reply must still succeed.");
+        Assert.AreEqual("fixture-snapshot", after.GetProperty("snapshot").GetString());
+        Assert.AreEqual(0, observed.GetProperty("exitCodeAfterSignal").GetInt32());
+        Assert.IsTrue(observed.GetProperty("childGone").GetBoolean());
+    }
+
+    [TestMethod]
+    [Timeout(30000, CooperativeCancellation = true)]
+    public async Task ContractMismatch_OutOfSchemaProjectReply_RejectsWithContractMismatch()
+    {
+        using var result = await RunContractScenarioAsync("bad-project-schema");
+        var observed = result.RootElement;
+        foreach (var name in new[] { "badId", "badRole" })
+        {
+            var entry = observed.GetProperty(name);
+            Assert.IsTrue(entry.GetProperty("isEngineError").GetBoolean(), name);
+            Assert.AreEqual("collector_contract_mismatch", entry.GetProperty("code").GetString(), name);
+            Assert.IsFalse(entry.GetProperty("leakedPayload").GetBoolean(),
+                name + ": unvalidated project payload must never leak in the error.");
+        }
+
+        Assert.IsFalse(observed.GetProperty("healthAfterIsError").GetBoolean(),
+            "The engine must stay responsive after a single out-of-schema project reply.");
+        Assert.IsTrue(observed.GetProperty("childGone").GetBoolean());
+    }
+
+    [TestMethod]
+    [Timeout(30000, CooperativeCancellation = true)]
+    [DataRow("oversize-framed", ArgumentsDisplayName = "Newline-terminated reply exceeding max_frame_bytes")]
+    [DataRow("oversize-unterminated", ArgumentsDisplayName = "Unterminated reply exceeding max_frame_bytes")]
+    public async Task OversizeEngineReply_FailsPendingCallCleanlyWithoutLeakingPayloadAndExitsHost(string scenario)
+    {
+        using var result = await RunContractScenarioAsync(scenario);
+        var observed = result.RootElement;
+        Assert.AreEqual(200, observed.GetProperty("httpStatus").GetInt32());
+        Assert.IsTrue(observed.GetProperty("isError").GetBoolean());
+        Assert.IsFalse(observed.GetProperty("hasStructuredContent").GetBoolean(),
+            "An error answer must not carry structuredContent.");
+        Assert.AreEqual("collector_unavailable", observed.GetProperty("code").GetString());
+        Assert.IsTrue(observed.GetProperty("retryable").GetBoolean());
+        Assert.IsFalse(observed.GetProperty("leakedPayload").GetBoolean(),
+            "The oversize frame payload must never reach the MCP client.");
+        Assert.IsLessThan(2048, observed.GetProperty("bodyBytes").GetInt32(),
+            "The error response must stay compact.");
+        var exit = observed.GetProperty("hostExit");
+        Assert.AreEqual(JsonValueKind.Number, exit.ValueKind, "The host must exit after an oversize engine reply; it was still " + exit);
+        Assert.AreNotEqual(0, exit.GetInt32(), "An oversize engine reply must exit non-zero.");
+        Assert.IsTrue(observed.GetProperty("childGone").GetBoolean(), "No engine process may be left behind.");
+    }
+
+    private async Task<JsonDocument> RunContractScenarioAsync(string scenario)
+    {
+        var directory = context.TestTempDirectory ?? throw new InvalidOperationException("Missing test temp directory.");
+        var scriptPath = Path.Combine(directory, "d2-d3-contract-scenario.ts");
+        await File.WriteAllTextAsync(scriptPath, ContractScenarioScript, context.CancellationToken);
+        var result = await ProcessRunner.RunAsync("bun",
+            [scriptPath, scenario, directory, ProcessRunner.RepositoryRoot],
+            ProcessRunner.RepositoryRoot, context.CancellationToken);
+        Assert.AreEqual(0, result.ExitCode, result.Output + result.Error);
+        return JsonDocument.Parse(result.Output);
+    }
+
+    private const string ContractScenarioScript = """
+        import { existsSync, readFileSync } from "node:fs";
+        import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+        import { join } from "node:path";
+        import { pathToFileURL } from "node:url";
+
+        const [scenario, scratch, repoRoot] = process.argv.slice(2) as [string, string, string];
+        const { Engine, EngineError } = await import(pathToFileURL(join(repoRoot, "src/nami.mcp/src/engine.ts")).href);
+        await mkdir(scratch, { recursive: true });
+        const state = await mkdtemp(join(scratch, "d2-"));
+        const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+        const quote = (text: string) => "'" + text.replaceAll("'", "'\\''") + "'";
+        const running = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+        const gone = (child: number) => {
+          if (existsSync(`/proc/${child}/stat`)) {
+            try { return readFileSync(`/proc/${child}/stat`, "utf8").split(") ")[1]?.startsWith("Z") ?? true; }
+            catch { return true; }
+          }
+          return !running(child);
+        };
+        const pid = async () => JSON.parse(await readFile(join(state, "engine.json"), "utf8")).pid as number;
+        async function until(check: () => boolean | Promise<boolean>) {
+          for (let attempt = 0; attempt < 200; attempt++) {
+            if (await check()) return;
+            await sleep(25);
+          }
+          throw new Error("Fixture condition did not complete within five seconds.");
+        }
+        const observed = (check: () => boolean | Promise<boolean>) => until(check).then(() => true, () => false);
+        const exitWithin = (exited: Promise<number>, ms: number) =>
+          Promise.race([exited, new Promise<"alive">(resolve => { setTimeout(() => resolve("alive"), ms).unref(); })]);
+
+        async function launcher(mode: string) {
+          const path = join(state, "engine");
+          const fixture = join(repoRoot, "tests/Nami.IntegrationTests/Fixtures/mcp-engine.ts");
+          await writeFile(path, `#!/bin/sh\nexec ${quote(process.execPath)} ${quote(fixture)} ${quote(mode)} ${quote(state)} "$@"\n`, { mode: 0o700 });
+          return path;
+        }
+
+        let hostProcess: ReturnType<typeof Bun.spawn> | undefined;
+        let engine: InstanceType<typeof Engine> | undefined;
+
+        async function startHost(mode: string) {
+          const reservation = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response() });
+          const port = reservation.port;
+          await reservation.stop(true);
+          const args = [process.execPath, join(repoRoot, "src/nami.mcp/src/main.ts"), "--engine", await launcher(mode)];
+          hostProcess = Bun.spawn(args, { stdin: "pipe", stdout: "pipe", stderr: "pipe", env: {
+            ...process.env, DOTNET_ENVIRONMENT: "Development", NAMI_OTLP_AUTH_MODE: "Unsecured", NAMI_OTLP_PROJECT_KEYS: "{}",
+            NAMI_BIND_ADDRESS: "127.0.0.1", NAMI_PORT: String(port), NAMI_PUBLIC_URL: "", RAILWAY_PUBLIC_DOMAIN: ""
+          } });
+          const url = `http://127.0.0.1:${port}`;
+          await until(() => existsSync(join(state, "engine.json")));
+          await until(async () => {
+            try { return (await fetch(url + "/health", { signal: AbortSignal.timeout(200) })).ok; }
+            catch { return false; }
+          });
+          return { url, exited: hostProcess.exited, child: await pid() };
+        }
+
+        async function callSources(url: string, argumentsObj: Record<string, unknown> = {}) {
+          const response = await fetch(url + "/mcp", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream", "MCP-Protocol-Version": "2025-11-25" },
+            body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "sources_status", arguments: argumentsObj } })
+          });
+          const body = await response.text();
+          const data = body.split("\n").find(line => line.startsWith("data: "));
+          const parsed = JSON.parse(data ? data.slice(6) : body).result;
+          const payload = parsed?.isError === true ? JSON.parse(parsed.content[1].text) : parsed?.structuredContent;
+          return {
+            httpStatus: response.status,
+            body,
+            bodyBytes: Buffer.byteLength(body),
+            isError: parsed?.isError === true,
+            hasStructuredContent: parsed?.structuredContent !== undefined,
+            code: payload?.code ?? null,
+            retryable: payload?.retryable ?? null,
+            snapshot: payload?.snapshot_id ?? null
+          };
+        }
+
+        try {
+          if (scenario === "bad-revision") {
+            const host = await startHost("bad-revision");
+            const answer = await callSources(host.url);
+            const hostExit = await exitWithin(host.exited, 10_000);
+            const childGone = await observed(() => gone(host.child));
+            console.log(JSON.stringify({
+              httpStatus: answer.httpStatus,
+              isError: answer.isError,
+              hasStructuredContent: answer.hasStructuredContent,
+              code: answer.code,
+              retryable: answer.retryable,
+              leakedPayload: answer.body.includes("UNVALIDATED_LEAK_BAD_REVISION") || answer.body.includes("sha256:0000"),
+              hostExit,
+              childGone
+            }));
+          } else if (scenario === "bad-schema") {
+            const host = await startHost("bad-schema");
+            const badSuccess = await callSources(host.url, {});
+            const badError = await callSources(host.url, { service: "bad-error" });
+            const validAfter = await callSources(host.url, { service: "valid-after" });
+            hostProcess!.kill("SIGTERM");
+            const exitCodeAfterSignal = await host.exited;
+            const childGone = await observed(() => gone(host.child));
+            console.log(JSON.stringify({
+              badSuccess: {
+                httpStatus: badSuccess.httpStatus,
+                isError: badSuccess.isError,
+                hasStructuredContent: badSuccess.hasStructuredContent,
+                code: badSuccess.code,
+                retryable: badSuccess.retryable,
+                leakedPayload: badSuccess.body.includes("UNVALIDATED_LEAK_BAD_SCHEMA") || badSuccess.body.includes("DO_NOT_LEAK_THIS_PAYLOAD")
+              },
+              badError: {
+                httpStatus: badError.httpStatus,
+                isError: badError.isError,
+                hasStructuredContent: badError.hasStructuredContent,
+                code: badError.code,
+                retryable: badError.retryable,
+                leakedPayload: badError.body.includes("UNVALIDATED_LEAK_BAD_ERROR_SCHEMA")
+              },
+              validAfter: {
+                isError: validAfter.isError,
+                snapshot: validAfter.snapshot
+              },
+              exitCodeAfterSignal,
+              childGone
+            }));
+          } else if (scenario === "bad-project-schema") {
+            engine = new Engine(await launcher("bad-project-schema"));
+            await engine.ready;
+            const child = await pid();
+            const probe = async (keyHash: string, sentinel: string) => {
+              try {
+                await engine!.project({ method: "find_project", keyHash });
+                return { isEngineError: false, code: null, leakedPayload: true };
+              } catch (error) {
+                const message = error instanceof Error ? error.message : String(error);
+                return {
+                  isEngineError: error instanceof EngineError,
+                  code: error instanceof EngineError ? error.code : null,
+                  leakedPayload: message.includes(sentinel)
+                };
+              }
+            };
+            const badId = await probe("bad-id", "UNVALIDATED_LEAK_BAD_PROJECT_ID");
+            const badRole = await probe("bad-role", "UNVALIDATED_LEAK_BAD_PROJECT_ROLE");
+            const healthAfter = await engine.health();
+            await engine.close();
+            engine = undefined;
+            const childGone = await observed(() => gone(child));
+            console.log(JSON.stringify({ badId, badRole, healthAfterIsError: healthAfter.isError, childGone }));
+          } else if (scenario === "oversize-framed" || scenario === "oversize-unterminated") {
+            const host = await startHost("oversize-reply");
+            const args = scenario === "oversize-unterminated" ? { service: "unterminated" } : {};
+            const answer = await callSources(host.url, args);
+            const hostExit = await exitWithin(host.exited, 10_000);
+            const childGone = await observed(() => gone(host.child));
+            console.log(JSON.stringify({
+              httpStatus: answer.httpStatus,
+              isError: answer.isError,
+              hasStructuredContent: answer.hasStructuredContent,
+              code: answer.code,
+              retryable: answer.retryable,
+              leakedPayload: answer.body.includes("UNVALIDATED_LEAK_OVERSIZE"),
+              hasTypedBoundMessage: answer.body.includes("Engine response exceeds its bound."),
+              bodyBytes: answer.bodyBytes,
+              hostExit,
+              childGone
+            }));
+          } else {
+            throw new Error("Unknown contract scenario: " + scenario);
+          }
+        } finally {
+          if (hostProcess) {
+            if (hostProcess.exitCode === null) hostProcess.kill("SIGKILL");
+            await hostProcess.exited;
+          }
+          await engine?.close();
+          if (existsSync(join(state, "engine.json"))) {
+            const child = await pid();
+            if (running(child)) process.kill(child, "SIGKILL");
+          }
+          await rm(state, { recursive: true, force: true });
+        }
+        """;
+
     private async Task<JsonDocument> RunAsync(string scenario)
     {
         var directory = context.TestTempDirectory ?? throw new InvalidOperationException("Missing test temp directory.");

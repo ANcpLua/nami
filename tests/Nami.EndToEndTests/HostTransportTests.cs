@@ -689,6 +689,496 @@ public sealed class HostTransportTests(TestContext context)
     }
 
     [TestMethod]
+    [Timeout(180000, CooperativeCancellation = true)]
+    public async Task Host_CancelInFlightCallEndToEnd_StaysHealthyAndServesSubsequentCalls()
+    {
+        var directory = context.TestTempDirectory ?? throw new InvalidOperationException("Missing test temp directory");
+        await using var host = await McpHarness.StartAsync(TestData.HostBinary, false, directory,
+            context.CancellationToken);
+        var enginePidBefore = await EngineChildPidAsync(host.HostProcessId, context.CancellationToken);
+        const string TraceId = "000000000000000000000000000000a1";
+        await SeedLargeTraceAsync(host, TraceId, 20_000, context.CancellationToken);
+
+        const int Attempts = 5;
+        var cancelledInFlight = false;
+        for (var attempt = 1; attempt <= Attempts; attempt++)
+        {
+            using var callCts = CancellationTokenSource.CreateLinkedTokenSource(context.CancellationToken);
+            var slowCalls = Enumerable.Range(0, 3)
+                .Select(_ => host.CallAsync("traces_get", $$"""{"trace_id":"{{TraceId}}","max_bytes":4096}""",
+                    callCts.Token).AsTask())
+                .ToArray();
+            var probe = await host.CallAsync("sources_status", "{}", context.CancellationToken);
+            Assert.AreNotEqual(true, probe.IsError, "Probe call failed before cancellation.");
+
+            if (slowCalls.All(static call => call.IsCompleted))
+            {
+                await Task.WhenAll(slowCalls);
+                continue;
+            }
+
+            await callCts.CancelAsync();
+            foreach (var slowCall in slowCalls)
+            {
+                try
+                {
+                    await slowCall;
+                }
+                catch (OperationCanceledException)
+                {
+                    cancelledInFlight = true;
+                }
+            }
+
+            if (cancelledInFlight) break;
+        }
+
+        Assert.IsTrue(cancelledInFlight,
+            $"In {Attempts} attempts all slow calls finished before cancellation could observe an in-flight call.");
+
+        using var health = await host.Http.GetAsync($"http://127.0.0.1:{host.HttpPort}/health", context.CancellationToken);
+        Assert.AreEqual(HttpStatusCode.OK, health.StatusCode);
+        Assert.AreEqual(enginePidBefore, await EngineChildPidAsync(host.HostProcessId, context.CancellationToken),
+            "Cancelling an in-flight call must not restart the engine.");
+
+        // Full MaxPendingDefault burst proves cancelled slots were freed end-to-end across host and engine.
+        var followUps = await Task.WhenAll(Enumerable.Range(0, EngineLimits.MaxPendingDefault)
+            .Select(_ => host.CallAsync("sources_status", "{}", context.CancellationToken).AsTask()));
+        foreach (var answer in followUps)
+        {
+            Assert.AreNotEqual(true, answer.IsError, "Follow-up call failed after cancellation.");
+            var service = Assert.ContainsSingle(Content(answer).GetProperty("services").EnumerateArray().ToArray());
+            Assert.AreEqual("e2e-d4", service.GetProperty("service").GetString());
+        }
+    }
+
+    [TestMethod]
+    [Timeout(180000, CooperativeCancellation = true)]
+    public async Task Host_RealEngineKilledWhileExecutingCall_ReturnsCollectorUnavailableAndLeavesNoOrphan()
+    {
+        var directory = context.TestTempDirectory ?? throw new InvalidOperationException("Missing test temp directory");
+        await using var host = await McpHarness.StartAsync(TestData.HostBinary, false, directory,
+            context.CancellationToken);
+        int? owner = Directory.Exists("/proc/self") ? LinuxProcess.ParentOf(host.HostProcessId) : null;
+        var enginePid = await EngineChildPidAsync(host.HostProcessId, context.CancellationToken);
+        const string TraceId = "000000000000000000000000000000b2";
+        await SeedLargeTraceAsync(host, TraceId, 30_000, context.CancellationToken);
+
+        const int Attempts = 5;
+        Task<CallToolResult>[]? inFlight = null;
+        for (var attempt = 1; attempt <= Attempts; attempt++)
+        {
+            // Keep the engine running (never SIGSTOP'd) while 3 real traces_get calls actively execute inside it
+            // and a 4th worker answers the sources_status probe confirming the slow calls reached the engine.
+            var slowCalls = Enumerable.Range(0, 3)
+                .Select(_ => host.CallAsync("traces_get", $$"""{"trace_id":"{{TraceId}}","max_bytes":4096}""",
+                    context.CancellationToken).AsTask())
+                .ToArray();
+            var probe = await host.CallAsync("sources_status", "{}", context.CancellationToken);
+            Assert.AreNotEqual(true, probe.IsError, "Probe call must succeed before the kill.");
+
+            var stillRunning = slowCalls.Where(static call => !call.IsCompleted).ToArray();
+            if (stillRunning.Length > 0)
+            {
+                await LinuxProcess.SignalAsync(enginePid, "KILL", context.CancellationToken);
+                inFlight = stillRunning;
+                break;
+            }
+
+            await Task.WhenAll(slowCalls);
+        }
+
+        Assert.IsNotNull(inFlight,
+            $"In {Attempts} attempts all traces_get calls completed before SIGKILL could hit an active execution.");
+
+        var results = await Task.WhenAll(inFlight).WaitAsync(TimeSpan.FromSeconds(15), context.CancellationToken);
+        foreach (var result in results)
+        {
+            Assert.IsTrue(result.IsError, "A call executing when the engine dies must return a typed error.");
+            Assert.AreEqual("collector_unavailable", Content(result).GetProperty("code").GetString());
+            Assert.IsTrue(Content(result).GetProperty("retryable").GetBoolean());
+        }
+
+        Assert.IsTrue(await host.WaitForHostExitAsync(TimeSpan.FromSeconds(15), context.CancellationToken),
+            "The host must exit after its engine dies; it was still running 15 seconds later.");
+        Assert.AreNotEqual(0, host.HostExitCode, "The host must exit non-zero when its engine dies.");
+        await AssertNoOrphanProcessesAsync(directory, host.HostProcessId, enginePid, owner, TimeSpan.FromSeconds(5),
+            context.CancellationToken);
+    }
+
+    [TestMethod]
+    [Timeout(120000, CooperativeCancellation = true)]
+    public async Task ConcurrentMultiProjectReadsReconnectsAndTamperedStateIds_IsolateDataAndAmbientTraceContext()
+    {
+        const string Keys =
+            "{\"proj-a\":[{\"key\":\"ingest-a\",\"roles\":[\"ingest\"]},{\"key\":\"read-a\",\"roles\":[\"read\"]}]," +
+            "\"proj-b\":[{\"key\":\"ingest-b\",\"roles\":[\"ingest\"]},{\"key\":\"read-b\",\"roles\":[\"read\"]}]," +
+            "\"nami\":[{\"key\":\"self-read\",\"roles\":[\"read\"]}]}";
+        await using var host = await McpHarness.StartSelfObservedAsync(TestData.HostBinary,
+            context.TestTempDirectory ?? throw new InvalidOperationException("Missing test temp directory"),
+            context.CancellationToken, Keys, "self-read");
+
+        var now = TestData.Nanos(TimeProvider.System.GetUtcNow().AddSeconds(-10));
+        var alphaAttrs = new JsonArray(OtlpData.Attribute("session.id", "sess-alpha-secret"));
+        var betaAttrs = new JsonArray(OtlpData.Attribute("session.id", "sess-beta-secret"));
+
+        using (var resp = await host.SendJsonAsync("traces",
+                   OtlpData.Traces(now, count: 12, offset: 0, project: "proj-a", service: "alpha-only-svc",
+                       attributes: alphaAttrs, operation: "ALPHA_SECRET_OP"),
+                   context.CancellationToken, "ingest-a"))
+            Assert.AreEqual(HttpStatusCode.OK, resp.StatusCode);
+        using (var resp = await host.SendJsonAsync("logs",
+                   OtlpData.Logs(now, body: "ALPHA_SECRET_LOG_BODY", project: "proj-a", service: "alpha-only-svc",
+                       sessionId: "sess-alpha-secret"),
+                   context.CancellationToken, "ingest-a"))
+            Assert.AreEqual(HttpStatusCode.OK, resp.StatusCode);
+
+        using (var resp = await host.SendJsonAsync("traces",
+                   OtlpData.Traces(now, count: 12, offset: 100, project: "proj-b", service: "beta-only-svc",
+                       attributes: betaAttrs, operation: "BETA_SECRET_OP"),
+                   context.CancellationToken, "ingest-b"))
+            Assert.AreEqual(HttpStatusCode.OK, resp.StatusCode);
+        using (var resp = await host.SendJsonAsync("logs",
+                   OtlpData.Logs(now, body: "BETA_SECRET_LOG_BODY", project: "proj-b", service: "beta-only-svc",
+                       sessionId: "sess-beta-secret"),
+                   context.CancellationToken, "ingest-b"))
+            Assert.AreEqual(HttpStatusCode.OK, resp.StatusCode);
+
+        var alphaTraceId = 1.ToString("x32", CultureInfo.InvariantCulture);
+
+        async Task WithClientAsync(string key, Func<McpClient, Task> action)
+        {
+            await using var transport = new HttpClientTransport(new HttpClientTransportOptions
+            {
+                Endpoint = new Uri($"http://127.0.0.1:{host.HttpPort}/mcp"),
+                AdditionalHeaders = new Dictionary<string, string> { ["x-otlp-api-key"] = key }
+            });
+            await using var client = await McpClient.CreateAsync(transport,
+                new McpClientOptions { ProtocolVersion = "2026-07-28" },
+                cancellationToken: context.CancellationToken);
+            await action(client);
+        }
+
+        static async Task<CallToolResult> CallClientAsync(McpClient client, string name, string argsJson,
+            CancellationToken cancellationToken, JsonObject? meta = null)
+        {
+            using var doc = JsonDocument.Parse(argsJson);
+            return await client.CallToolAsync(new CallToolRequestParams
+            {
+                Name = name,
+                Arguments = doc.RootElement.EnumerateObject().ToDictionary(static p => p.Name, static p => p.Value.Clone()),
+                Meta = meta
+            }, cancellationToken);
+        }
+
+        static string RawAnswer(CallToolResult result) =>
+            string.Join("\n", result.Content.OfType<TextContentBlock>().Select(static b => b.Text)) +
+            (result.StructuredContent is JsonElement json ? json.GetRawText() : "");
+
+        // Capture a real snapshot_id and next_cursor belonging to proj-a, and prove proj-a can use them.
+        string alphaSnapshotId = "";
+        string alphaCursor = "";
+        await WithClientAsync("read-a", async client =>
+        {
+            var page1 = await CallClientAsync(client, "traces_slowest", """{"limit":12,"max_bytes":1024}""",
+                context.CancellationToken);
+            Assert.AreNotEqual(true, page1.IsError);
+            var page1Json = Content(page1);
+            alphaSnapshotId = page1Json.GetProperty("snapshot_id").GetString()!;
+            alphaCursor = page1Json.GetProperty("next_cursor").GetString()!;
+            var page2 = await CallClientAsync(client, "traces_slowest",
+                new JsonObject { ["limit"] = 12, ["cursor"] = alphaCursor }.ToJsonString(),
+                context.CancellationToken);
+            Assert.AreNotEqual(true, page2.IsError);
+            Assert.IsNotEmpty(Content(page2).GetProperty("traces").EnumerateArray().ToArray());
+        });
+
+        // Run concurrent multi-project reads with client reconnects and distinct W3C traceparents (plus parentless/invalid).
+        var alphaTraceParents = Enumerable.Range(1, 6)
+            .Select(static i => (
+                TraceId: $"a10000000000000000000000000000{i:x2}",
+                ParentId: $"a2000000000000{i:x2}"))
+            .ToArray();
+        var betaTraceParents = Enumerable.Range(1, 3)
+            .Select(static i => (
+                TraceId: $"b10000000000000000000000000000{i:x2}",
+                ParentId: $"b2000000000000{i:x2}"))
+            .ToArray();
+
+        var alphaTask = Task.Run(async () =>
+        {
+            for (var round = 0; round < 3; round++)
+            {
+                await WithClientAsync("read-a", async client =>
+                {
+                    for (var step = 0; step < 2; step++)
+                    {
+                        var index = round * 2 + step;
+                        var (traceId, parentId) = alphaTraceParents[index];
+                        var sources = await CallClientAsync(client, "sources_status", "{}", context.CancellationToken,
+                            new JsonObject { ["traceparent"] = $"00-{traceId}-{parentId}-01" });
+                        Assert.AreNotEqual(true, sources.IsError);
+                        var rawSources = RawAnswer(sources);
+                        Assert.Contains("alpha-only-svc", rawSources);
+                        Assert.DoesNotContain("beta-only-svc", rawSources);
+                        Assert.DoesNotContain("BETA_SECRET", rawSources);
+
+                        var logs = await CallClientAsync(client, "logs_search", """{"query":"ALPHA_SECRET"}""",
+                            context.CancellationToken);
+                        Assert.AreNotEqual(true, logs.IsError);
+                        var rec = Assert.ContainsSingle(Content(logs).GetProperty("records").EnumerateArray().ToArray());
+                        Assert.AreEqual("ALPHA_SECRET_LOG_BODY", rec.GetProperty("body").GetString());
+
+                        var foreignLogs = await CallClientAsync(client, "logs_search", """{"query":"BETA_SECRET"}""",
+                            context.CancellationToken);
+                        Assert.AreNotEqual(true, foreignLogs.IsError);
+                        Assert.AreEqual(0, Content(foreignLogs).GetProperty("records").GetArrayLength());
+                    }
+                });
+            }
+        }, context.CancellationToken);
+
+        var betaTask = Task.Run(async () =>
+        {
+            for (var round = 0; round < 3; round++)
+            {
+                await WithClientAsync("read-b", async client =>
+                {
+                    for (var step = 0; step < 2; step++)
+                    {
+                        var index = round * 2 + step;
+                        JsonObject? meta = index < betaTraceParents.Length
+                            ? new JsonObject
+                            {
+                                ["traceparent"] = $"00-{betaTraceParents[index].TraceId}-{betaTraceParents[index].ParentId}-01"
+                            }
+                            : index == 5
+                                ? new JsonObject { ["traceparent"] = "not-a-valid-traceparent" }
+                                : null;
+                        var sources = await CallClientAsync(client, "sources_status", "{}", context.CancellationToken, meta);
+                        Assert.AreNotEqual(true, sources.IsError);
+                        var rawSources = RawAnswer(sources);
+                        Assert.Contains("beta-only-svc", rawSources);
+                        Assert.DoesNotContain("alpha-only-svc", rawSources);
+                        Assert.DoesNotContain("ALPHA_SECRET", rawSources);
+
+                        var logs = await CallClientAsync(client, "logs_search", """{"query":"BETA_SECRET"}""",
+                            context.CancellationToken);
+                        Assert.AreNotEqual(true, logs.IsError);
+                        var rec = Assert.ContainsSingle(Content(logs).GetProperty("records").EnumerateArray().ToArray());
+                        Assert.AreEqual("BETA_SECRET_LOG_BODY", rec.GetProperty("body").GetString());
+
+                        var foreignLogs = await CallClientAsync(client, "logs_search", """{"query":"ALPHA_SECRET"}""",
+                            context.CancellationToken);
+                        Assert.AreNotEqual(true, foreignLogs.IsError);
+                        Assert.AreEqual(0, Content(foreignLogs).GetProperty("records").GetArrayLength());
+                    }
+                });
+            }
+        }, context.CancellationToken);
+
+        await Task.WhenAll(alphaTask, betaTask);
+
+        // Present tampered proj-a state identifiers (snapshot_id, cursor, session_id, trace_id) under proj-b's key.
+        string[] snapshotTools = ["sources_status", "traces_slowest"];
+        await WithClientAsync("read-b", async client =>
+        {
+            foreach (var tool in snapshotTools)
+            {
+                var tamperedSnapshot = await CallClientAsync(client, tool,
+                    new JsonObject { ["snapshot_id"] = alphaSnapshotId }.ToJsonString(),
+                    context.CancellationToken);
+                Assert.IsTrue(tamperedSnapshot.IsError, tool + ": foreign snapshot_id must be refused.");
+                Assert.AreEqual("not_found", Content(tamperedSnapshot).GetProperty("code").GetString(), tool);
+                Assert.AreEqual("snapshot_id", Content(tamperedSnapshot).GetProperty("field").GetString(), tool);
+                Assert.DoesNotContain("alpha-only-svc", RawAnswer(tamperedSnapshot), tool);
+                Assert.DoesNotContain("ALPHA_SECRET", RawAnswer(tamperedSnapshot), tool);
+            }
+
+            var tamperedCursor = await CallClientAsync(client, "traces_slowest",
+                new JsonObject { ["limit"] = 12, ["cursor"] = alphaCursor }.ToJsonString(),
+                context.CancellationToken);
+            Assert.IsTrue(tamperedCursor.IsError, "Foreign cursor carrying proj-a snapshot_id must be refused.");
+            Assert.AreEqual("not_found", Content(tamperedCursor).GetProperty("code").GetString());
+            Assert.AreEqual("snapshot_id", Content(tamperedCursor).GetProperty("field").GetString());
+            Assert.DoesNotContain("alpha-only-svc", RawAnswer(tamperedCursor));
+
+            var malformedCursor = await CallClientAsync(client, "traces_slowest",
+                """{"cursor":"not-a-valid-nami-cursor"}""", context.CancellationToken);
+            Assert.IsTrue(malformedCursor.IsError);
+            Assert.AreEqual("invalid_argument", Content(malformedCursor).GetProperty("code").GetString());
+            Assert.AreEqual("cursor", Content(malformedCursor).GetProperty("field").GetString());
+
+            var tamperedSessionGet = await CallClientAsync(client, "sessions_get",
+                """{"session_id":"sess-alpha-secret"}""", context.CancellationToken);
+            Assert.IsTrue(tamperedSessionGet.IsError, "Foreign session_id must not resolve under proj-b.");
+            Assert.AreEqual("not_found", Content(tamperedSessionGet).GetProperty("code").GetString());
+            Assert.DoesNotContain("ALPHA_SECRET", RawAnswer(tamperedSessionGet));
+
+            var tamperedSessionSearch = await CallClientAsync(client, "sessions_search",
+                """{"session_id":"sess-alpha-secret"}""", context.CancellationToken);
+            Assert.AreNotEqual(true, tamperedSessionSearch.IsError);
+            Assert.AreEqual(0, Content(tamperedSessionSearch).GetProperty("sessions").GetArrayLength());
+
+            var tamperedSourcesSession = await CallClientAsync(client, "sources_status",
+                """{"session_id":"sess-alpha-secret"}""", context.CancellationToken);
+            Assert.AreNotEqual(true, tamperedSourcesSession.IsError);
+            Assert.AreEqual(0, Content(tamperedSourcesSession).GetProperty("services").GetArrayLength());
+
+            var tamperedTraceGet = await CallClientAsync(client, "traces_get",
+                new JsonObject { ["trace_id"] = alphaTraceId }.ToJsonString(), context.CancellationToken);
+            Assert.IsTrue(tamperedTraceGet.IsError);
+            Assert.AreEqual("not_found", Content(tamperedTraceGet).GetProperty("code").GetString());
+            Assert.DoesNotContain("ALPHA_SECRET", RawAnswer(tamperedTraceGet));
+
+            // Self-telemetry traces in project "nami" must also stay invisible to proj-b.
+            var foreignSelfTrace = await CallClientAsync(client, "traces_get",
+                new JsonObject { ["trace_id"] = alphaTraceParents[0].TraceId }.ToJsonString(),
+                context.CancellationToken);
+            Assert.IsTrue(foreignSelfTrace.IsError);
+            Assert.AreEqual("not_found", Content(foreignSelfTrace).GetProperty("code").GetString());
+        });
+
+        // Reconnect proj-a and confirm its own snapshot, cursor, session and trace remain intact.
+        await WithClientAsync("read-a", async client =>
+        {
+            var ownSnapshot = await CallClientAsync(client, "sources_status",
+                new JsonObject { ["snapshot_id"] = alphaSnapshotId }.ToJsonString(), context.CancellationToken);
+            Assert.AreNotEqual(true, ownSnapshot.IsError);
+            Assert.AreEqual("alpha-only-svc",
+                Assert.ContainsSingle(Content(ownSnapshot).GetProperty("services").EnumerateArray().ToArray())
+                    .GetProperty("service").GetString());
+
+            var ownSession = await CallClientAsync(client, "sessions_get",
+                """{"session_id":"sess-alpha-secret"}""", context.CancellationToken);
+            Assert.AreNotEqual(true, ownSession.IsError);
+            Assert.AreEqual("sess-alpha-secret", Content(ownSession).GetProperty("session").GetProperty("session_id").GetString());
+        });
+
+        // Verify zero ambient trace-context leakage in nami's own recorded self-telemetry spans.
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(context.CancellationToken);
+        deadline.CancelAfter(TimeSpan.FromSeconds(25));
+        var expectedTraceParents = alphaTraceParents.Concat(betaTraceParents).ToArray();
+        var knownTraceIds = expectedTraceParents.Select(static pair => pair.TraceId).ToHashSet(StringComparer.Ordinal);
+        foreach (var (traceId, parentId) in expectedTraceParents)
+        {
+            JsonElement recorded;
+            while (true)
+            {
+                var result = await host.CallAsync("traces_get",
+                    new JsonObject { ["trace_id"] = traceId }.ToJsonString(), deadline.Token);
+                if (result.IsError != true)
+                {
+                    recorded = Content(result).GetProperty("trace");
+                    break;
+                }
+
+                await Task.Delay(100, deadline.Token);
+            }
+
+            Assert.AreEqual(1, recorded.GetProperty("span_count").GetInt32(),
+                $"Trace {traceId} must hold only its own tool span; extra spans indicate ambient trace-context leakage.");
+            Assert.AreEqual(parentId, recorded.GetProperty("spans")[0].GetProperty("parent_span_id").GetString(),
+                $"Trace {traceId} must preserve its own parent_span_id.");
+        }
+
+        // The 3 parentless/malformed Project B sources_status calls must each have started their own root span.
+        var rootTraceIds = new List<string>();
+        while (rootTraceIds.Count < 3)
+        {
+            var rows = Content(await host.CallAsync("traces_slowest",
+                """{"operation":"tools/call sources_status","limit":50}""", deadline.Token)).GetProperty("traces");
+            rootTraceIds = rows.EnumerateArray()
+                .Select(static row => row.GetProperty("trace_id").GetString()!)
+                .Where(id => !knownTraceIds.Contains(id))
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
+            if (rootTraceIds.Count < 3) await Task.Delay(100, deadline.Token);
+        }
+
+        foreach (var rootTraceId in rootTraceIds)
+        {
+            var trace = Content(await host.CallAsync("traces_get",
+                new JsonObject { ["trace_id"] = rootTraceId }.ToJsonString(), deadline.Token)).GetProperty("trace");
+            Assert.AreEqual(1, trace.GetProperty("span_count").GetInt32(),
+                $"Parentless trace {rootTraceId} must hold a single root span.");
+            Assert.IsFalse(trace.GetProperty("spans")[0].TryGetProperty("parent_span_id", out _),
+                $"Parentless/invalid traceparent call {rootTraceId} must not inherit a parent span from concurrent calls.");
+        }
+    }
+
+    private static async Task SeedLargeTraceAsync(McpHarness host, string traceId, int spans,
+        CancellationToken cancellationToken)
+    {
+        const int SpansPerRequest = 2000;
+        var now = TestData.Nanos(TimeProvider.System.GetUtcNow().AddMinutes(-1));
+        for (var offset = 0; offset < spans; offset += SpansPerRequest)
+        {
+            var batch = new StringBuilder(
+                "{\"resourceSpans\":[{\"resource\":{\"attributes\":[{\"key\":\"service.name\",\"value\":{\"stringValue\":\"e2e-d4\"}}]},\"scopeSpans\":[{\"scope\":{\"name\":\"e2e-d4\"},\"spans\":[");
+            for (var index = offset; index < Math.Min(spans, offset + SpansPerRequest); index++)
+            {
+                if (index > offset) batch.Append(',');
+                batch.Append(CultureInfo.InvariantCulture,
+                    $"{{\"traceId\":\"{traceId}\",\"spanId\":\"{index + 1:x16}\",\"name\":\"op{index % 50}\",\"kind\":2," +
+                    $"\"startTimeUnixNano\":\"{now + (ulong)index}\",\"endTimeUnixNano\":\"{now + 1_000_000_000UL + (ulong)index}\"}}");
+            }
+
+            batch.Append("]}]}]}");
+            using var response = await host.SendJsonAsync("traces", batch.ToString(), cancellationToken);
+            Assert.AreEqual(HttpStatusCode.OK, response.StatusCode,
+                await response.Content.ReadAsStringAsync(cancellationToken));
+        }
+    }
+
+    private static async Task<int> EngineChildPidAsync(int hostPid, CancellationToken cancellationToken)
+    {
+        if (Directory.Exists("/proc/self"))
+            return LinuxProcess.ChildOf(hostPid, TestData.HostBinary);
+
+        var pgrep = await ProcessRunner.RunAsync("pgrep", ["-P", hostPid.ToString(CultureInfo.InvariantCulture)],
+            null, cancellationToken);
+        Assert.AreEqual(0, pgrep.ExitCode, "Could not locate child engine PID of host " + hostPid + ": " + pgrep.Error);
+        var pids = pgrep.Output.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
+            .Select(static s => int.Parse(s.Trim(), CultureInfo.InvariantCulture))
+            .ToArray();
+        return Assert.ContainsSingle(pids);
+    }
+
+    private static async Task AssertNoOrphanProcessesAsync(string directory, int hostPid, int enginePid, int? ownerPid,
+        TimeSpan deadline, CancellationToken cancellationToken)
+    {
+        if (Directory.Exists("/proc/self"))
+        {
+            await LinuxProcess.AssertNothingLeftInAsync(directory, ownerPid!.Value, deadline, cancellationToken);
+            return;
+        }
+
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(deadline);
+        while (true)
+        {
+            var engineAlive = (await ProcessRunner.RunAsync("kill", ["-0", enginePid.ToString(CultureInfo.InvariantCulture)],
+                null, cancellationToken)).ExitCode == 0;
+            var children = await ProcessRunner.RunAsync("pgrep", ["-P", hostPid.ToString(CultureInfo.InvariantCulture)],
+                null, cancellationToken);
+            if (!engineAlive && children.ExitCode != 0) return;
+            var timedOut = false;
+            try
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(25), timeout.Token);
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                timedOut = true;
+            }
+
+            if (timedOut)
+                Assert.Fail($"Orphan process remained after host exit (engineAlive={engineAlive}, children='{children.Output.Trim()}').");
+        }
+    }
+
+    [TestMethod]
     [Timeout(90000, CooperativeCancellation = true)]
     public async Task Health_ReturnsGeneratedSchemaAndRevision()
     {

@@ -1,4 +1,6 @@
+using System.Buffers;
 using System.Globalization;
+using System.IO.Pipelines;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
@@ -10,6 +12,8 @@ using Nami.Api.Contracts;
 using Nami.Api.Contracts.Engine;
 using Nami.ApiKeys;
 using Nami.Collector.Storage;
+using Nami.Hosting;
+using Nami.Tests.Infrastructure;
 using Nami.Tools;
 
 namespace Nami.IntegrationTests;
@@ -288,6 +292,310 @@ public sealed class EngineProtocolTests(TestContext context)
             await engine.Session.Run.WaitAsync(TimeSpan.FromSeconds(10), context.CancellationToken);
         });
 
+    [TestMethod]
+    [Timeout(60000, CooperativeCancellation = true)]
+    public async Task ConcurrentCalls_WithDistinctQueries_CorrelateEachResponseToItsOwnRequestId()
+    {
+        var clock = new FakeTimeProvider(s_now);
+        await using var inner = new DuckDbStore(":memory:", timeProvider: clock);
+        var timestamp = TestData.Nanos(s_now.AddSeconds(-10));
+        for (var i = 0; i < 12; i++)
+        {
+            var service = $"svc-{i:D2}";
+            await StorageTestData.SeedTraces(inner, OtlpData.Traces(timestamp, offset: i, service: service,
+                operation: $"op-{service}"), context.CancellationToken);
+            await StorageTestData.SeedLogs(inner, OtlpData.Logs(timestamp, body: $"payload-marker-{i:D2}",
+                service: service), clock, context.CancellationToken);
+        }
+
+        await using var store = new HeldStore(inner);
+        await using var provider = new ServiceCollection()
+            .AddSingleton<INamiStore>(store)
+            .AddSingleton(Options.Create(new OtlpApiKeyOptions()))
+            .AddSingleton<NamiToolService>()
+            .AddSingleton<ILoggerFactory>(NullLoggerFactory.Instance)
+            .BuildServiceProvider();
+        await using var diagnostics = new Lines();
+        await using var session = new EngineSession(provider, diagnostics);
+        Assert.IsNotNull(await session.ReadLineAsync(TimeSpan.FromSeconds(30), context.CancellationToken),
+            "The engine did not report ready.");
+
+        var burst = new StringBuilder();
+        for (var i = 0; i < 4; i++)
+            burst.Append(Call($"src-{i}", "sources_status", $$"""{"service":"svc-{{i:D2}}"}"""));
+        for (var i = 4; i < 8; i++)
+            burst.Append(Call($"log-{i}", "logs_search", $$"""{"query":"payload-marker-{{i:D2}}"}"""));
+        for (var i = 8; i < 12; i++)
+        {
+            var traceId = (i + 1).ToString("x32", CultureInfo.InvariantCulture);
+            burst.Append(Call($"trc-{i}", "traces_get", $$"""{"trace_id":"{{traceId}}"}"""));
+        }
+
+        const string MissingA = "ffffffffffffffffffffffffffffff01";
+        const string MissingB = "ffffffffffffffffffffffffffffff02";
+        burst.Append(Call("miss-a", "traces_get", $$"""{"trace_id":"{{MissingA}}"}"""));
+        burst.Append(Call("miss-b", "traces_get", $$"""{"trace_id":"{{MissingB}}"}"""));
+
+        await session.WriteAsync(burst.ToString(), context.CancellationToken);
+        // Wait until all worker slots are occupied concurrently before releasing.
+        await store.ArrivedAsync(EngineLimits.WorkersDefault, context.CancellationToken);
+        store.Open();
+
+        var replies = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+        for (var count = 0; count < 14; count++)
+        {
+            var line = await session.ReadLineAsync(TimeSpan.FromSeconds(20), context.CancellationToken);
+            Assert.IsNotNull(line, $"Expected 14 replies; received {count}.");
+            using var doc = JsonDocument.Parse(line);
+            var id = doc.RootElement.GetProperty("id").GetString()!;
+            Assert.IsTrue(replies.TryAdd(id, doc.RootElement.Clone()), $"Duplicate reply received for id '{id}'.");
+        }
+
+        Assert.IsNull(await session.ReadLineAsync(TimeSpan.FromMilliseconds(200), context.CancellationToken),
+            "No extra reply may follow the 14 requests.");
+
+        for (var i = 0; i < 4; i++)
+        {
+            var reply = replies[$"src-{i}"];
+            Assert.IsFalse(reply.GetProperty("is_error").GetBoolean(), $"src-{i}: " + reply.GetRawText());
+            var service = Assert.ContainsSingle(reply.GetProperty("result").GetProperty("services").EnumerateArray().ToArray());
+            Assert.AreEqual($"svc-{i:D2}", service.GetProperty("service").GetString(), $"src-{i}");
+        }
+
+        for (var i = 4; i < 8; i++)
+        {
+            var reply = replies[$"log-{i}"];
+            Assert.IsFalse(reply.GetProperty("is_error").GetBoolean(), $"log-{i}: " + reply.GetRawText());
+            var record = Assert.ContainsSingle(reply.GetProperty("result").GetProperty("records").EnumerateArray().ToArray());
+            Assert.AreEqual($"payload-marker-{i:D2}", record.GetProperty("body").GetString(), $"log-{i}");
+            Assert.AreEqual($"svc-{i:D2}", record.GetProperty("service").GetString(), $"log-{i}");
+        }
+
+        for (var i = 8; i < 12; i++)
+        {
+            var reply = replies[$"trc-{i}"];
+            Assert.IsFalse(reply.GetProperty("is_error").GetBoolean(), $"trc-{i}: " + reply.GetRawText());
+            var trace = reply.GetProperty("result").GetProperty("trace");
+            Assert.AreEqual((i + 1).ToString("x32", CultureInfo.InvariantCulture), trace.GetProperty("trace_id").GetString(), $"trc-{i}");
+            Assert.AreEqual($"svc-{i:D2}", trace.GetProperty("root_span").GetProperty("service").GetString(), $"trc-{i}");
+        }
+
+        foreach (var (id, missingId) in new[] { ("miss-a", MissingA), ("miss-b", MissingB) })
+        {
+            var reply = replies[id];
+            Assert.IsTrue(reply.GetProperty("is_error").GetBoolean(), id);
+            Assert.AreEqual("not_found", reply.GetProperty("result").GetProperty("code").GetString(), id);
+            Assert.AreEqual(missingId, reply.GetProperty("result").GetProperty("resource_id").GetString(), id);
+        }
+
+        Assert.IsEmpty(diagnostics.Written());
+        await session.CloseInputAsync();
+        await session.Run.WaitAsync(TimeSpan.FromSeconds(10), context.CancellationToken);
+    }
+
+    [TestMethod]
+    [Timeout(60000, CooperativeCancellation = true)]
+    public Task FrameBoundary_ExactMaxFrameBytesAccepted_OneByteOverDroppedWithOneDiagnostic() =>
+        WithHeldEngineAsync(async engine =>
+        {
+            // Pad valid JSON with ASCII spaces inside the input object to hit the exact UTF-8 byte boundary.
+            static string PaddedCall(string id, int exactFrameBytes)
+            {
+                const string Marker = "\"input\":{}";
+                var template = Call(id);
+                var baseBytes = Encoding.UTF8.GetByteCount(template) - 1; // exclude trailing '\n'
+                var pad = exactFrameBytes - baseBytes;
+                Assert.IsGreaterThan(0, pad, "Template already exceeds target length.");
+                var frame = template.Replace(Marker, "\"input\":{" + new string(' ', pad) + "}", StringComparison.Ordinal);
+                Assert.AreEqual(exactFrameBytes + 1, Encoding.UTF8.GetByteCount(frame));
+                return frame;
+            }
+
+            var exactFrame = PaddedCall("exact", EngineLimits.MaxFrameBytesDefault);
+            var oneOverFrame = PaddedCall("one-over", EngineLimits.MaxFrameBytesDefault + 1);
+            var exactSplitFrame = PaddedCall("exact-split", EngineLimits.MaxFrameBytesDefault);
+            var splitBody = exactSplitFrame[..^1];
+
+            await engine.Session.WriteAsync(Call("inflight"), context.CancellationToken);
+            await engine.Store.ArrivedAsync(1, context.CancellationToken);
+
+            // Deliver exact-limit frame, one-byte-over frame, a split exact-limit frame (body without '\n', then '\n'),
+            // and a trailing healthy call while "inflight" is active.
+            await engine.Session.WriteAsync(exactFrame + oneOverFrame + splitBody, context.CancellationToken);
+            await engine.DroppedAsync(1, context.CancellationToken);
+            await engine.Session.WriteAsync("\n" + Call("after"), context.CancellationToken);
+            await engine.Store.ArrivedAsync(4, context.CancellationToken);
+
+            engine.Store.Open();
+            var replies = await engine.RepliesAsync(4, context.CancellationToken);
+            string[] expected = ["after", "exact", "exact-split", "inflight"];
+            Assert.AreSequenceEqual(expected, [.. replies.Keys.Order(StringComparer.Ordinal)], engine.Describe());
+            Assert.IsTrue(replies.Values.All(static reply => !reply.GetProperty("is_error").GetBoolean()),
+                "Exact-limit and surrounding calls must all succeed.");
+            Assert.AreEqual(4, engine.Store.Arrived, "The one-byte-over frame must never be dispatched.");
+            Assert.IsNull(await engine.Session.ReadLineAsync(TimeSpan.FromMilliseconds(200), context.CancellationToken),
+                "The dropped one-byte-over frame must receive no reply.");
+            string[] dropped = ["nami engine: dropped a frame longer than the frame limit."];
+            Assert.AreSequenceEqual(dropped, engine.Diagnostics);
+            await engine.Session.CloseInputAsync();
+            await engine.Session.Run.WaitAsync(TimeSpan.FromSeconds(10), context.CancellationToken);
+        });
+
+    [TestMethod]
+    [Timeout(60000, CooperativeCancellation = true)]
+    public async Task SlowPeer_PausedStdoutAppliesBackpressureAndRecoversWhenPeerResumes()
+    {
+        var clock = new FakeTimeProvider(s_now);
+        await using var store = new DuckDbStore(":memory:", timeProvider: clock);
+        await using var provider = new ServiceCollection()
+            .AddSingleton<INamiStore>(store)
+            .AddSingleton(Options.Create(new OtlpApiKeyOptions()))
+            .AddSingleton<NamiToolService>()
+            .AddSingleton<ILoggerFactory>(NullLoggerFactory.Instance)
+            .BuildServiceProvider();
+        await using var diagnostics = new Lines();
+        var toEngine = new Pipe();
+        // Tight pause threshold forces PipeWriter backpressure once a handful of replies sit unread.
+        var fromEngine = new Pipe(new PipeOptions(pauseWriterThreshold: 4096, resumeWriterThreshold: 2048));
+        await using var input = toEngine.Reader.AsStream();
+        await using var output = fromEngine.Writer.AsStream();
+        using var stopping = CancellationTokenSource.CreateLinkedTokenSource(context.CancellationToken);
+        var run = Task.Run(() => EngineProtocol.RunAsync(provider, stopping.Token, input, output, diagnostics,
+            TimeSpan.FromSeconds(10)), context.CancellationToken);
+
+        var pending = new List<byte>();
+        async Task<string?> ReadLineAsync(TimeSpan timeout)
+        {
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(context.CancellationToken);
+            deadline.CancelAfter(timeout);
+            while (true)
+            {
+                var newline = pending.IndexOf((byte)'\n');
+                if (newline >= 0)
+                {
+                    var line = Encoding.UTF8.GetString([.. pending.GetRange(0, newline)]);
+                    pending.RemoveRange(0, newline + 1);
+                    return line;
+                }
+
+                var read = await fromEngine.Reader.ReadAsync(deadline.Token);
+                pending.AddRange(read.Buffer.ToArray());
+                fromEngine.Reader.AdvanceTo(read.Buffer.End);
+                if (read.IsCompleted && pending.IndexOf((byte)'\n') < 0) return null;
+            }
+        }
+
+        try
+        {
+            Assert.IsNotNull(await ReadLineAsync(TimeSpan.FromSeconds(20)), "Engine did not report ready.");
+
+            // Pause reading stdout while 32 calls complete (~7 KiB > 4096-byte pause threshold).
+            var ids = Enumerable.Range(1, EngineLimits.MaxPendingDefault)
+                .Select(static id => id.ToString(CultureInfo.InvariantCulture)).ToArray();
+            await toEngine.Writer.WriteAsync(Encoding.UTF8.GetBytes(string.Concat(ids.Select(static id => Call(id)))),
+                context.CancellationToken);
+            await Task.Delay(TimeSpan.FromMilliseconds(250), context.CancellationToken);
+            Assert.IsFalse(run.IsCompleted, "A temporarily paused peer must experience backpressure without crashing the engine.");
+
+            // Resume reading stdout: all 32 replies drain cleanly.
+            var replies = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+            foreach (var _ in ids)
+            {
+                var line = await ReadLineAsync(TimeSpan.FromSeconds(20));
+                Assert.IsNotNull(line);
+                using var doc = JsonDocument.Parse(line);
+                Assert.IsTrue(replies.TryAdd(doc.RootElement.GetProperty("id").GetString()!, doc.RootElement.Clone()));
+            }
+
+            Assert.AreSequenceEqual(ids.Order(StringComparer.Ordinal).ToArray(),
+                replies.Keys.Order(StringComparer.Ordinal).ToArray());
+            Assert.IsTrue(replies.Values.All(static reply => !reply.GetProperty("is_error").GetBoolean()));
+
+            // Engine stays healthy after backpressure clears.
+            await toEngine.Writer.WriteAsync(Encoding.UTF8.GetBytes(Health("after")), context.CancellationToken);
+            var healthLine = await ReadLineAsync(TimeSpan.FromSeconds(20));
+            Assert.IsNotNull(healthLine);
+            using var health = JsonDocument.Parse(healthLine);
+            Assert.AreEqual("after", health.RootElement.GetProperty("id").GetString());
+            Assert.IsFalse(health.RootElement.GetProperty("is_error").GetBoolean());
+            Assert.IsEmpty(diagnostics.Written());
+
+            await toEngine.Writer.CompleteAsync();
+            await run.WaitAsync(TimeSpan.FromSeconds(10), context.CancellationToken);
+        }
+        finally
+        {
+            await stopping.CancelAsync();
+            await toEngine.Writer.CompleteAsync();
+            await fromEngine.Reader.CompleteAsync();
+            try
+            {
+                await run.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
+            }
+            catch (OperationCanceledException)
+            {
+            }
+        }
+    }
+
+    [TestMethod]
+    [Timeout(60000, CooperativeCancellation = true)]
+    [DataRow(false, ArgumentsDisplayName = "Stalled on Execute reply")]
+    [DataRow(true, ArgumentsDisplayName = "Stalled on Accept refusal")]
+    public async Task SlowPeer_StalledStdout_TimesOutBoundedlyWithDiagnosticAndEndsEngine(bool stallOnRefusal)
+    {
+        var clock = new FakeTimeProvider(s_now);
+        await using var inner = new DuckDbStore(":memory:", timeProvider: clock);
+        await using var store = new HeldStore(inner);
+        await using var provider = new ServiceCollection()
+            .AddSingleton<INamiStore>(store)
+            .AddSingleton(Options.Create(new OtlpApiKeyOptions()))
+            .AddSingleton<NamiToolService>()
+            .AddSingleton<ILoggerFactory>(NullLoggerFactory.Instance)
+            .BuildServiceProvider();
+        await using var diagnostics = new Lines();
+        var toEngine = new Pipe();
+        await using var input = toEngine.Reader.AsStream();
+        await using var stalledOutput = new StallingOutputStream();
+        using var stopping = CancellationTokenSource.CreateLinkedTokenSource(context.CancellationToken);
+
+        var run = Task.Run(() => EngineProtocol.RunAsync(provider, stopping.Token, input, stalledOutput, diagnostics,
+            TimeSpan.FromMilliseconds(250)), context.CancellationToken);
+
+        try
+        {
+            await stalledOutput.ReadyWritten.WaitAsync(TimeSpan.FromSeconds(20), context.CancellationToken);
+            stalledOutput.StallNextWrites();
+
+            if (stallOnRefusal)
+            {
+                // Hold one call in flight while a refusal writes directly from Accept onto the stalled pipe.
+                await toEngine.Writer.WriteAsync(Encoding.UTF8.GetBytes(Call("inflight") + Call("bad", revision: "sha256:0")),
+                    context.CancellationToken);
+                await store.ArrivedAsync(1, context.CancellationToken);
+                store.Open();
+            }
+            else
+            {
+                store.Open();
+                await toEngine.Writer.WriteAsync(Encoding.UTF8.GetBytes(Call("1")), context.CancellationToken);
+            }
+
+            var timeout = await Assert.ThrowsExactlyAsync<TimeoutException>(async () =>
+                await run.WaitAsync(TimeSpan.FromSeconds(10), context.CancellationToken));
+            Assert.Contains("timed out", timeout.Message, StringComparison.OrdinalIgnoreCase);
+            string[] expectedDiagnostics = ["nami engine: output write timed out; closing connection."];
+            Assert.AreSequenceEqual(expectedDiagnostics, diagnostics.Written());
+        }
+        finally
+        {
+            store.Open();
+            stalledOutput.Release();
+            await stopping.CancelAsync();
+            await toEngine.Writer.CompleteAsync();
+        }
+    }
+
     /// <summary>Serves one engine over pipes for the test body, which exchanges frames for replies.</summary>
     private async Task WithEngineAsync(Func<Func<string, Task<JsonElement>>, Task> body)
     {
@@ -414,6 +722,50 @@ public sealed class EngineProtocolTests(TestContext context)
         {
             lock (_gate) return [.. _written];
         }
+    }
+
+    /// <summary>An output stream that passes the ready frame through, then blocks subsequent writes until cancelled or released.</summary>
+    private sealed class StallingOutputStream : Stream
+    {
+        private readonly TaskCompletionSource _readyWritten = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private volatile bool _stall;
+
+        internal Task ReadyWritten => _readyWritten.Task;
+        public override bool CanRead => false;
+        public override bool CanSeek => false;
+        public override bool CanWrite => true;
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        internal void StallNextWrites() => _stall = true;
+        internal void Release() => _release.TrySetResult();
+
+        public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (!_stall)
+            {
+                if (buffer.Span.Contains((byte)'\n')) _readyWritten.TrySetResult();
+                return;
+            }
+
+            await _release.Task.WaitAsync(cancellationToken);
+        }
+
+        public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
+            WriteAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override Task FlushAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+        public override void Flush() { }
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
     }
 
     private sealed class HeldEngine(HeldStore store, Lines diagnostics)
