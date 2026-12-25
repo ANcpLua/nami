@@ -612,6 +612,19 @@ describe("truncation, incomplete telemetry, safety and races", () => {
     expect(await command($)).toBeUndefined();
   });
 
+  test("caveats that come together stand in one line, for each counts as told from then on", { options }, async ($, on) => {
+    const { state } = nami(on);
+    const gap = { since: new Date(NOW - 60_000).toISOString(), until: new Date(NOW).toISOString(), reason: "nami was not running" };
+    state.freshness = { complete: false, truncated: true, not_recorded: [gap] };
+    expect(await command($)).toEqual([`nami: nami missed telemetry in this window for ${SHOP} and errors_recent for ${SHOP} was truncated, so errors may be missing. Look: errors_recent, service "${SHOP}".`]);
+    expect(await command($)).toBeUndefined();
+    state.freshness = { complete: true, truncated: false };
+    expect(await command($)).toBeUndefined();
+    state.freshness = { complete: false, truncated: true, lagging_signals: ["traces"] };
+    expect(await command($)).toEqual([`nami: errors_recent for ${SHOP} was truncated and telemetry in this window for ${SHOP} is incomplete, so errors may be missing. Look: errors_recent, service "${SHOP}".`]);
+    expect(await command($)).toBeUndefined();
+  });
+
   test("service name rejects spaces and prose in env or options while allowing valid identifiers", { options: { service: "org/shop.orders:v1@prod_2-a" } }, async ($, on) => {
     const { asked, env, fail } = nami(on);
     fail("POST /checkout", 2);

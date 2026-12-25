@@ -298,12 +298,15 @@ async function news($: EngineInterface, options: PluginOptions, reader: string, 
     const look = counted.truncated || counted.missedCount > 0 || counted.incomplete
       ? `errors_recent, service "${service}"` : `logs_search, service "${service}", min_severity ERROR`;
     line = `nami: ${what} recorded from ${service}${suffix}. Look: ${look}.`;
-  } else if (fresh.missed) {
-    line = `nami: nami missed telemetry in this window for ${service}, so errors may be missing. Look: errors_recent, service "${service}".`;
-  } else if (fresh.truncated) {
-    line = `nami: errors_recent for ${service} was truncated, so more errors may be recorded. Look: errors_recent, service "${service}".`;
   } else {
-    line = `nami: telemetry in this window for ${service} is incomplete, so errors may be missing. Look: errors_recent, service "${service}".`;
+    // All of them in one line, because each counts as told from here on.
+    const found = [
+      ...fresh.missed ? [`nami missed telemetry in this window for ${service}`] : [],
+      ...fresh.truncated ? [`errors_recent for ${service} was truncated`] : [],
+      ...fresh.incomplete ? [`telemetry in this window for ${service} is incomplete`] : [],
+    ];
+    const so = fresh.missed || fresh.incomplete ? "errors may be missing" : "more errors may be recorded";
+    line = `nami: ${found.join(" and ")}, so ${so}. Look: errors_recent, service "${service}".`;
   }
   return {
     line,

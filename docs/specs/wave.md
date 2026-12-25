@@ -43,11 +43,13 @@ the one mistake it names by itself, once to each reader.
 
 `nami: no telemetry from a service named shop-ordrs, so its errors cannot be seen. Look: sources_status.`
 
-- **Caveats and truncation (since 2026-12-25).** When `errors_recent` is still truncated after five pages, the mod prefixes `at least `
-  when new errors were counted, or adds `errors_recent was truncated, so more errors may exist` (or emits a standalone truncation line
-  when no new errors or error logs were counted). When `freshness.not_recorded` carries gaps, it notes that nami missed telemetry in this
-  window; when `freshness.complete` is `false` without `not_recorded` gaps, it notes that telemetry in this window is incomplete — except
-  when there is no lagging signal and only a single `unobserved_signals` entry (a service exporting only traces or only logs stays quiet).
+- **Caveats and truncation (since 2026-12-25).** When `errors_recent` says that it is truncated and five pages are read or it names no
+  next one, the mod prefixes `at least ` to new errors, or adds `errors_recent was truncated, so more errors may exist` to new error
+  logs alone. When
+  `freshness.not_recorded` carries gaps, it notes that nami missed telemetry in this window; when `freshness.complete` is `false`
+  without `not_recorded` gaps, it notes that telemetry in this window is incomplete — except when there is no lagging signal and only a
+  single `unobserved_signals` entry (a service exporting only traces or only logs stays quiet). Without new errors or error logs the new
+  caveats get a line of their own, all of them in one, for each counts as told from then on.
   When error logs appear alongside truncation, `not_recorded`, or an incomplete window, `Look:` switches from `logs_search` to
   `errors_recent, service "<name>"`.
 
@@ -58,8 +60,8 @@ the one mistake it names by itself, once to each reader.
 - **The look at the end of a turn** is for servers. OpenTelemetry's SDKs send every five seconds unless told otherwise, so what a
   command set off can arrive after the command has ended, and without this look Claude had said by then that all was well. It comes
   six seconds after the last command that may have changed something, so a healthy turn ends that much later at most; writing the
-  answer takes a part of it. After a line it looks at once: Claude mends by editing, and an edit is no event here, so what the mended
-  program throws would go unsaid. Commands that only read, such as `ls` or `git status`, call for no look: Claude Code says so of
+  answer takes a part of it. After a line on such a command it looks at once: Claude mends by editing, and an edit is no event here, so
+  what the mended program throws would go unsaid. Commands that only read, such as `ls` or `git status`, call for no look: Claude Code says so of
   every result. With a line from here Claude goes on, and the next end of that turn does not look again.
 - **What counts.** The errors `errors_recent` counts, and beside them the log records at ERROR or FATAL that carry no exception,
   which stand in none of its groups. The line gives totals and no kinds: when the second signal of an error arrives, a span after
@@ -72,8 +74,9 @@ the one mistake it names by itself, once to each reader.
 - **Once for each reader.** The conversation is one reader, each subagent another; of the subagents the latest 32 are remembered.
   What a subagent read, the conversation has not, so it stands beside the subagent's report as well: a report that says PASS can
   leave it out. What each of them has been told lies in the session's transcript: the service, the moment, when nami was asked, two
-  counts, the time of the last error, and whether it heard that nami does not know the service. So a resumed session has still heard
-  it, and `/clear` or another service starts anew. A message that another hook stopped and a wait that the person interrupted were
+  counts, the time of the last error, whether it heard that nami does not know the service, how often nami started anew meanwhile, and
+  which caveats it heard: truncated, incomplete, and of missed telemetry when the latest gap began and how many there were. So a resumed session
+  has still heard it, and `/clear` or another service starts anew. A message that another hook stopped and a wait that the person interrupted were
   not read and do not count as told. A command that another mod runs has no reader.
 - **Facts, no orders.** The line holds numbers nami counted, a time the mod computed and the service's name from the person's or the
   project's own settings. The service's name accepts only 1 to 256 letters, digits, or `._:/@-` characters without spaces or control
