@@ -1,7 +1,7 @@
 import { appendFileSync, existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
-import { CONTRACT_REVISION } from "../../../src/nami.mcp/src/contracts/generated/manifest.ts";
+import { CONTRACT_REVISION, ENGINE_LIMITS } from "../../../src/nami.mcp/src/contracts/generated/manifest.ts";
 
 const [mode, state] = process.argv.slice(2) as [string, string];
 const reply = (id: string, result: unknown, isError = false) => console.log(JSON.stringify({
@@ -47,6 +47,44 @@ function readCommands() {
     } else if (command.method === "health") {
       if (!healthReleased && existsSync(join(state, "hold-health"))) holdHealth(command.id);
       else answerHealth(command.id);
+    } else if (mode === "bad-revision") {
+      console.log(JSON.stringify({
+        id: command.id,
+        revision: "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+        is_error: false,
+        result: { ...result, snapshot_id: "UNVALIDATED_LEAK_BAD_REVISION" }
+      }));
+    } else if (mode === "bad-schema") {
+      if (command.input?.service === "valid-after") {
+        reply(command.id, result);
+      } else if (command.input?.service === "bad-error") {
+        reply(command.id, { leaked: "UNVALIDATED_LEAK_BAD_ERROR_SCHEMA" }, true);
+      } else {
+        reply(command.id, {
+          freshness: { complete: "not-a-boolean" },
+          snapshot_id: "UNVALIDATED_LEAK_BAD_SCHEMA",
+          secret: "DO_NOT_LEAK_THIS_PAYLOAD"
+        });
+      }
+    } else if (mode === "bad-project-schema" &&
+        (command.method === "find_project" || command.method === "create_project" || command.method === "delete_project")) {
+      const keyHash = command.key_hash ?? command.read_key_hash;
+      if (keyHash === "bad-role") {
+        reply(command.id, { project_id: "proj-x", role: "superadmin", leaked: "UNVALIDATED_LEAK_BAD_PROJECT_ROLE" });
+      } else {
+        reply(command.id, { project_id: 42, role: "read", leaked: "UNVALIDATED_LEAK_BAD_PROJECT_ID" });
+      }
+    } else if (mode === "oversize-reply") {
+      if (command.input?.service === "unterminated") {
+        process.stdout.write(
+          `{"id":${JSON.stringify(command.id)},"revision":${JSON.stringify(CONTRACT_REVISION)},"is_error":false,"result":{"snapshot_id":"UNVALIDATED_LEAK_OVERSIZE_${"x".repeat(ENGINE_LIMITS.max_frame_bytes + 64)}"}}`
+        );
+      } else {
+        reply(command.id, {
+          ...result,
+          snapshot_id: "UNVALIDATED_LEAK_OVERSIZE_" + "x".repeat(ENGINE_LIMITS.max_frame_bytes + 64)
+        });
+      }
     } else if (mode === "slow") {
       // A tool call that takes 15 seconds, longer than the idle time at which a silent stream is cut.
       setTimeout(() => reply(command.id, result), 15_000);
