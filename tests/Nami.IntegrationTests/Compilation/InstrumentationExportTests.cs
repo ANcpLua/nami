@@ -147,6 +147,35 @@ public sealed class InstrumentationExportTests(TestContext context)
 
     [TestMethod]
     [Timeout(300_000, CooperativeCancellation = true)]
+    public async Task OpenTelemetrySetupInExpressionTree_DoesNotEmitNami003_AndStillStartsNami()
+    {
+        const string ExpressionOwnExportProgram = """
+                                                  using System.Linq.Expressions;
+                                                  using Microsoft.Extensions.DependencyInjection;
+                                                  using Microsoft.Extensions.Logging;
+
+                                                  Expression<Action<IServiceCollection>> setup = static services => services.AddOpenTelemetry();
+                                                  _ = setup;
+                                                  using var unreached = new LoggerFactory();
+                                                  Console.WriteLine("started");
+                                                  """;
+
+        await using var project = new FixtureProject("ExpressionOwnExport");
+        Application(project, ExpressionOwnExportProgram)
+            .WithProperty("TreatWarningsAsErrors", "false")
+            .AddPackageReference("OpenTelemetry.Extensions.Hosting",
+                InstrumentationGeneratorTests.PackageVersion(typeof(OtlpExporterOptions)));
+
+        var build = await project.BuildAsync(context.CancellationToken);
+
+        Assert.AreEqual(0, build.ExitCode, build.Output + build.Error);
+        Assert.DoesNotContain("NAMI003", build.Output);
+        Assert.Contains("warning NAMI005", build.Output);
+        Assert.IsTrue(await StartsNamiAsync("ExpressionOwnExport", build.AssemblyPath));
+    }
+
+    [TestMethod]
+    [Timeout(300_000, CooperativeCancellation = true)]
     public async Task ApplicationLoadedByATool_SendsNothing_UnlessItAsks()
     {
         await using var toolProject = new FixtureProject("Tool");

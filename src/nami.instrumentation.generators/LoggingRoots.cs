@@ -35,7 +35,14 @@ internal static class LoggingRoots
                     internal static global::Microsoft.AspNetCore.Builder.WebApplication BuildWithNamiLogs(this global::Microsoft.AspNetCore.Builder.WebApplicationBuilder builder)
                     {
                         // A null builder fails as it does without nami.
-                        if (builder is not null) global::Nami.Instrumentation.NamiInstrumentation.AddLogging(builder.Services);
+                        // Register on Host.ConfigureContainer<object> so nami runs inside Build() after any
+                        // ConfigureLogging, ConfigureServices, or deferred ConfigureContainer<IServiceCollection>
+                        // callbacks, while safely ignoring non-IServiceCollection third-party container builders.
+                        builder?.Host.ConfigureContainer<object>(static (_, container) =>
+                        {
+                            if (container is global::Microsoft.Extensions.DependencyInjection.IServiceCollection services)
+                                global::Nami.Instrumentation.NamiInstrumentation.AddLogging(services);
+                        });
                         return builder!.Build();
                     }
             """,
@@ -47,7 +54,11 @@ internal static class LoggingRoots
                     {
                         var builder = global::Microsoft.AspNetCore.Builder.WebApplication.CreateBuilder(
                             new global::Microsoft.AspNetCore.Builder.WebApplicationOptions { Args = args });
-                        global::Nami.Instrumentation.NamiInstrumentation.AddLogging(builder.Services);
+                        builder.Host.ConfigureContainer<object>(static (_, container) =>
+                        {
+                            if (container is global::Microsoft.Extensions.DependencyInjection.IServiceCollection services)
+                                global::Nami.Instrumentation.NamiInstrumentation.AddLogging(services);
+                        });
                         return builder.Build();
                     }
             """,

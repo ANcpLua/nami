@@ -67,27 +67,37 @@ public static class NamiInstrumentation
         {
             if (s_started) return;
             s_started = true;
+            OpenTelemetrySdk? sdk = null;
             try
             {
                 var logs = !string.Equals(Environment.GetEnvironmentVariable(LogsExporterVariable), "none",
                     StringComparison.OrdinalIgnoreCase);
-                var sdk = OpenTelemetrySdk.Create(builder => Listen(builder, serviceName, serviceVersion, logs));
+                sdk = OpenTelemetrySdk.Create(builder => Listen(builder, serviceName, serviceVersion, logs));
+                var logsProvider = logs ? new LogsProvider(sdk.GetLoggerFactory()) : null;
                 s_sdk = sdk;
-                if (logs) s_logs = new LogsProvider(sdk.GetLoggerFactory());
+                s_logs = logsProvider;
                 AppDomain.CurrentDomain.ProcessExit += static (_, _) => Stop();
                 // ProcessExit is not raised after an unhandled exception, nor when a signal ends the process
                 // (.NET 11.0.1, 2026-12-16): without these the failing run is the one that leaves no trace.
                 AppDomain.CurrentDomain.UnhandledException += static (_, args) => OnUnhandledException(args);
-                ReadOnlySpan<PosixSignal> endings = [PosixSignal.SIGTERM, PosixSignal.SIGINT, PosixSignal.SIGHUP];
-                foreach (var ending in endings) s_signals.Add(PosixSignalRegistration.Create(ending, OnSignal));
             }
             catch (Exception failure)
             {
+                if (sdk is not null)
+                {
+                    s_sdk = null;
+                    s_logs = null;
+                    SafeDispose(sdk);
+                }
+
                 // Thrown out of a module initializer, this would end the application before Main.
                 // The message may quote a setting, and headers carry keys: only names are written.
                 Console.Error.WriteLine($"nami exports no telemetry of {serviceName}: {failure.GetType().Name} while reading " +
                                         $"the OpenTelemetry settings. Set here: {string.Join(", ", SettingNames())}");
+                return;
             }
+
+            RegisterSignals();
         }
     }
 
@@ -203,11 +213,20 @@ public static class NamiInstrumentation
         lock (s_gate)
         {
             if (s_sdk is not { } sdk) return;
+            var hasLogs = s_logs is not null;
             s_sdk = null;
             s_logs = null;
-            foreach (var signal in s_signals) signal.Dispose();
-            s_signals.Clear();
-            Bounded(sdk.Dispose);
+            try
+            {
+                FlushAndDispose(sdk, hasLogs, s_patience);
+            }
+            finally
+            {
+                // Keep signal handlers registered until FlushAndDispose completes so a late SIGTERM/SIGINT
+                // blocks on s_gate rather than killing the process mid-flush.
+                foreach (var signal in s_signals) signal.Dispose();
+                s_signals.Clear();
+            }
         }
     }
 
@@ -333,26 +352,101 @@ public static class NamiInstrumentation
         }
     }
 
+    private static void RegisterSignals()
+    {
+        ReadOnlySpan<PosixSignal> endings = [PosixSignal.SIGTERM, PosixSignal.SIGINT, PosixSignal.SIGHUP];
+        foreach (var ending in endings)
+        {
+            try
+            {
+                s_signals.Add(PosixSignalRegistration.Create(ending, OnSignal));
+            }
+            catch (Exception failure) when (failure is PlatformNotSupportedException or IOException or TypeInitializationException)
+            {
+                // An unsupported platform or restricted environment may reject a signal handler while the SDK
+                // itself is active and exporting; keep ProcessExit and UnhandledException active without claiming
+                // no telemetry is exported.
+            }
+        }
+    }
+
     private static void Flush()
     {
-        if (Volatile.Read(ref s_sdk) is not { } sdk) return;
-        Bounded(() =>
+        if (!s_gate.TryEnter(s_patience)) return;
+        try
         {
-            sdk.TracerProvider.ForceFlush();
-            sdk.MeterProvider.ForceFlush();
-            if (s_logs is not null) sdk.LoggerProvider.ForceFlush();
-        });
+            if (s_sdk is not { } sdk) return;
+            FlushProviders(sdk, s_logs is not null, includeMetrics: true, s_patience, Stopwatch.GetTimestamp());
+        }
+        finally
+        {
+            s_gate.Exit();
+        }
+    }
+
+    private static void FlushAndDispose(OpenTelemetrySdk sdk, bool hasLogs, TimeSpan patience)
+    {
+        var started = Stopwatch.GetTimestamp();
+        // Flush logs and traces first on parallel threads; MeterProvider.Dispose inside sdk.Dispose()
+        // performs the single final cumulative metric export (flushing metrics beforehand would export twice).
+        FlushProviders(sdk, hasLogs, includeMetrics: false, patience, started);
+        // Dispose on a background thread within the remaining patience budget so a hung exporter
+        // cannot block process exit beyond s_patience or throw unhandled on a worker thread.
+        var disposeThread = StartExportThread("nami export dispose", sdk.Dispose);
+        JoinRemaining(disposeThread, started, patience);
     }
 
     /// <summary>
-    ///     The SDK's own timeouts do not cover the export of the metrics, which waits for the collector's answer.
-    ///     The thread is a background thread: the process ends without it when the collector takes too long.
+    ///     Flushes active providers on parallel background threads with an explicit timeout budget (logs first)
+    ///     so a slow or hung trace/metric exporter cannot consume the entire patience window and drop a crash log.
+    ///     The SDK's own timeouts do not cover the export of the metrics, which waits for the collector's answer;
+    ///     the threads are background threads so the process ends without them when the collector takes too long.
     /// </summary>
-    private static void Bounded(Action export)
+    private static void FlushProviders(OpenTelemetrySdk sdk, bool hasLogs, bool includeMetrics, TimeSpan patience, long started)
     {
-        var thread = new Thread(() => export()) { IsBackground = true, Name = "nami export" };
+        var timeoutMs = Math.Max(1, (int)patience.TotalMilliseconds);
+        var threads = new List<Thread>(3);
+        if (hasLogs) threads.Add(StartExportThread("nami export logs", () => sdk.LoggerProvider.ForceFlush(timeoutMs)));
+        threads.Add(StartExportThread("nami export traces", () => sdk.TracerProvider.ForceFlush(timeoutMs)));
+        if (includeMetrics) threads.Add(StartExportThread("nami export metrics", () => sdk.MeterProvider.ForceFlush(timeoutMs)));
+        foreach (var thread in threads) JoinRemaining(thread, started, patience);
+    }
+
+    private static Thread StartExportThread(string name, Action export)
+    {
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                export();
+            }
+            catch (Exception failure) when (failure is not OutOfMemoryException)
+            {
+                // Background export/disposal work must never throw unhandled on a worker thread
+                // (for example, ObjectDisposedException if Stop() disposes after a timed-out Flush(),
+                // or exporter transport failures during process exit or crash).
+            }
+        }) { IsBackground = true, Name = name };
         thread.Start();
-        thread.Join(s_patience);
+        return thread;
+    }
+
+    private static void JoinRemaining(Thread thread, long started, TimeSpan patience)
+    {
+        var remaining = patience - Stopwatch.GetElapsedTime(started);
+        if (remaining > TimeSpan.Zero) thread.Join(remaining);
+    }
+
+    private static void SafeDispose(OpenTelemetrySdk sdk)
+    {
+        try
+        {
+            sdk.Dispose();
+        }
+        catch (Exception failure) when (failure is not OutOfMemoryException)
+        {
+            // Startup cleanup when partial initialization failed; never mask the original startup failure.
+        }
     }
 
     /// <summary>

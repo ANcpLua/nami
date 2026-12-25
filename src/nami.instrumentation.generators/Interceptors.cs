@@ -39,7 +39,7 @@ internal static class Interceptors
         CancellationToken cancellationToken = default) =>
         InExpressionTree(call, model, cancellationToken) ? null : model.GetInterceptableLocation(call, cancellationToken);
 
-    private static bool InExpressionTree(SyntaxNode syntax, SemanticModel model, CancellationToken cancellationToken) =>
+    internal static bool InExpressionTree(SyntaxNode syntax, SemanticModel model, CancellationToken cancellationToken = default) =>
         syntax.Ancestors().OfType<LambdaExpressionSyntax>().Any(lambda =>
             model.GetTypeInfo(lambda, cancellationToken).ConvertedType is INamedTypeSymbol { Name: "Expression", Arity: 1 } type &&
             type.ContainingNamespace?.ToDisplayString() == "System.Linq.Expressions");

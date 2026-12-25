@@ -88,7 +88,7 @@ public sealed class InstrumentationAnalyzer : DiagnosticAnalyzer
                 var ownExport = 0;
                 start.RegisterOperationAction(operation =>
                 {
-                    if (operation.Operation is IInvocationOperation call && OpenTelemetrySetup.Is(call.TargetMethod))
+                    if (operation.Operation is IInvocationOperation call && IsOwnExport(call, operation.CancellationToken))
                         Interlocked.Exchange(ref ownExport, 1);
                     else if (!InNameOf(operation.Operation) && UnreachedLogging(operation.Operation, canIntercept, operation.CancellationToken) is { } reason)
                         unreached.Add(Diagnostic.Create(s_unreachedLogging, operation.Operation.Syntax.GetLocation(), reason));
@@ -220,9 +220,13 @@ public sealed class InstrumentationAnalyzer : DiagnosticAnalyzer
 
     private static void NameOwnExport(OperationAnalysisContext context)
     {
-        if (OpenTelemetrySetup.Is(((IInvocationOperation)context.Operation).TargetMethod))
+        if (IsOwnExport((IInvocationOperation)context.Operation, context.CancellationToken))
             context.ReportDiagnostic(Diagnostic.Create(s_ownExport, context.Operation.Syntax.GetLocation()));
     }
+
+    private static bool IsOwnExport(IInvocationOperation call, CancellationToken cancellationToken) =>
+        OpenTelemetrySetup.Is(call.TargetMethod) &&
+        !(call.SemanticModel is { } model && Interceptors.InExpressionTree(call.Syntax, model, cancellationToken));
 
     private static string? UnreachedRun(IOperation operation, bool interceptsRuns, CancellationToken cancellationToken) =>
         operation switch
@@ -252,15 +256,11 @@ public sealed class InstrumentationAnalyzer : DiagnosticAnalyzer
         return false;
     }
 
-    /// <summary>Whether the code that calls sits in a type that is an <c>IChatClient</c> itself, such as an adapter.</summary>
-    private static bool InsideChatClient(ISymbol? caller, INamedTypeSymbol? chatClient)
-    {
-        if (chatClient is null) return false;
-        for (var type = caller?.ContainingType; type is not null; type = type.ContainingType)
-            if (type.AllInterfaces.Contains(chatClient, SymbolEqualityComparer.Default))
-                return true;
-        return false;
-    }
+    /// <summary>Whether the code that calls sits in an instance member of a type that is an <c>IChatClient</c> itself, such as an adapter.</summary>
+    private static bool InsideChatClient(ISymbol? caller, INamedTypeSymbol? chatClient) =>
+        chatClient is not null &&
+        caller is { IsStatic: false, ContainingType: { } type } &&
+        type.AllInterfaces.Contains(chatClient, SymbolEqualityComparer.Default);
 
     /// <summary><c>nameof(WebApplication.Create)</c> names a method; it does not take it.</summary>
     private static bool InNameOf(IOperation operation)

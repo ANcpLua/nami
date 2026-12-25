@@ -34,17 +34,17 @@ stabile, dort gilt die neueste Vorschau.
 
 | Bibliothek | Ohne Zutun | Mit ihrem Schalter | IL-Warnungen |
 | --- | --- | --- | --- |
-| ModelContextProtocol 2.4.1, Quelle `Experimental.ModelContextProtocol` | `tools/call <name>` auf Client- und Serverseite, der Server als Kind des Clients, mit `mcp.method.name`, `gen_ai.tool.name`, `gen_ai.operation.name=execute_tool` | kein Schalter nötig | keine |
+| ModelContextProtocol 2.5.0 (erstgemessen mit 2.4.1 am 2026-12-16; Pin 2.5.0 nativ im Gate), Quelle `Experimental.ModelContextProtocol` | `tools/call <name>` auf Client- und Serverseite, der Server als Kind des Clients, mit `mcp.method.name`, `gen_ai.tool.name`, `gen_ai.operation.name=execute_tool` | kein Schalter nötig | keine |
 | Microsoft.Extensions.AI 11.1.0, Quelle und Meter `Experimental.Microsoft.Extensions.AI` | nichts | `.UseOpenTelemetry()`: `chat <modell>`, `embeddings <modell>`, mit `UseFunctionInvocation` auch `execute_tool <name>` und `orchestrate_tools` als Wurzel; Token-Zahlen am Span | keine |
 | Microsoft.Agents.AI 1.29.0, Quelle und Meter `Experimental.Microsoft.Agents.AI` | nichts | `agent.AsBuilder().UseOpenTelemetry()`: `invoke_agent <name>(<id>)` als Wurzel, darunter `chat` und `execute_tool` aus derselben Quelle. Ist am Chat-Client schon `.UseOpenTelemetry()` an, kommt `chat` nur von dort: kein doppelter Span | keine |
 | OpenAI 2.15.0 mit Microsoft.Extensions.AI.OpenAI 11.1.0, Quelle und Meter `OpenAI.ChatClient` | nichts | `AppContext`-Schalter `OpenAI.Experimental.EnableOpenTelemetry`: `chat <modell>` mit `gen_ai.system=openai`. Zusammen mit `.UseOpenTelemetry()` entstehen zwei `chat`-Spans für einen Aufruf | keine |
-| Anthropic 13.21.0, Quelle `com.anthropic.sdk.csharp` | **läuft nativ nicht**: `Messages.Create` und `AsIChatClient().GetResponseAsync` werfen vor dem ersten Request (`Reflection-based serialization has been disabled`; mit `JsonSerializerIsReflectionEnabledByDefault=true` dann `NotSupportedException … missing native code or metadata`) | wie links | 1931 IL2026 und 1932 IL3050, alle in `Anthropic.dll` |
+| Anthropic 13.25.0 (nativ gemessen mit 13.21.0 am 2026-12-16; aktueller Pin 13.25.0, unter dem JIT getestet), Quelle `com.anthropic.sdk.csharp` | **läuft nativ nicht** (13.21.0): `Messages.Create` und `AsIChatClient().GetResponseAsync` werfen vor dem ersten Request (`Reflection-based serialization has been disabled`; mit `JsonSerializerIsReflectionEnabledByDefault=true` dann `NotSupportedException … missing native code or metadata`) | wie links | 1931 IL2026 und 1932 IL3050, alle in `Anthropic.dll` (13.21.0) |
 | A2A 1.0.0-preview4 mit A2A.AspNetCore, Quellen `A2A` und `A2A.AspNetCore`, Meter `A2A` | `A2AClient/SendMessage` (Client), auf dem Server `HandleA2ARequest`, `SingleResponse/SendMessage` und `A2AServer.SendMessage`, alles ein Trace | kein Schalter | keine |
 | HttpClient, Laufzeit 11.0.1, Quelle und Meter `System.Net.Http` | `GET` bzw. `POST` (Client), setzt `traceparent`; dazu `Experimental.System.Net.Http.Connections` und `Experimental.System.Net.Sockets` mit Verbindungs-Spans, deren Aufbau ein eigener Trace ist | kein Schalter | keine |
 | ASP.NET Core 11.0.1, Quelle `Microsoft.AspNetCore`, Meter `Microsoft.AspNetCore.Hosting`, `…Server.Kestrel`, `…Routing` | `GET /hello/{name}` (Server) als Kind des HttpClient-Spans des Aufrufers | kein Schalter | keine |
 
-Anthropic 13.21.0 ist unter dem JIT unterstützt und getestet, nativ nicht: Das SDK macht dort keinen Aufruf
-(Tabelle). Unter dem JIT meldet es von selbst: `anthropic.messages.create` (Client) mit `gen_ai.*`-Attributen, setzt
+Anthropic 13.25.0 ist unter dem JIT unterstützt und getestet; nativ wurde zuletzt 13.21.0 am 2026-12-16 gemessen, wo das
+SDK keinen Aufruf macht (Tabelle; 13.25.0 ist nativ nicht neu gemessen). Unter dem JIT meldet es von selbst: `anthropic.messages.create` (Client) mit `gen_ai.*`-Attributen, setzt
 `traceparent`, und `OpenTelemetry.Traces.Enabled = false` schaltet es ab. Mit `.UseOpenTelemetry()`
 darüber entstehen auch dort zwei Spans für einen Modellaufruf.
 
@@ -81,8 +81,9 @@ Belegt durch den Durchstich: `samples/Nami.Uninstrumented` (kein Wort Instrument
 
 **Was der Entwickler hinzufügt.** Eine Paketreferenz (`Nami.Instrumentation`), keinen Code. Das Paket trägt die
 Bibliothek `Nami.Instrumentation`, den Generator `Nami.Instrumentation.Generators` (`analyzers/dotnet/cs/`), die
-MSBuild-Ziele `buildTransitive/Nami.Instrumentation.targets` (hängt `Nami.Instrumentation.Generated` nach der
-Projektdatei an `InterceptorsNamespaces` an und macht `NamiExport`, `IsTestProject` und `IsTestingPlatformApplication` sichtbar) sowie
+MSBuild-Ziele `buildTransitive/Nami.Instrumentation.targets` (hängt `Nami.Instrumentation.Generated` vor `CoreCompile`
+nur dann an `InterceptorsNamespaces` an, wenn `Nami.Instrumentation.Generators` in `@(Analyzer)` vorliegt, und macht
+`NamiExport`, `IsTestProject` und `IsTestingPlatformApplication` sichtbar) sowie
 `OpenTelemetry.Exporter.OpenTelemetryProtocol` als einzige NuGet-Abhängigkeit. `samples/Nami.Uninstrumented` baut
 gegen das lokal gepackte `.nupkg` (noch nicht auf nuget.org veröffentlicht). Beide Assemblies tragen die gemeinsame
 ABI-Version (`AssemblyMetadata("Nami.Instrumentation.AbiVersion", "3")` aus
@@ -111,8 +112,9 @@ OpenTelemetry 1.22.0 nicht.
 **Ende.** Was noch in der Warteschlange steht, geht hinaus, wie auch immer der Prozess endet: beim normalen Ende,
 nach einer unbehandelten Ausnahme und bei SIGTERM, SIGINT und SIGHUP. Für die letzten beiden Fälle ruft .NET 11.0.1
 `ProcessExit` nicht auf; ohne eigene Behandlung fehlte gerade der Lauf, der abgestürzt ist oder dessen Container
-gestoppt wurde (gemessen am 2026-12-16). Ein Signal, das die Anwendung selbst behandelt, bleibt ihres. Antwortet der
-Empfänger nicht, wartet der Prozess höchstens fünf Sekunden.
+gestoppt wurde (gemessen am 2026-12-16). Ein Signal, das die Anwendung selbst behandelt, bleibt ihres; schlägt die
+Registrierung eines POSIX-Signals mit `PlatformNotSupportedException`, `IOException` oder `TypeInitializationException`
+fehl, bleibt das bereits aktive SDK unverändert aktiv. `Flush` und `Stop` synchronisieren sich über `s_gate`: `Flush` startet über `FlushProviders` das Leeren von Logs, Traces und Metriken auf parallelen Threads (Logs zuerst, damit ein hängender Trace- oder Metrik-Export das Absturzprotokoll nicht verdrängt, mit je 5 s `ForceFlush`-Timeout), während `JoinRemaining` ein gemeinsames 5-Sekunden-Zeitbudget ab Start erzwingt. `Stop` leert über `FlushAndDispose` zunächst Logs und Traces parallel (`includeMetrics: false`), damit `sdk.Dispose()` auf einem Hintergrund-Thread innerhalb desselben 5-Sekunden-Zeitbudgets kumulative Metriken genau einmal abschließend exportiert statt doppelt, und entsorgt die POSIX-Signalregistrierungen erst im `finally`-Block danach, sodass ein eintreffendes `SIGTERM`/`SIGINT`/`SIGHUP` während des abschließenden Leerschritts an `s_gate` wartet statt den Prozess abzubrechen. Background-Export-Fehler werden abgefangen, sodass konkurrierendes `Flush`/`Stop` oder Exporter-Fehler keinen unbehandelten Absturz auslösen (wartet ein überlappender `Flush`- oder `Stop`-Aufruf an `s_gate` auf einen laufenden Aufruf, kann die Gesamtdauer entsprechend länger ausfallen).
 
 **Testprojekte.** In Testprojekten startet nami ohne `NamiExport=true` keinen Export (`NamiStartup`) und meldet kein
 `NAMI003` (Entscheidung Alexander, 2026-12-16). Gemessen am 2026-12-16 mit .NET SDK 11.0.101 auf
@@ -124,7 +126,8 @@ natives Microsoft.Testing.Platform gleich behandelt werden. Mit `NamiExport=true
 
 **Eine Anwendung mit eigenem Export.** Auch der Export hat einen Besitzer. Richtet die Anwendung OpenTelemetry in
 ihrem Quelltext selbst ein (`AddOpenTelemetry`, `Sdk.Create…ProviderBuilder`, `OpenTelemetrySdk.Create`), startet nami
-keinen zweiten, und der Build sagt es an der Stelle mit `NAMI003`. Ein zweiter schickte jeden Span doppelt und setzte
+keinen zweiten, und der Build sagt es an der Stelle mit `NAMI003` (Aufrufe innerhalb von Ausdrucksbäumen lösen weder
+`NAMI003` aus noch unterdrücken sie namis Export). Ein zweiter schickte jeden Span doppelt und setzte
 das Sampling der Anwendung außer Kraft: Von 10 000 Spans bei 10 % Sampling exportierte sie allein 945, mit nami
 daneben alle 10 000 (gemessen am 2026-12-16). Die MSBuild-Eigenschaft `NamiExport` entscheidet anders: `true` startet
 namis Export trotzdem (auch wenn ein fremdes Werkzeug die Assembly lädt), `false` nie; beide beenden die Meldung.
@@ -149,7 +152,11 @@ Anwendung baut, woraus ihre Logger kommen: `WebApplicationBuilder.Build`, `WebAp
 hinreicht), `BuildServiceProvider` und `LoggerFactory.Create`. Dort trägt
 `NamiInstrumentation.AddLogging` einen einzigen Provider ein (`TryAddEnumerable`, eine Instanz, die kein Container
 entsorgt), der jede Kategorie an die `LoggerFactory` von namis eigenem SDK weitergibt (`WithLogging`,
-`IncludeFormattedMessage` und `IncludeScopes`). Abgefangen wird das Bauen und nicht das Erzeugen des Builders: Ein
+`IncludeFormattedMessage` und `IncludeScopes`). Bei `WebApplicationBuilder.Build` (und `WebApplication.Create`) trägt
+der Interceptor die Registrierung über `builder.Host.ConfigureContainer<object>` ein (mit Prüfung `container is
+IServiceCollection`), sodass sie in `Build()` erst nach `ConfigureLogging`, `ConfigureServices` und verzögerten
+`ConfigureContainer<IServiceCollection>`-Callbacks läuft und fremde DI-Container-Builder ohne `InvalidCastException`
+überspringt. Abgefangen wird das Bauen und nicht das Erzeugen des Builders: Ein
 `ClearProviders` der Anwendung danach entfernte namis Provider wieder, und erst beim Bauen sind alle Dienste da, auch
 die eines anderen Projekts. Die Stufen und Filter der Anwendung entscheiden, was geschrieben wird; die Fabrik des SDK
 filtert nicht ein zweites Mal (sie verwürfe sonst alles unter `Information`). Weil der Provider dieselbe
@@ -208,7 +215,7 @@ mit `Dispose` enden im SDK 1.22.0 auch die Metriken aller anderen Clients, weil 
 | --- | --- | --- |
 | Modellaufruf `chat` | Microsoft.Extensions.AI, von nami eingeschaltet | Meldet der Client darunter selbst, schaltet nami nicht ein: Anthropic (solange `OpenTelemetry.Traces.Enabled` nicht `false` ist) und OpenAI mit Schalter `OpenAI.Experimental.EnableOpenTelemetry` oder, wenn der nicht gesetzt ist, mit der Variable `OPENAI_EXPERIMENTAL_ENABLE_OPEN_TELEMETRY` (`1` oder `true` in beliebiger Schreibung; so liest OpenAI 2.15.0 beide). Hat die Anwendung `.UseOpenTelemetry()` selbst gerufen, am selben Builder oder an einem späteren um den gebauten Client, tritt namis Schicht nach dem Bauen zur Seite, beim späteren nur für die Aufrufe, die durch ihn kommen: Wer den ersten Client weiter direkt ruft, behält seinen Span, auch ein Werkzeug, das ihn während eines solchen Aufrufs fragt. namis Schicht sitzt direkt auf dem Modell und vermerkt für die Dauer des Aufrufs, dass er gemeldet ist, ob von ihr oder von der Anwendung (`ReportedModelCall` in der Bibliothek). Weitere Schichten darunter schweigen dann, auch wenn sie in einem anderen Projekt erzeugt sind oder ein Client der Anwendung sie verdeckt, etwa ein Router. Was ein Werkzeug das Modell fragt, ist ein eigener Aufruf; erkannt wird es am Trace. Beantwortet eine Schicht der Anwendung `GetService` nicht, bleibt namis Schicht an. Gefragt wird über `GetService` und öffentliche Eigenschaften |
 | `execute_tool`, `orchestrate_tools` | Microsoft.Extensions.AI (`UseFunctionInvocation` der Anwendung) | – |
-| MCP-Aufruf, Clientseite | ModelContextProtocol 2.4.1 schreibt `mcp.*` an den `execute_tool`-Span und öffnet keinen eigenen | von der Bibliothek gelöst |
+| MCP-Aufruf, Clientseite | ModelContextProtocol 2.5.0 schreibt `mcp.*` an den `execute_tool`-Span und öffnet keinen eigenen | von der Bibliothek gelöst |
 | MCP-Aufruf, Serverseite `tools/call` | ModelContextProtocol, als Kind von `execute_tool`, auch über die Prozessgrenze | – |
 | HTTP | `System.Net.Http`, als Kind von `chat` | – |
 
@@ -233,7 +240,7 @@ der neue Client. Geht ein Client überall in einen Builder, bleibt der Build sti
 Quelltext (eine Liste, ein Konstruktor einer Bibliothek, ein `out`-Parameter, eine generische Methode), seine Variable wird mehrfach
 beschrieben, oder der Container erzeugt ihn (`AddSingleton<IChatClient, …>`, `AddSingleton(typeof(…))` und ihre
 Verwandten), oder die Anwendung ruft `CompleteChat*` an OpenAIs `ChatClient` direkt (OpenAI meldet das selbst nur
-hinter seinem Schalter; in einem eigenen `IChatClient` der Anwendung bleibt der Build still). Sicher genannt werden `AddChatClient` und `AddKeyedChatClient` (dort baut die Bibliothek die Kette selbst),
+hinter seinem Schalter; in einem Instanzmember eines eigenen `IChatClient` der Anwendung bleibt der Build still). Sicher genannt werden `AddChatClient` und `AddKeyedChatClient` (dort baut die Bibliothek die Kette selbst),
 `Build` als Methodenverweis (baut eine Anwendung denselben Builder im selben Moment darüber und zum ersten Mal direkt, kann der
 Bau scheitern, denn nami trägt sich dann ein), ein Projekt mit C# vor Version 12 oder ohne Verweis auf `Nami.Instrumentation`, und für
 Microsoft.Agents.AI ein Lauf eines Agenten, den nami nicht abfangen kann: als Delegat genommen, in einem Ausdrucksbaum
@@ -255,7 +262,7 @@ geschrieben hat. Seit 2026-12-22 gilt das auch für die Projekte, die die Anwend
   das Protokoll zweimal in `obj`: eines zur Assembly dort, geschrieben nach jedem gelungenen Kompilieren, und eines zur
   Assembly im Ausgabeordner, geschrieben nach deren Kopie. Ein Kompilieren ohne den Analyzer entfernt beide.
 - Der Build der Anwendung fragt die referenzierten Projekte nach dem zweiten, und jedes antwortet auch für die, die es
-  selbst referenziert. Die Aufgabe `NamiBuildDiagnostics` (C# aus `NamiBuildDiagnostics.cs.txt`, zur Bauzeit von
+  selbst referenziert. Die Aufgabe `NamiBuildDiagnostics` (C# aus `src/nami.instrumentation/build/NamiBuildDiagnostics.cs.txt`, im Paket unter `buildTransitive/NamiBuildDiagnostics.cs.txt`, zur Bauzeit von
   `RoslynCodeTaskFactory` übersetzt) nimmt daraus die NAMI-Meldungen ohne die unterdrückten (`#pragma`, `NoWarn`,
   Schweregrad none). Ein Projekt ohne Protokoll, oder mit einem, das nicht zeigt, dass namis Analyzer lief, heißt
   `unknown` und nie `0`: Eine 0 behauptete einen sauberen Build,
@@ -268,9 +275,34 @@ geschrieben hat. Seit 2026-12-22 gilt das auch für die Projekte, die die Anwend
   Einträge wie `Shop.Api: 1` oder `Shop.Legacy: unknown`), dazu `telemetry.distro.name` und `telemetry.distro.version`.
   Die Ressource liegt an jedem gespeicherten Datensatz, daher die Grenzen.
 
-Gelesen wird, wo namis Export starten kann: in einem ausführbaren Projekt, `NamiExport` nicht `false`, in einem
-Testprojekt nur mit `NamiExport=true`; startet der Export dann doch nicht (`NAMI003`, ein Werkzeug lädt die Anwendung),
-schickt niemand die Einstellungen. `dotnet publish --no-build` kompiliert nicht; der Schritt läuft deshalb auch vor
+Gelesen wird, wo namis Export starten kann: in einem ausführbaren Projekt mit vorhandenem Generator/Analyzer
+(`Nami.Instrumentation.Generators` in `@(Analyzer)`), `NamiExport` nicht `false`, in einem Testprojekt nur mit
+`NamiExport=true`; startet der Export dann doch nicht (`NAMI003`, ein Werkzeug lädt die Anwendung), schickt niemand die
+Einstellungen. Auch `InterceptorsNamespaces` wird erst vor `CoreCompile` ergänzt, wenn der Analyzer im Projekt vorliegt.
+Für transitive `ProjectReference`-Ketten über eine Bibliothek mit `Nami.Instrumentation` gilt damit (gemessen am 2026-12-25 mit .NET SDK 11.0.101):
+
+- **Standard-`PrivateAssets` (nicht gesetzt) und `PrivateAssets="none"`**: Über eine `ProjectReference` reicht NuGet
+  beim Restore `buildTransitive/Nami.Instrumentation.targets` (über `.nuget.g.targets`, gesteuert durch
+  `PrivateAssets`) an die Anwendung weiter, während `ResolveLockFileAnalyzers` `Nami.Instrumentation.Generators` aus
+  `@(ResolvedAnalyzers)` zu `@(Analyzer)` hinzufügt. Die Anwendung erbt daher Export, Interceptors und den
+  Build-Bericht über Anwendung und Bibliothek (`PrivateAssets="none"` unter JIT und NativeAOT geprüft,
+  Standard-`PrivateAssets` unter JIT). Mit `<NamiExport>false</NamiExport>` schaltet eine konsumierende Anwendung
+  Export, `NamiBuildDiagnostics` und die Build-Bericht-Laufzeitknöpfe ab. Entfernt ein Projekt
+  `Nami.Instrumentation.Generators` über ein eigenes Ziel mit `AfterTargets="ResolveLockFileAnalyzers"` und
+  `BeforeTargets="_NamiFindAnalyzer"` aus `@(Analyzer)` (oder erhält es die Ziele ohne Analyzer aus einer transitiven
+  Paketabhängigkeit), erkennt `_NamiFindAnalyzer` das Fehlen (`_NamiHasAnalyzer`) und die nachgelagerten Ziele
+  (`_NamiEnableInterceptors`, `_NamiDescribeBuildLog`, `_NamiReadBuildDiagnostics`) überspringen
+  `InterceptorsNamespaces`, `NamiBuildDiagnostics` und die Laufzeitknöpfe.
+- **`PrivateAssets="all"`**: Vollständige Isolation; weder Bibliothek noch Ziele, Analyzer, Laufzeitknöpfe oder Export
+  fließen in die Anwendung.
+- **Direkte Referenz mit Zwischenbibliotheken**: Erbt eine Zwischenbibliothek `Nami.Instrumentation` per
+  Standard-`PrivateAssets`, wird sie selbst mitgeprüft; entfernt eine Zwischenbibliothek
+  `Nami.Instrumentation.Generators` aus `@(Analyzer)`, meldet sie sich selbst als `unknown` (die Weiterleitung der
+  Protokolle tieferer Bibliotheken geschieht über `_NamiGetBuildLogs` in `buildTransitive/Nami.Instrumentation.targets`
+  unabhängig von `_NamiHasAnalyzer`); eine Bibliothek ganz ohne das Paket erscheint als `unknown`.
+
+Der Pfadvergleich gegen `$(IntermediateOutputPath)` prüft auf Windows mit `StringComparison.OrdinalIgnoreCase` und auf
+Unix mit `StringComparison.Ordinal`. `dotnet publish --no-build` kompiliert nicht; der Schritt läuft deshalb auch vor
 `PrepareForPublish` und liest die Protokolle des Builds. Die Schnittstelle zwischen Generator und Bibliothek ändert sich
 dadurch nicht, die ABI-Version bleibt 3. Wann ein Projekt als geprüft gilt, warum das bei inkrementellen Builds und
 geteilten Bibliotheken stimmt, was es kostet und was der Bericht an `ANcpLua/Paperless` zeigte, steht in
@@ -291,7 +323,8 @@ geteilten Bibliotheken stimmt, was es kostet und was der Bericht an `ANcpLua/Pap
   den ersten Client fragt, auch aus einem eigenen Trace, ein Router über zwei gebauten Clients, gemeldet von nami oder
   der Anwendung, und eine Schicht mit eigenem Worker (einschließlich Überschreiben von `InterceptorsNamespaces` in
   der Projektdatei). Vier Threads bauen aus einem erweiterten Builder, ohne dass einer scheitert. 20 000 Bauten eines
-  Builders behalten weniger als 1 MiB, 51 Clients teilen sich ein Instrument. Unter dem JIT: Anthropic 13.21.0 und
+  Builders behalten weniger als 1 MiB, 51 Clients teilen sich ein Instrument. Unter dem JIT: Anthropic 13.25.0 (erstmals
+  geprüft mit 13.21.0 am 2026-12-16) und
   OpenAI 2.15.0 melden den Aufruf, wenn sie eingeschaltet sind, sonst Microsoft.Extensions.AI, nie beide; ein Client
   aus einem zweiten Projekt hat einen Besitzer. `NAMI001`, `NAMI002` an genau den Zeilen, die nicht gemeldet werden,
   mit der Sicherheit, die der Build hat, und `NAMI004` bei abweichender, fehlender oder umbenannter Bibliotheks-ABI
@@ -318,7 +351,10 @@ geteilten Bibliotheken stimmt, was es kostet und was der Bericht an `ANcpLua/Pap
   Testprojekte) und PR #52 (`d183026`, `Freshness.watermark` nullable und `unobserved_signals`/`lagging_signals`).
 
 - `./eng/test.sh --suite Integration --filter 'FullyQualifiedName~InstrumentationLogsTests'` (2026-12-17, macOS arm64,
-  SDK 11.0.101, OpenTelemetry 1.22.0, alle 6 grün): nativ veröffentlicht kommt ein `LogDebug` mit
+  SDK 11.0.101, OpenTelemetry 1.22.0; 2026-12-25 um `WebApplicationBuilder_HostCallbacks_PreserveNamiLogsAndOwnerCheck`
+  für `WebApplicationBuilder.Host`-Callbacks — `ConfigureLogging`, `ConfigureServices`,
+  `ConfigureContainer<IServiceCollection>`, eigene `IServiceProviderFactory` und Eigentümerprüfung mit `NamiExport=true`
+  unter dem JIT — auf 6 Testmethoden erweitert): nativ veröffentlicht kommt ein `LogDebug` mit
   `SetMinimumLevel(Debug)` genau einmal an, aus `LoggerFactory.Create`, `HostApplicationBuilder.Build` nach
   `ClearProviders`, `HostBuilder.Build` (auf einer Variable vom Typ `HostBuilder`), `IHostBuilder.Build`
   (`Host.CreateDefaultBuilder()`) und nach SIGTERM: mit formatierter Nachricht, `OrderId` und `City` als Attributen, dem
@@ -355,6 +391,21 @@ geteilten Bibliotheken stimmt, was es kostet und was der Bericht an `ANcpLua/Pap
   ein anderes erreichbar, nennt unter dem JIT und nativ jede Meldung mit ihrem Projekt und das Projekt ohne Paket als
   `unknown`. Wird nur eine Bibliothek neu kompiliert, folgt der Bericht der Anwendung, ohne dass sie neu kompiliert wird.
   Ein sauberes Protokoll im Format SARIF 1.0 und eines außerhalb des `obj`-Ordners beweisen nichts: `unknown`.
+
+- `./eng/test.sh --suite Integration --filter 'FullyQualifiedName~Nami.IntegrationTests.Compilation'` (2026-12-25,
+  macOS arm64, SDK 11.0.101, OpenTelemetry 1.22.0, 46/46 grün): `InstrumentationCrashTests` (von 4 auf 6 Tests
+  erweitert um `UnhandledException_WhenTraceAndMetricExportsStall_StillDeliversCrashLog_UnderNativeAot` für parallele
+  Absturzprotokoll-Zustellung bei hängendem Trace-/Metrik-Export unter NativeAOT sowie
+  `ConcurrentFlushAndStop_WithSlowAndFailingExporters_DoesNotThrowUnhandledExceptions` für gleichzeitiges `Flush`/`Stop`
+  ohne unbehandelte Ausnahmen gegen langsame und HTTP-500-Exporter; Ausnahmen in `RegisterSignals` und eine einmalige
+  Metrik-Exportzählung bei `Stop()` werden dort nicht direkt geprüft), `ReportedModelCallTests` (4 Unit-Tests für
+  `ReportedModelCall.Covers`: neue Wurzel ohne äußere Activity, fehlende Activity innen wie außen,
+  Abstammung/`execute_tool`-Grenze/abgelöster Trace, Gate-Identität/`End()`/`None`), `InstrumentationTransitiveTests`
+  (transitive `ProjectReference`-Ketten mit Standard-`PrivateAssets`, `NamiExport=false`, entferntem Analyzer,
+  `PrivateAssets="none"` unter JIT und NativeAOT, `PrivateAssets="all"` und Zwischenbibliotheken) sowie gezielte
+  Audit-Regressionen in `InstrumentationExportTests` (u. a.
+  `OpenTelemetrySetupInExpressionTree_DoesNotEmitNami003_AndStillStartsNami`), `InstrumentationGeneratorTests`,
+  `InstrumentationLogsTests` und `InstrumentationAgentsTests`.
 
 ### Widerlegt
 
@@ -394,8 +445,8 @@ geteilten Bibliotheken stimmt, was es kostet und was der Bericht an `ANcpLua/Pap
 - Direkte Aufrufe an `OpenAI.Chat.ChatClient` ohne Microsoft.Extensions.AI meldet nur OpenAI selbst, hinter seinem
   Schalter. Seit 2026-12-17 nennt
   der Build jeden solchen Aufruf (`CompleteChat`, `CompleteChatAsync`, `CompleteChatStreaming`,
-  `CompleteChatStreamingAsync` in OpenAI 2.15.0, auch als Delegat oder über eine Unterklasse, nicht aber in einem eigenen
-  `IChatClient` der Anwendung) mit `NAMI002` "Perhaps
+  `CompleteChatStreamingAsync` in OpenAI 2.15.0, auch als Delegat oder über eine Unterklasse, nicht aber in einem
+  Instanzmember eines eigenen `IChatClient` der Anwendung) mit `NAMI002` "Perhaps
   not reported": mit dem Schalter `OpenAI.Experimental.EnableOpenTelemetry` meldet OpenAI ihn selbst, mit dem
   veralteten `gen_ai.system`. Der Rat lautet `AsIChatClient().AsBuilder().Build()`; so gebaute Clients nennt der Build
   nicht (`OpenAiChatClient_CalledDirectly_IsNamed_AndThroughABuilderIsNot`).
@@ -460,8 +511,10 @@ geteilten Bibliotheken stimmt, was es kostet und was der Bericht an `ANcpLua/Pap
   `Application_SendsWhatItReported_HoweverItEnds_UnderNativeAot`. `otel.sdk.experimental` (`OpenTelemetry` `1.22.0`)
   bleibt: seine Prozessor-Zähler tragen `error.type=queue_full`, wenn Spans oder Logs vor dem Export verworfen werden.
   Andere laute Meter einer Bibliothek bleiben im Export.
-- Ungeprüft im Praxislauf (2026-12-16): vollständiger Paperless-Stack mit Docker-Abhängigkeiten (PostgreSQL 19,
-  RabbitMQ 4.4.2, MinIO, Elasticsearch 9.6.0, Hangfire, echtes PDF-OCR und Gemini-GenAI-Worker), interaktiver
-  Blazor-Server-SignalR-Circuit, NativeAOT-Publish der Paperless-Apps, Windows, andere Ziel-Frameworks als `net11.0`,
-  OTLP/gRPC oder `ApiKey`-Auth mit Paperless sowie transitive `ProjectReference` über eine Bibliothek mit
-  `PrivateAssets="none"`.
+- Ungeprüft im Praxislauf: Hangfire, Gemini-GenAI-Worker, interaktiver Blazor-Server-SignalR-Circuit,
+  NativeAOT-Publish der Paperless-Apps, Windows, andere Ziel-Frameworks als `net11.0` sowie OTLP/gRPC mit Paperless.
+  (Der 7-Service-Paperless-Stack mit PostgreSQL 19, RabbitMQ 4.4.2, MinIO, Elasticsearch 9.6.0, echtem PDF-OCR und
+  `ApiKey`-Auth wurde am 2026-12-18 auf Railway geprüft; für transitive `ProjectReference`-Ketten über eine Bibliothek
+  belegt `InstrumentationTransitiveTests` seit 2026-12-25 `PrivateAssets="none"` unter JIT und NativeAOT sowie
+  Standard-`PrivateAssets` samt `NamiExport=false`-Opt-out, Entfernen des Analyzers aus `@(Analyzer)`,
+  `PrivateAssets="all"` und den Zwischenbibliothek-Fall unter JIT.)

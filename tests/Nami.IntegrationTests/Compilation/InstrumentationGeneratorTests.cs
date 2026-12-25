@@ -769,6 +769,118 @@ public sealed partial class InstrumentationGeneratorTests(TestContext context)
 
     [TestMethod]
     [Timeout(300_000, CooperativeCancellation = true)]
+    public async Task OpenAiChatClient_InsideStaticHelperOrNestedTypeOfChatClient_IsNamed()
+    {
+        const string NestedAndStaticProgram = """
+                                              using System.ClientModel;
+                                              using Microsoft.Extensions.AI;
+                                              using OpenAI.Chat;
+
+                                              var client = new ChatClient("gpt-fixture", new ApiKeyCredential("fixture"));
+                                              _ = Adapter.Built(client);
+                                              if (args is ["call"]) Adapter.StaticBypass(client);
+                                              if (args is ["call"]) new Adapter.NestedBypass(client).Run();
+                                              _ = new Adapter.NestedAdapter(client).AsBuilder().Build();
+
+                                              internal sealed class Adapter(ChatClient chat) : IChatClient
+                                              {
+                                                  // Instance member of an IChatClient: suppressed because the adapter itself is tracked.
+                                                  public async Task<ChatResponse> GetResponseAsync(IEnumerable<Microsoft.Extensions.AI.ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>
+                                                      new(new Microsoft.Extensions.AI.ChatMessage(ChatRole.Assistant, (await chat.CompleteChatAsync([new UserChatMessage("hello")], cancellationToken: cancellationToken)).Value.Content[0].Text));
+                                                  public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<Microsoft.Extensions.AI.ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>
+                                                      throw new NotSupportedException();
+                                                  public object? GetService(Type serviceType, object? serviceKey = null) => null;
+                                                  public void Dispose() { }
+                                                  public static IChatClient Built(ChatClient chat) => new Adapter(chat).AsBuilder().Build();
+
+                                                  // Static helper inside an IChatClient does not run through IChatClient: must be reported.
+                                                  public static void StaticBypass(ChatClient direct) => _ = direct.CompleteChat(new UserChatMessage("hello")); // NAMI002 Perhaps not
+
+                                                  // Nested type that does not implement IChatClient: must be reported.
+                                                  public sealed class NestedBypass(ChatClient direct)
+                                                  {
+                                                      public void Run() => _ = direct.CompleteChat(new UserChatMessage("hello")); // NAMI002 Perhaps not
+                                                  }
+
+                                                  // Nested type that implements IChatClient itself: its instance members stay suppressed.
+                                                  public sealed class NestedAdapter(ChatClient direct) : IChatClient
+                                                  {
+                                                      public async Task<ChatResponse> GetResponseAsync(IEnumerable<Microsoft.Extensions.AI.ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>
+                                                          new(new Microsoft.Extensions.AI.ChatMessage(ChatRole.Assistant, (await direct.CompleteChatAsync([new UserChatMessage("hello")], cancellationToken: cancellationToken)).Value.Content[0].Text));
+                                                      public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<Microsoft.Extensions.AI.ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>
+                                                          throw new NotSupportedException();
+                                                      public object? GetService(Type serviceType, object? serviceKey = null) => null;
+                                                      public void Dispose() { }
+                                                  }
+                                              }
+                                              """;
+
+        await using var project = new FixtureProject("OpenAiInsideChatClient");
+        Application(project, NestedAndStaticProgram)
+            .AddPackageReference("Microsoft.Extensions.AI.OpenAI", PackageVersion(typeof(ChatClientBuilder)))
+            .AddPackageReference("OpenAI", PackageVersion(typeof(OpenAIClient)))
+            .WithProperty("TreatWarningsAsErrors", "false");
+
+        var build = await project.BuildAsync(context.CancellationToken);
+
+        Assert.AreEqual(0, build.ExitCode, build.Output + build.Error);
+        AssertReportedShapes(NestedAndStaticProgram, build.Output);
+    }
+
+    [TestMethod]
+    [Timeout(300_000, CooperativeCancellation = true)]
+    public async Task ChatClientGate_ClearsAsyncLocalTarget_WhenTelemetryThrowsBeforeConsuming()
+    {
+        const string StaleTargetProgram = """
+                                          using Microsoft.Extensions.AI;
+
+                                          using var chat = new SilentModel().AsBuilder().Build();
+                                          var sharedTelemetry = chat.GetService<OpenTelemetryChatClient>()!;
+
+                                          // Passing null messages causes OpenTelemetryChatClient to throw ArgumentNullException
+                                          // before consuming NamiTelemetry.Target; the gate must clear the AsyncLocal slot.
+                                          try { await chat.GetResponseAsync((IEnumerable<ChatMessage>)null!); }
+                                          catch (ArgumentNullException) { }
+
+                                          try
+                                          {
+                                              await sharedTelemetry.GetResponseAsync("leaked");
+                                              throw new Exception("Expected InvalidOperationException: NamiTelemetry.Target leaked after GetResponseAsync threw.");
+                                          }
+                                          catch (InvalidOperationException ex) when (ex.Message.Contains("belongs to nami", StringComparison.Ordinal)) { }
+
+                                          try
+                                          {
+                                              await foreach (var _ in chat.GetStreamingResponseAsync((IEnumerable<ChatMessage>)null!)) { }
+                                          }
+                                          catch (ArgumentNullException) { }
+
+                                          try
+                                          {
+                                              await foreach (var _ in sharedTelemetry.GetStreamingResponseAsync("leaked")) { }
+                                              throw new Exception("Expected InvalidOperationException: NamiTelemetry.Target leaked after GetStreamingResponseAsync threw.");
+                                          }
+                                          catch (InvalidOperationException ex) when (ex.Message.Contains("belongs to nami", StringComparison.Ordinal)) { }
+
+                                          // Subsequent valid calls still succeed and emit one span each.
+                                          Spans.Listen();
+                                          Console.WriteLine((await chat.GetResponseAsync("hello")).Text);
+                                          await foreach (var update in chat.GetStreamingResponseAsync("hello")) Console.WriteLine(update.Text);
+                                          """;
+
+        await using var project = new FixtureProject("ChatStaleTarget");
+        Application(project, StaleTargetProgram).AddSource("SilentModel.cs", SilentModel);
+        var build = await project.BuildAsync(context.CancellationToken);
+        Assert.AreEqual(0, build.ExitCode, build.Output + build.Error);
+
+        var run = await ChildProcess.RunAsync(new ProcessStartInfo(ChildProcess.DotnetHost, [build.AssemblyPath]),
+            "chat stale target application", context.CancellationToken);
+        Assert.AreEqual(0, run.ExitCode, run.Output + run.Error);
+        Assert.AreEqual(2, Count(run.Output, ChatSpan), run.Output);
+    }
+
+    [TestMethod]
+    [Timeout(300_000, CooperativeCancellation = true)]
     public async Task ChatClient_BuiltInAnotherProject_HasOneOwnerAcrossBoth()
     {
         // nami's layers are generated into each project; the two know each other through nami's library alone.

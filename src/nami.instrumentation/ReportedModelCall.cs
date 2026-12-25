@@ -44,6 +44,8 @@ public sealed class ReportedModelCall
     public static bool Covers(IModelCallGate gate)
     {
         if (s_current.Value is not { _over: false } call || (call._gate is not null && !ReferenceEquals(call._gate, gate))) return false;
+        if (Activity.Current is null) return call._around is null;
+        if (call._around is null) return false;
         for (var activity = Activity.Current; activity is not null; activity = activity.Parent)
         {
             if (ReferenceEquals(activity, call._around)) return true;
@@ -51,7 +53,7 @@ public sealed class ReportedModelCall
             if (activity.OperationName.StartsWith("execute_tool", StringComparison.Ordinal)) return false;
         }
 
-        // The chain does not lead to the call: someone beneath began a trace of their own. Without sampling there is none.
-        return call._around is null;
+        // The chain does not lead to the call: someone beneath began a trace of their own.
+        return false;
     }
 }
