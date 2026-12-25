@@ -51,6 +51,8 @@ internal static class CollectorComposition
 
         replaceServices?.Invoke(builder.Services);
         var app = builder.Build();
+        if (parts == CollectorParts.Engine)
+            app.Lifetime.ApplicationStarted.Register(() => NamiSelfTelemetry.VerifyActivitySourcesRegistered(app.Services));
         app.UseNamiCollectorMiddleware();
         app.MapNamiCollectorEndpoints();
         return app;

@@ -524,8 +524,8 @@ public sealed class HostTransportTests(TestContext context)
                 var names = candidate.GetProperty("spans").EnumerateArray()
                     .Select(static s => s.GetProperty("name").GetString()).ToHashSet(StringComparer.Ordinal);
                 if (names.Contains("tools/call sources_status") &&
-                    names.Contains("nami.tool.query") &&
-                    names.Contains("nami.tool.format"))
+                    names.Contains("tools/query") &&
+                    names.Contains("tools/format"))
                 {
                     recorded = candidate;
                     break;
@@ -540,8 +540,8 @@ public sealed class HostTransportTests(TestContext context)
         var root = spans.Single(s => s.GetProperty("span_id").GetString() == rootId);
         Assert.AreEqual("tools/call sources_status", root.GetProperty("name").GetString());
         Assert.AreEqual(ParentId, root.GetProperty("parent_span_id").GetString());
-        var querySpan = spans.Single(static s => s.GetProperty("name").GetString() == "nami.tool.query");
-        var formatSpan = spans.Single(static s => s.GetProperty("name").GetString() == "nami.tool.format");
+        var querySpan = spans.Single(static s => s.GetProperty("name").GetString() == "tools/query");
+        var formatSpan = spans.Single(static s => s.GetProperty("name").GetString() == "tools/format");
         Assert.AreEqual(rootId, querySpan.GetProperty("parent_span_id").GetString());
         Assert.AreEqual(rootId, formatSpan.GetProperty("parent_span_id").GetString());
         Assert.IsTrue(root.TryGetProperty("self_time_ns", out _));
@@ -1107,8 +1107,8 @@ public sealed class HostTransportTests(TestContext context)
             Assert.AreEqual("tools/call sources_status", root.GetProperty("name").GetString());
             Assert.AreEqual(parentId, root.GetProperty("parent_span_id").GetString(),
                 $"Trace {traceId} must preserve its own parent_span_id.");
-            Assert.AreEqual(rootId, spans.Single(static s => s.GetProperty("name").GetString() == "nami.tool.query").GetProperty("parent_span_id").GetString());
-            Assert.AreEqual(rootId, spans.Single(static s => s.GetProperty("name").GetString() == "nami.tool.format").GetProperty("parent_span_id").GetString());
+            Assert.AreEqual(rootId, spans.Single(static s => s.GetProperty("name").GetString() == "tools/query").GetProperty("parent_span_id").GetString());
+            Assert.AreEqual(rootId, spans.Single(static s => s.GetProperty("name").GetString() == "tools/format").GetProperty("parent_span_id").GetString());
         }
 
         // The 3 parentless/malformed Project B sources_status calls must each have started their own root span.
@@ -1128,11 +1128,15 @@ public sealed class HostTransportTests(TestContext context)
         foreach (var rootTraceId in rootTraceIds)
         {
             JsonElement trace;
+            int expectedSpanCount;
             while (true)
             {
                 var candidate = Content(await host.CallAsync("traces_get",
                     new JsonObject { ["trace_id"] = rootTraceId }.ToJsonString(), deadline.Token)).GetProperty("trace");
-                if (candidate.GetProperty("span_count").GetInt32() >= 3)
+                // Refused snapshot_id calls fail inside tools/query before tools/format runs (2 spans);
+                // successful calls emit root + tools/query + tools/format (3 spans).
+                expectedSpanCount = candidate.GetProperty("has_error").GetBoolean() ? 2 : 3;
+                if (candidate.GetProperty("span_count").GetInt32() >= expectedSpanCount)
                 {
                     trace = candidate;
                     break;
@@ -1141,16 +1145,17 @@ public sealed class HostTransportTests(TestContext context)
                 await Task.Delay(100, deadline.Token);
             }
 
-            Assert.AreEqual(3, trace.GetProperty("span_count").GetInt32(),
-                $"Parentless trace {rootTraceId} must hold only its root span and query/format phase spans.");
+            Assert.AreEqual(expectedSpanCount, trace.GetProperty("span_count").GetInt32(),
+                $"Parentless trace {rootTraceId} must hold only its root span and phase spans.");
             var rootId = trace.GetProperty("root_span").GetProperty("span_id").GetString();
             var spans = trace.GetProperty("spans").EnumerateArray().ToArray();
             var root = spans.Single(s => s.GetProperty("span_id").GetString() == rootId);
             Assert.AreEqual("tools/call sources_status", root.GetProperty("name").GetString());
             Assert.IsFalse(root.TryGetProperty("parent_span_id", out _),
                 $"Parentless/invalid traceparent call {rootTraceId} must not inherit a parent span from concurrent calls.");
-            Assert.AreEqual(rootId, spans.Single(static s => s.GetProperty("name").GetString() == "nami.tool.query").GetProperty("parent_span_id").GetString());
-            Assert.AreEqual(rootId, spans.Single(static s => s.GetProperty("name").GetString() == "nami.tool.format").GetProperty("parent_span_id").GetString());
+            Assert.AreEqual(rootId, spans.Single(static s => s.GetProperty("name").GetString() == "tools/query").GetProperty("parent_span_id").GetString());
+            if (expectedSpanCount == 3)
+                Assert.AreEqual(rootId, spans.Single(static s => s.GetProperty("name").GetString() == "tools/format").GetProperty("parent_span_id").GetString());
         }
     }
 

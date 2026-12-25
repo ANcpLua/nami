@@ -65,13 +65,9 @@ public sealed class EngineAuditUnitTests
         services.AddNamiSelfTelemetry(configuration);
 
         await using var provider = services.BuildServiceProvider();
-        var checks = provider.GetServices<IHostedService>().ToArray();
-        Assert.IsNotEmpty(checks);
-        foreach (var check in checks)
-            await check.StartAsync(CancellationToken.None);
-
         var tracerProvider = provider.GetRequiredService<TracerProvider>();
         Assert.IsNotNull(tracerProvider);
+        NamiSelfTelemetry.VerifyActivitySourcesRegistered(provider);
         Assert.IsEmpty(NamiSelfTelemetry.FindUnregisteredSources(NamiTelemetry.ActivitySources),
             "Every ActivitySource declared by NamiTelemetry must have an active listener when self-telemetry is enabled.");
         Assert.IsTrue(NamiTelemetry.Source.HasListeners());
@@ -79,9 +75,6 @@ public sealed class EngineAuditUnitTests
         using var orphan = new ActivitySource($"nami.unregistered.{Guid.NewGuid():N}");
         var missing = NamiSelfTelemetry.FindUnregisteredSources([.. NamiTelemetry.ActivitySources, orphan]);
         Assert.AreEqual(orphan.Name, Assert.ContainsSingle(missing));
-
-        foreach (var check in checks)
-            await check.StopAsync(CancellationToken.None);
     }
 
     [TestMethod]

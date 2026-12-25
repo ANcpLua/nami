@@ -530,7 +530,7 @@ internal sealed class NamiToolService(INamiStore store)
             };
 
             AnalyticalResult? outcome;
-            using (NamiTelemetry.StartPhase("nami.tool.query", name))
+            using (NamiTelemetry.StartPhase("tools/query", name))
             {
                 outcome = await store.QueryAnalyticsAsync(projectId, snapshotId, query, cancellationToken)
                     .ConfigureAwait(false);
@@ -546,7 +546,7 @@ internal sealed class NamiToolService(INamiStore store)
                 return PageResult(snapshot, run(window), window);
             }
 
-            using (NamiTelemetry.StartPhase("nami.tool.format", name))
+            using (NamiTelemetry.StartPhase("tools/format", name))
             {
                 return outcome switch
                 {
