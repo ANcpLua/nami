@@ -248,6 +248,8 @@ internal sealed partial class DuckDbStore
     // invalidated on metadata retention or project deletion.
     private readonly Dictionary<(string Project, string Service), (long Number, string? Json)> _latestResources = new();
 
+    internal int LatestResourceCacheCount => _latestResources.Count;
+
     /// <summary>
     ///     What an export says about its services: that each was seen now, and each change of its resource. The last
     ///     observation of each service comes from the writer's cache on a hit and from the store on a miss; the caller

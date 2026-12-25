@@ -58,9 +58,11 @@ internal static class CredentialRedaction
     // quote or bracket, ':' or '=' (also URL-encoded) and an optional scheme. A name that only ever means a secret
     // matches at the end of any longer name (DB_PASSWORD, accessToken, X-Amz-Signature); the short words pass, pwd
     // and sig need a separator before them, so bypass= and design= stay. tokens=5 stays because the name must end
-    // at the word or go on after a separator; token_count= stays because of what follows (NoSecretSuffixes).
+    // at the word or go on after a separator; token_count= stays because of what follows (NoSecretSuffixes). Bare
+    // "signature" is scoped to proof/header forms (X-*-Signature, webhook/amz/hmac/aws/oauth/stripe/slack signature,
+    // and AWS SigV4 ", Signature=") so prose and code diagnostics like "method signature: void Foo(int)" stay visible.
     private static readonly Regex s_credentialAssignments = Pattern(
-        "(?:(?:\\A|[^A-Za-z0-9])(?:pass|pwd|sig)|authorization|passw(?:or)?d|passphrase|sshpass|secret|token|credentials?|cookie|signature|(?:api|access|account|private|encryption|signing|master|session|shared[-_ ]?access)[-_. ]?key)" +
+        "(?:(?:\\A|[^A-Za-z0-9])(?:pass|pwd|sig)|authorization|passw(?:or)?d|passphrase|sshpass|secret|token|credentials?|cookie|(?:\\A|[^A-Za-z0-9-])x-(?:[a-z0-9]+-)*signature|(?:webhook|amz|aws|hmac|oauth|stripe|slack|shared[-_ ]?access)[-_.: ]?signature|,[ \\t]*signature|(?:api|access|account|private|encryption|signing|master|session|shared[-_ ]?access)[-_. ]?key)" +
         "(?<suffix>(?:[_.-][A-Za-z0-9]+)*)(?:\\\\?[\"'])?\\]?[ \\t]*(?<separator>[:=]|%3D)[ \\t]*(?<scheme>(?:Bearer|Basic|Token)(?:[ \\t]+|%20))?");
 
     // The same for a name in camel case, where the short words follow a lower-case letter or a digit: DbPwd=,
@@ -165,9 +167,10 @@ internal static class CredentialRedaction
     // A name that says its value is a credential, at the end of an attribute key or a JSON member name:
     // http.request.header.authorization, db.password, AWS_SECRET_ACCESS_KEY, set-cookie, db.pass, MYSQL_PWD,
     // ssh.passphrase, SecretString. user and uid are not among them (k8s.pod.uid is no credential), neither is a bare
-    // key (messaging.kafka.message.key) nor a count of tokens (input_tokens).
+    // key (messaging.kafka.message.key), a count of tokens (input_tokens), nor non-proof signatures (code.signature,
+    // method_signature, error.signature, query.signature).
     private static readonly Regex s_credentialNames = Pattern(
-        "(?:authorization|api[-_. ]?key|access[-_. ]?key(?:[-_. ]?id)?|account[-_. ]?key|shared[-_. ]?access[-_. ]?(?:key|signature)|secret(?:[-_. ]?(?:key|string))?|private[-_. ]?key|encryption[-_. ]?key|signing[-_. ]?key|master[-_. ]?key|session[-_. ]?key|signature|passw(?:or)?d|passphrase|credentials?|token|cookie|(?:\\A|[^A-Za-z0-9])(?:pass|pwd|sshpass)|(?:\\A|[^A-Za-z0-9-])x-(?:[a-z0-9]+-)*auth)\\z");
+        "(?:authorization|api[-_. ]?key|access[-_. ]?key(?:[-_. ]?id)?|account[-_. ]?key|shared[-_. ]?access[-_. ]?(?:key|signature)|secret(?:[-_. ]?(?:key|string))?|private[-_. ]?key|encryption[-_. ]?key|signing[-_. ]?key|master[-_. ]?key|session[-_. ]?key|http\\.request\\.header\\.[^\\s]*signature(?:[-_. ]?[a-z0-9]+)?|(?:\\A|[^A-Za-z0-9-])x-(?:[a-z0-9]+-)*signature(?:[-_. ]?[a-z0-9]+)?|(?:webhook|amz|aws|hmac|oauth|stripe|slack)[-_.: ]?signature(?:[-_. ]?[a-z0-9]+)?|passw(?:or)?d|passphrase|credentials?|token|cookie|(?:\\A|[^A-Za-z0-9])(?:pass|pwd|sshpass)|(?:\\A|[^A-Za-z0-9-])x-(?:[a-z0-9]+-)*auth)\\z");
 
     // The short words at the end of a name in camel case: DbPwd, smtpPass. Case matters, so compass and bypass stay.
     private static readonly Regex s_camelCaseCredentialNames = Pattern("[a-z0-9](?:Pwd|Pass)\\z", Linear);
