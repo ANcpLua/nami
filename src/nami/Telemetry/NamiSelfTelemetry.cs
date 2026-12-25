@@ -22,8 +22,8 @@ internal static partial class NamiTelemetry
         Metrics.McpServerOperationDuration.Name, "s");
 
     /// <summary>
-    ///     Starts an internal child phase span beneath the active tool span (for example <c>nami.tool.query</c> or
-    ///     <c>nami.tool.format</c>), or returns null when no parent tool span is active.
+    ///     Starts an internal child phase span beneath the active tool span (for example <c>tools/query</c> or
+    ///     <c>tools/format</c>), or returns null when no parent tool span is active.
     /// </summary>
     public static Activity? StartPhase(string phaseName, string toolName)
     {
@@ -103,7 +103,21 @@ internal static partial class NamiSelfTelemetry
             options.IncludeScopes = true;
             options.AddOtlpExporter(exporter => Configure(exporter, loopback, port, "/v1/logs", headers));
         }));
-        services.AddHostedService<SourceRegistrationSelfCheck>();
+    }
+
+    /// <summary>
+    ///     Verifies after <see cref="TracerProvider" /> startup that every <see cref="ActivitySource" /> declared in
+    ///     <see cref="NamiTelemetry.ActivitySources" /> has an active listener, logging an error if any were missed.
+    /// </summary>
+    internal static void VerifyActivitySourcesRegistered(IServiceProvider services)
+    {
+        if (services.GetService<TracerProvider>() is null) return;
+        var missing = FindUnregisteredSources(NamiTelemetry.ActivitySources);
+        if (missing.Count > 0)
+        {
+            var logger = services.GetRequiredService<ILoggerFactory>().CreateLogger(nameof(NamiSelfTelemetry));
+            UnregisteredActivitySources(logger, string.Join(", ", missing));
+        }
     }
 
     private static void Configure(OtlpExporterOptions options, string loopback, int port, string path, string headers)
@@ -116,22 +130,6 @@ internal static partial class NamiSelfTelemetry
     [LoggerMessage(EventId = 2, EventName = "unregistered_activity_source", Level = LogLevel.Error,
         Message = "Nami self-telemetry ActivitySource has no active listener after TracerProvider startup: {Sources}")]
     private static partial void UnregisteredActivitySources(ILogger logger, string sources);
-
-    private sealed class SourceRegistrationSelfCheck(IServiceProvider services, ILogger<SourceRegistrationSelfCheck> logger)
-        : IHostedService
-    {
-        public Task StartAsync(CancellationToken cancellationToken)
-        {
-            // Resolving TracerProvider ensures the OpenTelemetry listener is attached before checking HasListeners().
-            _ = services.GetService<TracerProvider>();
-            var missing = FindUnregisteredSources(NamiTelemetry.ActivitySources);
-            if (missing.Count > 0)
-                UnregisteredActivitySources(logger, string.Join(", ", missing));
-            return Task.CompletedTask;
-        }
-
-        public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
-    }
 }
 
 /// <summary>Process-local credential for loopback self-export; never persisted or returned to clients.</summary>
