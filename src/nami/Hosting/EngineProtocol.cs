@@ -46,7 +46,6 @@ internal sealed class EngineProtocol(
     private readonly List<Task> _tasks = [];
     private readonly SemaphoreSlim _writes = new(1);
     private readonly TimeSpan _writeTimeout = ValidateWriteTimeout(writeTimeout);
-    private int _outputStalled;
     private Task? _abandonedWrite;
 
     public async ValueTask DisposeAsync()
@@ -54,7 +53,7 @@ internal sealed class EngineProtocol(
         try
         {
             await _reader.CompleteAsync();
-            // Do not complete PipeWriter while a timed-out uninterruptible write is still in flight on stdout.
+            // Do not complete PipeWriter while a write abandoned on shutdown is still stuck on stdout.
             if (_abandonedWrite is null || _abandonedWrite.IsCompleted)
                 await _output.CompleteAsync();
         }
@@ -334,8 +333,6 @@ internal sealed class EngineProtocol(
 
     private async Task Respond(string id, JsonElement result, bool error)
     {
-        if (Volatile.Read(ref _outputStalled) != 0) return;
-
         var buffer = new ArrayBufferWriter<byte>(256);
         await using (var writer = new Utf8JsonWriter(buffer))
         {
@@ -351,36 +348,40 @@ internal sealed class EngineProtocol(
         buffer.GetSpan(1)[0] = (byte)'\n';
         buffer.Advance(1);
 
-        if (!await _writes.WaitAsync(_writeTimeout, _lifetime.Token))
-        {
-            MarkOutputStalled();
-            return;
-        }
-
+        await _writes.WaitAsync(_lifetime.Token);
         try
         {
-            if (Volatile.Read(ref _outputStalled) != 0) return;
-            using var write = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
-            using var delay = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
-            var delayTask = Task.Delay(_writeTimeout, delay.Token);
-            var writeTask = _output.WriteAsync(buffer.WrittenMemory, write.Token).AsTask();
-            var completed = await Task.WhenAny(writeTask, delayTask);
-            if (completed == writeTask)
+            var writeTask = _output.WriteAsync(buffer.WrittenMemory, _lifetime.Token).AsTask();
+            using var stallTimer = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+            var delayTask = Task.Delay(_writeTimeout, stallTimer.Token);
+            var first = await Task.WhenAny(writeTask, delayTask);
+            if (first == writeTask)
             {
-                await delay.CancelAsync();
+                await stallTimer.CancelAsync();
                 await writeTask;
                 return;
             }
 
-            await write.CancelAsync();
+            if (!_lifetime.IsCancellationRequested)
+            {
+                _diagnostics.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                    $"nami engine: the host has not read stdout for {_writeTimeout.TotalSeconds:0.#} s; replies wait."));
+                // Keep waiting intact until the host resumes reading or the engine stops; never tear a JSON frame.
+                var stopped = WaitForCancellationAsync(_lifetime.Token);
+                if (await Task.WhenAny(writeTask, stopped) == writeTask)
+                {
+                    await writeTask;
+                    return;
+                }
+            }
+
+            // Shutdown while stdout is blocked: abandon the stuck write cleanly so shutdown never hangs.
             _output.CancelPendingFlush();
             _abandonedWrite = writeTask;
             _ = writeTask.ContinueWith(static t => _ = t.Exception, CancellationToken.None,
                 TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
                 TaskScheduler.Default);
-            if (_lifetime.IsCancellationRequested)
-                throw new OperationCanceledException(_lifetime.Token);
-            MarkOutputStalled();
+            throw new OperationCanceledException(_lifetime.Token);
         }
         finally
         {
@@ -388,11 +389,14 @@ internal sealed class EngineProtocol(
         }
     }
 
-    private void MarkOutputStalled()
+    private static Task WaitForCancellationAsync(CancellationToken token)
     {
-        if (Interlocked.Exchange(ref _outputStalled, 1) != 0) return;
-        _diagnostics.WriteLine(
-            "nami engine: output write timed out; failing stalled replies while OTLP ingest continues.");
+        if (token.IsCancellationRequested) return Task.CompletedTask;
+        var source = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var registration = token.Register(static state => ((TaskCompletionSource)state!).TrySetResult(), source);
+        _ = source.Task.ContinueWith(static (_, state) => ((CancellationTokenRegistration)state!).Dispose(),
+            registration, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        return source.Task;
     }
 
     /// <summary>
