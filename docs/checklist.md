@@ -64,17 +64,27 @@ them. Its count is no claim of full instrumentation coverage.
       replay/restart against the published native engine and TypeScript adapter.
 - [x] Implement private JSONL revision checks, frame/pending limits, correlation, cancellation,
       backpressure and process supervision; keep stdout/private frames/diagnostics separate.
-- [ ] Complete deliberate incompatible-peer, fragmented/coalesced stream, concurrent-ID,
-      slow-peer, cancellation and mid-call process-exit proofs (D2–D4).
-- [x] Exercise credential roles, cross-project reads and valid/missing/malformed trace parents.
-- [ ] Complete concurrent/reconnect/manipulated-identifier isolation and ambient-context proofs (D5/I6).
+- [ ] Complete remaining published-stack incompatible-peer, oversize-reply, slow-peer, exact
+      `collector_contract_mismatch` pipe error-code, and sustained multi-transport load proofs
+      (D2–D4; fixture-engine, published-engine, in-process, and Streamable-HTTP proofs for
+      revision/schema mismatches, oversize engine replies, exact frame boundaries, distinguishable
+      concurrent IDs, slow/stalled stdout, end-to-end cancellation, and mid-execution engine SIGKILL
+      landed in `d3dbcb23`).
+- [x] Exercise credential roles, cross-project reads, valid/missing/malformed trace parents, and
+      concurrent multi-project reads, reconnects, tampered snapshot/cursor/`session_id`/`trace_id`
+      state IDs, and concurrent `sources_status` `traceparent`/parent-span isolation (`d3dbcb23`, D5).
+- [ ] Complete observation-identifier isolation (D5, depends on I11) and nested/concurrent
+      product-operation error/cancellation and before/after `Activity.Current` ambient-context proofs
+      before application wrappers (I6).
 - [x] Build MCP as a `.esproj` member of `nami.slnx`; compile `nami-mcp` with
       `bun build src/cli.ts --compile --aot --trim --outfile dist/nami-mcp` and copy it beside the
       native engine (`artifacts/publish/nami-mcp` and `/app/nami-mcp`). The Dockerfile uses
       `oven/bun:1.5.0` only in the `mcp` build stage; the runtime stage
       (`mcr.microsoft.com/dotnet/runtime-deps:11.0.1-resolute-chiseled`) no longer includes Bun.
 - [x] Verify the distributable in a clean environment without installed .NET, including its
-      native libraries (D6): the container workflow on linux/amd64 and linux/arm64 (batch m8a).
+      native libraries (D6): the container workflow on linux/amd64 and linux/arm64 (initially batch
+      m8a; post-`a650d409` `11.0.1-resolute-chiseled` + AOT `/app/nami-mcp` image green in runs
+      `51800785160` on `d3dbcb23` and `51846832592` on `e1a3e070`, 2026-12-25).
 - [x] Verify channel separation: diagnostic output corrupts neither MCP stdout nor private
       frames (D6): `ChannelSeparationTests` over stdio, with the private frames recorded on both
       sides of the engine.

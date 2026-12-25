@@ -1,12 +1,16 @@
+using System.Diagnostics;
 using System.Globalization;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Nami.Collector.Ingestion;
 using Nami.Collector.Storage;
 using Nami.Telemetry;
 using Nami.Tools;
 using OpenTelemetry.Metrics;
+using OpenTelemetry.Trace;
 using OpenTelemetry.Proto.Collector.Metrics.V1;
 using OpenTelemetry.Proto.Metrics.V1;
 using ProtoMetric = OpenTelemetry.Proto.Metrics.V1.Metric;
@@ -47,6 +51,37 @@ public sealed class EngineAuditUnitTests
             .Get(Options.DefaultName);
 
         Assert.AreEqual(expectedMs, readerOptions.PeriodicExportingMetricReaderOptions.ExportIntervalMilliseconds);
+    }
+
+    [TestMethod]
+    public async Task SelfTelemetry_SourceRegistrationSelfCheck_VerifiesRegisteredSourcesAndDetectsMissing()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["NAMI_OTLP_PORT"] = "4318" })
+            .Build();
+        var services = new ServiceCollection();
+        services.AddSingleton<IConfiguration>(configuration);
+        services.AddLogging();
+        services.AddNamiSelfTelemetry(configuration);
+
+        await using var provider = services.BuildServiceProvider();
+        var checks = provider.GetServices<IHostedService>().ToArray();
+        Assert.IsNotEmpty(checks);
+        foreach (var check in checks)
+            await check.StartAsync(CancellationToken.None);
+
+        var tracerProvider = provider.GetRequiredService<TracerProvider>();
+        Assert.IsNotNull(tracerProvider);
+        Assert.IsEmpty(NamiSelfTelemetry.FindUnregisteredSources(NamiTelemetry.ActivitySources),
+            "Every ActivitySource declared by NamiTelemetry must have an active listener when self-telemetry is enabled.");
+        Assert.IsTrue(NamiTelemetry.Source.HasListeners());
+
+        using var orphan = new ActivitySource($"nami.unregistered.{Guid.NewGuid():N}");
+        var missing = NamiSelfTelemetry.FindUnregisteredSources([.. NamiTelemetry.ActivitySources, orphan]);
+        Assert.AreEqual(orphan.Name, Assert.ContainsSingle(missing));
+
+        foreach (var check in checks)
+            await check.StopAsync(CancellationToken.None);
     }
 
     [TestMethod]

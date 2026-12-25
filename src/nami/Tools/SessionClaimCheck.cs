@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Runtime.InteropServices;
+using System.Text;
 using Nami.Api.Contracts.Tools;
 using ObservedToolResult = Nami.Tools.ClaudeCodeSessionAnalyzer.ObservedToolResult;
 
@@ -152,16 +153,15 @@ internal static class SessionClaimCheck
 
     internal static bool OnlyReadsOrCommits(string command)
     {
-        // A substitution runs a command of its own. The one Claude Code writes itself holds the text of a commit message, and
-        // there a backtick is text as well.
-        const string Message = "$(cat <<'";
-        if (command.Replace(Message, "", StringComparison.Ordinal).Contains("$(", StringComparison.Ordinal) ||
-            (command.Contains('`') && !command.Contains(Message, StringComparison.Ordinal)))
-        {
+        // A substitution runs a command of its own. Only complete single-quoted `$(cat <<'TAG'\n...\nTAG\n)`
+        // commit-message heredocs (as Claude Code writes them) hold literal text where backticks are harmless;
+        // stripping each complete heredoc before checking `$(` and backticks prevents command substitutions
+        // outside the heredoc from bypassing the check.
+        var stripped = StripSingleQuotedCatHeredocs(command);
+        if (stripped.Contains("$(", StringComparison.Ordinal) || stripped.Contains('`'))
             return false;
-        }
 
-        return ClaudeCodeSessionAnalyzer.SplitShellSegments(command).TrueForAll(static words =>
+        return ClaudeCodeSessionAnalyzer.SplitShellSegments(stripped).TrueForAll(static words =>
             !words.Contains(ClaudeCodeSessionAnalyzer.OutsideTheWords) && CollectionsMarshal.AsSpan(words) switch
             {
                 ["git", "checkout", "-b", _] or ["git", "switch", "-c", _] => true,
@@ -169,6 +169,79 @@ internal static class SessionClaimCheck
                 [var name, ..] => s_readingCommands.Contains(name),
                 [] => true
             });
+    }
+
+    private static string StripSingleQuotedCatHeredocs(string command)
+    {
+        const string Prefix = "$(cat <<'";
+        var start = command.IndexOf(Prefix, StringComparison.Ordinal);
+        if (start < 0) return command;
+
+        var builder = new StringBuilder(command.Length);
+        var pos = 0;
+        while (start >= 0)
+        {
+            if (TryMatchSingleQuotedCatHeredoc(command, start, out var end))
+            {
+                builder.Append(command, pos, start - pos);
+                builder.Append("HEREDOC");
+                pos = end;
+                start = command.IndexOf(Prefix, pos, StringComparison.Ordinal);
+            }
+            else
+            {
+                var next = start + Prefix.Length;
+                builder.Append(command, pos, next - pos);
+                pos = next;
+                start = command.IndexOf(Prefix, pos, StringComparison.Ordinal);
+            }
+        }
+
+        builder.Append(command, pos, command.Length - pos);
+        return builder.ToString();
+    }
+
+    private static bool TryMatchSingleQuotedCatHeredoc(string command, int start, out int end)
+    {
+        const string Prefix = "$(cat <<'";
+        end = start;
+        var tagStart = start + Prefix.Length;
+        var tagEnd = command.IndexOf('\'', tagStart);
+        if (tagEnd <= tagStart) return false;
+
+        var tag = command.AsSpan(tagStart, tagEnd - tagStart);
+        foreach (var ch in tag)
+        {
+            if (char.IsWhiteSpace(ch) || ch is '\r' or '\n') return false;
+        }
+
+        var i = tagEnd + 1;
+        while (i < command.Length && command[i] is ' ' or '\t') i++;
+        if (i < command.Length && command[i] == '\r') i++;
+        if (i >= command.Length || command[i] != '\n') return false;
+        i++;
+
+        while (i < command.Length)
+        {
+            var lineStart = i;
+            var nl = command.IndexOf('\n', lineStart);
+            if (nl < 0) return false;
+            var lineEnd = nl > lineStart && command[nl - 1] == '\r' ? nl - 1 : nl;
+            i = nl + 1;
+            if (command.AsSpan(lineStart, lineEnd - lineStart).SequenceEqual(tag))
+            {
+                while (i < command.Length && command[i] is ' ' or '\t') i++;
+                if (i < command.Length && command[i] == ')')
+                {
+                    end = i + 1;
+                    return true;
+                }
+
+                return false;
+            }
+        }
+
+        return false;
     }
 
     internal static ulong StartOf(ObservedToolResult call)
