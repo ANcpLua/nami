@@ -174,9 +174,18 @@ internal sealed class HostedProjects
         }
     }
 
+    /// <summary>Commits a creation reserved by <see cref="BeginCreation" /> once stored, keeping total + in-flight monotonic.</summary>
+    internal void CompleteCreation(HostedProject project)
+    {
+        Add(project);
+        ImmutableInterlocked.Update(ref _copy, static copy => copy with { Creating = Math.Max(0, copy.Creating - 1) });
+    }
+
     /// <summary>Releases a creation slot reserved by <see cref="BeginCreation" /> when storing the new project fails.</summary>
     internal void RollbackCreation(ulong createdUnixNano) =>
-        ImmutableInterlocked.Update(ref _copy, static (copy, at) => copy with { Created = copy.Created.Remove(at) }, createdUnixNano);
+        ImmutableInterlocked.Update(ref _copy,
+            static (copy, at) => copy with { Created = copy.Created.Remove(at), Creating = Math.Max(0, copy.Creating - 1) },
+            createdUnixNano);
 
     /// <summary>What stands in the way of an export of this project before anything of it is read.</summary>
     /// <param name="project">The project the export is for.</param>

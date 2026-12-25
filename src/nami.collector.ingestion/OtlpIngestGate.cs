@@ -235,9 +235,12 @@ internal sealed class OtlpIngestGateMiddleware(RequestDelegate next, OtlpIngestG
 
     public async Task InvokeAsync(HttpContext context)
     {
-        var grpc = context.Request.ContentType?.StartsWith(GrpcContentType, StringComparison.OrdinalIgnoreCase) is true;
+        var path = context.Request.Path.Value ?? "";
+        var grpc = HttpProtocol.IsHttp2(context.Request.Protocol) &&
+                   context.Request.ContentType?.StartsWith(GrpcContentType, StringComparison.OrdinalIgnoreCase) is true &&
+                   OtlpConstants.IsGrpcOtlpPath(path);
         if (!HttpMethods.IsPost(context.Request.Method) ||
-            (!grpc && !OtlpConstants.IsOtlpPath(context.Request.Path.Value ?? "")))
+            (!grpc && !OtlpConstants.IsOtlpPath(path)))
         {
             await next(context).ConfigureAwait(false);
             return;

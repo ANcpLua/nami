@@ -154,7 +154,7 @@ internal sealed partial class DuckDbStore
             throw;
         }
 
-        projects.Add(project);
+        projects.CompleteCreation(project);
         return (project, null);
     }
 

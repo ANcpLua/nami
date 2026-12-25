@@ -63,7 +63,8 @@ internal sealed record Rest(string Why, TimeSpan Until);
 /// <param name="ProcessorTime">The processor time the copy had used when it was last measured.</param>
 /// <param name="Created">When the projects of the last day were created, deleted ones included.</param>
 /// <param name="IsFull">Whether the store had reached its ceiling when the writer last looked.</param>
-internal sealed record CopyCount(Allowance Answers, Allowance Processor, TimeSpan ProcessorTime, ImmutableArray<ulong> Created, bool IsFull)
+/// <param name="Creating">In-flight project creations reserved by <see cref="HostedProjects.BeginCreation" /> and not yet added.</param>
+internal sealed record CopyCount(Allowance Answers, Allowance Processor, TimeSpan ProcessorTime, ImmutableArray<ulong> Created, bool IsFull, int Creating = 0)
 {
     internal static CopyCount Of(HostedOptions options, IEnumerable<ulong> created, TimeSpan processorTime, Moment now)
     {
@@ -73,9 +74,9 @@ internal sealed record CopyCount(Allowance Answers, Allowance Processor, TimeSpa
     }
 
     public bool Equals(CopyCount? other) => other is not null &&
-        (Answers, Processor, ProcessorTime, IsFull) == (other.Answers, other.Processor, other.ProcessorTime, other.IsFull) && Created.AsSpan().SequenceEqual(other.Created.AsSpan());
+        (Answers, Processor, ProcessorTime, IsFull, Creating) == (other.Answers, other.Processor, other.ProcessorTime, other.IsFull, other.Creating) && Created.AsSpan().SequenceEqual(other.Created.AsSpan());
 
-    public override int GetHashCode() => HashCode.Combine(Answers, Processor, ProcessorTime, IsFull, Created.Length);
+    public override int GetHashCode() => HashCode.Combine(Answers, Processor, ProcessorTime, IsFull, Creating, Created.Length);
 }
 
 /// <summary>A write that nami takes: the project's row after it, and the gaps that end with it.</summary>

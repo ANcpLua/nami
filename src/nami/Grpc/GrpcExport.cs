@@ -14,13 +14,14 @@ internal static class GrpcExport
     // Single source of truth for the OTLP gRPC export error contract: cancellation -> Cancelled,
     // shutdown or a post-decode processing failure -> Unavailable so exporters retry;
     // malformed payload (bad id lengths) -> InvalidArgument so exporters do not retry.
-    public static async Task<T> ExecuteAsync<T>(Func<Task<T>> export, string dataKind)
+    public static async Task<T> ExecuteAsync<T>(Func<Task<T>> export, string dataKind,
+        CancellationToken cancellationToken = default)
     {
         try
         {
             return await export().ConfigureAwait(false);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw new RpcException(new Status(StatusCode.Cancelled, "Request was cancelled"));
         }

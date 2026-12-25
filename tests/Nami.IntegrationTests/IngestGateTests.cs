@@ -66,6 +66,73 @@ public sealed class IngestGateTests(TestContext context)
         }
     }
 
+    [TestMethod]
+    [Timeout(120000, CooperativeCancellation = true)]
+    public async Task UnauthenticatedGrpcAndNonOtlpGrpcRequests_TakeNoIngestGateSlot()
+    {
+        var directory = context.TestTempDirectory ?? throw new InvalidOperationException("Missing test temp directory");
+        const string ingestKey = "gate-alpha-ingest-key";
+        var keysJson = """{"alpha":[{"key":"gate-alpha-ingest-key","roles":["ingest"]}]}""";
+        await using var host = await CollectorHost.StartAsync(Path.Combine(directory, "gate-auth-grpc.duckdb"),
+            context.CancellationToken, projectKeys: keysJson, settings: new Dictionary<string, string?>
+            {
+                [IngestLimits.MaxConcurrentRequestsKey] = "1",
+                [IngestLimits.MaxRequestWaitSecondsKey] = "0"
+            });
+
+        // 1. A non-OTLP POST with Content-Type: application/grpc must NOT claim an ingest-gate slot.
+        using var bogusBody = new HeldBody(new byte[64]);
+        bogusBody.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/grpc");
+        var bogusTask = TelemetryLifecycle.Http.PostAsync(new Uri(host.HttpEndpoint, "not-an-otlp-path"), bogusBody,
+            context.CancellationToken);
+        try
+        {
+            // Even while bogusTask is open, the single gate slot must remain free for an authenticated export.
+            Assert.AreEqual(1, host.FreeIngestSlots);
+            var export = OtlpData.Traces(TestData.Nanos(DateTimeOffset.UtcNow.AddSeconds(-2)), project: "alpha");
+            using var authReq = new HttpRequestMessage(HttpMethod.Post, new Uri(host.HttpEndpoint, "v1/" + Signals.Traces));
+            authReq.Content = OtlpHttp.Content(CollectorHost.Encode(Signals.Traces, export));
+            authReq.Headers.Add("x-otlp-api-key", ingestKey);
+            using var authResp = await TelemetryLifecycle.Http.SendAsync(authReq, context.CancellationToken);
+            var authBody = await authResp.Content.ReadAsStringAsync(context.CancellationToken);
+            Assert.AreEqual(HttpStatusCode.OK, authResp.StatusCode, authBody);
+
+            // 2. While an authenticated HTTP export holds the sole gate slot, an unauthenticated gRPC export
+            // must be rejected as UNAUTHENTICATED by CollectorApiKeyMiddleware (never UNAVAILABLE from the gate).
+            using var held = new HeldBody(CollectorHost.Encode(Signals.Traces, export));
+            held.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(OtlpMedia.Protobuf);
+            using var heldReq = new HttpRequestMessage(HttpMethod.Post, new Uri(host.HttpEndpoint, "v1/" + Signals.Traces));
+            heldReq.Content = held;
+            heldReq.Headers.Add("x-otlp-api-key", ingestKey);
+            var holding = TelemetryLifecycle.Http.SendAsync(heldReq, context.CancellationToken);
+            try
+            {
+                var deadline = Stopwatch.StartNew();
+                while (host.FreeIngestSlots > 0)
+                {
+                    Assert.IsLessThan(TimeSpan.FromSeconds(60), deadline.Elapsed);
+                    await Task.Delay(TimeSpan.FromMilliseconds(10), context.CancellationToken);
+                }
+
+                var unauth = await Assert.ThrowsExactlyAsync<RpcException>(() =>
+                    host.ExportGrpcAsync(Signals.Traces, CollectorHost.Encode(Signals.Traces, export), context.CancellationToken));
+                Assert.AreEqual(StatusCode.Unauthenticated, unauth.StatusCode);
+            }
+            finally
+            {
+                held.Release();
+                using var heldResp = await holding;
+                Assert.AreEqual(HttpStatusCode.OK, heldResp.StatusCode);
+            }
+        }
+        finally
+        {
+            bogusBody.Release();
+            using var bogusResp = await bogusTask;
+            Assert.AreEqual(HttpStatusCode.NotFound, bogusResp.StatusCode);
+        }
+    }
+
     private Task<HttpResponseMessage> PostHeldAsync(CollectorHost host, HeldBody held)
     {
         held.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(OtlpMedia.Protobuf);

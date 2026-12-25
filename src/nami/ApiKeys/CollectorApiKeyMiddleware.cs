@@ -1,18 +1,19 @@
 using System.Net;
+using System.Runtime.CompilerServices;
 using Microsoft.Extensions.Options;
 using Nami.Collector.Ingestion.Primitives;
 using Nami.Collector.Storage;
 using Nami.Telemetry;
+using GrpcStatusCode = Grpc.Core.StatusCode;
 using HttpContext = Microsoft.AspNetCore.Http.HttpContext;
 using RequestDelegate = Microsoft.AspNetCore.Http.RequestDelegate;
 
 namespace Nami.ApiKeys;
 
 /// <summary>
-///     The HTTP mirror of <see cref="Nami.Grpc.OtlpApiKeyInterceptor" />: in ApiKey mode every OTLP export must
-///     carry a valid <c>x-otlp-api-key</c> with the <c>ingest</c> role, 401 without a valid key and 403 without the
-///     role, and 400 when <c>x-nami-project</c> names another project than the key's. Each refusal is a Status in
-///     the encoding of the request.
+///     Authenticates every OTLP export — HTTP (<c>/v1/*</c>) and gRPC (<c>*Service/Export</c>) — in ApiKey mode
+///     before <see cref="OtlpIngestGateMiddleware" /> so unauthenticated requests take no ingest-gate slot or byte
+///     budget. Returns 401/403/400/429 over HTTP and matching gRPC trailers-only status codes over gRPC.
 /// </summary>
 internal sealed class CollectorApiKeyMiddleware(
     RequestDelegate next,
@@ -23,8 +24,10 @@ internal sealed class CollectorApiKeyMiddleware(
     public async Task InvokeAsync(HttpContext context)
     {
         var options = configured.Value;
-        var ingest = OtlpConstants.IsOtlpPath(context.Request.Path.Value ?? "");
-        if (!options.IsApiKeyMode || !ingest)
+        var path = context.Request.Path.Value ?? "";
+        var httpOtlp = OtlpConstants.IsOtlpPath(path);
+        var grpcOtlp = !httpOtlp && OtlpConstants.IsGrpcOtlpPath(path);
+        if (!options.IsApiKeyMode || (!httpOtlp && !grpcOtlp))
         {
             await next(context).ConfigureAwait(false);
             return;
@@ -32,22 +35,38 @@ internal sealed class CollectorApiKeyMiddleware(
 
         var supplied = context.Request.Headers[OtlpConstants.ApiKeyHeaderName].FirstOrDefault();
         var credential = await OtlpApiKeyValidator.ResolveAsync(supplied, options, store).ConfigureAwait(false);
-        if (credential is null && context.Connection.RemoteIpAddress is { } remote &&
+        if (httpOtlp && credential is null && context.Connection.RemoteIpAddress is { } remote &&
             IPAddress.IsLoopback(remote) && selfTelemetry.Matches(supplied))
             credential = new ProjectApiKey(NamiTelemetry.ServiceName, supplied!, ApiKeyRoles.Ingest);
         const ApiKeyRoles Required = ApiKeyRoles.Ingest;
         if (credential is null || (credential.Roles & Required) == 0)
         {
+            if (grpcOtlp)
+            {
+                await RefuseGrpcAsync(context,
+                        credential is null ? GrpcStatusCode.Unauthenticated : GrpcStatusCode.PermissionDenied,
+                        credential is null ? "Missing or invalid API key." : "The API key lacks the ingest role.")
+                    .ConfigureAwait(false);
+                return;
+            }
+
             context.Response.Headers.WWWAuthenticate = $"{OtlpConstants.ApiKeyHeaderName} realm=\"nami\"";
             await RefuseAsync(context, credential is null ? 401 : 403, "Missing or insufficient project credential.")
                 .ConfigureAwait(false);
             return;
         }
 
-        // The gRPC interceptor's rule: a project the request names must be the credential's own.
+        // A project the request names must be the credential's own, across every header entry.
         if (context.Request.Headers[ProjectIdentity.HeaderName]
             .Any(requested => ProjectIdentity.Conflicts(requested, credential.ProjectId)))
         {
+            if (grpcOtlp)
+            {
+                await RefuseGrpcAsync(context, GrpcStatusCode.InvalidArgument, "Project does not match the API key.")
+                    .ConfigureAwait(false);
+                return;
+            }
+
             await RefuseAsync(context, StatusCodes.Status400BadRequest, "Project does not match the API key.")
                 .ConfigureAwait(false);
             return;
@@ -58,11 +77,37 @@ internal sealed class CollectorApiKeyMiddleware(
         {
             if (await store.RefuseExportAsync(project).ConfigureAwait(false) is { } refusal)
             {
+                if (grpcOtlp)
+                {
+                    await RefuseGrpcAsync(context,
+                            refusal.RetryAfterSeconds is null ? GrpcStatusCode.ResourceExhausted : GrpcStatusCode.Unavailable,
+                            refusal.Message)
+                        .ConfigureAwait(false);
+                    return;
+                }
+
                 await RefuseAsync(context, refusal).ConfigureAwait(false);
                 return;
             }
 
             AuthenticatedProject.Set(context, credential.ProjectId);
+            if (grpcOtlp)
+            {
+                var grpcBytes = new StrongBox<long>();
+                OtlpPayloadParser.GrpcReceivedBytes.Value = grpcBytes;
+                try
+                {
+                    await next(context).ConfigureAwait(false);
+                }
+                finally
+                {
+                    OtlpPayloadParser.GrpcReceivedBytes.Value = null;
+                    projects.CountExport(project, grpcBytes.Value);
+                }
+
+                return;
+            }
+
             try
             {
                 await next(context).ConfigureAwait(false);
@@ -78,6 +123,15 @@ internal sealed class CollectorApiKeyMiddleware(
 
         AuthenticatedProject.Set(context, credential.ProjectId);
         await next(context).ConfigureAwait(false);
+    }
+
+    private static Task RefuseGrpcAsync(HttpContext context, GrpcStatusCode statusCode, string message)
+    {
+        context.Response.StatusCode = StatusCodes.Status200OK;
+        context.Response.ContentType = "application/grpc";
+        context.Response.Headers["grpc-status"] = ((int)statusCode).ToString(CultureInfo.InvariantCulture);
+        context.Response.Headers["grpc-message"] = Uri.EscapeDataString(message);
+        return Task.CompletedTask;
     }
 
     /// <summary>

@@ -74,6 +74,74 @@ public sealed class IngestCredentialTests
     }
 
     /// <summary>
+    ///     gRPC exports in ApiKey mode are authenticated in CollectorApiKeyMiddleware before the ingest gate,
+    ///     returning matching gRPC trailers-only status codes and rejecting duplicate conflicting project headers.
+    /// </summary>
+    [TestMethod]
+    [DataRow(null, null, "16", false, ArgumentsDisplayName = "gRPC missing API key -> UNAUTHENTICATED")]
+    [DataRow(ReadKey, null, "7", false, ArgumentsDisplayName = "gRPC read-only key -> PERMISSION_DENIED")]
+    [DataRow(IngestKey, "alpha,beta", "3", false, ArgumentsDisplayName = "gRPC conflicting x-nami-project -> INVALID_ARGUMENT")]
+    [DataRow(IngestKey, "alpha", null, true, ArgumentsDisplayName = "gRPC valid ingest key passes to next")]
+    public async Task Grpc_MiddlewareAuthenticatesBeforeGate_AndChecksAllProjectHeaders(
+        string? key, string? projectsHeader, string? expectedGrpcStatus, bool shouldReachNext)
+    {
+        var reachedNext = false;
+        string? authenticated = null;
+        await using var store = new DuckDbStore(":memory:");
+        var middleware = new CollectorApiKeyMiddleware(context =>
+        {
+            reachedNext = true;
+            AuthenticatedProject.TryGetFromHttp(context, out authenticated);
+            return Task.CompletedTask;
+        }, Options.Create(s_options), new SelfTelemetryCredential(), store);
+
+        var context = new DefaultHttpContext();
+        context.Request.Method = "POST";
+        context.Request.Protocol = HttpProtocol.Http2;
+        context.Request.Path = "/opentelemetry.proto.collector.trace.v1.TraceService/Export";
+        context.Request.ContentType = "application/grpc";
+        if (key is not null) context.Request.Headers["x-otlp-api-key"] = key;
+        if (projectsHeader is not null)
+        {
+            var values = projectsHeader.Split(',');
+            context.Request.Headers["x-nami-project"] = new Microsoft.Extensions.Primitives.StringValues(values);
+        }
+
+        await middleware.InvokeAsync(context);
+
+        Assert.AreEqual(shouldReachNext, reachedNext);
+        if (expectedGrpcStatus is not null)
+        {
+            Assert.AreEqual("application/grpc", context.Response.ContentType);
+            Assert.AreEqual(expectedGrpcStatus, context.Response.Headers["grpc-status"].ToString());
+        }
+        else
+        {
+            Assert.AreEqual("alpha", authenticated);
+        }
+    }
+
+    /// <summary>
+    ///     Store-initiated shutdown cancellation (client token not cancelled) maps to retryable UNAVAILABLE;
+    ///     only client-initiated cancellation maps to CANCELLED.
+    /// </summary>
+    [TestMethod]
+    public async Task GrpcExport_StoreShutdownOperationCanceled_MapsToUnavailable_ClientCancelMapsToCancelled()
+    {
+        var shutdown = await Assert.ThrowsExactlyAsync<global::Grpc.Core.RpcException>(() =>
+            Nami.Grpc.GrpcExport.ExecuteAsync<int>(
+                () => throw new OperationCanceledException("Store is shutting down."), "trace", CancellationToken.None));
+        Assert.AreEqual(global::Grpc.Core.StatusCode.Unavailable, shutdown.StatusCode);
+
+        using var cts = new CancellationTokenSource();
+        await cts.CancelAsync();
+        var clientCancelled = await Assert.ThrowsExactlyAsync<global::Grpc.Core.RpcException>(() =>
+            Nami.Grpc.GrpcExport.ExecuteAsync<int>(
+                () => throw new OperationCanceledException(cts.Token), "trace", cts.Token));
+        Assert.AreEqual(global::Grpc.Core.StatusCode.Cancelled, clientCancelled.StatusCode);
+    }
+
+    /// <summary>
     ///     One export through the middleware. Project is the project the endpoint would store under, or null
     ///     when the middleware answered the request itself.
     /// </summary>

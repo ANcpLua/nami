@@ -25,6 +25,15 @@ internal sealed class OtlpApiKeyInterceptor(IOptions<OtlpApiKeyOptions> configur
     {
         if (!_options.IsApiKeyMode)
             return await continuation(request, context).ConfigureAwait(false);
+
+        // CollectorApiKeyMiddleware already authenticated HTTP/2 OTLP gRPC calls before the ingest gate and
+        // accounts for raw wire bytes; reuse its authenticated project without double-counting.
+        if (AuthenticatedProject.TryGetFromHttp(context.GetHttpContext(), out var authenticated))
+        {
+            AuthenticatedProject.Set(context, authenticated);
+            return await continuation(request, context).ConfigureAwait(false);
+        }
+
         if (await OtlpApiKeyValidator.ResolveAsync(
                 context.RequestHeaders.GetValue(OtlpConstants.ApiKeyHeaderName), _options, store).ConfigureAwait(false) is not { } credential)
             throw new RpcException(new Status(StatusCode.Unauthenticated, "Missing or invalid API key."));
@@ -32,8 +41,10 @@ internal sealed class OtlpApiKeyInterceptor(IOptions<OtlpApiKeyOptions> configur
         if ((credential.Roles & ApiKeyRoles.Ingest) is ApiKeyRoles.None)
             throw new RpcException(new Status(StatusCode.PermissionDenied, "The API key lacks the ingest role."));
 
-        if (ProjectIdentity.Conflicts(context.RequestHeaders.GetValue(ProjectIdentity.HeaderName),
-                credential.ProjectId))
+        if (context.RequestHeaders.Any(entry =>
+                !entry.IsBinary &&
+                string.Equals(entry.Key, ProjectIdentity.HeaderName, StringComparison.OrdinalIgnoreCase) &&
+                ProjectIdentity.Conflicts(entry.Value, credential.ProjectId)))
             throw new RpcException(new Status(StatusCode.InvalidArgument, "Project does not match the API key."));
 
         if (store.Projects is { } projects && projects.Find(credential.ProjectId) is { } project)

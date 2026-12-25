@@ -16,8 +16,16 @@ internal static class OtlpPayloadParser
     // What a body is read into before it has grown; the buffer then follows the bytes that arrive.
     private const int ReadChunkBytes = 64 * 1024;
 
-    /// <summary>Where a request keeps how many bytes it came to after decompression: what it costs, compressed or not.</summary>
+    /// <summary>Key on <see cref="HttpContext.Items" /> holding the decompressed bytes read from an HTTP export body.</summary>
     internal static readonly object ReceivedBytes = new();
+
+    /// <summary>Raw protobuf wire bytes read by <see cref="OtlpExportMethodProvider{TService,TRequest,TResponse}" /> for the active gRPC call.</summary>
+    internal static readonly AsyncLocal<System.Runtime.CompilerServices.StrongBox<long>?> GrpcReceivedBytes = new();
+
+    internal static void RecordGrpcReceivedBytes(long bytes)
+    {
+        if (GrpcReceivedBytes.Value is { } box) box.Value = bytes;
+    }
 
     private static readonly JsonParser s_otlpJsonParser =
         new(JsonParser.Settings.Default.WithIgnoreUnknownFields(true));
@@ -154,7 +162,6 @@ internal static class OtlpPayloadParser
         where T : IMessage<T>
     {
         await using var payload = await ReadBoundedPayloadAsync(request, limits, ct).ConfigureAwait(false);
-        request.HttpContext.Items[ReceivedBytes] = payload.Length;
         return ParseProtobuf(parser, descriptor, payload.GetBuffer().AsSpan(0, (int)payload.Length), limits);
     }
 
@@ -162,7 +169,6 @@ internal static class OtlpPayloadParser
         where T : IMessage<T>, new()
     {
         await using var payload = await ReadBoundedPayloadAsync(request, limits, ct).ConfigureAwait(false);
-        request.HttpContext.Items[ReceivedBytes] = payload.Length;
         return ParseJson<T>(payload.GetBuffer().AsMemory(0, (int)payload.Length), limits);
     }
 
@@ -253,12 +259,12 @@ internal static class OtlpPayloadParser
             if (request.ContentLength > decompressedLimit)
                 throw OtlpPayloadTooLargeException.Decompressed(decompressedLimit);
             return await ReadBoundedStreamAsync(request.Body, Math.Min(wireLimit, decompressedLimit),
-                request.ContentLength, wireLimit <= decompressedLimit, ct).ConfigureAwait(false);
+                request.ContentLength, wireLimit <= decompressedLimit, request.HttpContext, ct).ConfigureAwait(false);
         }
 
         await using var wire = new OtlpWireLimitStream(request.Body, wireLimit);
         await using var gzip = new GZipStream(wire, CompressionMode.Decompress, true);
-        return await ReadBoundedStreamAsync(gzip, decompressedLimit, null, false, ct).ConfigureAwait(false);
+        return await ReadBoundedStreamAsync(gzip, decompressedLimit, null, false, request.HttpContext, ct).ConfigureAwait(false);
     }
 
     private static async Task<MemoryStream> ReadBoundedStreamAsync(
@@ -266,6 +272,7 @@ internal static class OtlpPayloadParser
         int limit,
         long? declaredLength,
         bool limitIsOnTheWire,
+        HttpContext httpContext,
         CancellationToken ct)
     {
         var payload = new MemoryStream();
@@ -312,6 +319,7 @@ internal static class OtlpPayloadParser
         }
         finally
         {
+            httpContext.Items[ReceivedBytes] = totalBytes;
             ArrayPool<byte>.Shared.Return(buffer);
         }
 

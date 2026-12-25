@@ -45,7 +45,24 @@ internal sealed class HostedTurn : IDisposable
 
         try
         {
-            turn._entered = await projects.Answering.EnterAsync(cancellationToken).ConfigureAwait(false);
+            if (!await projects.Answering.EnterAsync(cancellationToken).ConfigureAwait(false))
+            {
+                project.Turns.Leave();
+                turn.Refusal = new Refusal("This nami answers more at once than it takes. Wait for the earlier answers.", 1);
+                return turn;
+            }
+
+            // Re-check after waiting in Turns/Answering: an earlier call may have placed the project into Rest or
+            // exhausted copy quotas while this call waited.
+            if (projects.RefusesCall(project) is { } refusedAfterWait)
+            {
+                projects.Answering.Leave();
+                project.Turns.Leave();
+                turn.Refusal = refusedAfterWait;
+                return turn;
+            }
+
+            turn._entered = true;
             return turn;
         }
         catch

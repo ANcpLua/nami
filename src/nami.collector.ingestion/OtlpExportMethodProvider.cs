@@ -49,10 +49,11 @@ internal sealed class OtlpExportMethodProvider<
                     static (message, serialization) => Serialize(message, serialization),
                     deserialization =>
                     {
+                        var sequence = deserialization.PayloadAsReadOnlySequence();
+                        OtlpPayloadParser.RecordGrpcReceivedBytes(sequence.Length);
                         try
                         {
-                            return OtlpPayloadParser.ParseProtobuf(parser, descriptor,
-                                deserialization.PayloadAsReadOnlySequence(), limits);
+                            return OtlpPayloadParser.ParseProtobuf(parser, descriptor, sequence, limits);
                         }
                         catch (Exception refused) when (refused is InvalidProtocolBufferException or OtlpMalformedPayloadException)
                         {

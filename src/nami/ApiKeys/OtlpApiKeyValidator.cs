@@ -1,3 +1,4 @@
+using System.Text;
 using Nami.Collector.Storage;
 
 namespace Nami.ApiKeys;
@@ -13,11 +14,14 @@ internal static class OtlpApiKeyValidator
     /// <summary>The longest key anybody has: a longer one is not worth its hash.</summary>
     private const int LongestKey = 256;
 
-    public static async ValueTask<ProjectApiKey?> ResolveAsync(string? candidate, OtlpApiKeyOptions options, INamiStore store) =>
-        Resolve(candidate, options) ??
-        (store.Projects is not null && candidate is { Length: > 0 and <= LongestKey }
-            ? await ResolveHashAsync(HostedProjects.Hash(candidate), store).ConfigureAwait(false)
-            : null);
+    public static async ValueTask<ProjectApiKey?> ResolveAsync(string? candidate, OtlpApiKeyOptions options, INamiStore store)
+    {
+        var operatorKey = Resolve(candidate, options);
+        if (store.Projects is null || candidate is not { Length: > 0 and <= LongestKey })
+            return operatorKey;
+        var hostedKey = await ResolveHashAsync(HostedProjects.Hash(candidate), store).ConfigureAwait(false);
+        return operatorKey ?? hostedKey;
+    }
 
     /// <summary>The project a key's hash opens. Only the supervising host can present a hash; no request can.</summary>
     public static async ValueTask<ProjectApiKey?> ResolveHashAsync(string keyHash, INamiStore store) =>
@@ -29,26 +33,33 @@ internal static class OtlpApiKeyValidator
     {
         if (string.IsNullOrWhiteSpace(candidate)) return null;
 
-        // Every entry is compared, so the time taken does not reveal which credential matched.
+        Span<byte> candidateHash = stackalloc byte[SHA256.HashSizeInBytes];
+        Span<byte> expectedHash = stackalloc byte[SHA256.HashSizeInBytes];
+        HashText(candidate, candidateHash);
+
+        // Every entry is compared in fixed time over SHA-256 digests so neither key length nor position leaks.
         ProjectApiKey? match = null;
         foreach (var entry in options.Keys)
         {
-            if (FixedTimeEquals(candidate, entry.ApiKey))
+            HashText(entry.ApiKey, expectedHash);
+            if (CryptographicOperations.FixedTimeEquals(candidateHash, expectedHash))
                 match = entry;
         }
 
         return match;
     }
 
-    private static bool FixedTimeEquals(string candidate, string expected)
+    private static void HashText(string text, Span<byte> destination)
     {
-        if (candidate.Length != expected.Length)
-            return false;
+        var byteCount = Encoding.UTF8.GetByteCount(text);
+        if (byteCount <= 256)
+        {
+            Span<byte> bytes = stackalloc byte[byteCount];
+            _ = Encoding.UTF8.GetBytes(text, bytes);
+            _ = SHA256.HashData(bytes, destination);
+            return;
+        }
 
-        var diff = 0;
-        for (var i = 0; i < candidate.Length; i++)
-            diff |= candidate[i] ^ expected[i];
-
-        return diff is 0;
+        _ = SHA256.HashData(Encoding.UTF8.GetBytes(text), destination);
     }
 }
