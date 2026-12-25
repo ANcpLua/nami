@@ -7,6 +7,7 @@ using Microsoft.Extensions.Options;
 using Nami.ApiKeys;
 using Nami.Collector.Ingestion.Configuration;
 using Nami.Hosting;
+using Nami.Telemetry;
 
 namespace Nami.UnitTests.Hosting;
 
@@ -101,6 +102,51 @@ public class UnsecuredModeTests
 
         var auth = provider.GetRequiredService<IOptions<OtlpApiKeyOptions>>().Value;
         Assert.IsFalse(auth.IsApiKeyMode);
+    }
+
+    [TestMethod]
+    public void Should_DeferInvalidBindAddressAndPort_InAddNamiSelfTelemetry_ToPortValidation()
+    {
+        foreach (var bad in new Dictionary<string, string?>[]
+                 {
+                     new() { [CollectorConfigurationKeys.BindAddress] = "not-an-ip", [CollectorConfigurationKeys.OtlpPort] = "4318" },
+                     new() { [CollectorConfigurationKeys.BindAddress] = "127.0.0.1", [CollectorConfigurationKeys.OtlpPort] = "not-a-port" }
+                 })
+        {
+            var config = new ConfigurationBuilder().AddInMemoryCollection(bad).Build();
+            var services = new ServiceCollection();
+            services.AddNamiSelfTelemetry(config);
+            using var provider = services.BuildServiceProvider();
+            Assert.IsNotNull(provider.GetRequiredService<Nami.Telemetry.SelfTelemetryCredential>());
+        }
+    }
+
+    [TestMethod]
+    public void Should_ExcludeIngestionAndStorageCategories_FromSelfTelemetryOtlpLogger()
+    {
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                [CollectorConfigurationKeys.BindAddress] = "127.0.0.1",
+                [CollectorConfigurationKeys.OtlpPort] = "4318"
+            })
+            .Build();
+        var services = new ServiceCollection();
+        services.AddNamiSelfTelemetry(config);
+        using var provider = services.BuildServiceProvider();
+
+        var rules = provider.GetRequiredService<IOptions<Microsoft.Extensions.Logging.LoggerFilterOptions>>().Value.Rules;
+        var otelProvider = typeof(OpenTelemetry.Logs.OpenTelemetryLoggerProvider).FullName;
+        foreach (var category in new[] { "OtlpLogsEndpoint", "OtlpTracesEndpoint", "OtlpMetricsEndpoint", "Nami.Collector.Storage" })
+        {
+            Assert.Contains(
+                rule =>
+                    string.Equals(rule.ProviderName, otelProvider, StringComparison.Ordinal) &&
+                    string.Equals(rule.CategoryName, category, StringComparison.Ordinal) &&
+                    rule.LogLevel == Microsoft.Extensions.Logging.LogLevel.None,
+                rules,
+                $"Expected OpenTelemetryLoggerProvider LogLevel.None filter for {category} to prevent I18 feedback loops.");
+        }
     }
 
     /// <summary>The auth options of a collector composed as the engine composes it; it is never started.</summary>

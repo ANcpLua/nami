@@ -1,6 +1,8 @@
 using System.Diagnostics.Metrics;
+using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using Nami.Collector.Ingestion.Configuration;
 using Nami.Hosting;
 using Nami.SemanticConventions;
 using OpenTelemetry.Exporter;
@@ -65,16 +67,19 @@ internal static partial class NamiSelfTelemetry
     {
         var credential = new SelfTelemetryCredential();
         services.AddSingleton(credential);
-        var ports = new CollectorPortOptions();
-        configuration.Bind(ports);
         // A hosted copy records nothing of its own: nobody there holds a key to read it, and the calls it would describe
         // are other people's.
         if (configuration.IsHosted()) return;
+        // Parse ports and bind address defensively so invalid configuration still reaches ValidateOnStart().
+        var rawPort = configuration[CollectorConfigurationKeys.OtlpPort];
+        var port = rawPort is null ? 4318
+            : int.TryParse(rawPort, CultureInfo.InvariantCulture, out var parsedPort) ? parsedPort : -1;
         // The exporters need the port when the host is built, before any listener is bound: with a port the
         // operating system chooses (0), nami does not export its own telemetry.
-        if (ports.OtlpHttp <= 0) return;
-        var port = ports.OtlpHttp;
-        var loopback = ports.ParseBindAddress().AddressFamily == AddressFamily.InterNetworkV6 ? "[::1]" : "127.0.0.1";
+        if (port is <= 0 or > 65535) return;
+        var rawBind = configuration[CollectorConfigurationKeys.BindAddress] ?? "127.0.0.1";
+        if (!IPAddress.TryParse(rawBind, out var bindAddress)) return;
+        var loopback = bindAddress.AddressFamily == AddressFamily.InterNetworkV6 ? "[::1]" : "127.0.0.1";
         var resource = ResourceBuilder.CreateDefault()
             .AddService(NamiTelemetry.ServiceName, serviceVersion: BuildVersion.ProductVersion)
             .AddAttributes([new KeyValuePair<string, object>(NamiAttributes.ProjectId, NamiTelemetry.ServiceName)]);
@@ -96,13 +101,22 @@ internal static partial class NamiSelfTelemetry
                     Configure(options, loopback, port, "/v1/metrics", headers);
                     reader.PeriodicExportingMetricReaderOptions.ExportIntervalMilliseconds ??= DefaultMetricExportIntervalMs;
                 }));
-        services.AddLogging(logging => logging.AddOpenTelemetry(options =>
+        services.AddLogging(logging =>
         {
-            options.SetResourceBuilder(resource);
-            options.IncludeFormattedMessage = true;
-            options.IncludeScopes = true;
-            options.AddOtlpExporter(exporter => Configure(exporter, loopback, port, "/v1/logs", headers));
-        }));
+            // Prevent self-amplifying feedback loops (I18): ingestion endpoint warnings and storage write failures
+            // still go to stderr, never back into /v1/logs via OpenTelemetryLoggerProvider.
+            logging.AddFilter<OpenTelemetryLoggerProvider>("OtlpLogsEndpoint", LogLevel.None);
+            logging.AddFilter<OpenTelemetryLoggerProvider>("OtlpTracesEndpoint", LogLevel.None);
+            logging.AddFilter<OpenTelemetryLoggerProvider>("OtlpMetricsEndpoint", LogLevel.None);
+            logging.AddFilter<OpenTelemetryLoggerProvider>("Nami.Collector.Storage", LogLevel.None);
+            logging.AddOpenTelemetry(options =>
+            {
+                options.SetResourceBuilder(resource);
+                options.IncludeFormattedMessage = true;
+                options.IncludeScopes = true;
+                options.AddOtlpExporter(exporter => Configure(exporter, loopback, port, "/v1/logs", headers));
+            });
+        });
     }
 
     /// <summary>

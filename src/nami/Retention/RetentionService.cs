@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Options;
 using Nami.Collector.Storage;
+using Nami.Hosting;
 
 namespace Nami.Retention;
 
@@ -40,7 +41,7 @@ internal sealed partial class RetentionService(
             }
             catch (Exception ex)
             {
-                LogCycleFailed(logger, ex);
+                LogCycleFailed(logger, OtlpFailureLog.Describe(ex));
             }
 
             if (!await WaitForNextCycleAsync(stoppingToken).ConfigureAwait(false))
@@ -91,7 +92,7 @@ internal sealed partial class RetentionService(
             }
             catch (Exception ex)
             {
-                LogCycleFailed(logger, ex);
+                LogCycleFailed(logger, OtlpFailureLog.Describe(ex));
             }
         }
 
@@ -135,6 +136,6 @@ internal sealed partial class RetentionService(
         long fileSizeBeforeBytes,
         long fileSizeAfterBytes);
 
-    [LoggerMessage(EventId = 3002, Level = LogLevel.Error, Message = "Retention cycle failed")]
-    private static partial void LogCycleFailed(ILogger logger, Exception exception);
+    [LoggerMessage(EventId = 3002, Level = LogLevel.Error, Message = "Retention cycle failed: {Failure}")]
+    private static partial void LogCycleFailed(ILogger logger, string failure);
 }

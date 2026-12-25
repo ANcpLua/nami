@@ -22,10 +22,14 @@ const signIn = (): Tokens => exchange(code())!;
 const works = (tokens: Tokens) => signIns.access(tokens.access_token) !== undefined;
 const seen: Record<string, unknown> = {};
 
-// RFC 6749 §4.1.3: omitting redirect_uri must fail unconditionally and consume the code.
+// OAuth 2.1 (draft-ietf-oauth-v2-1-18, §10.2): pure 2.1 clients omit redirect_uri on /token (PKCE binds the code),
+// while a supplied mismatched redirect_uri must still fail and consume the code.
 const omittedRedirect = code();
-seen.missingRedirectUriRejected = signIns.exchange(omittedRedirect, "client", null, verifier) === undefined;
-seen.missingRedirectUriConsumedCode = exchange(omittedRedirect) === undefined;
+const omittedTokens = signIns.exchange(omittedRedirect, "client", null, verifier);
+seen.omittedRedirectUriAccepted = omittedTokens !== undefined && works(omittedTokens);
+const wrongRedirect = code();
+seen.wrongRedirectUriRejected = signIns.exchange(wrongRedirect, "client", "http://localhost/other", verifier) === undefined;
+seen.wrongRedirectUriConsumedCode = exchange(wrongRedirect) === undefined;
 
 const late = code(), inTime = code();
 now += 5 * MINUTE - 1;

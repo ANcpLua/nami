@@ -27,6 +27,6 @@ internal sealed class LogsServiceImpl(
 
             await store.InsertLogsAsync(logs, context.CancellationToken).ConfigureAwait(false);
             return OtlpExportAck.Create(logBatch);
-        }, "log");
+        }, "log", context.CancellationToken);
     }
 }

@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Microsoft.Extensions.Options;
 
 namespace Nami.ApiKeys;
@@ -10,6 +11,18 @@ internal static class AuthenticatedProject
     public static void Set(HttpContext context, string projectId)
     {
         context.Items[s_httpKey] = projectId;
+    }
+
+    public static bool TryGetFromHttp(HttpContext? context, [NotNullWhen(true)] out string? projectId)
+    {
+        if (context is not null && context.Items.TryGetValue(s_httpKey, out var value) && value is string authenticated)
+        {
+            projectId = authenticated;
+            return true;
+        }
+
+        projectId = null;
+        return false;
     }
 
     public static string? ForHttpIngest(HttpContext context)

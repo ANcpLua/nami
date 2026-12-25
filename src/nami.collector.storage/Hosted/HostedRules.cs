@@ -18,12 +18,12 @@ internal static class HostedRules
     internal static (CopyCount Copy, Refusal? Refusal) Create(HostedOptions options, CopyCount copy, int projects, Moment now)
     {
         if (copy.IsFull) return (copy, new Refusal("This nami is full and takes no new projects.", null));
-        if (projects >= options.Projects) return (copy, new Refusal("This nami holds as many projects as it takes.", null));
+        if (projects + copy.Creating >= options.Projects) return (copy, new Refusal("This nami holds as many projects as it takes.", null));
         var today = copy.Created.RemoveAll(at => at + Day <= now.UnixNano);
         return today.Length >= options.ProjectsPerDay
             ? (copy with { Created = today }, After("This nami has made as many projects as it does in a day.",
                 (int)((today.Min() + Day - now.UnixNano + 999_999_999) / 1_000_000_000)))
-            : (copy with { Created = today.Add(now.UnixNano) }, null);
+            : (copy with { Created = today.Add(now.UnixNano), Creating = copy.Creating + 1 }, null);
     }
 
     /// <summary>What stands in the way of an export of this project before anything of it is read.</summary>

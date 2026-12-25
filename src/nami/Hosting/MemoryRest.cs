@@ -66,10 +66,16 @@ internal sealed partial class MemoryRest(
         _ = MallocTrim(0);
         foreach (var path in (string[])[storage.Value.DataPath, storage.Value.DataPath + ".wal"])
         {
-            if (!File.Exists(path)) continue;
-            using var file = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            // Pages not written yet stay; the next round finds them written.
-            _ = Advise(file, 0, 0, NotNeeded);
+            try
+            {
+                using var file = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                // Pages not written yet stay; the next round finds them written.
+                _ = Advise(file, 0, 0, NotNeeded);
+            }
+            catch (IOException)
+            {
+                // DuckDB can remove or rotate the .wal file during a concurrent checkpoint.
+            }
         }
     }
 

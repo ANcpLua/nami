@@ -29,6 +29,6 @@ internal sealed class TraceServiceImpl(
             await store.EnqueueAsync(new SpanBatch(spans), context.CancellationToken).ConfigureAwait(false);
 
             return OtlpExportAck.Create(traceBatch);
-        }, "trace");
+        }, "trace", context.CancellationToken);
     }
 }

@@ -31,6 +31,6 @@ internal sealed class MetricsServiceImpl(
             }
 
             return OtlpExportAck.Create(batch);
-        }, "metric");
+        }, "metric", context.CancellationToken);
     }
 }

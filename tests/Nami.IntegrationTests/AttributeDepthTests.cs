@@ -110,7 +110,7 @@ public sealed class AttributeDepthTests(TestContext context)
         // An export whose records storage cannot encode fails the same way on every retry: not UNAVAILABLE.
         var error = await Assert.ThrowsAsync<RpcException>(() =>
             GrpcExport.ExecuteAsync<ExportTraceServiceResponse>(() => throw new JsonException("The value nests too deeply."),
-                "trace"));
+                "trace", context.CancellationToken));
 
         Assert.AreEqual(StatusCode.InvalidArgument, error.StatusCode);
     }

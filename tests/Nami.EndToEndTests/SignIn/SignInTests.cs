@@ -385,14 +385,20 @@ public sealed class SignInTests(TestContext context)
         foreach (var (what, attempt) in ((string, Func<string, Task<Answered>>)[])[
                      ("another verifier", code => steps.ExchangeAsync(client, code, new string('a', 64))),
                      ("another program", code => steps.ExchangeAsync(other, code)),
-                     ("another redirect address", code => steps.ExchangeAsync(client, code, redirectUri: "http://localhost:3119/callback")),
-                     ("missing redirect address", code => steps.PostAsync("/token", ("grant_type", "authorization_code"), ("client_id", client), ("code", code), ("code_verifier", steps.Verifier), ("resource", steps.Resource)))])
+                     ("another redirect address", code => steps.ExchangeAsync(client, code, redirectUri: "http://localhost:3119/callback"))])
         {
             var code = await steps.CodeAsync(client, AlphaRead);
             AssertRefused(await attempt(code), "invalid_grant");
             AssertRefused(await steps.ExchangeAsync(client, code), "invalid_grant");
             Assert.AreNotEqual("", what);
         }
+
+        // OAuth 2.1 (draft-ietf-oauth-v2-1-18, §10.2): pure 2.1 clients omit redirect_uri on /token; PKCE binds the code.
+        var omittedRedirectCode = await steps.CodeAsync(client, AlphaRead);
+        var omittedRedirectExchange = await steps.PostAsync("/token", ("grant_type", "authorization_code"),
+            ("client_id", client), ("code", omittedRedirectCode), ("code_verifier", steps.Verifier), ("resource", steps.Resource));
+        Assert.AreEqual(HttpStatusCode.OK, omittedRedirectExchange.Status);
+        Assert.AreEqual(HttpStatusCode.OK, (await steps.McpAsync(omittedRedirectExchange.Json.GetProperty("access_token").GetString()!)).Status);
 
         var good = await steps.CodeAsync(client, AlphaRead);
         AssertRefused(await steps.PostAsync("/token", ("grant_type", "authorization_code"), ("client_id", client), ("code", good)), "invalid_request");

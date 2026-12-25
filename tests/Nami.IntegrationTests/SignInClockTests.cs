@@ -25,7 +25,8 @@ public sealed class SignInClockTests(TestContext context)
         var seen = document.RootElement;
 
         foreach (var (name, expected) in ((string, bool)[])[
-                     ("missingRedirectUriRejected", true), ("missingRedirectUriConsumedCode", true),
+                     ("omittedRedirectUriAccepted", true),
+                     ("wrongRedirectUriRejected", true), ("wrongRedirectUriConsumedCode", true),
                      ("codeInTime", true), ("codeTooLate", false),
                      ("earlierAccessWithinItsHour", true), ("earlierAccessAfterItsHour", false),
                      ("accessWithinItsHour", true), ("accessAfterItsHour", false),

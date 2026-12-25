@@ -1111,4 +1111,89 @@ public sealed class HostedProjectsTests(TestContext context)
             Assert.IsEmpty(store.Projects!.Downtime);
         }
     }
+
+    [TestMethod]
+    [Timeout(60000, CooperativeCancellation = true)]
+    public async Task ConcurrentProjectCreations_NeverExceedMaxProjectsLimit()
+    {
+        var writeEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var allowWrite = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var gated = false;
+        await using var store = DuckDbStore.CreateForTesting(static source => new DuckDBConnection(source), DataPath,
+            timeProvider: _clock, hosted: new HostedOptions { Mode = "on", Projects = 2, ProjectsPerDay = 100 },
+            beforeWrite: async _ =>
+            {
+                if (!gated) return;
+                writeEntered.TrySetResult();
+                await allowWrite.Task.ConfigureAwait(false);
+            });
+
+        // Create 1 of 2 allowed projects before enabling the barrier.
+        _ = await CreateAsync(store, "seed");
+        gated = true;
+
+        // Fire 8 concurrent creations for the single remaining slot.
+        var tasks = Enumerable.Range(0, 8)
+            .Select(i => store.CreateProjectAsync(HostedProjects.Hash($"cr{i}"), HostedProjects.Hash($"cs{i}"), ct: context.CancellationToken))
+            .ToArray();
+        await writeEntered.Task.WaitAsync(TimeSpan.FromSeconds(10), context.CancellationToken);
+        allowWrite.TrySetResult();
+        var results = await Task.WhenAll(tasks);
+
+        _ = Assert.ContainsSingle(results.Where(static r => r.Project is not null), "Only one concurrent creation may take the final project slot.");
+        Assert.AreEqual(7, results.Count(static r => r.Refusal is not null));
+        Assert.HasCount(2, store.Projects!.All);
+    }
+
+    [TestMethod]
+    [Timeout(60000, CooperativeCancellation = true)]
+    public async Task HostedTurn_ReChecksRefusalAfterWaitingInTurns()
+    {
+        var options = new HostedOptions { Mode = "on" };
+        await using var store = Open(options);
+        var project = await CreateAsync(store, "turn-race");
+        var projects = store.Projects;
+        Assert.IsNotNull(projects);
+
+        // Call 1 acquires project.Turns, then exhausts the project's call allowance so releasing it places
+        // the project into Rest before Call 2 resumes from project.Turns.
+        Task<Nami.Hosting.HostedTurn?> secondTask;
+        using (var first = await Nami.Hosting.HostedTurn.WaitAsync(projects, project.Id, context.CancellationToken))
+        {
+            Assert.IsNotNull(first);
+            Assert.IsNull(first.Refusal);
+
+            // Call 2 passes the initial pre-wait RefusesCall check and queues behind Call 1 in project.Turns.
+            secondTask = Nami.Hosting.HostedTurn.WaitAsync(projects, project.Id, context.CancellationToken);
+            // Yield briefly so secondTask enters project.Turns.EnterAsync before Call 1 finishes.
+            await Task.Delay(50, context.CancellationToken);
+            Assert.IsFalse(secondTask.IsCompleted);
+
+            first.Took(TimeSpan.FromSeconds(HostedLimits.CallUnits + 10));
+        }
+
+        using var second = await secondTask;
+        Assert.IsNotNull(second);
+        Assert.IsNotNull(second.Refusal, "Queued call must re-check RefusesCall after waiting in Turns and observe Rest.");
+    }
+
+    [TestMethod]
+    [Timeout(60000, CooperativeCancellation = true)]
+    public async Task ChunkedOversizedHttpExport_RecordsDecompressedBytesBeforeThrowing413()
+    {
+        var limits = new IngestLimits { MaxRequestWireBytes = 4096, MaxRequestDecompressedBytes = 4096 };
+        var contextHttp = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        contextHttp.Request.ContentType = "application/x-protobuf";
+        // Chunked transfer: ContentLength is null, body exceeds limit by 512 bytes.
+        contextHttp.Request.Body = new MemoryStream(new byte[4096 + 512]);
+        contextHttp.Request.ContentLength = null;
+
+        await Assert.ThrowsExactlyAsync<OtlpPayloadTooLargeException>(() =>
+            OtlpPayloadParser.ParseTraceRequestAsync(contextHttp.Request, OtlpPayloadEncoding.Protobuf, limits,
+                context.CancellationToken));
+
+        var recorded = contextHttp.Items[OtlpPayloadParser.ReceivedBytes] as long?;
+        Assert.IsNotNull(recorded);
+        Assert.IsGreaterThan(4096L, recorded.Value, "Read bytes must be recorded even when ReadBoundedStreamAsync throws 413.");
+    }
 }

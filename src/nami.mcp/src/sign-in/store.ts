@@ -140,13 +140,16 @@ export class SignIns {
 
   /**
    * Code for tokens, once. An attempt that fails uses the code up; a code that comes back after it was used ends
-   * the sign-in it began, because two parties then hold it (RFC 6749, section 4.1.2).
+   * the sign-in it began, because two parties then hold it (RFC 6749, section 4.1.2). Under OAuth 2.1
+   * (draft-ietf-oauth-v2-1-18, section 10.2), PKCE binds the code so pure 2.1 clients omit redirect_uri on /token;
+   * when redirect_uri is sent, it must match the consent's redirect_uri.
    */
   exchange(code: string, client: string, redirectUri: string | null, verifier: string): Tokens | undefined {
     const row = this.row(this.signInOf("code", code));
     if (!row) return undefined;
     if (row.challenge === null) return this.replayed(row, "An authorization code came back after its use");
-    if (!same(row.code, digest(code)) || row.client !== client || row.redirect_uri !== redirectUri
+    if (!same(row.code, digest(code)) || row.client !== client
+      || (redirectUri !== null && row.redirect_uri !== redirectUri)
       || digest(verifier).toString("base64url") !== row.challenge) {
       this.remove(row.id);
       return undefined;
