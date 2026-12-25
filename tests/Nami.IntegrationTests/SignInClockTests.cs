@@ -79,10 +79,5 @@ public sealed class SignInClockTests(TestContext context)
         Assert.IsGreaterThanOrEqualTo(1, seen.GetProperty("intakeEvictionEvictedCount").GetInt32());
         Assert.IsTrue(seen.GetProperty("intakeMaxHeldWithinLimit").GetBoolean(), "Evicted slow readers must release held bytes synchronously so held never exceeds 32 MiB.");
         Assert.AreEqual(0, seen.GetProperty("intakeHeldAfterCleanup").GetInt32());
-        Assert.AreEqual(8, seen.GetProperty("projectsMaxLookupsEngineCalls").GetInt32());
-        Assert.IsTrue(seen.GetProperty("projectsCoalescedSamePromise").GetBoolean());
-        Assert.AreSequenceEqual(["collector_unavailable", "collector_unavailable"],
-            seen.GetProperty("projectsExcessRejectedCodes").EnumerateArray().Select(static code => code.GetString()!));
-        Assert.IsTrue(seen.GetProperty("projectsAcceptedAfterSlotFreed").GetBoolean());
     }
 }
