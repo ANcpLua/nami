@@ -542,7 +542,7 @@ public sealed class EngineProtocolTests(TestContext context)
     [Timeout(60000, CooperativeCancellation = true)]
     [DataRow(false, ArgumentsDisplayName = "Stalled on Execute reply")]
     [DataRow(true, ArgumentsDisplayName = "Stalled on Accept refusal")]
-    public async Task SlowPeer_StalledStdout_FailsStalledRepliesWithoutStoppingEngine(bool stallOnRefusal)
+    public async Task SlowPeer_StalledStdout_WaitsLogsOnceAndDeliversIntactWhenHostResumes(bool stallOnRefusal)
     {
         var clock = new FakeTimeProvider(s_now);
         await using var inner = new DuckDbStore(":memory:", timeProvider: clock);
@@ -560,7 +560,7 @@ public sealed class EngineProtocolTests(TestContext context)
         using var stopping = CancellationTokenSource.CreateLinkedTokenSource(context.CancellationToken);
 
         var run = Task.Run(() => EngineProtocol.RunAsync(provider, stopping.Token, input, stalledOutput, diagnostics,
-            TimeSpan.FromMilliseconds(250)), context.CancellationToken);
+            TimeSpan.FromMilliseconds(200)), context.CancellationToken);
 
         try
         {
@@ -581,28 +581,54 @@ public sealed class EngineProtocolTests(TestContext context)
                 await toEngine.Writer.WriteAsync(Encoding.UTF8.GetBytes(Call("1")), context.CancellationToken);
             }
 
-            // Wait for the stalled reply to time out boundedly and emit the single diagnostic line.
+            // Wait for the stall warning after writeTimeout: engine must stay alive so OTLP ingest continues.
             var deadline = System.Diagnostics.Stopwatch.StartNew();
             while (diagnostics.Written().Length == 0 && deadline.Elapsed < TimeSpan.FromSeconds(10))
                 await Task.Delay(20, context.CancellationToken);
 
             string[] expectedDiagnostics =
             [
-                "nami engine: output write timed out; failing stalled replies while OTLP ingest continues."
+                "nami engine: the host has not read stdout for 0.2 s; replies wait."
             ];
             Assert.AreSequenceEqual(expectedDiagnostics, diagnostics.Written());
+            await Task.Delay(TimeSpan.FromMilliseconds(150), context.CancellationToken);
+            Assert.IsFalse(run.IsCompleted, "Stalled stdout must wait without stopping the engine or OTLP ingest.");
 
-            // EngineProtocol.RunAsync must stay alive so Kestrel OTLP ingestion keeps running until stdin closes.
-            await Task.Delay(TimeSpan.FromMilliseconds(200), context.CancellationToken);
-            Assert.IsFalse(run.IsCompleted, "Stalled stdout must fail replies without ending the engine or OTLP ingest.");
-
-            // A subsequent call while stdout is stalled drops cleanly without blocking or duplicating diagnostics.
+            // Host resumes reading: every waiting reply arrives whole and uncorrupted, and a new call succeeds.
+            stalledOutput.Release();
             await toEngine.Writer.WriteAsync(Encoding.UTF8.GetBytes(Call("after-stall")), context.CancellationToken);
-            await Task.Delay(TimeSpan.FromMilliseconds(200), context.CancellationToken);
-            Assert.IsFalse(run.IsCompleted);
+
+            var expectedIds = stallOnRefusal
+                ? new[] { "ready", "bad", "inflight", "after-stall" }
+                : new[] { "ready", "1", "after-stall" };
+            deadline.Restart();
+            while (stalledOutput.Lines().Length < expectedIds.Length && deadline.Elapsed < TimeSpan.FromSeconds(10))
+                await Task.Delay(20, context.CancellationToken);
+
+            var replies = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+            foreach (var line in stalledOutput.Lines())
+            {
+                using var doc = JsonDocument.Parse(line);
+                Assert.IsTrue(replies.TryAdd(doc.RootElement.GetProperty("id").GetString()!, doc.RootElement.Clone()),
+                    "Duplicate or torn JSON frame: " + line);
+            }
+
+            Assert.AreSequenceEqual(expectedIds.Order(StringComparer.Ordinal).ToArray(),
+                replies.Keys.Order(StringComparer.Ordinal).ToArray());
+            if (stallOnRefusal)
+            {
+                Assert.IsTrue(replies["bad"].GetProperty("is_error").GetBoolean());
+                Assert.IsFalse(replies["inflight"].GetProperty("is_error").GetBoolean());
+            }
+            else
+            {
+                Assert.IsFalse(replies["1"].GetProperty("is_error").GetBoolean());
+            }
+
+            Assert.IsFalse(replies["after-stall"].GetProperty("is_error").GetBoolean());
             Assert.AreSequenceEqual(expectedDiagnostics, diagnostics.Written());
 
-            // Closing stdin still terminates EngineProtocol cleanly with no exception.
+            // Closing stdin terminates EngineProtocol cleanly with no exception.
             await toEngine.Writer.CompleteAsync();
             await run.WaitAsync(TimeSpan.FromSeconds(10), context.CancellationToken);
         }
@@ -610,6 +636,51 @@ public sealed class EngineProtocolTests(TestContext context)
         {
             store.Open();
             stalledOutput.Release();
+            await stopping.CancelAsync();
+            await toEngine.Writer.CompleteAsync();
+        }
+    }
+
+    [TestMethod]
+    [Timeout(60000, CooperativeCancellation = true)]
+    public async Task SlowPeer_PermanentlyBlockedStdout_ShutsDownBoundedlyWhenStoppingCancels()
+    {
+        var clock = new FakeTimeProvider(s_now);
+        await using var store = new DuckDbStore(":memory:", timeProvider: clock);
+        await using var provider = new ServiceCollection()
+            .AddSingleton<INamiStore>(store)
+            .AddSingleton(Options.Create(new OtlpApiKeyOptions()))
+            .AddSingleton<NamiToolService>()
+            .AddSingleton<ILoggerFactory>(NullLoggerFactory.Instance)
+            .BuildServiceProvider();
+        await using var diagnostics = new Lines();
+        var toEngine = new Pipe();
+        await using var input = toEngine.Reader.AsStream();
+        // Simulate an uninterruptible POSIX pipe write(2) that ignores CancellationToken while blocked.
+        await using var blockedOutput = new StallingOutputStream(ignoreCancellation: true);
+        using var stopping = CancellationTokenSource.CreateLinkedTokenSource(context.CancellationToken);
+
+        var run = Task.Run(() => EngineProtocol.RunAsync(provider, stopping.Token, input, blockedOutput, diagnostics,
+            TimeSpan.FromMilliseconds(200)), context.CancellationToken);
+
+        try
+        {
+            await blockedOutput.ReadyWritten.WaitAsync(TimeSpan.FromSeconds(20), context.CancellationToken);
+            blockedOutput.StallNextWrites();
+            await toEngine.Writer.WriteAsync(Encoding.UTF8.GetBytes(Call("stuck")), context.CancellationToken);
+
+            var deadline = System.Diagnostics.Stopwatch.StartNew();
+            while (diagnostics.Written().Length == 0 && deadline.Elapsed < TimeSpan.FromSeconds(10))
+                await Task.Delay(20, context.CancellationToken);
+            Assert.HasCount(1, diagnostics.Written());
+
+            // Stopping the engine while stdout is still blocked must complete boundedly without hanging DisposeAsync.
+            await stopping.CancelAsync();
+            await run.WaitAsync(TimeSpan.FromSeconds(5), context.CancellationToken);
+        }
+        finally
+        {
+            blockedOutput.Release();
             await stopping.CancelAsync();
             await toEngine.Writer.CompleteAsync();
         }
@@ -743,11 +814,14 @@ public sealed class EngineProtocolTests(TestContext context)
         }
     }
 
-    /// <summary>An output stream that passes the ready frame through, then blocks subsequent writes until cancelled or released.</summary>
-    private sealed class StallingOutputStream : Stream
+    /// <summary>An output stream that passes the ready frame through, then blocks subsequent writes until released, capturing every written line.</summary>
+    private sealed class StallingOutputStream(bool ignoreCancellation = false) : Stream
     {
+        private readonly Lock _gate = new();
+        private readonly MemoryStream _captured = new();
         private readonly TaskCompletionSource _readyWritten = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly TaskCompletionSource _release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private bool _disposed;
         private volatile bool _stall;
 
         internal Task ReadyWritten => _readyWritten.Task;
@@ -765,15 +839,44 @@ public sealed class EngineProtocolTests(TestContext context)
         internal void StallNextWrites() => _stall = true;
         internal void Release() => _release.TrySetResult();
 
+        internal string[] Lines()
+        {
+            string text;
+            lock (_gate) text = Encoding.UTF8.GetString(_captured.GetBuffer(), 0, (int)_captured.Length);
+            return text.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        }
+
         public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
         {
-            if (!_stall)
+            if (_stall)
             {
-                if (buffer.Span.Contains((byte)'\n')) _readyWritten.TrySetResult();
-                return;
+                if (ignoreCancellation)
+                    await _release.Task;
+                else
+                    await _release.Task.WaitAsync(cancellationToken);
             }
 
-            await _release.Task.WaitAsync(cancellationToken);
+            lock (_gate)
+            {
+                if (_disposed) return;
+                _captured.Write(buffer.Span);
+            }
+
+            if (!_stall && buffer.Span.Contains((byte)'\n')) _readyWritten.TrySetResult();
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                lock (_gate)
+                {
+                    _disposed = true;
+                    _captured.Dispose();
+                }
+            }
+
+            base.Dispose(disposing);
         }
 
         public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>

@@ -219,6 +219,8 @@ public sealed class CredentialRedactionTests
     {
         const string diagnostic = "method signature: void Foo(int)";
         Assert.AreEqual(diagnostic, CredentialRedaction.Redact(diagnostic));
+        const string commaDiagnostic = "two overloads, signature: void Foo(int)";
+        Assert.AreEqual(commaDiagnostic, CredentialRedaction.Redact(commaDiagnostic));
         Assert.AreEqual("code.signature=int Bar()", CredentialRedaction.Redact("code.signature=int Bar()"));
         Assert.AreEqual("X-Hub-Signature-256: " + R, CredentialRedaction.Redact("X-Hub-Signature-256: sha256=" + Opaque));
         Assert.AreEqual("webhook.signature=" + R, CredentialRedaction.Redact("webhook.signature=" + Opaque));

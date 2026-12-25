@@ -62,7 +62,7 @@ internal static class CredentialRedaction
     // "signature" is scoped to proof/header forms (X-*-Signature, webhook/amz/hmac/aws/oauth/stripe/slack signature,
     // and AWS SigV4 ", Signature=") so prose and code diagnostics like "method signature: void Foo(int)" stay visible.
     private static readonly Regex s_credentialAssignments = Pattern(
-        "(?:(?:\\A|[^A-Za-z0-9])(?:pass|pwd|sig)|authorization|passw(?:or)?d|passphrase|sshpass|secret|token|credentials?|cookie|(?:\\A|[^A-Za-z0-9-])x-(?:[a-z0-9]+-)*signature|(?:webhook|amz|aws|hmac|oauth|stripe|slack|shared[-_ ]?access)[-_.: ]?signature|,[ \\t]*signature|(?:api|access|account|private|encryption|signing|master|session|shared[-_ ]?access)[-_. ]?key)" +
+        "(?:(?:\\A|[^A-Za-z0-9])(?:pass|pwd|sig)|authorization|passw(?:or)?d|passphrase|sshpass|secret|token|credentials?|cookie|(?:\\A|[^A-Za-z0-9-])x-(?:[a-z0-9]+-)*signature|(?:webhook|amz|aws|hmac|oauth|stripe|slack|shared[-_ ]?access)[-_.: ]?signature|(?<sigv4>,[ \\t]*signature)|(?:api|access|account|private|encryption|signing|master|session|shared[-_ ]?access)[-_. ]?key)" +
         "(?<suffix>(?:[_.-][A-Za-z0-9]+)*)(?:\\\\?[\"'])?\\]?[ \\t]*(?<separator>[:=]|%3D)[ \\t]*(?<scheme>(?:Bearer|Basic|Token)(?:[ \\t]+|%20))?");
 
     // The same for a name in camel case, where the short words follow a lower-case letter or a digit: DbPwd=,
@@ -511,6 +511,8 @@ internal static class CredentialRedaction
             if (NamesNoSecret(match.Groups["suffix"].ValueSpan)) continue;
             line.MoveTo(text, start);
             var separator = match.Groups["separator"].ValueSpan;
+            // SigV4 writes ", Signature=<hex>" with '='; prose like "two overloads, signature: void Foo(int)" uses ':'.
+            if (match.Groups["sigv4"].Success && separator[0] == ':') continue;
             var end = separator.Length > 1
                 ? WordEnd(text, start, line.End)
                 : SecretEnd(text, start, separator[0] == '=', match.Groups["scheme"].Success, ref line);
