@@ -103,8 +103,15 @@ internal static class AgentRuns
                         global::System.Func<global::Microsoft.Agents.AI.AIAgent, global::System.Collections.Generic.IAsyncEnumerable<global::Microsoft.Agents.AI.AgentResponseUpdate>> run,
                         [global::System.Runtime.CompilerServices.EnumeratorCancellation] global::System.Threading.CancellationToken cancellationToken)
                     {
-                        // Two streams made before either is enumerated each find their own agent here.
-                        await foreach (var update in run(For(agent)).WithCancellation(cancellationToken).ConfigureAwait(false)) yield return update;
+                        try
+                        {
+                            // Two streams made before either is enumerated each find their own agent here.
+                            await foreach (var update in run(For(agent)).WithCancellation(cancellationToken).ConfigureAwait(false)) yield return update;
+                        }
+                        finally
+                        {
+                            NamiAgentTarget.Clear(agent);
+                        }
                     }
 
                     /// <summary>
@@ -205,13 +212,13 @@ internal static class AgentRuns
         var head = $"        internal static {run.ReturnType.ToDisplayString(s_type)} {run.Name}WithNami$N{typeParameters}(this {run.ContainingType.ToDisplayString(s_type)} agent{parameters}) =>\n";
         // A stream runs when it is enumerated, not when it is made: nami chooses the agent then, in the flow that enumerates.
         return run.Name == "RunStreamingAsync"
-            ? head + $"            NamiAgentTelemetry.Stream(agent, telemetry => telemetry.RunStreamingAsync({arguments}));"
+            ? head + $"            NamiAgentTelemetry.Stream(agent, telemetry => telemetry.RunStreamingAsync{typeParameters}({arguments}));"
             : head.Replace(" =>\n", "\n") +
               "        {\n" +
               "            var telemetry = NamiAgentTelemetry.For(agent);\n" +
               "            // A run that fails before it starts leaves no agent behind for the next one.\n" +
               $"            try {{ return telemetry.{run.Name}{typeParameters}({arguments}); }}\n" +
-              "            catch { NamiAgentTarget.Clear(agent); throw; }\n" +
+              "            finally { NamiAgentTarget.Clear(agent); }\n" +
               "        }";
     }
 }

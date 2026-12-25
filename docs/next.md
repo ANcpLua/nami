@@ -1,6 +1,6 @@
 # Start here: what nami is for, what works, what comes next
 
-As of 2026-12-25, after hosted downtime `not_recorded` reporting and wave cursor pagination, truncation and incomplete-window caveats (2026-12-25, under "What works"), after the errors that programs write into their logs (2026-12-23, under "What works"), after what a stranger meets first in the hosted mode (2026-12-23, under "What works"), after the test claims that say only what nami saw (2026-12-22, under "What works"), after the pages and the sample project of the hosted mode (2026-12-22, under "What works"), after the hosted mode for strangers (2026-12-22, under "What works"), after the answers were made to cost fewer tokens (2026-12-22, under "What works"), after the bound on what one export comes to in the store (2026-12-22, under "What works"), after the tools were made ready for the Claude Directory (2026-12-22, under "What works"), after nami's own sign-in on `/mcp` (2026-12-22, under "What works"), after the build's NAMI diagnostics over OTLP for an application and the projects it references (Fork 4 B, 2026-12-21 and 2026-12-22, under "What works") and the MCP skill `nami-debug` (2026-12-21, under "What works"), and of 2026-12-18, after `Nami.Instrumentation` packaging and generator/runtime ABI versioning (step 2, now ABI `3`), real-app trials on `ANcpLua/Paperless` (`145b2c8` and `4b5befe`, step 3), and Step 1 Slice 1 through PR #86 (`b5183e7`: `instrumentation_status`, GenAI sessions with `telemetry_source`/`unobserved_fields`, `ILogger` + `UnhandledException` OTLP log export, `Microsoft.Agents.AI` `invoke_agent`, multi-root `root_count`, `session_id` GenAI pivoting, and live dogfooding fixes under Alexander's confirmed forks `1A`–`7A` in [specs/agent-tools.md](specs/agent-tools.md)). Written for the next agent, whichever model it is, so that nobody needs an old chat to go on. When you finish a step, change this file in the same pull request: a list that is wrong is worse than none.
+As of 2026-12-25, after the `Nami.Instrumentation` audit fixes and transitive `ProjectReference` verification (2026-12-25, under "What works"), after hosted downtime `not_recorded` reporting and wave cursor pagination, truncation and incomplete-window caveats (2026-12-25, under "What works"), after the errors that programs write into their logs (2026-12-23, under "What works"), after what a stranger meets first in the hosted mode (2026-12-23, under "What works"), after the test claims that say only what nami saw (2026-12-22, under "What works"), after the pages and the sample project of the hosted mode (2026-12-22, under "What works"), after the hosted mode for strangers (2026-12-22, under "What works"), after the answers were made to cost fewer tokens (2026-12-22, under "What works"), after the bound on what one export comes to in the store (2026-12-22, under "What works"), after the tools were made ready for the Claude Directory (2026-12-22, under "What works"), after nami's own sign-in on `/mcp` (2026-12-22, under "What works"), after the build's NAMI diagnostics over OTLP for an application and the projects it references (Fork 4 B, 2026-12-21 and 2026-12-22, under "What works") and the MCP skill `nami-debug` (2026-12-21, under "What works"), and of 2026-12-18, after `Nami.Instrumentation` packaging and generator/runtime ABI versioning (step 2, now ABI `3`), real-app trials on `ANcpLua/Paperless` (`145b2c8` and `4b5befe`, step 3), and Step 1 Slice 1 through PR #86 (`b5183e7`: `instrumentation_status`, GenAI sessions with `telemetry_source`/`unobserved_fields`, `ILogger` + `UnhandledException` OTLP log export, `Microsoft.Agents.AI` `invoke_agent`, multi-root `root_count`, `session_id` GenAI pivoting, and live dogfooding fixes under Alexander's confirmed forks `1A`–`7A` in [specs/agent-tools.md](specs/agent-tools.md)). Written for the next agent, whichever model it is, so that nobody needs an old chat to go on. When you finish a step, change this file in the same pull request: a list that is wrong is worse than none.
 
 ## The whole goal: five points Alexander set on 2026-12-16
 
@@ -53,14 +53,26 @@ Alexander prefers a plain list of what works, what does not and what nobody has 
 - The wave (2026-12-23, updated 2026-12-25, [specification](specs/wave.md)): a mod for Claude Code that asks the connected nami after each command that
   ran, with each message and before Claude ends such a turn, and tells Claude in one line how many new errors and error logs the program recorded, whether answers were truncated, missed (`not_recorded`), or incomplete (other than a lone unobserved signal), or that nami has no telemetry
   of that service. Claude Code installs it from this repository.
+- `Nami.Instrumentation` audit fixes and transitive `ProjectReference` verification (2026-12-25,
+  [specification](specs/instrumentation.md)): parallel `FlushProviders` with a shared 5 s `JoinRemaining` wall-clock
+  budget and `s_gate` serialization (`Stop` flushes logs and traces in parallel and lets `sdk.Dispose()` perform the
+  single final metric export while keeping POSIX signal handlers registered until `FlushAndDispose` completes),
+  `RegisterSignals` resilience (`PlatformNotSupportedException`/`IOException`/`TypeInitializationException`),
+  `WebApplicationBuilder` `ConfigureContainer<object>` ordering, `ReportedModelCall` fresh-root handling, `NAMI003`
+  expression-tree guard, tightened `InsideChatClient` (`NAMI002` in static helpers and non-`IChatClient` nested types),
+  `AsyncLocal` target clearing, analyzer-gated `InterceptorsNamespaces`, OS-aware `ErrorLog` path comparison, and
+  `InstrumentationTransitiveTests` (`PrivateAssets="none"` under JIT and NativeAOT; default `PrivateAssets` +
+  `NamiExport=false` opt-out, removed-analyzer `_NamiFindAnalyzer` gating, `PrivateAssets="all"`, and direct-app
+  inherited/stripped/plain middle-library chains under JIT).
 - One thin slice of automatic instrumentation ([specification](specs/instrumentation.md)): a .NET app that reaches its
   model through Microsoft.Extensions.AI, with MCP tools and HTTP, sends one connected trace without a line of telemetry.
   One sample, published native, proves it.
 - Local NuGet package `Nami.Instrumentation` (`0.1.0`, packed into `artifacts/package/<configuration>/` on build,
   not published to nuget.org): bundles `lib/net11.0/Nami.Instrumentation.dll` (with XML docs and `.snupkg`),
   `analyzers/dotnet/cs/Nami.Instrumentation.Generators.dll`, `buildTransitive/Nami.Instrumentation.targets`
-  (appends `Nami.Instrumentation.Generated` to `InterceptorsNamespaces` after the consumer project and exposes
-  `NamiExport`), `README.md`, and `OpenTelemetry.Exporter.OpenTelemetryProtocol` as its only NuGet dependency.
+  (appends `Nami.Instrumentation.Generated` to `InterceptorsNamespaces` before `CoreCompile` only when
+  `Nami.Instrumentation.Generators` is in `@(Analyzer)`, and exposes `NamiExport`, `IsTestProject`, and
+  `IsTestingPlatformApplication`), `buildTransitive/NamiBuildDiagnostics.cs.txt`, `README.md`, and `OpenTelemetry.Exporter.OpenTelemetryProtocol` as its only NuGet dependency.
   `samples/Nami.Uninstrumented/Nami.Uninstrumented.csproj` references only this package (no project references, no
   `build.props` import) and publishes native end-to-end against nami; `InstrumentationGeneratorTests` and
   `InstrumentationExportTests` consume the packed `.nupkg` the same way.
@@ -301,10 +313,10 @@ Alexander prefers a plain list of what works, what does not and what nobody has 
   agent running another agent directly in `RunCoreAsync` counts as one run. Its restated chat metrics are dropped from
   nami's export. OpenAI used directly, without Microsoft.Extensions.AI, is reported only by OpenAI itself behind its switch;
   since 2026-12-17 the build names each such call (`CompleteChat`, `CompleteChatAsync`, `CompleteChatStreaming`, `CompleteChatStreamingAsync`
-  on `OpenAI.Chat.ChatClient` 2.15.0, also as a delegate or through a subclass, but not inside the app's own `IChatClient`) with `NAMI002` "Perhaps not
+  on `OpenAI.Chat.ChatClient` 2.15.0, also as a delegate or through a subclass, but not inside an instance member of the app's own `IChatClient`) with `NAMI002` "Perhaps not
   reported", because OpenAI reports it itself behind `OpenAI.Experimental.EnableOpenTelemetry`, and points to
   `AsIChatClient().AsBuilder().Build()`.
-- Anthropic's .NET SDK 13.21.0 makes no call in a native app. Under the JIT it reports itself, and a test covers that.
+- Anthropic's .NET SDK is pinned at 13.25.0 and tested under the JIT (where it reports itself); native failure (no call before throwing) was last measured on 13.21.0 on 2026-12-16 and has not been re-tested on 13.25.0.
 - An app that sets up OpenTelemetry itself gets no export from nami, so nami stays empty for it until that export goes
   to nami too, with `AddSource("*")` and `AddMeter("*")`. The build says so (`NAMI003`); `NamiExport` decides otherwise.
 - Inside an app nami listens to everything. Nobody can choose a part of it.
@@ -332,7 +344,7 @@ Alexander prefers a plain list of what works, what does not and what nobody has 
   required before building the sample directly; `UninstrumentedApplicationTests` passes the active build configuration's
   package folder and a temporary cache.
 - `logs_search` filters on log `attributes` (`attributes: [{key, value}]`) and returns none of them but the exception (observed 2026-12-18 during live Claude Sonnet 5.5 HTTPS `/mcp` verification on PR #84's `UnhandledException` record; the exception since 2026-12-23).
-- Nobody has yet tried interactive Blazor Server SignalR circuits, NativeAOT publish of Paperless apps, Windows, non-`net11.0` target frameworks (`lib/net11.0` only), OTLP/gRPC with Paperless, or a transitive `ProjectReference` chain where only a library project sets `PrivateAssets="none"` on `Nami.Instrumentation`. (The full 7-service Docker Paperless stack with PostgreSQL 19, RabbitMQ 4.4.2, MinIO, Elasticsearch 9.6.0, real PDF OCR, `ApiKey` auth, Railway Volume persistence, and PR #84 live container crash flush was verified on Railway on 2026-12-18.)
+- Nobody has yet tried interactive Blazor Server SignalR circuits, NativeAOT publish of Paperless apps, Windows, non-`net11.0` target frameworks (`lib/net11.0` only), or OTLP/gRPC with Paperless. (The full 7-service Docker Paperless stack with PostgreSQL 19, RabbitMQ 4.4.2, MinIO, Elasticsearch 9.6.0, real PDF OCR, `ApiKey` auth, Railway Volume persistence, and PR #84 live container crash flush was verified on Railway on 2026-12-18; in transitive `ProjectReference` chains verified on 2026-12-25 in `InstrumentationTransitiveTests`, `PrivateAssets="none"` was verified under both JIT and NativeAOT, while default `PrivateAssets` / `NamiExport=false`, removed-analyzer gating, `PrivateAssets="all"`, and the direct-app middle-library case were verified under JIT only.)
 - The full list is "Offen" in the specification.
 
 ## Distribution and business model tracks (2026-12-18)
@@ -386,7 +398,7 @@ Steps for the next pin move: [registry/README.md](../registry/README.md).
 Settled on 2026-12-16: MCP instrumentation should not create a second span when outer GenAI instrumentation already
 traces the tool call. GenAI says so in `mcp.md` at c88deb28, the state nami pinned then, and since 45c88dc0 of the same
 day in `docs/mcp/registry/spans/mcp.client.md` (also at 7b535d4a, the pin since 2026-12-19). The slice meets it; the MCP
-SDK 2.4.1 writes its attributes onto the `execute_tool` span.
+SDK 2.5.0 (initially measured on 2.4.1 on 2026-12-16) writes its attributes onto the `execute_tool` span.
 
 ## What cost the most time
 

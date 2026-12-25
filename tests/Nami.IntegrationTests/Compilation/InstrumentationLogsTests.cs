@@ -391,6 +391,117 @@ public sealed partial class InstrumentationLogsTests(TestContext context)
         }
     }
 
+    [TestMethod]
+    [Timeout(300_000, CooperativeCancellation = true)]
+    public async Task WebApplicationBuilder_HostCallbacks_PreserveNamiLogsAndOwnerCheck()
+    {
+        const string WebHostProgram = """
+                                      using Microsoft.AspNetCore.Builder;
+                                      using Microsoft.Extensions.DependencyInjection;
+                                      using Microsoft.Extensions.Hosting;
+                                      using Microsoft.Extensions.Logging;
+                                      #if OWN_OTEL
+                                      using OpenTelemetry;
+                                      using OpenTelemetry.Logs;
+                                      #endif
+
+                                      var builder = WebApplication.CreateBuilder();
+                                      switch (args[0])
+                                      {
+                                          case "host-clear":
+                                              // Intentionally exercise WebApplicationBuilder.Host.ConfigureLogging ordering.
+                                              #pragma warning disable ASP0011
+                                              builder.Host.ConfigureLogging(static l => l.ClearProviders().SetMinimumLevel(LogLevel.Debug));
+                                              #pragma warning restore ASP0011
+                                              break;
+                                          case "container-clear":
+                                              // Deferred inside WebApplicationBuilder.Build() via Host.ApplyServiceProviderFactory.
+                                              builder.Host.ConfigureContainer<IServiceCollection>(static (_, services) =>
+                                                  services.AddLogging(static l => l.ClearProviders().SetMinimumLevel(LogLevel.Debug)));
+                                              break;
+                                          case "custom-factory":
+                                              // Non-IServiceCollection third-party container builder must never throw InvalidCastException.
+                                              builder.Host.UseServiceProviderFactory(new CustomContainerFactory());
+                                              break;
+                                      #if OWN_OTEL
+                                          case "host-otel":
+                                              builder.Host.ConfigureServices(static (_, services) =>
+                                                  services.AddOpenTelemetry().WithLogging(static l => l.AddOtlpExporter()));
+                                              break;
+                                          case "container-otel":
+                                              builder.Host.ConfigureContainer<IServiceCollection>(static (_, services) =>
+                                                  services.AddOpenTelemetry().WithLogging(static l => l.AddOtlpExporter()));
+                                              break;
+                                      #endif
+                                      }
+
+                                      await using var app = builder.Build();
+                                      app.Logger.LogWarning("Order {OrderId} shipped to {City}", 42, "Lisbon");
+                                      Console.WriteLine("started");
+
+                                      sealed class CustomContainer(IServiceCollection services)
+                                      {
+                                          public IServiceCollection Services { get; } = services;
+                                      }
+
+                                      sealed class CustomContainerFactory : IServiceProviderFactory<CustomContainer>
+                                      {
+                                          public CustomContainer CreateBuilder(IServiceCollection services) => new(services);
+                                          public IServiceProvider CreateServiceProvider(CustomContainer containerBuilder) =>
+                                              containerBuilder.Services.BuildServiceProvider();
+                                      }
+                                      """;
+
+        await using var project = new FixtureProject("WebHostOrder");
+        InstrumentationGeneratorTests.WithNamiPackage(project)
+            .AddFrameworkReference("Microsoft.AspNetCore.App")
+            .AddPackageReference("OpenTelemetry.Exporter.OpenTelemetryProtocol",
+                InstrumentationGeneratorTests.PackageVersion(typeof(OtlpExporterOptions)))
+            .AddPackageReference("OpenTelemetry.Extensions.Hosting",
+                InstrumentationGeneratorTests.PackageVersion(typeof(OtlpExporterOptions)))
+            .AddSource("Program.cs", WebHostProgram);
+
+        var clearBuild = await project.BuildAsync(context.CancellationToken);
+        Assert.AreEqual(0, clearBuild.ExitCode, clearBuild.Output + clearBuild.Error);
+
+        await using var collector = await OtlpCollector.StartAsync(context.CancellationToken);
+        foreach (var mode in new[] { "host-clear", "container-clear" })
+        {
+            var records = await RunAsync(clearBuild.AssemblyPath, mode);
+            var record = Assert.ContainsSingle(records, mode);
+            Assert.AreEqual(Shipped, record.Body.StringValue, mode);
+        }
+
+        // Custom non-IServiceCollection container factory builds cleanly without throwing InvalidCastException.
+        _ = await RunAsync(clearBuild.AssemblyPath, "custom-factory");
+
+        var otelBuild = await project
+            .WithProperty("DefineConstants", "OWN_OTEL")
+            .WithProperty("NamiExport", "true")
+            .BuildAsync(context.CancellationToken);
+        Assert.AreEqual(0, otelBuild.ExitCode, otelBuild.Output + otelBuild.Error);
+
+        foreach (var mode in new[] { "host-otel", "container-otel" })
+        {
+            var records = await RunAsync(otelBuild.AssemblyPath, mode);
+            var record = Assert.ContainsSingle(records, mode);
+            // The application's own OpenTelemetry provider leaves the body unformatted: confirms nami stepped aside.
+            Assert.AreEqual("Order {OrderId} shipped to {City}", record.Body.StringValue, mode);
+        }
+
+        async Task<LogRecord[]> RunAsync(string assembly, string mode)
+        {
+            collector.Clear();
+            var start = new ProcessStartInfo(ChildProcess.DotnetHost, [assembly, mode]);
+            start.Environment["OTEL_EXPORTER_OTLP_ENDPOINT"] = collector.Endpoint;
+            start.Environment["OTEL_EXPORTER_OTLP_PROTOCOL"] = "http/protobuf";
+            var run = await ChildProcess.RunAsync(start, $"web host order ({mode})", context.CancellationToken);
+            Assert.AreEqual(0, run.ExitCode, run.Output + run.Error);
+            Assert.Contains("started", run.Output, mode);
+            return collector.LogRecords();
+        }
+    }
+
     [GeneratedRegex(@"Program\.cs\((\d+),\d+\): warning NAMI005: Logs not reported by nami")]
     private static partial Regex ReachedLines();
 

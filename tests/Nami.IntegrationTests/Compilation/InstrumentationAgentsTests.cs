@@ -350,6 +350,90 @@ public sealed partial class InstrumentationAgentsTests(TestContext context)
             collector.Metrics().SelectMany(static resource => resource.ScopeMetrics));
     }
 
+    [TestMethod]
+    [Timeout(300_000, CooperativeCancellation = true)]
+    public async Task AgentRuns_ClearAsyncLocalTarget_WhenRunThrowsBeforeConsuming()
+    {
+        const string StaleAgentProgram = """
+                                         using System.Runtime.CompilerServices;
+                                         using Microsoft.Agents.AI;
+                                         using Microsoft.Extensions.AI;
+
+                                         Spans.Listen();
+                                         IChatClient chat = new ToolModel("").AsBuilder().Build();
+
+                                         // Synchronous throw in RunAsync("") and faulted async throw in RunAsync((IEnumerable<ChatMessage>)null!)
+                                         // must not retain the failed agent in NamiAgentTarget's AsyncLocal slot.
+                                         var syncRef = RunAndThrowSync(chat);
+                                         var asyncRef = await RunAndThrowAsync(chat);
+                                         var streamSyncRef = await StreamAndThrowSync(chat);
+                                         var streamAsyncRef = await StreamAndThrowAsync(chat);
+
+                                         GC.Collect();
+                                         GC.WaitForPendingFinalizers();
+                                         GC.Collect();
+                                         Console.WriteLine($"ALIVE sync={syncRef.TryGetTarget(out _)} async={asyncRef.TryGetTarget(out _)} streamSync={streamSyncRef.TryGetTarget(out _)} streamAsync={streamAsyncRef.TryGetTarget(out _)}");
+
+                                         // A subsequent run on a fresh agent still produces its own invoke_agent span.
+                                         await chat.AsAIAgent(name: "planner").RunAsync("weather?");
+                                         await foreach (var _ in chat.AsAIAgent(name: "writer").RunStreamingAsync("weather?")) { }
+                                         Console.WriteLine("done");
+
+                                         [MethodImpl(MethodImplOptions.NoInlining)]
+                                         static WeakReference<AIAgent> RunAndThrowSync(IChatClient chat)
+                                         {
+                                             var agent = chat.AsAIAgent(name: "sync-fail");
+                                             try { _ = agent.RunAsync(""); }
+                                             catch (ArgumentException) { }
+                                             return new WeakReference<AIAgent>(agent);
+                                         }
+
+                                         [MethodImpl(MethodImplOptions.NoInlining)]
+                                         static async Task<WeakReference<AIAgent>> RunAndThrowAsync(IChatClient chat)
+                                         {
+                                             var agent = chat.AsAIAgent(name: "async-fail");
+                                             try { await agent.RunAsync((IEnumerable<ChatMessage>)null!); }
+                                             catch (ArgumentNullException) { }
+                                             return new WeakReference<AIAgent>(agent);
+                                         }
+
+                                         [MethodImpl(MethodImplOptions.NoInlining)]
+                                         static async Task<WeakReference<AIAgent>> StreamAndThrowSync(IChatClient chat)
+                                         {
+                                             var agent = chat.AsAIAgent(name: "stream-sync-fail");
+                                             try { await foreach (var _ in agent.RunStreamingAsync("")) { } }
+                                             catch (ArgumentException) { }
+                                             return new WeakReference<AIAgent>(agent);
+                                         }
+
+                                         [MethodImpl(MethodImplOptions.NoInlining)]
+                                         static async Task<WeakReference<AIAgent>> StreamAndThrowAsync(IChatClient chat)
+                                         {
+                                             var agent = chat.AsAIAgent(name: "stream-async-fail");
+                                             try { await foreach (var _ in agent.RunStreamingAsync((IEnumerable<ChatMessage>)null!)) { } }
+                                             catch (ArgumentNullException) { }
+                                             return new WeakReference<AIAgent>(agent);
+                                         }
+                                         """;
+
+        await using var project = new FixtureProject("AgentsStaleTarget");
+        var build = await Application(project, StaleAgentProgram)
+            .WithProperty("EmitCompilerGeneratedFiles", "true")
+            .BuildAsync(context.CancellationToken);
+        Assert.AreEqual(0, build.ExitCode, build.Output + build.Error);
+
+        var generated = File.ReadAllText(Directory.EnumerateFiles(project.DirectoryPath, "NamiAgents.g.cs", SearchOption.AllDirectories).Single());
+        Assert.Contains("NamiAgentTarget.Clear(agent);", generated);
+
+        var run = await ChildProcess.RunAsync(new ProcessStartInfo(ChildProcess.DotnetHost, [build.AssemblyPath]),
+            "agent stale target application", context.CancellationToken);
+        Assert.AreEqual(0, run.ExitCode, run.Output + run.Error);
+        Assert.Contains("ALIVE sync=False async=False streamSync=False streamAsync=False", run.Output);
+        Assert.Contains("done", run.Output);
+        Assert.Contains("Experimental.Microsoft.Agents.AI|invoke_agent planner(", run.Output);
+        Assert.Contains("Experimental.Microsoft.Agents.AI|invoke_agent writer(", run.Output);
+    }
+
     private static FixtureProject Application(FixtureProject project, string program) =>
         InstrumentationGeneratorTests.WithNamiPackage(project)
             .WithProperty("NamiExport", "false")

@@ -28,7 +28,8 @@ public sealed class InstrumentationGenerator : IIncrementalGenerator
                 static (node, _) => node is InvocationExpressionSyntax call && OpenTelemetrySetup.MayBe(NameOf(call)),
                 static (syntax, cancellationToken) =>
                     OpenTelemetrySetup.Types.Any(type => Calls.Knows(syntax, type)) &&
-                    Calls.MethodOf(syntax, cancellationToken) is { } method && OpenTelemetrySetup.Is(method))
+                    Calls.MethodOf(syntax, cancellationToken) is { } method && OpenTelemetrySetup.Is(method) &&
+                    !Interceptors.InExpressionTree(syntax.Node, syntax.SemanticModel, cancellationToken))
             .Where(static found => found)
             .Collect()
             .Select(static (found, _) => found.Length != 0);
@@ -247,7 +248,7 @@ public sealed class InstrumentationGenerator : IIncrementalGenerator
                     // Made outside a builder, it found no ActivitySource beneath and runs its tools without a span.
                     private readonly bool _hidesTools = inner.GetService(typeof(FunctionInvokingChatClient)) is not null &&
                                                         inner.GetService(typeof(global::System.Diagnostics.ActivitySource)) is null;
-                    private bool _off;
+                    private volatile bool _off;
 
                     public object Telemetry => _telemetry;
 
@@ -261,22 +262,38 @@ public sealed class InstrumentationGenerator : IIncrementalGenerator
                     {
                         if (!Reports) return await AskModelAsync(messages, options, cancellationToken).ConfigureAwait(false);
                         NamiTelemetry.Target = this;
-                        return await _telemetry.GetResponseAsync(messages, options, cancellationToken).ConfigureAwait(false);
+                        try
+                        {
+                            return await _telemetry.GetResponseAsync(messages, options, cancellationToken).ConfigureAwait(false);
+                        }
+                        finally
+                        {
+                            NamiTelemetry.Clear(this);
+                        }
                     }
 
                     public override async global::System.Collections.Generic.IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
                         global::System.Collections.Generic.IEnumerable<ChatMessage> messages, ChatOptions? options = null,
                         [global::System.Runtime.CompilerServices.EnumeratorCancellation] global::System.Threading.CancellationToken cancellationToken = default)
                     {
-                        var updates = AskModelStreamingAsync(messages, options, cancellationToken);
-                        if (Reports)
+                        if (!Reports)
                         {
-                            // The telemetry client asks for its target in the first step, in which the target is set.
-                            NamiTelemetry.Target = this;
-                            updates = _telemetry.GetStreamingResponseAsync(messages, options, cancellationToken);
+                            await foreach (var update in AskModelStreamingAsync(messages, options, cancellationToken).ConfigureAwait(false))
+                                yield return update;
+                            yield break;
                         }
 
-                        await foreach (var update in updates.ConfigureAwait(false)) yield return update;
+                        // The telemetry client asks for its target in the first step, in which the target is set.
+                        NamiTelemetry.Target = this;
+                        try
+                        {
+                            await foreach (var update in _telemetry.GetStreamingResponseAsync(messages, options, cancellationToken).ConfigureAwait(false))
+                                yield return update;
+                        }
+                        finally
+                        {
+                            NamiTelemetry.Clear(this);
+                        }
                     }
 
                     /// <summary>
@@ -303,7 +320,7 @@ public sealed class InstrumentationGenerator : IIncrementalGenerator
                 /// </summary>
                 file sealed class NamiChatMute(IChatClient inner, IModelCallGate gate) : DelegatingChatClient(inner)
                 {
-                    private bool _on;
+                    private volatile bool _on;
 
                     internal void TurnOn() => _on = true;
 
@@ -384,6 +401,11 @@ public sealed class InstrumentationGenerator : IIncrementalGenerator
                             return target;
                         }
                         set => s_target.Value = value;
+                    }
+
+                    internal static void Clear(NamiChatGate gate)
+                    {
+                        if (ReferenceEquals(s_target.Value, gate)) s_target.Value = null;
                     }
 
                     internal static OpenTelemetryChatClient For(IChatClient inner)

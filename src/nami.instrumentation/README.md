@@ -12,7 +12,7 @@ Add one package reference and write no telemetry setup code:
 </ItemGroup>
 ```
 
-The package bundles the runtime library (`Nami.Instrumentation`), the Roslyn source generator and analyzer (`Nami.Instrumentation.Generators`), and the MSBuild `buildTransitive` targets that enable the generated interceptor namespace and expose `NamiExport`, `IsTestProject`, and `IsTestingPlatformApplication`.
+The package bundles the runtime library (`Nami.Instrumentation`), the Roslyn source generator and analyzer (`Nami.Instrumentation.Generators`), and the MSBuild `buildTransitive` targets that enable the generated interceptor namespace (when `Nami.Instrumentation.Generators` is active in `@(Analyzer)`) and expose `NamiExport`, `IsTestProject`, and `IsTestingPlatformApplication`.
 
 Export settings follow the standard OpenTelemetry environment variables (`OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_EXPORTER_OTLP_PROTOCOL`, `OTEL_SERVICE_NAME`, and their signal-specific variants). Without them, traces, metrics and logs go over OTLP/HTTP protobuf to `http://localhost:4318`; `OTEL_LOGS_EXPORTER=none` keeps the logs out.
 
@@ -54,6 +54,11 @@ How it works:
   - `nami.build.project.count`: the number of projects, the application included.
   - `nami.build.projects`: at most 20 of them, such as `Shop.Api: 1` or `Shop.Legacy: unknown`.
 
-The report is read where nami's export can start: in a build that compiles (no design-time build, no `SkipCompilerExecution`) or publishes, of an executable, with `NamiExport` not `false`, and in a test project only with `NamiExport=true`. Where the export then does not start (`NAMI003`, or a build tool that loads the application), nothing is sent. When no project is checked, no report is sent rather than a `0` nobody checked. `dotnet publish --no-build` takes the report from the build's logs.
+The report is read where nami's export can start: in a build that compiles (no design-time build, no `SkipCompilerExecution`) or publishes, of an executable where `Nami.Instrumentation.Generators` is active in `@(Analyzer)`, with `NamiExport` not `false`, and in a test project only with `NamiExport=true`. Where the export then does not start (`NAMI003`, or a build tool that loads the application), nothing is sent. When no project is checked, no report is sent rather than a `0` nobody checked. `dotnet publish --no-build` takes the report from the build's logs.
+
+Transitive `ProjectReference` behavior when a library references `Nami.Instrumentation` and an executable references only that library (measured on .NET SDK 11.0.101, 2026-12-25):
+
+- Default `PrivateAssets` (omitted) and `PrivateAssets="none"`: across a `ProjectReference`, NuGet restore flows `buildTransitive/Nami.Instrumentation.targets` (via `.nuget.g.targets`, governed by `PrivateAssets`) while `ResolveLockFileAnalyzers` adds `Nami.Instrumentation.Generators` to `@(Analyzer)`. The executable therefore inherits telemetry export, interceptors, and build reports covering both projects. Set `<NamiExport>false</NamiExport>` in the executable to disable telemetry export, `NamiBuildDiagnostics`, and build-report runtime knobs. If a project strips `Nami.Instrumentation.Generators` from `@(Analyzer)` using a custom target running `AfterTargets="ResolveLockFileAnalyzers"` and `BeforeTargets="_NamiFindAnalyzer"` (or consumes a transitive package whose nuspec excludes analyzers while `buildTransitive` targets still apply), `_NamiFindAnalyzer` detects the analyzer's absence (`_NamiHasAnalyzer`) and downstream targets (`_NamiEnableInterceptors`, `_NamiDescribeBuildLog`, `_NamiReadBuildDiagnostics`) skip `InterceptorsNamespaces`, `NamiBuildDiagnostics`, and build-report runtime knobs.
+- `PrivateAssets="all"`: complete isolation; neither the runtime library, analyzers, nor build targets flow to the executable.
 
 Design, measured library behavior and known limits: [docs/specs/instrumentation.md](https://github.com/ANcpLua/nami/blob/main/docs/specs/instrumentation.md).

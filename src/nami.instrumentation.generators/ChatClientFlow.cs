@@ -110,7 +110,13 @@ internal sealed class ChatClientFlow(IAssemblySymbol application, bool isLibrary
                     value = parent;
                     continue;
                 case IConditionalAccessOperation access when access.Operation == value:
-                    value = access.WhenNotNull.DescendantsAndSelf().OfType<IConditionalAccessInstanceOperation>().First();
+                    if (access.WhenNotNull.DescendantsAndSelf().OfType<IConditionalAccessInstanceOperation>().FirstOrDefault() is not { } instance)
+                    {
+                        add(new Use(Reach.Unseen));
+                        return;
+                    }
+
+                    value = instance;
                     continue;
                 case IConditionalAccessOperation:
                     value = parent;
