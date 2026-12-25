@@ -353,7 +353,8 @@ projects to keys, and a resource whose `nami.project.id` names another project i
 `nami-mcp keys` gives programs their keys where that setting is filled from a file, `project-keys.json` in a folder of its
 own. It makes a key itself, writes it into `NAME-key` beside it with mode 600, and shows only the first eight digits of its
 SHA-256; no key is printed or taken as an argument. nami reads its keys at its start, so `--apply` names the command that
-starts it again, and a program gets its new key only after the running nami has taken it. If nami does not, all is as before.
+starts it again, and a program gets its new key only after the running nami has taken it. If nami does not, or somebody stops
+the command, all is as before.
 
 ```bash
 nami-mcp keys list --dir ~/.config/nami
