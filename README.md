@@ -350,6 +350,21 @@ With `NAMI_OTLP_AUTH_MODE=ApiKey`, every
 OTLP request carries a project key in the `x-otlp-api-key` header; `NAMI_OTLP_PROJECT_KEYS` maps
 projects to keys, and a resource whose `nami.project.id` names another project is refused.
 
+`nami-mcp keys` gives programs their keys where that setting is filled from a file, `project-keys.json` in a folder of its
+own. It makes a key itself, writes it into `NAME-key` beside it with mode 600, and shows only the first eight digits of its
+SHA-256; no key is printed or taken as an argument. nami reads its keys at its start, so `--apply` names the command that
+starts it again, and a program gets its new key only after the running nami has taken it. If nami does not, all is as before.
+
+```bash
+nami-mcp keys list --dir ~/.config/nami
+nami-mcp keys rotate claude --dir ~/.config/nami --apply "systemctl --user restart nami"
+nami-mcp keys revoke 5e6f7a8b --dir ~/.config/nami --apply "systemctl --user restart nami"
+```
+
+The key before a rotation stays valid until it is revoked, so what still runs with it goes on; a key that a program has now
+cannot be revoked. `keys.log` in the same folder gets one line for each change: when, who (`--by`), what, for which
+program, the fingerprint, and the files.
+
 ## Tools
 
 Read-only tools for agents investigating supported applications and Claude Code sessions, and one that

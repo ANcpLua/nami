@@ -50,6 +50,11 @@ Alexander prefers a plain list of what works, what does not and what nobody has 
 - `conventions_check` judges OpenTelemetry names and says how old its own answer is
   ([decision 0005](decisions/0005-every-answer-says-how-old-its-conventions-are.md)). Renovate records new upstream
   releases in `registry/upstream.json`.
+- `nami-mcp keys` (2026-12-25, asked for by Alexander that day: agy and Claude can each get themselves a key, and a log says who
+  configured what where): `list`, `add`, `rotate` and `revoke` for the keys in `NAMI_OTLP_PROJECT_KEYS`, in
+  `src/nami.mcp/src/keys.ts`; the README says how. `KeysCommandTests` runs it against a stand-in that reads its keys only when
+  it is started again: a program always has a key nami takes, a failed change leaves everything as it was, and no key is
+  shown. That day the command revoked the shared key on the Mac.
 - `traces_get` uncovered self-time and `logs_search` structured attributes (2026-12-25, Goal 3): every span in
   `traces_get` with at least one stored direct child span now carries `self_time_ns` (serialized as a decimal
   nanosecond string like `duration_ns`: wall time within the span not covered by any direct child, merging overlapping
