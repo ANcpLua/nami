@@ -93,8 +93,7 @@ internal sealed class VersionedTable
             ? KeepWhereSql($"\"trace_id\" = $3 AND ({keys}) IN (SELECT {keys} FROM temp.main.\"{stage}\")", 1, 2)
             : null;
         ReturningKeyVersionSql = $" RETURNING {keys}, \"ingest_seq\"";
-        UnkeepKeySql = $"DELETE FROM {history} WHERE ended_seq = $1 AND " +
-                       string.Join(" AND ", key.Select(static (column, index) => $"\"{column}\" = ${index + 2}"));
+        UnkeepKeySql = BuildUnkeep(history, key);
         PurgeSql = BuildPurge(history);
     }
 
@@ -156,4 +155,8 @@ internal sealed class VersionedTable
         $"FROM {Table} WHERE ingest_seq <= ${snapshotParameter} AND {where}";
 
     private static string BuildPurge(string history) => $"DELETE FROM {history} WHERE ended_seq <= $1";
+
+    private static string BuildUnkeep(string history, string[] key) =>
+        $"DELETE FROM {history} WHERE ended_seq = $1 AND " +
+        string.Join(" AND ", key.Select(static (column, index) => $"\"{column}\" = ${index + 2}"));
 }
