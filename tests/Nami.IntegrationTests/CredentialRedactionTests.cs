@@ -190,10 +190,18 @@ public sealed class CredentialRedactionTests
     [DataRow("http.response.header.set-cookie", true)]
     [DataRow("access_token", true)]
     [DataRow("http.request.header.x-amz-signature", true)]
+    [DataRow("http.request.header.x-hub-signature-256", true)]
+    [DataRow("http.request.header.signature", true)]
+    [DataRow("x-hub-signature-256", true)]
     [DataRow("webhook.signature", true)]
+    [DataRow("amz_signature", true)]
     [DataRow("kms.signing_key", true)]
     [DataRow("vault.master_key", true)]
     [DataRow("aws.access.key", true)]
+    [DataRow("code.signature", false)]
+    [DataRow("method_signature", false)]
+    [DataRow("error.signature", false)]
+    [DataRow("query.signature", false)]
     [DataRow("k8s.pod.uid", false)]
     [DataRow("user.id", false)]
     [DataRow("gen_ai.usage.input_tokens", false)]
@@ -204,6 +212,16 @@ public sealed class CredentialRedactionTests
     public void NamesACredential_IsTrueForANameThatEndsInACredentialName(string name, bool expected)
     {
         Assert.AreEqual(expected, CredentialRedaction.NamesACredential(name));
+    }
+
+    [TestMethod]
+    public void Redact_PreservesDiagnosticMethodSignatureText_WhileRedactingProofSignatures()
+    {
+        const string diagnostic = "method signature: void Foo(int)";
+        Assert.AreEqual(diagnostic, CredentialRedaction.Redact(diagnostic));
+        Assert.AreEqual("code.signature=int Bar()", CredentialRedaction.Redact("code.signature=int Bar()"));
+        Assert.AreEqual("X-Hub-Signature-256: " + R, CredentialRedaction.Redact("X-Hub-Signature-256: sha256=" + Opaque));
+        Assert.AreEqual("webhook.signature=" + R, CredentialRedaction.Redact("webhook.signature=" + Opaque));
     }
 
     /// <summary>

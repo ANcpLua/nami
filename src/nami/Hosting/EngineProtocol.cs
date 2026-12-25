@@ -46,14 +46,17 @@ internal sealed class EngineProtocol(
     private readonly List<Task> _tasks = [];
     private readonly SemaphoreSlim _writes = new(1);
     private readonly TimeSpan _writeTimeout = ValidateWriteTimeout(writeTimeout);
-    private TimeoutException? _outputFailed;
+    private int _outputStalled;
+    private Task? _abandonedWrite;
 
     public async ValueTask DisposeAsync()
     {
         try
         {
             await _reader.CompleteAsync();
-            await _output.CompleteAsync(_outputFailed);
+            // Do not complete PipeWriter while a timed-out uninterruptible write is still in flight on stdout.
+            if (_abandonedWrite is null || _abandonedWrite.IsCompleted)
+                await _output.CompleteAsync();
         }
         finally
         {
@@ -68,7 +71,6 @@ internal sealed class EngineProtocol(
     {
         await using var protocol = new EngineProtocol(services, stopping, input, output, diagnostics, writeTimeout);
         await protocol.ProcessAsync();
-        if (protocol._outputFailed is { } failure) throw failure;
     }
 
     private static TimeSpan ValidateWriteTimeout(TimeSpan? writeTimeout)
@@ -332,6 +334,8 @@ internal sealed class EngineProtocol(
 
     private async Task Respond(string id, JsonElement result, bool error)
     {
+        if (Volatile.Read(ref _outputStalled) != 0) return;
+
         var buffer = new ArrayBufferWriter<byte>(256);
         await using (var writer = new Utf8JsonWriter(buffer))
         {
@@ -349,29 +353,34 @@ internal sealed class EngineProtocol(
 
         if (!await _writes.WaitAsync(_writeTimeout, _lifetime.Token))
         {
-            var timeout = new TimeoutException(
-                $"Engine output write timed out waiting for the write lock after {_writeTimeout}.");
-            FailOutput(timeout);
-            throw timeout;
+            MarkOutputStalled();
+            return;
         }
 
         try
         {
+            if (Volatile.Read(ref _outputStalled) != 0) return;
             using var write = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
-            try
+            using var delay = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+            var delayTask = Task.Delay(_writeTimeout, delay.Token);
+            var writeTask = _output.WriteAsync(buffer.WrittenMemory, write.Token).AsTask();
+            var completed = await Task.WhenAny(writeTask, delayTask);
+            if (completed == writeTask)
             {
-                await _output.WriteAsync(buffer.WrittenMemory, write.Token).AsTask()
-                    .WaitAsync(_writeTimeout, _lifetime.Token);
+                await delay.CancelAsync();
+                await writeTask;
+                return;
             }
-            catch (TimeoutException timedOut)
-            {
-                await write.CancelAsync();
-                _output.CancelPendingFlush();
-                var timeout = new TimeoutException(
-                    $"Engine output write timed out after {_writeTimeout}; peer stopped reading stdout.", timedOut);
-                FailOutput(timeout);
-                throw timeout;
-            }
+
+            await write.CancelAsync();
+            _output.CancelPendingFlush();
+            _abandonedWrite = writeTask;
+            _ = writeTask.ContinueWith(static t => _ = t.Exception, CancellationToken.None,
+                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default);
+            if (_lifetime.IsCancellationRequested)
+                throw new OperationCanceledException(_lifetime.Token);
+            MarkOutputStalled();
         }
         finally
         {
@@ -379,11 +388,11 @@ internal sealed class EngineProtocol(
         }
     }
 
-    private void FailOutput(TimeoutException timeout)
+    private void MarkOutputStalled()
     {
-        if (Interlocked.CompareExchange(ref _outputFailed, timeout, null) is not null) return;
-        _diagnostics.WriteLine("nami engine: output write timed out; closing connection.");
-        _lifetime.Cancel();
+        if (Interlocked.Exchange(ref _outputStalled, 1) != 0) return;
+        _diagnostics.WriteLine(
+            "nami engine: output write timed out; failing stalled replies while OTLP ingest continues.");
     }
 
     /// <summary>

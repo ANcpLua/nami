@@ -411,9 +411,40 @@ public sealed class StorageBatchWriteTests(TestContext context)
     }
 
     /// <summary>
+    ///     <see cref="DuckDbStore" /> narrows live-snapshot log conflict checks by <c>trace_id</c>. That optimization
+    ///     depends on <c>trace_id</c> being part of the <c>log_id</c> hash in <see cref="IngestionStorageMapper" />,
+    ///     so two logs differing only in <c>trace_id</c> can never collide on <c>log_id</c>.
+    /// </summary>
+    [TestMethod]
+    public void LogIdentity_DistinctTraceIdsProduceDistinctLogIds()
+    {
+        var now = DateTimeOffset.Parse("2026-12-20T00:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
+        var clock = new Microsoft.Extensions.Time.Testing.FakeTimeProvider(now);
+        var timeNano = Nami.Tests.Infrastructure.TestData.Nanos(now);
+        var requestA = OpenTelemetry.Proto.Collector.Logs.V1.ExportLogsServiceRequest.Parser.ParseJson(
+            Nami.Tests.Infrastructure.TestData.ProtobufJson(
+                Nami.Tests.Infrastructure.OtlpData.Logs(timeNano,
+                    trace: "0123456789abcdef0123456789abcdef", span: "0123456789abcdef")));
+        var requestB = OpenTelemetry.Proto.Collector.Logs.V1.ExportLogsServiceRequest.Parser.ParseJson(
+            Nami.Tests.Infrastructure.TestData.ProtobufJson(
+                Nami.Tests.Infrastructure.OtlpData.Logs(timeNano,
+                    trace: "fedcba9876543210fedcba9876543210", span: "0123456789abcdef")));
+
+        var batchA = OtlpConverter.ConvertLogs(requestA, clock, IngestLimits.Default);
+        var batchB = OtlpConverter.ConvertLogs(requestB, clock, IngestLimits.Default);
+        var rowsA = IngestionStorageMapper.ToLogStorageRows(batchA, ProjectScope.DefaultProjectId, IngestLimits.Default.MaxRequestStoredBytes);
+        var rowsB = IngestionStorageMapper.ToLogStorageRows(batchB, ProjectScope.DefaultProjectId, IngestLimits.Default.MaxRequestStoredBytes);
+
+        Assert.HasCount(1, rowsA);
+        Assert.HasCount(1, rowsB);
+        Assert.AreNotEqual(rowsA[0].LogId, rowsB[0].LogId,
+            "Two logs differing only in trace_id must hash to distinct log_ids.");
+    }
+
+    /// <summary>
     ///     The single-writer resource observation cache skips repeated reads while preserving exact change sequence
-    ///     numbers across unchanged batches, changed batches, rolled-back writes, retention deletes, and hosted
-    ///     project deletion.
+    ///     numbers across unchanged batches, rolled-back RecordIngestion writes, retention invalidation, and hosted
+    ///     project deletion. Each guard is exercised so removing it fails this test.
     /// </summary>
     [TestMethod]
     public async Task ResourceObservationCache_PreservesSequenceAcrossBatchesRollbacksRetentionAndProjectDelete()
@@ -424,50 +455,74 @@ public sealed class StorageBatchWriteTests(TestContext context)
         await using (var store = new DuckDbStore(path, timeProvider: clock))
         {
             var t0 = Nami.Tests.Infrastructure.TestData.Nanos(now);
-            // Batch 1 & 2: identical resource -> single observation (sequence 1).
+            // Batch 1 & 2: identical resource -> single observation (sequence 1) and 1 cached service entry.
             await store.InsertLogsAsync([MakeLog("l1", t0, "1.0")], context.CancellationToken);
             await store.InsertLogsAsync([MakeLog("l2", t0 + 1, "1.0")], context.CancellationToken);
             Assert.AreEqual(1L, Scalar(path, "SELECT count(*) FROM resource_observations"));
+            Assert.AreEqual(1, store.LatestResourceCacheCount);
 
-            // Batch 3: rolled-back write with new resource "2.0" must NOT pollute the writer cache.
-            await Assert.ThrowsAsync<DuckDBException>(() => store.InsertLogsAsync([
+            // Batch 3: throw mid-RecordIngestion AFTER element 0 ("2.0") is processed in RecordIngestion so the
+            // transaction rolls back. If RecordIngestion mutated _latestResources before commit, Batch 4 below
+            // would think "2.0" is already latest and skip inserting sequence 2.
+            var failingBatch = new FailMidRecordIngestionList([
                 MakeLog("l3", t0 + 2, "2.0"),
-                MakeLog(null!, t0 + 3, "2.0")
-            ], context.CancellationToken));
+                MakeLog("l4-boom", t0 + 3, "2.0")
+            ]);
+            await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
+                store.InsertLogsAsync(failingBatch, context.CancellationToken));
             Assert.AreEqual(1L, Scalar(path, "SELECT count(*) FROM resource_observations"));
 
-            // Batch 4: valid write with "2.0" still sees cached "1.0" and records sequence 2.
+            // Batch 4: valid write with "2.0" must still see cached "1.0" and record sequence 2.
             clock.Advance(TimeSpan.FromMinutes(1));
             await store.InsertLogsAsync([MakeLog("l4", Nami.Tests.Infrastructure.TestData.Nanos(clock.GetUtcNow()), "2.0")],
                 context.CancellationToken);
             Assert.AreEqual(2L, Scalar(path, "SELECT count(*) FROM resource_observations"));
             Assert.AreEqual(2L, Scalar(path, "SELECT max(sequence_number) FROM resource_observations"));
+            Assert.AreEqual(1, store.LatestResourceCacheCount);
 
-            // Retention sweep deletes sequence 1 and invalidates cache; next change to "3.0" must read sequence 2
-            // from DuckDB and record sequence 3.
+            // Retention sweep deletes sequence 1 and MUST invalidate _latestResources (checked directly via cache count).
             clock.Advance(TimeSpan.FromDays(10));
             var cutoff = Nami.Tests.Infrastructure.TestData.Nanos(now.AddHours(1));
             await store.DeleteExpiredMetadataAsync(cutoff, context.CancellationToken);
             Assert.AreEqual(1L, Scalar(path, "SELECT count(*) FROM resource_observations"));
+            Assert.AreEqual(0, store.LatestResourceCacheCount,
+                "DeleteExpiredMetadataAsync must clear _latestResources.");
 
             await store.InsertLogsAsync([MakeLog("l5", Nami.Tests.Infrastructure.TestData.Nanos(clock.GetUtcNow()), "3.0")],
                 context.CancellationToken);
             Assert.AreEqual(2L, Scalar(path, "SELECT count(*) FROM resource_observations"));
             Assert.AreEqual(3L, Scalar(path, "SELECT max(sequence_number) FROM resource_observations"));
+            Assert.AreEqual(1, store.LatestResourceCacheCount);
         }
 
-        // Hosted project deletion invalidates the deleted project's cached resource state.
+        // Hosted project deletion evicts only the deleted project's cached resource entries (keeping sibling projects
+        // cached and bounded so deleted projects cannot leak entries in _latestResources).
         var hostedPath = DatabasePath("resource-cache-hosted.duckdb");
         await using var hosted = new DuckDbStore(hostedPath, timeProvider: clock, hosted: new HostedOptions());
         var (project, refusal) = await hosted.CreateProjectAsync(
             new string('a', 64), new string('b', 64), ct: context.CancellationToken);
+        var (sibling, siblingRefusal) = await hosted.CreateProjectAsync(
+            new string('c', 64), new string('d', 64), ct: context.CancellationToken);
         Assert.IsNull(refusal);
+        Assert.IsNull(siblingRefusal);
         Assert.IsNotNull(project);
+        Assert.IsNotNull(sibling);
         await hosted.InsertLogsAsync([MakeLog("hl1", Nami.Tests.Infrastructure.TestData.Nanos(clock.GetUtcNow()), "1.0", project.Id)],
             context.CancellationToken);
-        Assert.AreEqual(1L, Scalar(hostedPath, "SELECT count(*) FROM resource_observations"));
+        await hosted.InsertLogsAsync([MakeLog("hl2", Nami.Tests.Infrastructure.TestData.Nanos(clock.GetUtcNow()), "1.0", sibling.Id)],
+            context.CancellationToken);
+        Assert.AreEqual(2L, Scalar(hostedPath, "SELECT count(*) FROM resource_observations"));
+        Assert.AreEqual(2, hosted.LatestResourceCacheCount);
+
         await hosted.DeleteProjectAsync(project, context.CancellationToken);
-        Assert.AreEqual(0L, Scalar(hostedPath, "SELECT count(*) FROM resource_observations"));
+        Assert.AreEqual(1L, Scalar(hostedPath, "SELECT count(*) FROM resource_observations"));
+        Assert.AreEqual(1, hosted.LatestResourceCacheCount,
+            "DeleteProjectAsync must evict the deleted project's cached resource entries while keeping siblings.");
+
+        // Sibling project remains cached and does not emit a duplicate observation for the unchanged resource.
+        await hosted.InsertLogsAsync([MakeLog("hl3", Nami.Tests.Infrastructure.TestData.Nanos(clock.GetUtcNow()), "1.0", sibling.Id)],
+            context.CancellationToken);
+        Assert.AreEqual(1L, Scalar(hostedPath, "SELECT count(*) FROM resource_observations"));
 
         static LogStorageRow MakeLog(string id, ulong time, string version, string projectId = ProjectScope.DefaultProjectId) => new()
         {
@@ -480,6 +535,27 @@ public sealed class StorageBatchWriteTests(TestContext context)
             ServiceName = "shop",
             ResourceJson = $$"""{"service.name":"shop","service.version":"{{version}}"}"""
         };
+    }
+
+    private sealed class FailMidRecordIngestionList(IReadOnlyList<LogStorageRow> inner) : IReadOnlyList<LogStorageRow>
+    {
+        private int _enumerations;
+        public int Count => inner.Count;
+        public LogStorageRow this[int index] => inner[index];
+
+        public IEnumerator<LogStorageRow> GetEnumerator()
+        {
+            var pass = Interlocked.Increment(ref _enumerations);
+            for (var i = 0; i < inner.Count; i++)
+            {
+                // Enumeration 1 is InsertLogsAsync's Any(...) check; enumeration 2 is RecordIngestion's Select(...).
+                if (pass == 2 && i == 1)
+                    throw new InvalidOperationException("Simulated failure mid-RecordIngestion to trigger rollback.");
+                yield return inner[i];
+            }
+        }
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
     private static string Explain(DuckDBConnection connection, string sql, params object[] parameters)

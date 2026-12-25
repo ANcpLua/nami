@@ -542,7 +542,7 @@ public sealed class EngineProtocolTests(TestContext context)
     [Timeout(60000, CooperativeCancellation = true)]
     [DataRow(false, ArgumentsDisplayName = "Stalled on Execute reply")]
     [DataRow(true, ArgumentsDisplayName = "Stalled on Accept refusal")]
-    public async Task SlowPeer_StalledStdout_TimesOutBoundedlyWithDiagnosticAndEndsEngine(bool stallOnRefusal)
+    public async Task SlowPeer_StalledStdout_FailsStalledRepliesWithoutStoppingEngine(bool stallOnRefusal)
     {
         var clock = new FakeTimeProvider(s_now);
         await using var inner = new DuckDbStore(":memory:", timeProvider: clock);
@@ -581,11 +581,30 @@ public sealed class EngineProtocolTests(TestContext context)
                 await toEngine.Writer.WriteAsync(Encoding.UTF8.GetBytes(Call("1")), context.CancellationToken);
             }
 
-            var timeout = await Assert.ThrowsExactlyAsync<TimeoutException>(async () =>
-                await run.WaitAsync(TimeSpan.FromSeconds(10), context.CancellationToken));
-            Assert.Contains("timed out", timeout.Message, StringComparison.OrdinalIgnoreCase);
-            string[] expectedDiagnostics = ["nami engine: output write timed out; closing connection."];
+            // Wait for the stalled reply to time out boundedly and emit the single diagnostic line.
+            var deadline = System.Diagnostics.Stopwatch.StartNew();
+            while (diagnostics.Written().Length == 0 && deadline.Elapsed < TimeSpan.FromSeconds(10))
+                await Task.Delay(20, context.CancellationToken);
+
+            string[] expectedDiagnostics =
+            [
+                "nami engine: output write timed out; failing stalled replies while OTLP ingest continues."
+            ];
             Assert.AreSequenceEqual(expectedDiagnostics, diagnostics.Written());
+
+            // EngineProtocol.RunAsync must stay alive so Kestrel OTLP ingestion keeps running until stdin closes.
+            await Task.Delay(TimeSpan.FromMilliseconds(200), context.CancellationToken);
+            Assert.IsFalse(run.IsCompleted, "Stalled stdout must fail replies without ending the engine or OTLP ingest.");
+
+            // A subsequent call while stdout is stalled drops cleanly without blocking or duplicating diagnostics.
+            await toEngine.Writer.WriteAsync(Encoding.UTF8.GetBytes(Call("after-stall")), context.CancellationToken);
+            await Task.Delay(TimeSpan.FromMilliseconds(200), context.CancellationToken);
+            Assert.IsFalse(run.IsCompleted);
+            Assert.AreSequenceEqual(expectedDiagnostics, diagnostics.Written());
+
+            // Closing stdin still terminates EngineProtocol cleanly with no exception.
+            await toEngine.Writer.CompleteAsync();
+            await run.WaitAsync(TimeSpan.FromSeconds(10), context.CancellationToken);
         }
         finally
         {
