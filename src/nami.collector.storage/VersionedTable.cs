@@ -38,10 +38,12 @@ namespace Nami.Collector.Storage;
 internal sealed class VersionedTable
 {
     public static readonly VersionedTable Spans = new(SpanStorageRow.TableName, SpanHistoryRow.TableName,
-        SpanStorageRow.SelectColumnList, SpanStorageRow.KeyColumns, SpanStorageRow.StageTableName);
+        SpanStorageRow.SelectColumnList, SpanStorageRow.KeyColumns, SpanStorageRow.StageTableName,
+        hasTraceIdIndex: true);
 
     public static readonly VersionedTable Logs = new(LogStorageRow.TableName, LogHistoryRow.TableName,
-        LogStorageRow.SelectColumnList, LogStorageRow.KeyColumns, LogStorageRow.StageTableName);
+        LogStorageRow.SelectColumnList, LogStorageRow.KeyColumns, LogStorageRow.StageTableName,
+        hasTraceIdIndex: true);
 
     /// <summary>sources_status with a filter reads the series; no tool reads a metric value through a snapshot.</summary>
     public static readonly VersionedTable MetricSeries = new(MetricSeriesRow.TableName,
@@ -72,11 +74,13 @@ internal sealed class VersionedTable
 
     private readonly string _columns;
 
-    private VersionedTable(string table, string history, string columns, string[] key, string stage)
+    private VersionedTable(string table, string history, string columns, string[] key, string stage,
+        bool hasTraceIdIndex = false)
     {
         Table = table;
         History = history;
         _columns = columns;
+        KeyColumnCount = key.Length;
         ReadMacro = table + "_at";
         ReadMacroDdl =
             $"CREATE OR REPLACE MACRO {ReadMacro}(project, sequence) AS TABLE " +
@@ -85,14 +89,20 @@ internal sealed class VersionedTable
             "AND ended_seq > sequence";
         var keys = string.Join(", ", key.Select(static column => "\"" + column + "\""));
         KeepStagedSql = KeepWhereSql($"({keys}) IN (SELECT {keys} FROM temp.main.\"{stage}\")", 1, 2);
-        UnkeepUnchangedSql = BuildUnkeep(table, history,
-            string.Join(" AND ", key.Select(static column => $"b.\"{column}\" = h.\"{column}\"")));
+        KeepStagedByTraceIdSql = hasTraceIdIndex
+            ? KeepWhereSql($"\"trace_id\" = $3 AND ({keys}) IN (SELECT {keys} FROM temp.main.\"{stage}\")", 1, 2)
+            : null;
+        ReturningKeyVersionSql = $" RETURNING {keys}, \"ingest_seq\"";
+        UnkeepKeySql = $"DELETE FROM {history} WHERE ended_seq = $1 AND " +
+                       string.Join(" AND ", key.Select(static (column, index) => $"\"{column}\" = ${index + 2}"));
         PurgeSql = BuildPurge(history);
     }
 
     public string Table { get; }
 
     public string History { get; }
+
+    public int KeyColumnCount { get; }
 
     /// <summary>
     ///     What a statement of a tool names where it would name the table: <c>spans_at($1, $n)</c>, with the project
@@ -111,11 +121,24 @@ internal sealed class VersionedTable
     public string KeepStagedSql { get; }
 
     /// <summary>
-    ///     Takes back what <see cref="KeepStagedSql" /> kept for a record that came again and changed nothing: the
-    ///     stored row still carries the number of the kept version (the merge rule "version"), so nothing replaced
-    ///     it and the snapshot reads the stored row. <c>$1</c> is the write's number.
+    ///     Narrowed form of <see cref="KeepStagedSql" /> for tables with a single-column <c>trace_id</c> ART index:
+    ///     <c>$3</c> pins one <c>trace_id</c> so DuckDB performs an index scan instead of scanning the whole table.
     /// </summary>
-    public string UnkeepUnchangedSql { get; }
+    public string? KeepStagedByTraceIdSql { get; }
+
+    /// <summary>
+    ///     RETURNING clause appended to a conflict merge when history rows were kept, returning each affected row's
+    ///     primary key columns followed by its resulting <c>ingest_seq</c> so unchanged rows can be removed from
+    ///     history without re-scanning the main table.
+    /// </summary>
+    public string ReturningKeyVersionSql { get; }
+
+    /// <summary>
+    ///     Takes back one row <see cref="KeepStagedSql" /> kept for a record that came again and changed nothing:
+    ///     touches only the history table (never scans the main table). <c>$1</c> is the write's number and
+    ///     <c>$2..$N</c> are the row's primary key columns.
+    /// </summary>
+    public string UnkeepKeySql { get; }
 
     /// <summary>
     ///     Removes the history no live snapshot can read: what ended at or before <c>$1</c>, the number of the
@@ -131,10 +154,6 @@ internal sealed class VersionedTable
     public string KeepWhereSql(string where, int writeParameter, int snapshotParameter) =>
         $"INSERT INTO {History} ({_columns}, ended_seq) SELECT {_columns}, CAST(${writeParameter} AS UBIGINT) " +
         $"FROM {Table} WHERE ingest_seq <= ${snapshotParameter} AND {where}";
-
-    private static string BuildUnkeep(string table, string history, string sameKey) =>
-        $"DELETE FROM {history} AS h WHERE h.ended_seq = $1 AND EXISTS (SELECT 1 FROM {table} AS b WHERE {sameKey} " +
-        "AND b.ingest_seq = h.ingest_seq)";
 
     private static string BuildPurge(string history) => $"DELETE FROM {history} WHERE ended_seq <= $1";
 }

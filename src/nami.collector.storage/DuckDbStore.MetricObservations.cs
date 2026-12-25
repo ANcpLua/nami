@@ -44,7 +44,8 @@ internal sealed partial class DuckDbStore
     private static readonly StagedInsert<MetricPointRow> s_metricPointStage = new(MetricPointRow.StageTableName,
         MetricPointRow.CreateStageSql, MetricPointRow.StageKeyOccurrencesSql, MetricPointRow.MergeStageSql,
         MetricPointRow.MergeStageOccurrenceSql, MetricPointRow.DropStageSql, MetricPointRow.AppendStageRow,
-        MetricPointRow.InsertSql, MetricPointRow.AddParameters, MetricPointRow.AppendStageBatchArrow);
+        MetricPointRow.InsertSql, MetricPointRow.AddParameters, MetricPointRow.InsertPlainSql,
+        MetricPointRow.MergePlainStageSql, MetricPointRow.AppendStageBatchArrow);
 
     /// <summary>The temporary table of the writer's connection that names the measurements a set of statements projects.</summary>
     private const string ProjectionKeys = "temp.main.metric_projection_keys";
@@ -65,7 +66,8 @@ internal sealed partial class DuckDbStore
     /// </summary>
     private static void RefreshMetricProjections(DuckDBConnection connection, DbTransaction transaction,
         IReadOnlyList<MetricObservationKey> keys,
-        IReadOnlyDictionary<MetricObservationKey, MetricObservationRow>? arriving, CancellationToken ct)
+        IReadOnlyDictionary<MetricObservationKey, MetricObservationRow>? arriving, CancellationToken ct,
+        bool allowPlainPointInsert = false, bool noArrivingExemplars = false)
     {
         if (keys.Count is 0) return;
         using var command = connection.CreateCommand();
@@ -151,25 +153,35 @@ internal sealed partial class DuckDbStore
             command.ExecuteNonQuery();
         }
 
-        InsertRowsStaged(connection, transaction, projections, s_metricPointStage, ct);
+        var usedPlainPoints = allowPlainPointInsert && conflicting is null && projections.Count == keys.Count;
+        if (usedPlainPoints)
+            InsertRowsPlain(connection, transaction, projections, s_metricPointStage, ct);
+        else
+            InsertRowsStaged(connection, transaction, projections, s_metricPointStage, ct);
 
-        // The exemplars of a key are the trace ids of its observations: those that no observation carries any more
-        // go, the others are added. No row is deleted and written again.
-        // The path takes the ids out of the document in one step. json_each beside the table was a join on the document,
-        // which copied it once for each of its exemplars: 1.6 GB for one data point with 2,999 of them.
-        var carried = "SELECT o.project_id, o.series_id, o.time_unix_nano, " +
-                      "unnest(json_extract_string(o.exemplars_json, '$[*].trace_id')) AS trace_id " +
-                      $"FROM metric_observations o WHERE {At("o")}";
-        command.CommandText =
-            $"DELETE FROM metric_exemplars WHERE {At("metric_exemplars")} AND NOT EXISTS (SELECT 1 FROM ({carried}) c " +
-            "WHERE c.project_id = metric_exemplars.project_id AND c.series_id = metric_exemplars.series_id " +
-            "AND c.time_unix_nano = metric_exemplars.time_unix_nano AND c.trace_id = metric_exemplars.trace_id)";
-        command.ExecuteNonQuery();
-        command.CommandText =
-            "INSERT INTO metric_exemplars (project_id, series_id, time_unix_nano, trace_id) " +
-            $"SELECT DISTINCT project_id, series_id, time_unix_nano, trace_id FROM ({carried}) " +
-            "WHERE trace_id IS NOT NULL ON CONFLICT DO NOTHING";
-        command.ExecuteNonQuery();
+        // If every projected point was newly inserted and none of the arriving observations carries an exemplar,
+        // no exemplar row exists to delete and none can be inserted.
+        var skipExemplars = usedPlainPoints && noArrivingExemplars;
+        if (!skipExemplars)
+        {
+            // The exemplars of a key are the trace ids of its observations: those that no observation carries any more
+            // go, the others are added. No row is deleted and written again.
+            // The path takes the ids out of the document in one step. json_each beside the table was a join on the document,
+            // which copied it once for each of its exemplars: 1.6 GB for one data point with 2,999 of them.
+            var carried = "SELECT o.project_id, o.series_id, o.time_unix_nano, " +
+                          "unnest(json_extract_string(o.exemplars_json, '$[*].trace_id')) AS trace_id " +
+                          $"FROM metric_observations o WHERE {At("o")}";
+            command.CommandText =
+                $"DELETE FROM metric_exemplars WHERE {At("metric_exemplars")} AND NOT EXISTS (SELECT 1 FROM ({carried}) c " +
+                "WHERE c.project_id = metric_exemplars.project_id AND c.series_id = metric_exemplars.series_id " +
+                "AND c.time_unix_nano = metric_exemplars.time_unix_nano AND c.trace_id = metric_exemplars.trace_id)";
+            command.ExecuteNonQuery();
+            command.CommandText =
+                "INSERT INTO metric_exemplars (project_id, series_id, time_unix_nano, trace_id) " +
+                $"SELECT DISTINCT project_id, series_id, time_unix_nano, trace_id FROM ({carried}) " +
+                "WHERE trace_id IS NOT NULL ON CONFLICT DO NOTHING";
+            command.ExecuteNonQuery();
+        }
         if (!batch) return;
         command.CommandText = $"DROP TABLE IF EXISTS {ProjectionKeys}";
         command.ExecuteNonQuery();

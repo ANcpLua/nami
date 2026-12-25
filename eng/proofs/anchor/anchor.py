@@ -32,7 +32,7 @@ PATTERNS = {
         "exitHook": r"process\.(?:once|removeListener)\(\"exit\"",
         "fail": r"this\.fail\(",
         "close": r"this\.close\(\)",
-        "frameBuffer": r"\bbuffer\s*=",
+        "frameBuffer": r"\bbuffer(?::\s*[^=]+)?\s*=|\bbuffer\.push\(",
         "throw": r"\bthrow new ",
         "failed": r"this\.reportFailed\(",
         "sharedHealth": r"this\.sharedHealth\s*=",

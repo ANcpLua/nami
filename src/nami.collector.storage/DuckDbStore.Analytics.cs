@@ -419,30 +419,83 @@ internal sealed partial class DuckDbStore
         LIMIT $6
         """;
 
-    // The text stands in the exception a record carries, where the keys are text, as the conventions define them, or in the name
-    // of one that was sent without a class, as RecordedErrors.NameOfException gives it.
-    private const string LogExceptionHoldsQuerySql =
+    private const string LogExceptionValueDefiniteP5 =
+        "coalesce(CASE json_type(v)" +
+        " WHEN 'VARCHAR' THEN strpos(json_extract_string(v, '$'), $5) > 0" +
+        " WHEN 'BOOLEAN' THEN strpos(CASE WHEN TRY_CAST(v AS BOOLEAN) THEN 'true' ELSE 'false' END, $5) > 0" +
+        " WHEN 'OBJECT' THEN json_extract_string(v, '$.type') = 'int' AND strpos(json_extract_string(v, '$.value'), $5) > 0" +
+        " ELSE FALSE END, FALSE)";
+
+    private const string LogExceptionValueAmbiguous =
+        "coalesce(CASE json_type(v)" +
+        " WHEN 'VARCHAR' THEN FALSE WHEN 'BOOLEAN' THEN FALSE WHEN 'NULL' THEN FALSE" +
+        " WHEN 'OBJECT' THEN coalesce(json_extract_string(v, '$.type'), '') != 'int'" +
+        " ELSE json_type(v) IS NOT NULL END, FALSE)";
+
+    // True when exception.type is absent, JSON null, or empty string — matching RecordedErrors.Attribute(...) is null.
+    private const string LogExceptionTypeAbsentSql =
+        "coalesce(json_type(json_extract(l.attributes_json, '$.\"exception.type\"')) = 'NULL'" +
+        " OR (json_type(json_extract(l.attributes_json, '$.\"exception.type\"')) = 'VARCHAR'" +
+        "     AND json_extract_string(l.attributes_json, '$.\"exception.type\"') = ''), TRUE)";
+
+    private const string LogErrorTypeExtractSql = "json_extract(l.attributes_json, '$.\"error.type\"')";
+
+    // The text stands in the exception a record carries (using StoredAttributeJson.Text semantics for strings,
+    // booleans, and typed int objects; other typed JSON values defer to C# verification), or in the fallback name
+    // when exception.type is absent/empty (RecordedErrors.NameOfException).
+    private const string LogExceptionDefiniteQuerySql =
         "(CASE WHEN strpos(l.attributes_json, '\"exception.') > 0 THEN len(list_filter(json_extract(l.attributes_json, " +
         "['$.\"exception.type\"', '$.\"exception.message\"', '$.\"exception.stacktrace\"']), " +
-        "lambda v: json_type(v) = 'VARCHAR' AND strpos(json_extract_string(v, '$'), $5) > 0)) > 0 ELSE FALSE END" +
-        " OR CASE WHEN " + LogCarriesExceptionSql + " AND coalesce(json_extract_string(l.attributes_json, '$.\"exception.type\"'), '') = ''" +
-        " THEN strpos(coalesce(nullif(json_extract_string(l.attributes_json, '$.\"error.type\"'), ''), 'exception'), $5) > 0 ELSE FALSE END)";
+        "lambda v: " + LogExceptionValueDefiniteP5 + ")) > 0 ELSE FALSE END" +
+        " OR CASE WHEN " + LogCarriesExceptionSql + " AND " + LogExceptionTypeAbsentSql +
+        " THEN CASE WHEN coalesce(json_type(" + LogErrorTypeExtractSql + ") = 'NULL'" +
+        "   OR (json_type(" + LogErrorTypeExtractSql + ") = 'VARCHAR'" +
+        "       AND json_extract_string(l.attributes_json, '$.\"error.type\"') = ''), TRUE)" +
+        " THEN strpos('exception', $5) > 0" +
+        " ELSE coalesce(CASE json_type(" + LogErrorTypeExtractSql + ")" +
+        "   WHEN 'VARCHAR' THEN strpos(json_extract_string(l.attributes_json, '$.\"error.type\"'), $5) > 0" +
+        "   WHEN 'BOOLEAN' THEN strpos(CASE WHEN TRY_CAST(" + LogErrorTypeExtractSql + " AS BOOLEAN) THEN 'true' ELSE 'false' END, $5) > 0" +
+        "   WHEN 'OBJECT' THEN json_extract_string(" + LogErrorTypeExtractSql + ", '$.type') = 'int'" +
+        "     AND strpos(json_extract_string(" + LogErrorTypeExtractSql + ", '$.value'), $5) > 0" +
+        "   ELSE FALSE END, FALSE) END ELSE FALSE END)";
+
+    private const string LogExceptionAmbiguousQuerySql =
+        "(CASE WHEN strpos(l.attributes_json, '\"exception.') > 0 THEN len(list_filter(json_extract(l.attributes_json, " +
+        "['$.\"exception.type\"', '$.\"exception.message\"', '$.\"exception.stacktrace\"']), " +
+        "lambda v: " + LogExceptionValueAmbiguous + ")) > 0 ELSE FALSE END" +
+        " OR CASE WHEN " + LogCarriesExceptionSql + " AND " + LogExceptionTypeAbsentSql +
+        " AND strpos(l.attributes_json, '\"error.type\"') > 0" +
+        " THEN coalesce(CASE json_type(" + LogErrorTypeExtractSql + ")" +
+        "   WHEN 'VARCHAR' THEN FALSE WHEN 'BOOLEAN' THEN FALSE WHEN 'NULL' THEN FALSE" +
+        "   WHEN 'OBJECT' THEN coalesce(json_extract_string(" + LogErrorTypeExtractSql + ", '$.type'), '') != 'int'" +
+        "   ELSE json_type(" + LogErrorTypeExtractSql + ") IS NOT NULL END, FALSE) ELSE FALSE END)";
+
+    private const string LogExceptionSearchAttributesSql =
+        "json_object('exception.type', json_extract(l.attributes_json, '$.\"exception.type\"'), " +
+        "'exception.message', json_extract(l.attributes_json, '$.\"exception.message\"'), " +
+        "'exception.stacktrace', json_extract(l.attributes_json, '$.\"exception.stacktrace\"'), " +
+        "'error.type', json_extract(l.attributes_json, '$.\"error.type\"'))";
+
+    private const string LogsSearchQueryDefiniteSql =
+        "($5 IS NULL OR (body IS NOT NULL AND json_valid(body) AND json_type(body) = 'VARCHAR' AND strpos(json_extract_string(body, '$'), $5) > 0) OR " +
+        LogExceptionDefiniteQuerySql + ")";
 
     // $5 the text or NULL, $6 the snapshot's number, $7 the lowest severity or NULL, $8 whether stack traces are asked for.
-    // SQL has the last word on a body that is text and on an exception; any other body matches on the text an answer
-    // shows of it, which the engine decides (the column after the exception).
+    // SQL has the last word on VARCHAR bodies and string/boolean/int exception attributes; any other stored JSON value
+    // passes through as ambiguous (column 12 = FALSE) and is checked in C# with StoredAttributeJson.Text.
     private const string LogsSearchHitSql =
         "SELECT log_id, trace_id, span_id, time_unix_nano, observed_time_unix_nano, received_time_unix_nano, " +
         "severity_number, severity_text, body, service_name, " +
         "CASE WHEN " + LogCarriesExceptionSql + " THEN " + LogExceptionAttributesSql + " END, " +
-        "CASE WHEN $8 THEN json_extract(attributes_json, '$.\"exception.stacktrace\"') END, " +
-        "$5 IS NULL OR CASE WHEN json_valid(body) THEN json_type(body) = 'VARCHAR' ELSE FALSE END OR " + LogExceptionHoldsQuerySql;
+        "CASE WHEN $8 THEN json_extract(l.attributes_json, '$.\"exception.stacktrace\"') END, " +
+        LogsSearchQueryDefiniteSql + ", " +
+        "CASE WHEN NOT " + LogsSearchQueryDefiniteSql + " THEN " + LogExceptionSearchAttributesSql + " END";
 
     private const string LogsSearchWindowSql =
         " FROM logs_at($1, $6) l " + LogWindowSql +
         "AND ($7 IS NULL OR " + LogSeveritySql + " >= $7) " +
         "AND ($5 IS NULL OR (body IS NOT NULL AND (NOT json_valid(body) OR json_type(body) != 'VARCHAR' OR strpos(json_extract_string(body, '$'), $5) > 0)) " +
-        "OR " + LogExceptionHoldsQuerySql + ") ";
+        "OR " + LogExceptionDefiniteQuerySql + " OR " + LogExceptionAmbiguousQuerySql + ") ";
 
     private const string LogsSearchOrderSql =
         " ORDER BY coalesce(nullif(time_unix_nano, 0), nullif(observed_time_unix_nano, 0)) DESC NULLS LAST, log_id ASC";
@@ -1263,13 +1316,14 @@ internal sealed partial class DuckDbStore
             while (reader.Read())
             {
                 ct.ThrowIfCancellationRequested();
-                if (hasFilter && !reader.GetBoolean(13) &&
-                    !AttributeFilterMatcher.MatchesRecord(attributes, DuckDbValueReader.ReadString(reader, 15),
-                        DuckDbValueReader.ReadString(reader, 16), DuckDbValueReader.ReadString(reader, 14)))
+                if (hasFilter && !reader.GetBoolean(14) &&
+                    !AttributeFilterMatcher.MatchesRecord(attributes, DuckDbValueReader.ReadString(reader, 16),
+                        DuckDbValueReader.ReadString(reader, 17), DuckDbValueReader.ReadString(reader, 15)))
                     continue;
+                var exceptionJson = DuckDbValueReader.ReadString(reader, 10);
                 if (search.Query is { } query && !reader.GetBoolean(12) &&
-                    !(StoredAttributeJson.Text(StoredAttributeJson.Value(DuckDbValueReader.ReadString(reader, 8))) ?? "")
-                        .Contains(query, StringComparison.Ordinal))
+                    !LogMatchesQuery(query, DuckDbValueReader.ReadString(reader, 8), exceptionJson is not null,
+                        DuckDbValueReader.ReadString(reader, 13)))
                     continue;
                 if (matched++ < search.Offset || logs.Count == search.Capacity)
                     continue;
@@ -1284,7 +1338,7 @@ internal sealed partial class DuckDbStore
                     DuckDbValueReader.ReadString(reader, 7),
                     DuckDbValueReader.ReadString(reader, 8),
                     DuckDbValueReader.ReadString(reader, 9),
-                    DuckDbValueReader.ReadString(reader, 10),
+                    exceptionJson,
                     DuckDbValueReader.ReadString(reader, 11)));
             }
         }
@@ -1299,6 +1353,34 @@ internal sealed partial class DuckDbStore
         }
 
         return new LogsSearchQueryResult(snapshot, logs, search.Offset, matched, logCount);
+    }
+
+    private static bool LogMatchesQuery(string query, string? bodyJson, bool carriesException,
+        string? exceptionSearchJson)
+    {
+        if ((StoredAttributeJson.Text(StoredAttributeJson.Value(bodyJson)) ?? "")
+            .Contains(query, StringComparison.Ordinal))
+            return true;
+        if (exceptionSearchJson is null)
+            return false;
+        var exceptionType = StoredAttributeJson.Text(StoredAttributeJson.Attribute(exceptionSearchJson, "exception.type"));
+        if (exceptionType is { Length: > 0 } && exceptionType.Contains(query, StringComparison.Ordinal))
+            return true;
+        var exceptionMessage = StoredAttributeJson.Text(StoredAttributeJson.Attribute(exceptionSearchJson, "exception.message"));
+        if (exceptionMessage is { Length: > 0 } && exceptionMessage.Contains(query, StringComparison.Ordinal))
+            return true;
+        var exceptionStacktrace = StoredAttributeJson.Text(StoredAttributeJson.Attribute(exceptionSearchJson, "exception.stacktrace"));
+        if (exceptionStacktrace is { Length: > 0 } && exceptionStacktrace.Contains(query, StringComparison.Ordinal))
+            return true;
+        if (carriesException && string.IsNullOrEmpty(exceptionType))
+        {
+            var errorType = StoredAttributeJson.Text(StoredAttributeJson.Attribute(exceptionSearchJson, "error.type"));
+            var name = errorType is { Length: > 0 } ? errorType : "exception";
+            if (name.Contains(query, StringComparison.Ordinal))
+                return true;
+        }
+
+        return false;
     }
 
     private static ChangesRecentQueryResult RunChangesRecentSql(

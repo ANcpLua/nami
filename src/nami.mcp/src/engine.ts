@@ -74,20 +74,31 @@ export class Engine {
     startup.unref();
     void this.ready.then(() => clearTimeout(startup), () => clearTimeout(startup));
     this.child.stdin.on("error", (error) => this.fail(error));
-    let buffer = Buffer.alloc(0);
+    let buffer: Buffer[] = [];
+    let buffered = 0;
     this.child.stdout.on("data", (data: Buffer) => {
       try {
-        buffer = Buffer.concat([buffer, data]);
+        let start = 0;
         let newline: number;
-        while ((newline = buffer.indexOf(10)) >= 0) {
-          if (newline > ENGINE_LIMITS.max_frame_bytes) throw new Error("Engine response exceeds its bound.");
-          const frame: unknown = JSON.parse(buffer.subarray(0, newline).toString("utf8"));
-          buffer = buffer.subarray(newline + 1);
+        while ((newline = data.indexOf(10, start)) >= 0) {
+          const part = data.subarray(start, newline);
+          const length = buffered + part.length;
+          if (length > ENGINE_LIMITS.max_frame_bytes) throw new EngineError("collector_unavailable", "Engine response exceeds its bound.");
+          const line = buffer.length === 0 ? part : Buffer.concat([...buffer, part], length);
+          buffer = [];
+          buffered = 0;
+          start = newline + 1;
+          const frame: unknown = JSON.parse(line.toString("utf8"));
           if (!isReply(frame) || frame.revision !== CONTRACT_REVISION) throw new EngineError("collector_contract_mismatch", "Engine contract mismatch.");
           const request = this.pending.get(frame.id);
           if (request) { this.pending.delete(frame.id); request.cleanup(); request.resolve(responseCodec.fromJson(frame)); }
         }
-        if (buffer.length > ENGINE_LIMITS.max_frame_bytes) throw new Error("Engine response exceeds its bound.");
+        const rest = start === 0 ? data : data.subarray(start);
+        if (rest.length > 0) {
+          if (buffered + rest.length > ENGINE_LIMITS.max_frame_bytes) throw new EngineError("collector_unavailable", "Engine response exceeds its bound.");
+          buffer.push(rest);
+          buffered += rest.length;
+        }
       } catch (error) { this.fail(error instanceof Error ? error : new Error("Invalid engine response.")); }
     });
     this.child.on("error", (error) => this.fail(error));

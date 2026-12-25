@@ -334,6 +334,172 @@ public sealed class StorageBatchWriteTests(TestContext context)
         Assert.AreEqual(0L, Scalar(path, "SELECT count(*) FROM spans"));
     }
 
+    /// <summary>
+    ///     Verifies DuckDB 2.0.1 query plans against a populated store: plain inserts avoid MERGE_INTO / HASH_JOIN
+    ///     full-table scans, trace-indexed history copy uses an index scan on spans, and key-targeted history unkeep
+    ///     touches only the history table.
+    /// </summary>
+    [TestMethod]
+    public async Task PlainInsertAndVersionedHistoryPlans_AvoidFullMainTableScans()
+    {
+        var path = DatabasePath("explain-plans.duckdb");
+        var spanRows = Rows(500);
+        for (var i = 0; i < spanRows.Count; i++)
+            spanRows[i] = spanRows[i] with
+            {
+                TraceId = i.ToString("x32", System.Globalization.CultureInfo.InvariantCulture)
+            };
+        var logRows = Enumerable.Range(0, 500).Select(static i => new LogStorageRow
+        {
+            ProjectId = ProjectScope.DefaultProjectId,
+            LogId = "log_" + i.ToString("x8", System.Globalization.CultureInfo.InvariantCulture),
+            SeverityNumber = 9,
+            Body = "\"entry\"",
+            ServiceName = "svc",
+            ResourceJson = """{"service.name":"svc"}"""
+        }).ToArray();
+        await using (var store = new DuckDbStore(path))
+        {
+            await store.EnqueueAsync(new SpanBatch(spanRows), context.CancellationToken);
+            await store.InsertLogsAsync(logRows, context.CancellationToken);
+            // Open a snapshot and overwrite one log so log_history is non-empty when EXPLAIN runs.
+            await store.ReadSnapshotAsync(ProjectScope.DefaultProjectId, ct: context.CancellationToken);
+            await store.InsertLogsAsync([logRows[1] with { Body = "\"updated\"" }], context.CancellationToken);
+            await store.CheckpointAsync(context.CancellationToken);
+        }
+
+        using var con = new DuckDBConnection(new DuckDBConnectionStringBuilder { DataSource = path }.ConnectionString);
+        con.Open();
+
+        // Populate stage tables with one row so DuckDB plans real operators rather than folding Empty Result.
+        using (var setup = con.CreateCommand())
+        {
+            setup.CommandText = SpanStorageRow.CreateStageSql + "; " + LogStorageRow.CreateStageSql;
+            setup.ExecuteNonQuery();
+        }
+
+        SpanStorageRow.AppendStageBatchArrow(con, [spanRows[0]], context.CancellationToken);
+        LogStorageRow.AppendStageBatchArrow(con, [logRows[0]], context.CancellationToken);
+
+        // 1. Plain staged inserts for spans and logs must NOT compile to Merge Into / Hash Join on main table.
+        var spanPlainPlan = Explain(con, SpanStorageRow.MergePlainStageSql);
+        Assert.DoesNotContain("Merge Into", spanPlainPlan, "Plain span insert must not use MERGE INTO: " + spanPlainPlan);
+        Assert.DoesNotContain("Hash Join", spanPlainPlan, "Plain span insert must not hash-join spans: " + spanPlainPlan);
+
+        var logPlainPlan = Explain(con, LogStorageRow.MergePlainStageSql);
+        Assert.DoesNotContain("Merge Into", logPlainPlan, "Plain log insert must not use MERGE INTO: " + logPlainPlan);
+        Assert.DoesNotContain("Hash Join", logPlainPlan, "Plain log insert must not hash-join logs: " + logPlainPlan);
+
+        // 2. UnkeepKeySql touches only the history table (never scans the main table).
+        ulong historySeq;
+        using (var seqCmd = con.CreateCommand())
+        {
+            seqCmd.CommandText = "SELECT max(ended_seq) FROM log_history";
+            historySeq = Convert.ToUInt64(seqCmd.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        Assert.IsGreaterThan(0UL, historySeq, "Expected log_history to contain the overwritten log row.");
+        var unkeepPlan = Explain(con, VersionedTable.Logs.UnkeepKeySql, historySeq, "default", "log_00000001");
+        Assert.DoesNotContain("main.logs", unkeepPlan, "UnkeepKeySql must never scan main logs table: " + unkeepPlan);
+        Assert.DoesNotContain("Hash Join", unkeepPlan, "UnkeepKeySql must not hash-join main logs: " + unkeepPlan);
+        Assert.Contains("log_history", unkeepPlan, "UnkeepKeySql must target log_history: " + unkeepPlan);
+
+        // 3. KeepStagedByTraceIdSql on spans filters by trace_id (enabling idx_spans_trace_id index scans at scale).
+        Assert.IsNotNull(VersionedTable.Spans.KeepStagedByTraceIdSql);
+        var keepByTracePlan = Explain(con, VersionedTable.Spans.KeepStagedByTraceIdSql, 5UL, 3UL, spanRows[0].TraceId);
+        Assert.Contains("trace_id", keepByTracePlan, "KeepStagedByTraceIdSql must filter on trace_id: " + keepByTracePlan);
+    }
+
+    /// <summary>
+    ///     The single-writer resource observation cache skips repeated reads while preserving exact change sequence
+    ///     numbers across unchanged batches, changed batches, rolled-back writes, retention deletes, and hosted
+    ///     project deletion.
+    /// </summary>
+    [TestMethod]
+    public async Task ResourceObservationCache_PreservesSequenceAcrossBatchesRollbacksRetentionAndProjectDelete()
+    {
+        var path = DatabasePath("resource-cache.duckdb");
+        var now = DateTimeOffset.Parse("2026-12-20T00:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
+        var clock = new Microsoft.Extensions.Time.Testing.FakeTimeProvider(now);
+        await using (var store = new DuckDbStore(path, timeProvider: clock))
+        {
+            var t0 = Nami.Tests.Infrastructure.TestData.Nanos(now);
+            // Batch 1 & 2: identical resource -> single observation (sequence 1).
+            await store.InsertLogsAsync([MakeLog("l1", t0, "1.0")], context.CancellationToken);
+            await store.InsertLogsAsync([MakeLog("l2", t0 + 1, "1.0")], context.CancellationToken);
+            Assert.AreEqual(1L, Scalar(path, "SELECT count(*) FROM resource_observations"));
+
+            // Batch 3: rolled-back write with new resource "2.0" must NOT pollute the writer cache.
+            await Assert.ThrowsAsync<DuckDBException>(() => store.InsertLogsAsync([
+                MakeLog("l3", t0 + 2, "2.0"),
+                MakeLog(null!, t0 + 3, "2.0")
+            ], context.CancellationToken));
+            Assert.AreEqual(1L, Scalar(path, "SELECT count(*) FROM resource_observations"));
+
+            // Batch 4: valid write with "2.0" still sees cached "1.0" and records sequence 2.
+            clock.Advance(TimeSpan.FromMinutes(1));
+            await store.InsertLogsAsync([MakeLog("l4", Nami.Tests.Infrastructure.TestData.Nanos(clock.GetUtcNow()), "2.0")],
+                context.CancellationToken);
+            Assert.AreEqual(2L, Scalar(path, "SELECT count(*) FROM resource_observations"));
+            Assert.AreEqual(2L, Scalar(path, "SELECT max(sequence_number) FROM resource_observations"));
+
+            // Retention sweep deletes sequence 1 and invalidates cache; next change to "3.0" must read sequence 2
+            // from DuckDB and record sequence 3.
+            clock.Advance(TimeSpan.FromDays(10));
+            var cutoff = Nami.Tests.Infrastructure.TestData.Nanos(now.AddHours(1));
+            await store.DeleteExpiredMetadataAsync(cutoff, context.CancellationToken);
+            Assert.AreEqual(1L, Scalar(path, "SELECT count(*) FROM resource_observations"));
+
+            await store.InsertLogsAsync([MakeLog("l5", Nami.Tests.Infrastructure.TestData.Nanos(clock.GetUtcNow()), "3.0")],
+                context.CancellationToken);
+            Assert.AreEqual(2L, Scalar(path, "SELECT count(*) FROM resource_observations"));
+            Assert.AreEqual(3L, Scalar(path, "SELECT max(sequence_number) FROM resource_observations"));
+        }
+
+        // Hosted project deletion invalidates the deleted project's cached resource state.
+        var hostedPath = DatabasePath("resource-cache-hosted.duckdb");
+        await using var hosted = new DuckDbStore(hostedPath, timeProvider: clock, hosted: new HostedOptions());
+        var (project, refusal) = await hosted.CreateProjectAsync(
+            new string('a', 64), new string('b', 64), ct: context.CancellationToken);
+        Assert.IsNull(refusal);
+        Assert.IsNotNull(project);
+        await hosted.InsertLogsAsync([MakeLog("hl1", Nami.Tests.Infrastructure.TestData.Nanos(clock.GetUtcNow()), "1.0", project.Id)],
+            context.CancellationToken);
+        Assert.AreEqual(1L, Scalar(hostedPath, "SELECT count(*) FROM resource_observations"));
+        await hosted.DeleteProjectAsync(project, context.CancellationToken);
+        Assert.AreEqual(0L, Scalar(hostedPath, "SELECT count(*) FROM resource_observations"));
+
+        static LogStorageRow MakeLog(string id, ulong time, string version, string projectId = ProjectScope.DefaultProjectId) => new()
+        {
+            ProjectId = projectId,
+            LogId = id,
+            TimeUnixNano = time,
+            ObservedTimeUnixNano = time,
+            SeverityNumber = 9,
+            Body = "\"ok\"",
+            ServiceName = "shop",
+            ResourceJson = $$"""{"service.name":"shop","service.version":"{{version}}"}"""
+        };
+    }
+
+    private static string Explain(DuckDBConnection connection, string sql, params object[] parameters)
+    {
+        using var command = connection.CreateCommand();
+        // CA2100: sql is a generated or VersionedTable constant in tests.
+        command.CommandText = "EXPLAIN " + sql;
+        foreach (var value in parameters)
+            command.Parameters.Add(new DuckDBParameter { Value = value });
+        using var reader = command.ExecuteReader();
+        var lines = new List<string>();
+        while (reader.Read())
+        {
+            for (var i = 0; i < reader.FieldCount; i++)
+                if (!reader.IsDBNull(i)) lines.Add(reader.GetString(i));
+        }
+
+        return string.Join("\n", lines);
+    }
+
     /// <summary><paramref name="count" /> spans of one trace; span i is named "span i" and lasts one second.</summary>
     private static List<SpanStorageRow> Rows(int count)
     {

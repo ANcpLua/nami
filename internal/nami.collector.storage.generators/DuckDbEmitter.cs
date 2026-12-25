@@ -426,6 +426,9 @@ internal static class DuckDbEmitter
         sb.AppendLine(Constant("MergeStageSql",
             $"INSERT INTO {target} ({columnList}) SELECT {columnList} FROM {stage}{orderClause}") +
             " + InsertConflictSql;");
+        sb.AppendLine("/// <summary>Moves the whole batch without conflict handling; fails on a duplicate primary key.</summary>");
+        sb.AppendLine(Constant("MergePlainStageSql",
+            $"INSERT INTO {target} ({columnList}) SELECT {columnList} FROM {stage}{orderClause}") + ";");
         sb.AppendLine("/// <summary>Moves the rows whose key is not stored yet and leaves the others in the stage; the number of rows it changes says whether that was the whole batch.</summary>");
         sb.AppendLine(Constant("MergeNewStageSql",
             $"INSERT INTO {target} ({columnList}) SELECT {columnList} FROM {stage}{orderClause} ON CONFLICT DO NOTHING") + ";");
@@ -577,6 +580,8 @@ internal static class DuckDbEmitter
         var parameters = string.Join(", ", Enumerable.Range(1, table.Columns.Count(static column => !column.ExcludeFromInsert))
             .Select(static ordinal => "$" + ordinal));
         sb.AppendLine($"public const string InsertSql = \"INSERT INTO \" + QuotedTableName + \" (\" + ColumnList + \") VALUES ({parameters})\" + InsertConflictSql;");
+        sb.AppendLine("/// <summary>Inserts the row without conflict handling; fails on a duplicate primary key.</summary>");
+        sb.AppendLine($"public const string InsertPlainSql = \"INSERT INTO \" + QuotedTableName + \" (\" + ColumnList + \") VALUES ({parameters})\";");
         sb.AppendLine("/// <summary>Inserts the row unless its key is stored; the number of rows it changes says which.</summary>");
         sb.AppendLine($"public const string InsertNewSql = \"INSERT INTO \" + QuotedTableName + \" (\" + ColumnList + \") VALUES ({parameters}) ON CONFLICT DO NOTHING\";");
         sb.AppendLine("private const string InsertConflictSql =");

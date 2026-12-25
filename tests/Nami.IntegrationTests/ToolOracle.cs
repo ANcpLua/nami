@@ -340,8 +340,8 @@ internal static class ToolOracle
             .Select(static l => (Row: l, Body: ToolValues.Body(l.Body),
                 ExceptionJson: RecordedErrors.CarriesException(l.EventName, l.AttributesJson) ? l.AttributesJson ?? "{}" : null))
             .Where(l => query is null || l.Body.Contains(query, StringComparison.Ordinal) || exception.Any(key =>
-                    StoredAttributeJson.Attribute(l.Row.AttributesJson, key) is AttributeValue.StringValue text &&
-                    text.Value.Contains(query, StringComparison.Ordinal)) ||
+                    ToolValues.Text(StoredAttributeJson.Attribute(l.Row.AttributesJson, key)) is { Length: > 0 } text &&
+                    text.Contains(query, StringComparison.Ordinal)) ||
                 // An exception that was sent without a class is found by the name its group has.
                 l.ExceptionJson is not null && RecordedErrors.Attribute(l.ExceptionJson, exception[0]) is null &&
                 RecordedErrors.NameOfException(l.ExceptionJson).Contains(query, StringComparison.Ordinal))

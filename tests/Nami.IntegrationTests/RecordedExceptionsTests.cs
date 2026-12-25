@@ -496,6 +496,86 @@ public sealed class RecordedExceptionsTests(TestContext context)
         Assert.AreEqual(errors, (await AskAsync(store, "errors_recent", new JsonObject())).GetProperty("error_logs_without_exception").GetInt64());
     }
 
+    /// <summary>
+    ///     Non-string exception and error.type values (int, bool, double, array) are matched by their
+    ///     <see cref="Nami.Collector.Storage.StoredAttributeJson.Text" /> rendering, without false positives on
+    ///     storage wrapper keys ("type"/"value") and without falling back to error.type when exception.type is a
+    ///     non-empty non-string value. Verified against <see cref="ToolOracle" /> for SQL/oracle parity.
+    /// </summary>
+    [TestMethod]
+    public async Task LogsSearch_NonStringExceptionAndErrorTypeValues_MatchStoredAttributeTextWithoutFalsePositives()
+    {
+        var clock = new FakeTimeProvider(s_now);
+        await using var store = new DuckDbStore(":memory:", timeProvider: clock);
+        var time = TestData.Nanos(s_now.AddSeconds(-5));
+        await store.InsertLogsAsync(
+        [
+            // 1. int exception.type + string error.type fallback (must match "500", must NOT match "type"/"value"/"fallback_only").
+            new LogStorageRow
+            {
+                ProjectId = "default", LogId = "nonstring-int-exc", TimeUnixNano = time, ObservedTimeUnixNano = time,
+                SeverityNumber = 17, Body = "\"plain\"", ServiceName = "shop",
+                AttributesJson = """{"exception.type":{"type":"int","value":"500"},"error.type":"fallback_only"}""",
+                ResourceJson = """{"service.name":"shop"}"""
+            },
+            // 2. absent exception.type + int error.type fallback (must match "502", must NOT match "type"/"value"/"int").
+            new LogStorageRow
+            {
+                ProjectId = "default", LogId = "nonstring-int-err", TimeUnixNano = time + 1, ObservedTimeUnixNano = time + 1,
+                SeverityNumber = 17, Body = "\"plain\"", ServiceName = "shop",
+                AttributesJson = """{"exception.message":"boom","error.type":{"type":"int","value":"502"}}""",
+                ResourceJson = """{"service.name":"shop"}"""
+            },
+            // 3. bool exception.type + double exception.message (must match "true" and "1.5", NOT "double").
+            new LogStorageRow
+            {
+                ProjectId = "default", LogId = "nonstring-bool-dbl", TimeUnixNano = time + 2, ObservedTimeUnixNano = time + 2,
+                SeverityNumber = 17, Body = "\"plain\"", ServiceName = "shop",
+                AttributesJson = """{"exception.type":true,"exception.message":{"type":"double","value":1.5}}""",
+                ResourceJson = """{"service.name":"shop"}"""
+            },
+            // 4. null exception.type + double error.type + array exception.stacktrace (must match "2.5" and "frameB" even without exception_stacktrace field, NOT "nope").
+            new LogStorageRow
+            {
+                ProjectId = "default", LogId = "nonstring-dbl-arr", TimeUnixNano = time + 3, ObservedTimeUnixNano = time + 3,
+                SeverityNumber = 17, Body = "\"plain\"", ServiceName = "shop",
+                AttributesJson = """{"exception.type":null,"exception.message":"arr","error.type":{"type":"double","value":2.5},"exception.stacktrace":["frameA","frameB"]}""",
+                ResourceJson = """{"service.name":"shop"}"""
+            }
+        ], context.CancellationToken);
+
+        async Task<string[]> QueryAsync(string q) =>
+            (await AskAsync(store, "logs_search", new JsonObject { ["query"] = q }))
+            .GetProperty("records").EnumerateArray()
+            .Select(static r => r.GetProperty("exception_type").GetString() ?? "")
+            .ToArray();
+
+        Assert.AreSequenceEqual(["500"], await QueryAsync("500"));
+        Assert.IsEmpty(await QueryAsync("fallback_only"));
+        Assert.AreSequenceEqual(["502"], await QueryAsync("502"));
+        Assert.AreSequenceEqual(["true"], await QueryAsync("true"));
+        Assert.AreSequenceEqual(["true"], await QueryAsync("1.5"));
+        Assert.AreSequenceEqual(["2.5"], await QueryAsync("2.5"));
+        Assert.AreSequenceEqual(["2.5"], await QueryAsync("frameB"));
+        Assert.IsEmpty(await QueryAsync("type"));
+        Assert.IsEmpty(await QueryAsync("value"));
+        Assert.IsEmpty(await QueryAsync("double"));
+        Assert.IsEmpty(await QueryAsync("nope"));
+    }
+
+    /// <summary>
+    ///     Malformed exception types with trailing separators ("foo.", "bar.", "baz+") must not collapse to ""
+    ///     and merge unrelated error groups or satisfy an unrelated failed span.
+    /// </summary>
+    [TestMethod]
+    public async Task ErrorsRecent_TrailingSeparatorsInExceptionTypes_DoNotCollapseUnrelatedTypes()
+    {
+        await using var store = await StoreWithSpanAsync("error.type=foo., a WARN=bar.:same, b WARN=baz+:same");
+        Assert.AreEqual(
+            "1 bar. in GET /orders, WARN, log_event; 1 baz+ in GET /orders, WARN, log_event; 1 foo. in GET /orders, ERROR, span_status",
+            await GroupsAsync(store));
+    }
+
     /// <summary>A log record of the service shop five seconds ago, in the span of <see cref="OtlpData.Traces" /> or in none.</summary>
     private sealed record LogToSend(int Severity, (string Key, string Value)[] Attributes)
     {

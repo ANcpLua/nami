@@ -6,7 +6,7 @@ import { connect } from "node:net";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { fileURLToPath } from "node:url";
-import { Engine } from "../../../src/nami.mcp/src/engine.ts";
+import { Engine, EngineError } from "../../../src/nami.mcp/src/engine.ts";
 import { removeReadyManifest, writeReadyManifest } from "../../../src/nami.mcp/src/ready.ts";
 import { createServer } from "../../../src/nami.mcp/src/server.ts";
 
@@ -661,6 +661,49 @@ try {
       removedByOwner,
       cleanerExit,
       staleRemoved,
+    }));
+  } else if (scenario === "oversize-response") {
+    // 1. Oversized newline-terminated reply -> typed EngineError("collector_unavailable"), mapped cleanly by createServer.
+    engine = new Engine(await launcher("normal"));
+    await engine.ready;
+    const lineError = await engine.request("call", "oversize-line", {}).then(() => null, (e: unknown) => e);
+    await engine.close();
+    // 2. Streaming oversized partial reply (no newline) -> typed EngineError("collector_unavailable").
+    engine = new Engine(await launcher("normal"));
+    await engine.ready;
+    const streamError = await engine.request("call", "oversize-stream", {}).then(() => null, (e: unknown) => e);
+    await engine.close();
+    // 3. Through createServer: mapped to collector_unavailable with retryable: true and exact bound message.
+    engine = new Engine(await launcher("normal"));
+    await engine.ready;
+    const handler = createMcpHandler(() => createServer(engine!));
+    try {
+      const serverReply = await request(handler, { service: "oversize-reply" });
+      console.log(JSON.stringify({
+        lineIsEngineError: lineError instanceof EngineError,
+        lineCode: lineError instanceof EngineError ? lineError.code : null,
+        lineMessage: lineError instanceof Error ? lineError.message : null,
+        streamIsEngineError: streamError instanceof EngineError,
+        streamCode: streamError instanceof EngineError ? streamError.code : null,
+        streamMessage: streamError instanceof Error ? streamError.message : null,
+        serverIsError: serverReply.isError ?? null,
+        serverCode: serverReply.structuredContent?.code ?? null,
+        serverRetryable: serverReply.structuredContent?.retryable ?? null,
+        serverMessage: serverReply.structuredContent?.message ?? null
+      }));
+    } finally { await handler.close(); }
+  } else if (scenario === "chunked-response") {
+    engine = new Engine(await launcher("normal"));
+    await engine.ready;
+    const reply = await engine.request("call", "chunked", {});
+    const snap = (reply.result as { snapshot_id?: string }).snapshot_id ?? "";
+    const health = await engine.request("health", null, null);
+    console.log(JSON.stringify({
+      isError: reply.isError,
+      length: snap.length,
+      startsWithUmlaut: snap.startsWith("grüße-"),
+      containsMidUmlaut: snap.includes("-ü-"),
+      healthOk: !health.isError
     }));
   } else throw new Error("Unknown supervisor scenario: " + scenario);
 } finally {

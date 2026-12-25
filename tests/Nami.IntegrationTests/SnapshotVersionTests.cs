@@ -367,6 +367,62 @@ public sealed partial class SnapshotVersionTests(TestContext context)
         AssertSameAnswers(before, await ReadAllAsync(tools, "-60m", snapshot));
     }
 
+    [TestMethod]
+    public async Task Snapshot_ConflictFallbackWithMultipleOccurrencesAndTraceIdKeep_PreservesSnapshotAndUnkeepsUnchanged()
+    {
+        var path = StorePath("conflict-fallback.duckdb");
+        var clock = new FakeTimeProvider(s_now);
+        await using var store = new DuckDbStore(path, timeProvider: clock);
+        var tools = new NamiToolService(store);
+        await SeedAsync(store, clock, "checkout", "1.0.0", "order accepted");
+        var start = TestData.Nanos(s_now.AddMinutes(-5));
+        // Seed a second span and second log (without trace_id) before taking the snapshot.
+        await store.EnqueueAsync(new SpanBatch([Span(s_trace, 2, "payment", start, 1, "1.0.0")]),
+            context.CancellationToken);
+        await store.InsertLogsAsync([Log("log-2", "payment settled", start, null, null)], context.CancellationToken);
+        var (snapshot, before) = await ReadAllAsync(tools, "-60m");
+        var initialVersions = Versions(path);
+
+        // 1. Colliding span batch mixing an unchanged span (span 1), a changed span (span 2), and a new span (span 3):
+        //    exercises plain-INSERT fallback, trace_id index KeepStagedByTraceIdSql, and RETURNING-based unkeep.
+        clock.Advance(TimeSpan.FromSeconds(15));
+        await store.EnqueueAsync(new SpanBatch([
+            Span(s_trace, 1, "checkout", start, 1, "1.0.0"),
+            Span(s_trace, 2, "payment failed", start, 2, "1.0.0"),
+            Span(s_trace, 3, "retry", start + 1_000_000, 1, "1.0.0")
+        ]), context.CancellationToken);
+        AssertSameAnswers(before, await ReadAllAsync(tools, "-60m", snapshot));
+        Assert.AreEqual(1L, Count(path, "span_history"), "Only the changed span (span 2) stays in span_history.");
+        var afterSpans = Versions(path);
+        Assert.AreEqual(initialVersions["spans:" + 1.ToString("x16", CultureInfo.InvariantCulture)],
+            afterSpans["spans:" + 1.ToString("x16", CultureInfo.InvariantCulture)],
+            "Unchanged span 1 keeps its original ingest_seq.");
+        Assert.AreNotEqual(initialVersions["spans:" + 2.ToString("x16", CultureInfo.InvariantCulture)],
+            afterSpans["spans:" + 2.ToString("x16", CultureInfo.InvariantCulture)],
+            "Changed span 2 advances its ingest_seq.");
+
+        // 2. Colliding log batch with repeated keys (occurrences > 1): log-1 repeated unchanged, log-2 repeated and changed.
+        //    Exercises MergeOccurrenceSql + RETURNING-based unkeep without touching the main table.
+        clock.Advance(TimeSpan.FromSeconds(15));
+        await store.InsertLogsAsync([
+            Log("log-1", "order accepted", start, s_trace, 1),
+            Log("log-1", "order accepted", start, s_trace, 1),
+            Log("log-2", "payment retrying", start, null, null),
+            Log("log-2", "payment failed", start, null, null)
+        ], context.CancellationToken);
+        AssertSameAnswers(before, await ReadAllAsync(tools, "-60m", snapshot));
+        Assert.AreEqual(1L, Count(path, "log_history"), "Only changed log-2 stays in log_history; unchanged log-1 is unkept.");
+        var afterLogs = Versions(path);
+        Assert.AreEqual(initialVersions["logs:log-1"], afterLogs["logs:log-1"]);
+        Assert.AreNotEqual(initialVersions["logs:log-2"], afterLogs["logs:log-2"]);
+
+        // 3. Redelivered metric observation collides on metric_observations and falls back cleanly.
+        var metricTime = TestData.Nanos(s_now.AddMinutes(-4));
+        await StorageTestData.SeedMetrics(store, OtlpData.Metrics(metricTime, service: "checkout"),
+            context.CancellationToken);
+        AssertSameAnswers(before, await ReadAllAsync(tools, "-60m", snapshot));
+    }
+
     private string StorePath(string file) => Path.Combine(
         context.TestTempDirectory ?? throw new InvalidOperationException("Missing test temp directory"), file);
 

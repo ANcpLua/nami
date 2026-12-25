@@ -241,12 +241,20 @@ internal sealed partial class DuckDbStore
         List<AttributeDiscoveryRow> Discoveries);
 
     private const int MaxResourceRowsPerStatement = 100;
+    private const int MaxLatestResourceCacheEntries = 4096;
+
+    // Writer-only cache of the latest resource observation per (project_id, service_name). Eliminates the per-batch
+    // unindexed ORDER BY sequence_number DESC LIMIT 1 scan on resource_observations. Mutated only after commit and
+    // invalidated on metadata retention or project deletion.
+    private readonly Dictionary<(string Project, string Service), (long Number, string? Json)> _latestResources = new();
 
     /// <summary>
-    ///     What an export says about its services: that each was seen now, and each change of its resource. One query for
-    ///     each service reads what the store last saw of it; the changes within the export follow from there.
+    ///     What an export says about its services: that each was seen now, and each change of its resource. The last
+    ///     observation of each service comes from the writer's cache on a hit and from the store on a miss; the caller
+    ///     commits the returned updates into the cache once its transaction commits.
     /// </summary>
-    private void RecordIngestion(DuckDBConnection connection, DbTransaction transaction, string signal, ulong sequence,
+    private Dictionary<(string Project, string Service), (long Number, string? Json)> RecordIngestion(
+        DuckDBConnection connection, DbTransaction transaction, string signal, ulong sequence,
         IEnumerable<ArrivingResource> arriving, CancellationToken cancellationToken)
     {
         var received = NamiTimeConversions.ToUnixNanoUnsigned(_timeProvider.GetUtcNow());
@@ -267,7 +275,9 @@ internal sealed partial class DuckDbStore
                     LastSeenUnixNano = received,
                     WatermarkUnixNano = received
                 });
-                latest[key] = last = ReadLatestResource(connection, transaction, resource.ProjectId, service);
+                if (!_latestResources.TryGetValue(key, out last))
+                    last = ReadLatestResource(connection, transaction, resource.ProjectId, service);
+                latest[key] = last;
             }
 
             var json = resource.ResourceJson ?? "{}";
@@ -296,6 +306,33 @@ internal sealed partial class DuckDbStore
             for (var i = 0; i < count; i++) ResourceObservationRow.AddParameters(write, changes[offset + i]);
             write.ExecuteNonQuery();
         }
+
+        return latest;
+    }
+
+    private void CommitLatestResources(Dictionary<(string Project, string Service), (long Number, string? Json)> latest)
+    {
+        if (latest.Count is 0) return;
+        if (_latestResources.Count + latest.Count > MaxLatestResourceCacheEntries)
+            _latestResources.Clear();
+        foreach (var (key, value) in latest)
+            _latestResources[key] = value;
+    }
+
+    private void InvalidateLatestResources() => _latestResources.Clear();
+
+    private void InvalidateLatestResourcesForProject(string projectId)
+    {
+        List<(string Project, string Service)>? toRemove = null;
+        foreach (var key in _latestResources.Keys)
+        {
+            if (key.Project == projectId)
+                (toRemove ??= []).Add(key);
+        }
+
+        if (toRemove is null) return;
+        foreach (var key in toRemove)
+            _latestResources.Remove(key);
     }
 
     private static void RecordSignal(DuckDBConnection connection, DbTransaction transaction, SignalWatermarkRow row)

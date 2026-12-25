@@ -233,6 +233,7 @@ internal sealed partial class DuckDbStore
             // The history this sweep wrote stays: the snapshots it was kept for are live.
             var oldestHistory = PurgeUnreadableHistory(con, transaction, now);
             await transaction.CommitAsync(token).ConfigureAwait(false);
+            InvalidateLatestResources();
             _oldestHistorySequence = oldestHistory is 0 && kept > 0 ? version.Sequence : oldestHistory;
             foreach (var project in Projects?.All ?? [])
             {

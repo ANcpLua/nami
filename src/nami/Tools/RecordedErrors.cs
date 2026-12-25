@@ -141,12 +141,15 @@ internal sealed class RecordedErrors(ToolWindow window)
     private static bool IsOnlyACode(string errorType) => errorType == "_OTHER" || errorType.All(char.IsAsciiDigit);
 
     // The .NET and the Python SDK (1.22.0 and 1.46.2) name a class with its namespace on the span and without it in the log
-    // record of the same exception. The arguments of a generic class stand behind ` or [.
-    private static string ClassName(string type)
+    // record of the same exception. The arguments of a generic class stand behind ` or [. A malformed trailing separator
+    // (such as "foo." or "bar+") leaves the original name intact so unrelated types do not collapse to "".
+    internal static string ClassName(string type)
     {
         var name = type.AsSpan();
         if (name.IndexOfAny('`', '[') is > 0 and var arguments) name = name[..arguments];
-        return name[(name.LastIndexOfAny('.', '+') + 1)..].ToString();
+        var separator = name.LastIndexOfAny('.', '+');
+        if (separator < 0) return name.ToString();
+        return separator < name.Length - 1 ? name[(separator + 1)..].ToString() : type;
     }
 
     /// <param name="examined">The spans and log records of the window the question covers.</param>
