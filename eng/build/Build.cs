@@ -42,19 +42,16 @@ sealed class Build : FalloutBuild, IHasConfiguration
     // pass on the command line reach that build through env.
     // In the gate it runs before the publish and the suites: a finding fails the run within the first minutes.
     // Before(PublishNative) puts it there; without it the step ran after the suites (the comment at Check says why).
-    // ref effects comes first, because it takes seconds. It follows every call from the OTLP converter through the
-    // engine's five assemblies and fails where one reaches the clock, randomness, the environment, a file, the network,
-    // a database or a process: the endpoints read the clock and hand the converter the time of receipt. The DLLs are
-    // those in the engine's folder, whose runtimeconfig.json tells ref that the culture is invariant. What the converter
-    // still changes in memory (its budget, the lists it fills, the counters) is not forbidden yet.
-    public Target Warnings => d => d.Description("Fail when the OTLP converter reaches outside the process (ref effects) and on every warning or error of Rider's inspections (ref warnings --gate --rider-only), after Compile failed on the build's")
+    public Target Warnings => d => d.Description("Fail when the OTLP converter is not pure (ref effects) and on every warning or error of Rider's inspections (ref warnings --gate --rider-only), after Compile failed on the build's")
         .DependsOn(Compile).Before(PublishNative)
         .Executes(() =>
         {
             Run("dotnet", "tool restore");
             var engine = $"artifacts/bin/nami/{Configuration.ToLowerInvariant()}";
-            Run("dotnet", $"tool run ref -- effects {engine}/nami.dll {engine}/nami.collector.ingestion.dll {engine}/nami.collector.storage.dll " +
-                          $"{engine}/Nami.Api.Contracts.dll {engine}/Nami.SemanticConventions.dll --type \"Nami.Collector.Ingestion.OtlpConverter*\" " +
+            var effects = $"tool run ref -- effects {engine}/nami.dll {engine}/nami.collector.ingestion.dll {engine}/nami.collector.storage.dll " +
+                          $"{engine}/Nami.Api.Contracts.dll {engine}/Nami.SemanticConventions.dll --type ";
+            Run("dotnet", effects + "\"Nami.Collector.Ingestion.OtlpConverter\" --method \"Convert*\" --pure");
+            Run("dotnet", effects + "\"Nami.Collector.Ingestion.OtlpConverter*\" " +
                           "--forbid non-determinism --forbid environment --forbid filesystem --forbid network --forbid database --forbid process");
             Run("env", $"MSBUILDDISABLENODEREUSE=1 UseSharedCompilation=false dotnet tool run ref -- warnings nami.slnx --gate -c {Configuration} --rider-only");
         });
