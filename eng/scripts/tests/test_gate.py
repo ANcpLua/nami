@@ -199,6 +199,37 @@ class GateTests(unittest.TestCase):
         self.assertRegex(shown[-1], r"^PASS gate-lines in \d+s$")
         self.assertEqual([], [line for line in shown if "warning or error line" in line])
 
+    def test_verdict_lists_an_effect_and_no_sentence(self):
+        # `ref effects` prints a forbidden effect as MSBuild prints an error, with a code that starts with effects- and
+        # has no digits. eng/scripts/quiet.sh lists and counts such a line once, also with the time and level Fallout
+        # puts before it. The first line is RefTrace 0.25.0's in the gate's Warnings step on 2026-12-26, on the converter
+        # that still read the clock, its path cut to the repository; until then the step failed and the list above the
+        # verdict had none. The second is written for this test: a DLL without a PDB has no place. RefTrace's summary is
+        # no finding, and neither is a sentence about effects.
+        findings = [
+            "src/nami.collector.ingestion/OtlpConverter.cs(153,13): error effects-non-determinism: "
+            "Nami.Collector.Ingestion.OtlpConverter+Session.ConvertLogs(OpenTelemetry.Proto.Collector.Logs.V1."
+            "ExportLogsServiceRequest,System.TimeProvider) has the effect non-determinism: Reads the clock, randomness "
+            "or a timer via System.TimeProvider.GetUtcNow.",
+            "artifacts/bin/nami/release/nami.collector.ingestion.dll: error effects-filesystem: App.Core.Load() has the "
+            "effect filesystem: Reads a file.",
+        ]
+        sentences = ["nami.collector.ingestion: 114 methods, 66 pure (57.9 %)",
+                     "FAIL: 11 forbidden effects in 114 selected methods; forbidden: environment, non-determinism.",
+                     "no error effects: none", "an error effects-based view: done"]
+
+        code, shown = quiet_lines(*sentences, *("02:24:17 [DBG] " + line for line in findings), *sentences,
+                                  *("   " + line for line in findings))
+        self.assertEqual(1, code, shown)
+        self.assertEqual(["2 warning or error lines in the output of gate-lines (a repeated line counts once):",
+                          *("  " + line for line in findings)], shown[-4:-1])
+        self.assertRegex(shown[-1], r"^FAIL gate-lines in \d+s \(exit 1: 2 warning or error lines, listed above\); "
+                                    r"status: mise diagnostics$")
+        code, shown = quiet_lines(*sentences)
+        self.assertEqual(0, code, shown)
+        self.assertRegex(shown[-1], r"^PASS gate-lines in \d+s$")
+        self.assertEqual([], [line for line in shown if "warning or error line" in line])
+
     def test_registry_check_uses_cached_pin_without_network(self):
         sys.dont_write_bytecode = True
         sys.path.insert(0, str(ROOT / "registry"))
