@@ -59,6 +59,7 @@ internal static class CollectorCoreExtensions
         services.AddSingleton<IValidateOptions<IngestLimits>, IngestLimitsValidator>();
         services.AddSingleton<OtlpIngestGate>();
         services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<OtlpIntake>();
 
         services.AddGrpc(static options =>
         {

@@ -3,9 +3,6 @@ using Microsoft.Extensions.Options;
 using Nami.ApiKeys;
 using Nami.Collector.Storage;
 using Nami.Grpc;
-using ExportLogsServiceResponse = OpenTelemetry.Proto.Collector.Logs.V1.ExportLogsServiceResponse;
-using ExportMetricsServiceResponse = OpenTelemetry.Proto.Collector.Metrics.V1.ExportMetricsServiceResponse;
-using ExportTraceServiceResponse = OpenTelemetry.Proto.Collector.Trace.V1.ExportTraceServiceResponse;
 
 namespace Nami.Hosting;
 
@@ -23,84 +20,17 @@ internal static class CollectorEndpointExtensions
         otlp.MapPost("/metrics", IngestOtlpMetricsAsync);
     }
 
-    private static Task<IResult> IngestOtlpTracesAsync(
-        HttpContext context,
-        INamiStore store,
-        TimeProvider timeProvider,
-        IOptions<IngestLimits> limits,
-        CancellationToken ct)
-    {
-        return IngestOtlpAsync(
-            context,
-            "traces",
-            OtlpPayloadParser.ParseTraceRequestAsync,
-            static request => request.ResourceSpans.Count is 0,
-            new ExportTraceServiceResponse(),
-            timeProvider,
-            (request, receivedTimeUnixNano) => OtlpConverter.ConvertTraceRequest(request, receivedTimeUnixNano, limits.Value),
-            async (batch, token) =>
-            {
-                var spans = IngestionStorageMapper.ToSpanStorageRows(batch,
-                    AuthenticatedProject.ForHttpIngest(context), limits.Value.MaxRequestStoredBytes);
-                if (spans.Count > 0) await store.EnqueueAsync(new SpanBatch(spans), token);
-            },
-            OtlpExportAck.Create,
-            OtlpTracesLog.FailedToProcessPayload,
-            ct);
-    }
+    private static Task<IResult> IngestOtlpTracesAsync(HttpContext context, OtlpIntake intake, CancellationToken ct) =>
+        IngestOtlpAsync(context, "traces", OtlpPayloadParser.ParseTraceRequestAsync, intake.AcceptAsync,
+            OtlpTracesLog.FailedToProcessPayload, ct);
 
-    internal static Task<IResult> IngestOtlpLogsAsync(
-        HttpContext context,
-        INamiStore store,
-        TimeProvider timeProvider,
-        IOptions<IngestLimits> limits,
-        CancellationToken ct)
-    {
-        return IngestOtlpAsync(
-            context,
-            "logs",
-            OtlpPayloadParser.ParseLogsRequestAsync,
-            static request => request.ResourceLogs.Count is 0,
-            new ExportLogsServiceResponse(),
-            timeProvider,
-            (request, receivedTimeUnixNano) => OtlpConverter.ConvertLogs(request, receivedTimeUnixNano, limits.Value),
-            async (batch, token) =>
-            {
-                var logs = IngestionStorageMapper.ToLogStorageRows(batch, AuthenticatedProject.ForHttpIngest(context),
-                    limits.Value.MaxRequestStoredBytes);
-                if (logs.Count > 0) await store.InsertLogsAsync(logs, token);
-            },
-            OtlpExportAck.Create,
-            OtlpLogsLog.FailedToProcessPayload,
-            ct);
-    }
+    internal static Task<IResult> IngestOtlpLogsAsync(HttpContext context, OtlpIntake intake, CancellationToken ct) =>
+        IngestOtlpAsync(context, "logs", OtlpPayloadParser.ParseLogsRequestAsync, intake.AcceptAsync,
+            OtlpLogsLog.FailedToProcessPayload, ct);
 
-    private static Task<IResult> IngestOtlpMetricsAsync(
-        HttpContext context,
-        INamiStore store,
-        TimeProvider timeProvider,
-        IOptions<IngestLimits> limits,
-        CancellationToken ct)
-    {
-        return IngestOtlpAsync(
-            context,
-            "metrics",
-            OtlpPayloadParser.ParseMetricsRequestAsync,
-            static request => request.ResourceMetrics.Count is 0,
-            new ExportMetricsServiceResponse(),
-            timeProvider,
-            (request, receivedTimeUnixNano) => OtlpConverter.ConvertMetrics(request, receivedTimeUnixNano, limits.Value),
-            async (batch, token) =>
-            {
-                var write = MetricStorageMapper.ToStorageRows(batch, AuthenticatedProject.ForHttpIngest(context),
-                    limits.Value.MaxRequestStoredBytes);
-                if (write.Observations.Count > 0)
-                    await store.InsertMetricsAsync(write.Series, write.Observations, token);
-            },
-            OtlpExportAck.Create,
-            OtlpMetricsLog.FailedToProcessPayload,
-            ct);
-    }
+    private static Task<IResult> IngestOtlpMetricsAsync(HttpContext context, OtlpIntake intake, CancellationToken ct) =>
+        IngestOtlpAsync(context, "metrics", OtlpPayloadParser.ParseMetricsRequestAsync, intake.AcceptAsync,
+            OtlpMetricsLog.FailedToProcessPayload, ct);
 
     /// <summary>
     ///     One OTLP/HTTP export of any signal: an undecodable body is 413 over a size or message bound, 415 for a media type or
@@ -108,18 +38,14 @@ internal static class CollectorEndpointExtensions
     ///     request body, and 400 otherwise; a decoded export the converter or the storage mapper rejects is 400, and one the
     ///     store cannot persist is a retryable 503.
     /// </summary>
-    private static async Task<IResult> IngestOtlpAsync<TRequest, TBatch>(
+    private static async Task<IResult> IngestOtlpAsync<TRequest, TResponse>(
         HttpContext context,
         string signal,
         Func<HttpRequest, OtlpPayloadEncoding, IngestLimits, CancellationToken, Task<TRequest>> parse,
-        Func<TRequest, bool> isEmpty,
-        IMessage emptyResponse,
-        TimeProvider timeProvider,
-        Func<TRequest, ulong, TBatch> convert,
-        Func<TBatch, CancellationToken, Task> persist,
-        Func<TBatch, IMessage> acknowledge,
+        Func<TRequest, string?, CancellationToken, Task<TResponse>> accept,
         Action<ILogger, string> logFailure,
         CancellationToken ct)
+        where TResponse : IMessage
     {
         var encoding = OtlpPayloadEncoding.Json;
         TRequest request;
@@ -159,13 +85,7 @@ internal static class CollectorEndpointExtensions
 
         try
         {
-            if (isEmpty(request))
-                return OtlpHttpResult.Success(encoding, emptyResponse);
-
-            // The request's one time of receipt; the converter reads no clock.
-            var batch = convert(request, NamiTimeConversions.ToUnixNanoUnsigned(timeProvider.GetUtcNow()));
-            await persist(batch, ct);
-            return OtlpHttpResult.Success(encoding, acknowledge(batch));
+            return OtlpHttpResult.Success(encoding, await accept(request, AuthenticatedProject.ForHttpIngest(context), ct));
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {

@@ -77,11 +77,7 @@ public sealed class OtlpBadHttpRequestTests(TestContext context)
             services);
 
         var result = await CollectorEndpointExtensions.IngestOtlpLogsAsync(
-            httpContext,
-            store: null!,
-            TimeProvider.System,
-            Options.Create(new IngestLimits()),
-            context.CancellationToken);
+            httpContext, UnreachedIntake(), context.CancellationToken);
 
         await result.ExecuteAsync(httpContext);
         httpContext.Response.Body.Position = 0;
@@ -114,11 +110,7 @@ public sealed class OtlpBadHttpRequestTests(TestContext context)
 
         _ = await Assert.ThrowsExactlyAsync<BadHttpRequestException>(() =>
             CollectorEndpointExtensions.IngestOtlpLogsAsync(
-                httpContext,
-                store: null!,
-                TimeProvider.System,
-                Options.Create(new IngestLimits()),
-                aborted.Token));
+                httpContext, UnreachedIntake(), aborted.Token));
 
         AssertNoLogsEndpointWarning(logs);
     }
@@ -126,6 +118,8 @@ public sealed class OtlpBadHttpRequestTests(TestContext context)
     private static void AssertNoLogsEndpointWarning(CapturedLogs logs) =>
         Assert.DoesNotContain(static entry => entry.Level >= LogLevel.Warning && entry.Category == "OtlpLogsEndpoint", logs.Entries,
             $"Expected no OtlpLogsEndpoint warning, got:\n{string.Join('\n', logs.Entries)}");
+
+    private static OtlpIntake UnreachedIntake() => new(store: null!, TimeProvider.System, Options.Create(new IngestLimits()));
 
     private static ServiceProvider CreateServices(CapturedLogs logs)
     {
