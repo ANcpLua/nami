@@ -666,7 +666,8 @@ The last line of `./eng/build.sh` is its verdict: `PASS build-Check in 7m02s`, o
 exit code. Warning and error lines that the run's own tools printed are listed once directly above
 it, and the verdict names their number. A line is one of these when it has `warning` or `error` with
 a code (`warning CS0168:`), the word alone (`ld: warning:`), the word with the id of a Rider
-inspection as `ref warnings --gate` prints it (`File.cs:12: warning UnusedMember.Local:`), or the word
+inspection as `ref warnings --gate` prints it (`File.cs:12: warning UnusedMember.Local:`), the word
+with a code of `ref effects` (`File.cs(12,9): error effects-non-determinism:`), or the word
 with a code of the TypeSpec compiler (`main.tsp:40:10 - error invalid-ref:`, and
 `error emitter-not-found:` for a finding that has no place); a sentence such as `Error messages:` is
 none. Such a line fails the run, also when every step passed:
