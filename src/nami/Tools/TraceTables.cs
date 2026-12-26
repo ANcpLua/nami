@@ -270,7 +270,7 @@ internal sealed class TraceTables
                 var convention = Conventions.Attribute(key);
                 var verdict = convention is null ? "unknown" : convention.IsCurrent ? convention.Stability! : convention.Status;
                 if (verdict == "stable") continue;
-                var shown = CredentialRedaction.Redact(key);
+                var shown = ToolAnswerRedactor.Redact(key);
                 if (convention is not { IsCurrent: false })
                 {
                     bytes += Append(status[verdict] as JsonArray, JsonValue.Create(shown));
@@ -279,7 +279,7 @@ internal sealed class TraceTables
 
                 var outdated = new JsonObject { ["key"] = shown };
                 // The successor of a template ends as the key does, so it can hold what the key holds.
-                if (convention.ReplacedBy is { } successor) outdated["replaced_by"] = CredentialRedaction.Redact(successor);
+                if (convention.ReplacedBy is { } successor) outdated["replaced_by"] = ToolAnswerRedactor.Redact(successor);
                 bytes += Append(status[verdict] as JsonArray, outdated);
             }
 

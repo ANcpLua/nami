@@ -65,10 +65,10 @@ public sealed partial class CredentialShapeTests(TestContext context)
         var survivors = new List<string>();
         foreach (var shape in set.Plain.Concat(set.Json).Where(static shape => !s_notRecognised.Contains(shape.Name)))
         {
-            var redacted = CredentialRedaction.Redact(shape.Text);
+            var redacted = CredentialShapes.Redact(shape.Text);
             var needles = new CredentialShapes.Set([], [], [], [.. set.Needles.Where(needle => needle.Name == shape.Name)]);
             survivors.AddRange(Survivors(shape.Name, redacted, needles).Select(found => found + " => " + redacted));
-            Assert.AreEqual(redacted, CredentialRedaction.Redact(redacted), shape.Name + ": a second pass changes nothing");
+            Assert.AreEqual(redacted, CredentialShapes.Redact(redacted), shape.Name + ": a second pass changes nothing");
         }
 
         Assert.IsEmpty(survivors, "secret stored=True: " + string.Join("\n", survivors.Take(30)));
@@ -111,7 +111,7 @@ public sealed partial class CredentialShapeTests(TestContext context)
     [DataRow("{\"d\":\"2026-11-16\",\"p\":\"x\"}", "{\"d\":\"2026-11-16\",\"p\":\"x\"}", ArgumentsDisplayName = "members d and p without kty stay")]
     public void Stage_FurtherShapes_AreRedacted_AndTheRestStays(string text, string expected)
     {
-        Assert.AreEqual(expected, CredentialRedaction.Redact(text));
+        Assert.AreEqual(expected, CredentialShapes.Redact(text));
     }
 
     [TestMethod]
@@ -371,10 +371,10 @@ public sealed partial class CredentialShapeTests(TestContext context)
     public void Stage_OnOneLineOfFourMebibytes_StaysWithinALinearBudget(string unit)
     {
         var text = new StringBuilder(4 * 1024 * 1024 + unit.Length).Insert(0, unit, 4 * 1024 * 1024 / unit.Length).ToString();
-        _ = CredentialRedaction.Redact(unit + unit);
+        _ = CredentialShapes.Redact(unit + unit);
 
         var watch = Stopwatch.StartNew();
-        var redacted = CredentialRedaction.Redact(text);
+        var redacted = CredentialShapes.Redact(text);
         watch.Stop();
 
         Assert.IsLessThan(TimeSpan.FromSeconds(30), watch.Elapsed, $"{text.Length} characters took {watch.Elapsed}");

@@ -30,19 +30,19 @@ model MetricStreamMetadata {
   resourceIdentity: string;
   scopeIdentity: string;
 }
-@csharpForm("internal sealed record")
+@csharpForm("internal sealed partial positional record")
 model TraceIngestionBatch {
   spans: SpanIngestionRecord[];
   rejectedSpans: int64 = 0;
   rejectionMessage?: string;
 }
-@csharpForm("internal sealed record")
+@csharpForm("internal sealed partial positional record")
 model LogIngestionBatch {
   logs: LogIngestionRecord[];
   rejectedLogRecords: int64 = 0;
   rejectionMessage?: string;
 }
-@csharpForm("internal sealed record")
+@csharpForm("internal sealed partial positional record")
 model MetricIngestionBatch {
   points: MetricPointIngestionRecord[];
   rejectedDataPoints: int64;

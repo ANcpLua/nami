@@ -1,4 +1,3 @@
-using System.Diagnostics.Metrics;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -195,26 +194,17 @@ public sealed class IngestStoreTests(TestContext context)
 
     [DependsOn(nameof(Catalog_EmbeddedConstants_MatchRegistrySnapshot))]
     [TestMethod]
-    [DoNotParallelize]
     public async Task Resource_MissingServiceName_CountedNotDropped()
     {
-        var missing = new long[1];
-        using var listener = new MeterListener();
-        listener.InstrumentPublished = (instrument, owner) =>
-        {
-            if (instrument.Name == Metrics.ResourceMissingServiceName.Name)
-                owner.EnableMeasurementEvents(instrument);
-        };
-        listener.SetMeasurementEventCallback<long>((_, value, _, _) => Interlocked.Add(ref missing[0], value));
-        listener.Start();
         var clock = new FakeTimeProvider(TestData.s_now);
         await using var store = new DuckDbStore(":memory:", timeProvider: clock);
-        await StorageTestData.SeedTraces(store, OtlpData.Traces(TestData.Nanos(TestData.s_now.AddSeconds(-1)), service: null),
-            context.CancellationToken);
+        var batch = OtlpConverter.ConvertTraceRequest(TestData.ParseTraces(
+            OtlpData.Traces(TestData.Nanos(TestData.s_now.AddSeconds(-1)), service: null)), TestData.AnyReceivedTime);
+        await store.EnqueueAsync(new SpanBatch(IngestionStorageMapper.ToSpanStorageRows(batch)), context.CancellationToken);
         var snapshot = await store.ReadSnapshotAsync("default", ct: context.CancellationToken);
         Assert.HasCount(1, snapshot.Spans);
         Assert.AreEqual("unknown", snapshot.Spans[0].ServiceName);
-        Assert.AreEqual(1L, Interlocked.Read(ref missing[0]));
+        Assert.AreEqual(1L, batch.Counts[new MissingServiceName()]);
     }
 
     [DependsOn(nameof(Catalog_EmbeddedConstants_MatchRegistrySnapshot))]

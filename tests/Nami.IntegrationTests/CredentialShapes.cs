@@ -15,6 +15,14 @@ namespace Nami.IntegrationTests;
 /// </summary>
 internal static class CredentialShapes
 {
+    internal static string Redact(string text)
+    {
+        var counts = new IngestCounts();
+        var redacted = CredentialRedaction.Redact(text, ref counts);
+        Assert.IsEmpty(counts.All);
+        return redacted;
+    }
+
     internal sealed record Plain(int Shape, bool Listed, string Name, string Text);
     internal sealed record Keyed(int Shape, bool Listed, string Name, KeyValue Attribute, bool TopLevelOnly = false);
     internal sealed record Set(List<Plain> Plain, List<Plain> Json, List<Keyed> Keyed, List<(string Name, string Text)> Needles);

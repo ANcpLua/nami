@@ -65,64 +65,59 @@ internal static partial class OtlpConverter
     private static bool IsUnresolvedProfilingKey(ProtoKeyValue attribute) =>
         attribute.Key.Length is 0 && attribute.KeyStrindex is not 0;
 
-    /// <summary>
-    ///     Validates one OTLP key-value entry and coalesces identical duplicate entries (e.g. flattened ILogger
-    ///     scopes). Returns false when the entry should be skipped; throws on empty keys or conflicting duplicates.
-    /// </summary>
-    private static bool TryAcceptWireKey(Dictionary<string, ProtoAnyValue?> seen, ProtoKeyValue entry)
-    {
-        if (IsUnresolvedProfilingKey(entry)) return false;
-        if (string.IsNullOrWhiteSpace(entry.Key))
-            throw new InvalidDataException("OTLP attributes require nonempty, unique keys.");
-        if (seen.TryAdd(entry.Key, entry.Value)) return true;
-
-        if (!Equals(seen[entry.Key], entry.Value))
-            throw new InvalidDataException("OTLP attributes require unique keys; duplicate values conflict.");
-        NamiCollectorMetrics.AttributeCoalesced(entry.Key);
-        return false;
-    }
-
-    private static string WellFormed(string text, OtlpRecordBudget? budget = null)
-    {
-        if (text.AsSpan().IndexOfAnyInRange('\uD800', '\uDFFF') < 0) return text;
-        var builder = new StringBuilder(text.Length);
-        var replaced = 0;
-        for (var i = 0; i < text.Length; i++)
-        {
-            if (char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
-            {
-                builder.Append(text[i]).Append(text[++i]);
-            }
-            else if (char.IsSurrogate(text[i]))
-            {
-                builder.Append('\uFFFD');
-                replaced++;
-            }
-            else
-            {
-                builder.Append(text[i]);
-            }
-        }
-
-        if (budget is null)
-            NamiCollectorMetrics.ValueReplaced(replaced, "invalid_utf16");
-        else
-            budget.RecordSurrogates(replaced);
-        return builder.ToString();
-    }
-
-    private static string? StatusMessageOf(ProtoStatus? status) =>
-        string.IsNullOrEmpty(status?.Message)
-            ? null
-            : BoundedText.Truncate(
-                CredentialRedaction.Redact(WellFormed(status.Message), OtelAttributes.StatusDescription),
-                MaxStatusMessageUtf8Bytes);
-
-    /// <summary>
-    ///     Explicitly scoped OTLP conversion session carrying <paramref name="limits" /> without ambient thread state.
-    /// </summary>
     private sealed partial class Session(IngestLimits limits)
     {
+        private IngestCounts _counts;
+
+        private bool TryAcceptWireKey(Dictionary<string, ProtoAnyValue?> seen, ProtoKeyValue entry)
+        {
+            if (IsUnresolvedProfilingKey(entry)) return false;
+            if (string.IsNullOrWhiteSpace(entry.Key))
+                throw new InvalidDataException("OTLP attributes require nonempty, unique keys.");
+            if (seen.TryAdd(entry.Key, entry.Value)) return true;
+
+            if (!Equals(seen[entry.Key], entry.Value))
+                throw new InvalidDataException("OTLP attributes require unique keys; duplicate values conflict.");
+            _counts.Add(new CoalescedAttribute(entry.Key.Split('.', 2)[0]));
+            return false;
+        }
+
+        private string WellFormed(string text, OtlpRecordBudget? budget = null)
+        {
+            if (text.AsSpan().IndexOfAnyInRange('\uD800', '\uDFFF') < 0) return text;
+            var builder = new StringBuilder(text.Length);
+            var replaced = 0;
+            for (var i = 0; i < text.Length; i++)
+            {
+                if (char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
+                {
+                    builder.Append(text[i]).Append(text[++i]);
+                }
+                else if (char.IsSurrogate(text[i]))
+                {
+                    builder.Append('\uFFFD');
+                    replaced++;
+                }
+                else
+                {
+                    builder.Append(text[i]);
+                }
+            }
+
+            if (budget is null)
+                _counts.Add(new ReplacedValue("invalid_utf16"), replaced);
+            else
+                budget.RecordSurrogates(replaced);
+            return builder.ToString();
+        }
+
+        private string? StatusMessageOf(ProtoStatus? status) =>
+            string.IsNullOrEmpty(status?.Message)
+                ? null
+                : BoundedText.Truncate(
+                    CredentialRedaction.Redact(WellFormed(status.Message), ref _counts, OtelAttributes.StatusDescription),
+                    MaxStatusMessageUtf8Bytes);
+
         private OtlpRecordBudget NewBudget() => new(limits);
 
         private bool IsOversizedStructure(ProtoAnyValue value) => OtlpValueBounds.IsOversizedStructure(value, limits);
@@ -131,7 +126,7 @@ internal static partial class OtlpConverter
             text.Length <= limits.MaxValueUtf8Bytes / 3 ? text : BoundedText.Truncate(text, limits.MaxValueUtf8Bytes);
 
         private string Kept(string value, OtlpRecordBudget? budget = null) =>
-            Bounded(CredentialRedaction.Redact(WellFormed(value, budget)));
+            Bounded(CredentialRedaction.Redact(WellFormed(value, budget), ref _counts));
 
         private string? KeptOrNull(string? value) => string.IsNullOrEmpty(value) ? null : Kept(value);
 
@@ -157,7 +152,7 @@ internal static partial class OtlpConverter
                     reduce: true);
             }
 
-            budget.CommitTelemetry();
+            budget.CommitTo(ref _counts);
             if (stored is not null && keys is not null)
                 foreach (var (sent, key) in stored) keys.TryAdd(sent, key);
             if (into is null) return attributes;
@@ -182,7 +177,7 @@ internal static partial class OtlpConverter
                 if (budget.FitsAttribute(counted, kept))
                 {
                     var rawKey = WellFormed(attribute.Key, budget);
-                    var key = Bounded(CredentialRedaction.Redact(rawKey));
+                    var key = Bounded(CredentialRedaction.Redact(rawKey, ref _counts));
                     if (attributes.ContainsKey(key))
                     {
                         budget.Restore(entryCheckpoint);
@@ -229,7 +224,7 @@ internal static partial class OtlpConverter
 
                 var memberCheckpoint = budget.Save();
                 var rawKey = WellFormed(member.Key, budget);
-                var key = Bounded(CredentialRedaction.Redact(rawKey));
+                var key = Bounded(CredentialRedaction.Redact(rawKey, ref _counts));
                 if (members.ContainsKey(key))
                 {
                     budget.Restore(memberCheckpoint);
@@ -258,7 +253,7 @@ internal static partial class OtlpConverter
                     }
 
                     var text = Bounded(
-                        CredentialRedaction.RedactValue(attributeKey, WellFormed(value.StringValue, budget)));
+                        CredentialRedaction.RedactValue(attributeKey, WellFormed(value.StringValue, budget), ref _counts));
                     budget.ChargeDecoded(Utf8Bytes(text));
                     budget.ChargeStored(StoredString(text));
                     return OtlpAttributeValue.FromString(text);
@@ -283,7 +278,7 @@ internal static partial class OtlpConverter
                     if (value.BytesValue.Length > limits.MaxValueUtf8Bytes ||
                         (attributeKey is not null && value.BytesValue.Length > 0 &&
                          CredentialRedaction.NamesACredential(attributeKey)) ||
-                        CredentialRedaction.HoldsACredential(value.BytesValue.Span))
+                        CredentialRedaction.HoldsACredential(value.BytesValue.Span, ref _counts))
                     {
                         budget.RejectValue();
                         return OtlpAttributeValue.Empty;

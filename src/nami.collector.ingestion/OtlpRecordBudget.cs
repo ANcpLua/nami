@@ -64,11 +64,11 @@ internal sealed class OtlpRecordBudget
         _valueRemaining = _limits.MaxValueUtf8Bytes;
     }
 
-    internal void CommitTelemetry()
+    internal void CommitTo(ref IngestCounts counts)
     {
-        if (_surrogates > 0) NamiCollectorMetrics.ValueReplaced(_surrogates, "invalid_utf16");
-        if (_tooDeep > 0) NamiCollectorMetrics.ValueReplaced(_tooDeep, "depth");
-        if (_dropped > 0) NamiCollectorMetrics.AttributesDropped(_dropped);
+        if (_surrogates > 0) counts.Add(new ReplacedValue("invalid_utf16"), _surrogates);
+        if (_tooDeep > 0) counts.Add(new ReplacedValue("depth"), _tooDeep);
+        if (_dropped > 0) counts.Add(new DroppedAttribute(), _dropped);
         _surrogates = 0;
         _tooDeep = 0;
         _dropped = 0;

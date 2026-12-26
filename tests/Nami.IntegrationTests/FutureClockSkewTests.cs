@@ -33,23 +33,6 @@ public sealed class FutureClockSkewTests(TestContext context)
         var nearFutureNs = TestData.Nanos(s_now.AddMinutes(4));
         var farFutureNs = TestData.Nanos(s_now.AddMinutes(10));
 
-        long futureRejections = 0;
-        using var listener = new MeterListener();
-        listener.InstrumentPublished = (instrument, meterListener) =>
-        {
-            if (instrument.Name == Metrics.NamiCollectorRecordsRejected.Name)
-                meterListener.EnableMeasurementEvents(instrument);
-        };
-        listener.SetMeasurementEventCallback<long>((_, measurement, tags, _) =>
-        {
-            foreach (var tag in tags)
-            {
-                if (tag.Key == NamiAttributes.RecordRejectionReason && Equals(tag.Value, "future_timestamp"))
-                    Interlocked.Add(ref futureRejections, measurement);
-            }
-        });
-        listener.Start();
-
         var traceRequest = new ExportTraceServiceRequest
         {
             ResourceSpans =
@@ -151,36 +134,44 @@ public sealed class FutureClockSkewTests(TestContext context)
         Assert.AreEqual(3L, metricBatch.RejectedDataPoints);
         Assert.Contains("future clock skew", metricBatch.RejectionMessage ?? "");
         Assert.Contains("start_time_unix_nano", metricBatch.RejectionMessage ?? "");
-        Assert.AreEqual(5L, Volatile.Read(ref futureRejections));
+        var refused = new RejectedRecord("future_timestamp");
+        Assert.AreEqual((2L, 1L, 2L), (traceBatch.Counts[refused], logBatch.Counts[refused], metricBatch.Counts[refused]));
     }
 
-    /// <summary>
-    ///     The converter is given the time of receipt, so each endpoint has to read it from the collector's clock. Here that
-    ///     clock stands in the past: an endpoint that read the system's would find neither record ahead of it.
-    /// </summary>
     [TestMethod]
+    [DoNotParallelize]
     [Timeout(60000, CooperativeCancellation = true)]
     [DataRow(Signals.Traces)]
     [DataRow(Signals.Logs)]
     [DataRow(Signals.Metrics)]
-    public async Task Export_RecordAheadOfTheCollectorsClock_IsRefusedOverHttpAndGrpc(string signal)
+    public async Task Export_RecordAheadOfTheCollectorsClock_IsRefusedAndCountedOverHttpAndGrpc(string signal)
     {
+        long counted = 0;
+        using var listener = new MeterListener();
+        listener.InstrumentPublished = static (instrument, own) =>
+        {
+            if (instrument.Name == Metrics.NamiCollectorRecordsRejected.Name) own.EnableMeasurementEvents(instrument);
+        };
+        listener.SetMeasurementEventCallback<long>((_, measurement, _, _) => Interlocked.Add(ref counted, measurement));
+        listener.Start();
         var directory = context.TestTempDirectory ?? throw new InvalidOperationException("Missing test temp directory");
         await using var host = await CollectorHost.StartAsync(Path.Combine(directory, signal + ".duckdb"),
             context.CancellationToken, clock: new FakeTimeProvider(s_now));
-        // Five minutes ahead are allowed. Protobuf joins the repeated fields of two messages in a row, so this is one export.
-        byte[] export = [.. Record(signal, s_now.AddMinutes(4)), .. Record(signal, s_now.AddMinutes(6))];
+        var (allowed, ahead) = (s_now.AddMinutes(4), s_now.AddMinutes(6));
+        Assert.IsLessThan(TimeProvider.System.GetUtcNow(), ahead, "The system's clock would find no record ahead of it.");
+        byte[] twoRecords = [.. Record(signal, allowed), .. Record(signal, ahead)];
 
-        using var answer = await host.PostProtobufAsync(signal, export, context.CancellationToken);
+        using var answer = await host.PostProtobufAsync(signal, twoRecords, context.CancellationToken);
         Assert.AreEqual(HttpStatusCode.OK, answer.StatusCode);
         AssertOneRefused("HTTP", await answer.Content.ReadAsByteArrayAsync(context.CancellationToken));
-        AssertOneRefused("gRPC", await host.ExportGrpcAsync(signal, export, context.CancellationToken));
+        AssertOneRefused("gRPC", await host.ExportGrpcAsync(signal, twoRecords, context.CancellationToken));
 
         void AssertOneRefused(string transport, byte[] response)
         {
             var refused = Signals.PartialSuccess(signal, response);
             Assert.AreEqual(1L, refused?.Rejected, transport);
             Assert.Contains("future clock skew", refused?.Message ?? "", transport);
+            Assert.AreEqual(1L, Interlocked.Exchange(ref counted, 0), transport + " adds it to the meter");
         }
     }
 

@@ -108,10 +108,10 @@ public sealed class CredentialRedactionTests
         ArgumentsDisplayName = "URL userinfo with single quote inside password")]
     public void Redact_ACredential_IsReplaced_AndTheRestStays(string text, string expected)
     {
-        var redacted = CredentialRedaction.Redact(text);
+        var redacted = CredentialShapes.Redact(text);
 
         Assert.AreEqual(expected, redacted);
-        Assert.AreEqual(expected, CredentialRedaction.Redact(redacted), "a second pass changes nothing");
+        Assert.AreEqual(expected, CredentialShapes.Redact(redacted), "a second pass changes nothing");
     }
 
     [TestMethod]
@@ -156,7 +156,7 @@ public sealed class CredentialRedactionTests
     [DataRow("", ArgumentsDisplayName = "empty text")]
     public void Redact_OrdinaryTelemetry_ComesThroughAsSent(string text)
     {
-        Assert.AreSame(text, CredentialRedaction.Redact(text));
+        Assert.AreSame(text, CredentialShapes.Redact(text));
     }
 
     /// <summary>
@@ -175,11 +175,11 @@ public sealed class CredentialRedactionTests
         "[{\"role\":\"user\",\"content\":\"my key is " + R + ", use it\"}]", ArgumentsDisplayName = "a token inside a message")]
     public void Redact_JsonText_IsRedactedLeafByLeaf_AndStaysJson(string text, string expected)
     {
-        var redacted = CredentialRedaction.Redact(text);
+        var redacted = CredentialShapes.Redact(text);
 
         Assert.AreEqual(expected, redacted);
         using var parsed = System.Text.Json.JsonDocument.Parse(redacted);
-        Assert.AreEqual(expected, CredentialRedaction.Redact(redacted), "a second pass changes nothing");
+        Assert.AreEqual(expected, CredentialShapes.Redact(redacted), "a second pass changes nothing");
     }
 
     [TestMethod]
@@ -217,12 +217,12 @@ public sealed class CredentialRedactionTests
     public void Redact_PreservesDiagnosticMethodSignatureText_WhileRedactingProofSignatures()
     {
         const string diagnostic = "method signature: void Foo(int)";
-        Assert.AreEqual(diagnostic, CredentialRedaction.Redact(diagnostic));
+        Assert.AreEqual(diagnostic, CredentialShapes.Redact(diagnostic));
         const string commaDiagnostic = "two overloads, signature: void Foo(int)";
-        Assert.AreEqual(commaDiagnostic, CredentialRedaction.Redact(commaDiagnostic));
-        Assert.AreEqual("code.signature=int Bar()", CredentialRedaction.Redact("code.signature=int Bar()"));
-        Assert.AreEqual("X-Hub-Signature-256: " + R, CredentialRedaction.Redact("X-Hub-Signature-256: sha256=" + Opaque));
-        Assert.AreEqual("webhook.signature=" + R, CredentialRedaction.Redact("webhook.signature=" + Opaque));
+        Assert.AreEqual(commaDiagnostic, CredentialShapes.Redact(commaDiagnostic));
+        Assert.AreEqual("code.signature=int Bar()", CredentialShapes.Redact("code.signature=int Bar()"));
+        Assert.AreEqual("X-Hub-Signature-256: " + R, CredentialShapes.Redact("X-Hub-Signature-256: sha256=" + Opaque));
+        Assert.AreEqual("webhook.signature=" + R, CredentialShapes.Redact("webhook.signature=" + Opaque));
     }
 
     /// <summary>
@@ -253,10 +253,10 @@ public sealed class CredentialRedactionTests
     [DataRow("sshpass -p " + Opaque + " ssh builder@host.example.test", "sshpass -p " + R + " ssh builder@host.example.test", ArgumentsDisplayName = "sshpass -p")]
     public void Redact_ACredentialOnACommandLine_IsReplaced_AndTheRestStays(string text, string expected)
     {
-        var redacted = CredentialRedaction.Redact(text);
+        var redacted = CredentialShapes.Redact(text);
 
         Assert.AreEqual(expected, redacted);
-        Assert.AreEqual(expected, CredentialRedaction.Redact(redacted), "a second pass changes nothing");
+        Assert.AreEqual(expected, CredentialShapes.Redact(redacted), "a second pass changes nothing");
     }
 
     /// <summary>
@@ -433,7 +433,7 @@ public sealed class CredentialRedactionTests
     [DataRow("PWD=/home/builder", "PWD=" + R, ArgumentsDisplayName = "the shell's working directory")]
     public void Redact_AcceptedFalsePositives_AreTheseOnes(string text, string expected)
     {
-        Assert.AreEqual(expected, CredentialRedaction.Redact(text));
+        Assert.AreEqual(expected, CredentialShapes.Redact(text));
     }
 
     /// <summary>

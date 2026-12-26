@@ -578,15 +578,14 @@ public sealed class AttributeBoundsTests
         var deep = new AnyValue { StringValue = "leaf" };
         for (var level = 0; level < OtlpConverter.MaxValueNesting + 1; level++)
             deep = new AnyValue { ArrayValue = new ArrayValue { Values = { deep } } };
-        var counted = new Dictionary<string, long>(StringComparer.Ordinal);
-        using var listener = ListenForReplacedValues(counted);
 
-        var span = Convert(Text("acme.two", "a\uD800b\uDC00"), Text("acme.one", "\uDBFF"), Text("acme.clean", "ok 😀"),
+        var batch = Batch(Text("acme.two", "a\uD800b\uDC00"), Text("acme.one", "\uDBFF"), Text("acme.clean", "ok 😀"),
             new KeyValue { Key = "acme.deep", Value = deep }, new KeyValue { Key = "acme.deep_too", Value = deep });
 
-        Assert.AreEqual(3L, counted.GetValueOrDefault("invalid_utf16"), "three lone surrogates in two values");
-        Assert.AreEqual(2L, counted.GetValueOrDefault("depth"), "two structures at the nesting bound");
-        Assert.HasCount(2, counted);
+        var span = Assert.ContainsSingle(batch.Spans);
+        Assert.AreEqual(3L, batch.Counts[new ReplacedValue("invalid_utf16")], "three lone surrogates in two values");
+        Assert.AreEqual(2L, batch.Counts[new ReplacedValue("depth")], "two structures at the nesting bound");
+        Assert.HasCount(2, batch.Counts.All.Where(static entry => entry.Key is ReplacedValue));
         Assert.AreEqual(0U, span.DroppedAttributesCount, "a replaced value is no dropped attribute");
         Assert.HasCount(5 + 1, span.Attributes);
     }
@@ -609,17 +608,16 @@ public sealed class AttributeBoundsTests
             Text("acme.lone", "\uD800"), Text("acme.\uDC00", "key"), new KeyValue { Key = "acme.deep", Value = deep },
             .. Enumerable.Range(0, OtlpConverter.MaxAttributesPerRecord + 1).Select(static i => Text($"acme.pad.{i:D3}", new string('p', 200)))
         ];
-        var counted = new Dictionary<string, long>(StringComparer.Ordinal);
-        using var listener = ListenForReplacedValues(counted);
 
-        var span = Convert(attributes);
+        var batch = Batch(attributes);
 
+        var span = Assert.ContainsSingle(batch.Spans);
         Assert.AreEqual(4U, span.DroppedAttributesCount, "The record was reduced.");
         Assert.AreEqual("\uFFFD", span.Attributes["acme.lone"].AsString());
         Assert.AreEqual("key", span.Attributes["acme.\uFFFD"].AsString());
         Assert.IsTrue(span.Attributes.ContainsKey("acme.deep"));
-        Assert.AreEqual(2L, counted.GetValueOrDefault("invalid_utf16"), "one lone surrogate in a value and one in a key, each counted once");
-        Assert.AreEqual(1L, counted.GetValueOrDefault("depth"), "one structure at the nesting bound, counted once");
+        Assert.AreEqual(2L, batch.Counts[new ReplacedValue("invalid_utf16")], "one lone surrogate in a value and one in a key, each counted once");
+        Assert.AreEqual(1L, batch.Counts[new ReplacedValue("depth")], "one structure at the nesting bound, counted once");
     }
 
     /// <summary>
@@ -635,35 +633,13 @@ public sealed class AttributeBoundsTests
             Text("acme.lone", "\uD800" + new string('x', 400)),
             .. Enumerable.Range(0, OtlpConverter.MaxAttributesPerRecord).Select(static i => Text($"acme.pad.{i:D3}", new string('p', 200)))
         ];
-        var counted = new Dictionary<string, long>(StringComparer.Ordinal);
-        using var listener = ListenForReplacedValues(counted);
 
-        var span = Convert(attributes);
+        var batch = Batch(attributes);
 
+        var span = Assert.ContainsSingle(batch.Spans);
         Assert.AreEqual(1U, span.DroppedAttributesCount);
         Assert.IsFalse(span.Attributes.ContainsKey("acme.lone"));
-        Assert.IsEmpty(counted);
-    }
-
-    // Collects nami.collector.values.replaced by reason. The meter is the process's; conversion is synchronous, so
-    // this thread's measurements are this test's.
-    private static System.Diagnostics.Metrics.MeterListener ListenForReplacedValues(Dictionary<string, long> counted)
-    {
-        var thread = Environment.CurrentManagedThreadId;
-        var listener = new System.Diagnostics.Metrics.MeterListener();
-        listener.InstrumentPublished = (instrument, own) =>
-        {
-            if (instrument.Meter.Name == "nami.collector" && instrument.Name == "nami.collector.values.replaced")
-                own.EnableMeasurementEvents(instrument);
-        };
-        listener.SetMeasurementEventCallback<long>((_, measurement, tags, _) =>
-        {
-            if (Environment.CurrentManagedThreadId != thread) return;
-            var reason = (string)tags.ToArray().Single(static tag => tag.Key == "nami.value.replacement.reason").Value!;
-            counted[reason] = counted.GetValueOrDefault(reason) + measurement;
-        });
-        listener.Start();
-        return listener;
+        Assert.DoesNotContain(static entry => entry.Key is ReplacedValue, batch.Counts.All);
     }
 
     /// <summary>
@@ -710,47 +686,36 @@ public sealed class AttributeBoundsTests
             Text("https://svc:ZQB002X000ZZZZZZ@host.example.test/", "second"),
             .. Enumerable.Range(0, OtlpConverter.MaxAttributesPerRecord + 1).Select(static i => Text($"acme.pad.{i:D3}", new string('p', 200)))
         ];
-        var counted = new long[1];
-        using var listener = ListenForDroppedAttributes(counted);
 
-        var span = Convert(attributes);
+        var batch = Batch(attributes);
 
+        var span = Assert.ContainsSingle(batch.Spans);
         Assert.IsTrue(span.Attributes.ContainsKey("https://[REDACTED]@host.example.test/"));
         Assert.AreEqual(3U, span.DroppedAttributesCount, "The key that is gone and the two attributes over the count.");
-        Assert.AreEqual(3L, counted[0], "The counter says what the record says.");
+        Assert.AreEqual(3L, batch.Counts[new DroppedAttribute()], "The counter says what the record says.");
     }
 
     /// <summary>The same without a second reading: the counter and the record agree there too.</summary>
     [TestMethod]
     public void Keys_ThatBecomeOneKey_AreCountedOnce_WhenTheRecordIsReadOnce()
     {
-        var counted = new long[1];
-        using var listener = ListenForDroppedAttributes(counted);
-
-        var span = Convert(Text("https://svc:ZQB001X000ZZZZZZ@host.example.test/", "first"),
+        var batch = Batch(Text("https://svc:ZQB001X000ZZZZZZ@host.example.test/", "first"),
             Text("https://svc:ZQB002X000ZZZZZZ@host.example.test/", "second"), Text("acme.kept", "fits"));
 
-        Assert.AreEqual(1U, span.DroppedAttributesCount);
-        Assert.AreEqual(1L, counted[0]);
+        Assert.AreEqual(1U, Assert.ContainsSingle(batch.Spans).DroppedAttributesCount);
+        Assert.AreEqual(1L, batch.Counts[new DroppedAttribute()]);
     }
 
-    // Sums nami.collector.attributes.dropped. The meter is the process's; conversion is synchronous, so this
-    // thread's measurements are this test's.
-    private static System.Diagnostics.Metrics.MeterListener ListenForDroppedAttributes(long[] counted)
+    [TestMethod]
+    public void Attribute_SentTwice_IsKeptOnceAndCounted_AndOneWithAnotherValueRefusesTheRecord()
     {
-        var thread = Environment.CurrentManagedThreadId;
-        var listener = new System.Diagnostics.Metrics.MeterListener();
-        listener.InstrumentPublished = (instrument, own) =>
-        {
-            if (instrument.Meter.Name == "nami.collector" && instrument.Name == "nami.collector.attributes.dropped")
-                own.EnableMeasurementEvents(instrument);
-        };
-        listener.SetMeasurementEventCallback<long>((_, measurement, _, _) =>
-        {
-            if (Environment.CurrentManagedThreadId == thread) counted[0] += measurement;
-        });
-        listener.Start();
-        return listener;
+        var twice = Batch(Text("acme.scope", "same"), Text("acme.scope", "same"));
+        Assert.AreEqual("same", Assert.ContainsSingle(twice.Spans).Attributes["acme.scope"].AsString());
+        Assert.AreEqual(1L, twice.Counts[new CoalescedAttribute("acme")]);
+
+        var conflicting = Converted(Text("acme.scope", "one"), Text("acme.scope", "another"));
+        Assert.IsEmpty(conflicting.Spans);
+        Assert.AreEqual(1L, conflicting.RejectedSpans);
     }
 
     /// <summary>
@@ -941,16 +906,21 @@ public sealed class AttributeBoundsTests
 
     private static TraceIngestionBatch Batch(params KeyValue[] attributes)
     {
+        var batch = Converted(attributes);
+        Assert.AreEqual(0L, batch.RejectedSpans, batch.RejectionMessage);
+        return batch;
+    }
+
+    private static TraceIngestionBatch Converted(params KeyValue[] attributes)
+    {
         var span = new Span
         {
             TraceId = Id(16, 1), SpanId = Id(8, 1), Name = "span", StartTimeUnixNano = Time, EndTimeUnixNano = Time + 1,
             Attributes = { attributes }
         };
-        var batch = OtlpConverter.ConvertTraceRequest(new ExportTraceServiceRequest
+        return OtlpConverter.ConvertTraceRequest(new ExportTraceServiceRequest
         {
             ResourceSpans = { new ResourceSpans { ScopeSpans = { new ScopeSpans { Spans = { span } } } } }
         }, TestData.AnyReceivedTime);
-        Assert.AreEqual(0L, batch.RejectedSpans, batch.RejectionMessage);
-        return batch;
     }
 }

@@ -126,7 +126,7 @@ internal static partial class OtlpConverter
                 }
             }
 
-            return new MetricIngestionBatch(points, partial.Rejected, partial.Message);
+            return new MetricIngestionBatch(points, partial.Rejected, partial.Message) { Counts = _counts };
         }
 
         private bool TryConvertMetricResource(OpenTelemetry.Proto.Resource.V1.Resource? proto, string? schemaUrl,
@@ -233,7 +233,7 @@ internal static partial class OtlpConverter
                             (record.StartTimeUnixNano is { } s && s > maxTimestamp) ||
                             record.Exemplars.Any(ex => ex.TimeUnixNano > maxTimestamp))
                         {
-                            NamiCollectorMetrics.RecordRejected("future_timestamp");
+                            _counts.Add(new RejectedRecord("future_timestamp"));
                             throw new InvalidDataException(
                                 "OTLP metric timestamp exceeds allowed future clock skew.");
                         }
