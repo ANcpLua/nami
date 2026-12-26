@@ -25,6 +25,14 @@ internal static partial class ToolAnswerRedactor
         return projected;
     }
 
+    internal static string Redact(string text)
+    {
+        var counts = new IngestCounts();
+        var redacted = CredentialRedaction.Redact(text, ref counts);
+        NamiCollectorMetrics.Add(counts);
+        return redacted;
+    }
+
     // Mirrors ingest's CredentialRedaction stage over every value of an answer item so rows stored before a rule
     // existed never leak credentials. Replaces changed values in place; untouched strings incur zero allocation.
     private static void RedactCredentials(JsonNode node)
@@ -85,7 +93,7 @@ internal static partial class ToolAnswerRedactor
     {
         foreach (var (name, value) in map.ToArray())
         {
-            var kept = Shortened(CredentialRedaction.Redact(name));
+            var kept = Shortened(Redact(name));
             JsonNode? redacted = null;
             if (value is not null)
             {
@@ -158,8 +166,10 @@ internal static partial class ToolAnswerRedactor
             var decoded = new byte[raw.Length];
             if (Convert.TryFromBase64String(raw, decoded, out var length))
             {
-                if (CredentialRedaction.HoldsACredential(decoded.AsSpan(0, length)))
-                    return JsonValue.Create(CredentialRedaction.Replacement);
+                var counts = new IngestCounts();
+                var holdsOne = CredentialRedaction.HoldsACredential(decoded.AsSpan(0, length), ref counts);
+                NamiCollectorMetrics.Add(counts);
+                if (holdsOne) return JsonValue.Create(CredentialRedaction.Replacement);
                 // Keep AttributeBytesValue atomic and schema-valid: never recurse into "base64" with string
                 // shortening (which produces invalid base64 and breaks Common.AttributeObjectValue).
                 if (raw.Length > MaxAnswerValueUtf8Bytes)
@@ -171,8 +181,7 @@ internal static partial class ToolAnswerRedactor
 
         if (node is not JsonValue value || value.GetValueKind() != JsonValueKind.String) return null;
         var text = value.GetValue<string>();
-        var redacted = CredentialRedaction.Redact(text);
-        var shortened = Shortened(redacted);
+        var shortened = Shortened(Redact(text));
         return ReferenceEquals(shortened, text) ? null : JsonValue.Create(shortened);
     }
 

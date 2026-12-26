@@ -168,7 +168,7 @@ internal static class ToolDispatcher
 
     private static string BoundedEcho(string value, int encodedByteLimit)
     {
-        value = CredentialRedaction.Redact(value);
+        value = ToolAnswerRedactor.Redact(value);
         var result = new StringBuilder();
         var bytes = 0;
         foreach (var rune in value.EnumerateRunes())
@@ -227,7 +227,7 @@ internal static class ToolDispatcher
     // is stored there. A filter whose key names a credential or whose value holds one is refused, by the request alone.
     private static void RefuseACredential(string field, string key, string value)
     {
-        if (CredentialRedaction.NamesACredential(key) || !ReferenceEquals(CredentialRedaction.Redact(value), value))
+        if (CredentialRedaction.NamesACredential(key) || !ReferenceEquals(ToolAnswerRedactor.Redact(value), value))
             throw new ToolInputException(field, "Answers show credentials redacted, so a filter cannot name or hold one.");
     }
 

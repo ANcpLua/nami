@@ -99,6 +99,6 @@ internal sealed partial record MetricPointIngestionRecord
 
 internal sealed record ResourceProjection(Nami.Collector.Ingestion.NormalizedAttributes Attributes, IReadOnlyList<Nami.Collector.Ingestion.ResourceEntityRefIngestionRecord> EntityRefs);
 internal readonly record struct MetricStreamMetadata(string? ProjectIdHint, string MetricName, string? Unit, string? Description, string ServiceName, string? SchemaUrl, Nami.Collector.Ingestion.NormalizedAttributes ResourceAttributes, IReadOnlyList<Nami.Collector.Ingestion.ResourceEntityRefIngestionRecord> ResourceEntityRefs, string? ResourceSchemaUrl, uint ResourceDroppedAttributesCount, string? ScopeName, string? ScopeVersion, string? ScopeSchemaUrl, Nami.Collector.Ingestion.NormalizedAttributes ScopeAttributes, uint ScopeDroppedAttributesCount, Nami.Collector.Ingestion.NormalizedContractAttributes InstrumentMetadata, string ResourceIdentity, string ScopeIdentity);
-internal sealed record TraceIngestionBatch(IReadOnlyList<Nami.Collector.Ingestion.SpanIngestionRecord> Spans, long RejectedSpans = 0, string? RejectionMessage = null);
-internal sealed record LogIngestionBatch(IReadOnlyList<Nami.Collector.Ingestion.LogIngestionRecord> Logs, long RejectedLogRecords = 0, string? RejectionMessage = null);
-internal sealed record MetricIngestionBatch(IReadOnlyList<Nami.Collector.Ingestion.MetricPointIngestionRecord> Points, long RejectedDataPoints, string? RejectionMessage);
+internal sealed partial record TraceIngestionBatch(IReadOnlyList<Nami.Collector.Ingestion.SpanIngestionRecord> Spans, long RejectedSpans = 0, string? RejectionMessage = null);
+internal sealed partial record LogIngestionBatch(IReadOnlyList<Nami.Collector.Ingestion.LogIngestionRecord> Logs, long RejectedLogRecords = 0, string? RejectionMessage = null);
+internal sealed partial record MetricIngestionBatch(IReadOnlyList<Nami.Collector.Ingestion.MetricPointIngestionRecord> Points, long RejectedDataPoints, string? RejectionMessage);

@@ -136,7 +136,8 @@ internal static partial class OtlpConverter
             return new TraceIngestionBatch(spans)
             {
                 RejectedSpans = partial.Rejected,
-                RejectionMessage = partial.Message
+                RejectionMessage = partial.Message,
+                Counts = _counts
             };
         }
 
@@ -186,7 +187,8 @@ internal static partial class OtlpConverter
             return new LogIngestionBatch(logs)
             {
                 RejectedLogRecords = partial.Rejected,
-                RejectionMessage = partial.Message
+                RejectionMessage = partial.Message,
+                Counts = _counts
             };
         }
 
@@ -241,7 +243,7 @@ internal static partial class OtlpConverter
         {
             if (resource is null)
             {
-                NamiCollectorMetrics.MissingServiceName();
+                _counts.Add(new MissingServiceName());
                 return "unknown";
             }
 
@@ -257,7 +259,7 @@ internal static partial class OtlpConverter
                 break;
             }
 
-            NamiCollectorMetrics.MissingServiceName();
+            _counts.Add(new MissingServiceName());
             return "unknown";
         }
 
@@ -386,7 +388,7 @@ internal static partial class OtlpConverter
 
             if (span.StartTimeUnixNano > maxTimestamp || span.EndTimeUnixNano > maxTimestamp)
             {
-                NamiCollectorMetrics.RecordRejected("future_timestamp");
+                _counts.Add(new RejectedRecord("future_timestamp"));
                 throw new InvalidDataException("OTLP span timestamp exceeds allowed future clock skew.");
             }
 
@@ -443,7 +445,7 @@ internal static partial class OtlpConverter
             {
                 if (e.TimeUnixNano > maxTimestamp)
                 {
-                    NamiCollectorMetrics.RecordRejected("future_timestamp");
+                    _counts.Add(new RejectedRecord("future_timestamp"));
                     throw new InvalidDataException("OTLP span event timestamp exceeds allowed future clock skew.");
                 }
 
@@ -478,7 +480,7 @@ internal static partial class OtlpConverter
         {
             if (log.TimeUnixNano > maxTimestamp || log.ObservedTimeUnixNano > maxTimestamp)
             {
-                NamiCollectorMetrics.RecordRejected("future_timestamp");
+                _counts.Add(new RejectedRecord("future_timestamp"));
                 throw new InvalidDataException("OTLP log timestamp exceeds allowed future clock skew.");
             }
 
@@ -490,7 +492,7 @@ internal static partial class OtlpConverter
             {
                 budget.Restore(beforeBody);
                 body = OtlpAttributeValue.Empty;
-                NamiCollectorMetrics.AttributeDropped();
+                _counts.Add(new DroppedAttribute());
                 bodyDropped = 1;
             }
 

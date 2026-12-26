@@ -5384,7 +5384,7 @@
     "project": "src/nami.collector.ingestion/Generated",
     "file": "IngestionRecords.g.cs",
     "namespace": "Nami.Collector.Ingestion",
-    "form": "internal sealed record",
+    "form": "internal sealed partial positional record",
     "json": false,
     "properties": [
       {
@@ -5412,7 +5412,7 @@
     "project": "src/nami.collector.ingestion/Generated",
     "file": "IngestionRecords.g.cs",
     "namespace": "Nami.Collector.Ingestion",
-    "form": "internal sealed record",
+    "form": "internal sealed partial positional record",
     "json": false,
     "properties": [
       {
@@ -5440,7 +5440,7 @@
     "project": "src/nami.collector.ingestion/Generated",
     "file": "IngestionRecords.g.cs",
     "namespace": "Nami.Collector.Ingestion",
-    "form": "internal sealed record",
+    "form": "internal sealed partial positional record",
     "json": false,
     "properties": [
       {

@@ -228,7 +228,7 @@ public sealed partial class CredentialGateTests(TestContext context)
             clock.Advance(TimeSpan.FromSeconds(1));
 
             var tools = new NamiToolService(host.Store);
-            foreach (var projectId in new[] { ProjectScope.DefaultProjectId, CredentialRedaction.Redact(project).Trim() })
+            foreach (var projectId in new[] { ProjectScope.DefaultProjectId, CredentialShapes.Redact(project).Trim() })
             {
                 foreach (var (tool, input) in new (string, JsonObject)[]
                          {

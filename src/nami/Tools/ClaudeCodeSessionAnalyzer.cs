@@ -197,7 +197,7 @@ internal static class ClaudeCodeSessionAnalyzer
     ///     breaks output schema validation.
     /// </summary>
     internal static string SanitizeSessionIdForOutput(string sessionId) =>
-        ReferenceEquals(CredentialRedaction.Redact(sessionId), sessionId)
+        ReferenceEquals(ToolAnswerRedactor.Redact(sessionId), sessionId)
             ? sessionId
             : RedactedSessionIdPlaceholder;
 
@@ -209,12 +209,12 @@ internal static class ClaudeCodeSessionAnalyzer
     internal static string SanitizeToolUseId(string? candidate, string fallbackLogId)
     {
         var raw = string.IsNullOrEmpty(candidate) ? fallbackLogId : candidate;
-        var redacted = CredentialRedaction.Redact(raw);
+        var redacted = ToolAnswerRedactor.Redact(raw);
         if (redacted.Length <= MaxToolUseIdChars)
             return redacted.Length > 0 ? redacted : "unknown";
 
         var truncated = TruncateUtf16Safe(redacted, MaxToolUseIdChars);
-        if (ReferenceEquals(CredentialRedaction.Redact(truncated), truncated))
+        if (ReferenceEquals(ToolAnswerRedactor.Redact(truncated), truncated))
             return truncated.Length > 0 ? truncated : "unknown";
 
         // Truncating at 256 sliced across a redacted placeholder (e.g. "token=[REDA"), causing redaction to
@@ -225,7 +225,7 @@ internal static class ClaudeCodeSessionAnalyzer
             var marker = CredentialRedaction.Replacement;
             var candidateSafe = TruncateUtf16Safe(truncated[..lastBracket], MaxToolUseIdChars - marker.Length) + marker;
             if (candidateSafe.Length <= MaxToolUseIdChars &&
-                ReferenceEquals(CredentialRedaction.Redact(candidateSafe), candidateSafe))
+                ReferenceEquals(ToolAnswerRedactor.Redact(candidateSafe), candidateSafe))
             {
                 return candidateSafe;
             }

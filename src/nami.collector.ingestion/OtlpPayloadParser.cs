@@ -228,7 +228,10 @@ internal static class OtlpPayloadParser
     // empties such a value itself; it cannot see the ones replaced here.
     private static void CountReplaced(OtlpValueBoundsResult bounded)
     {
-        if (bounded.TooDeep > 0) NamiCollectorMetrics.ValueReplaced(bounded.TooDeep, "depth");
+        if (bounded.TooDeep is 0) return;
+        var counts = new IngestCounts();
+        counts.Add(new ReplacedValue("depth"), bounded.TooDeep);
+        NamiCollectorMetrics.Add(counts);
     }
 
     /// <summary>

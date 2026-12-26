@@ -79,7 +79,7 @@ public sealed class CutJsonTests(TestContext context)
         Assert.Throws<JsonException>(() => JsonDocument.Parse(stored).Dispose(), "what is stored is no whole document");
 
         // The read side's stage reads the cut text as text: no error, the same text back.
-        Assert.AreEqual(stored, CredentialRedaction.Redact(stored));
+        Assert.AreEqual(stored, CredentialShapes.Redact(stored));
 
         using var input = JsonDocument.Parse(new JsonObject
         {

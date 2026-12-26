@@ -6,7 +6,7 @@ namespace Nami.Collector.Ingestion;
 /// <summary>
 ///     The one credential stage (observer's rule, 16 Nov 2026): no token or password is stored or shown by nami.
 ///     Telemetry is stored as it was sent; this stage and the size bounds are the only two things ingest does to a
-///     record. Every string nami keeps of an OTLP export passes <see cref="Redact(string, string?)" /> before any bound, whatever
+///     record. Every string nami keeps of an OTLP export passes <see cref="Redact(string, ref IngestCounts, string?)" /> before any bound, whatever
 ///     key or field carries it: attribute keys and values of every carrier, array items, map members, log bodies,
 ///     names, status messages, scope and schema text. No key and no field is exempt. Where a string holds a
 ///     credential, the credential is replaced by <c>[REDACTED]</c> and the rest of the string stays as sent.
@@ -179,11 +179,6 @@ internal static class CredentialRedaction
         ["authorization", "key", "secret", "pass", "pwd", "token", "signature", "cookie", "credential", "-auth"],
         StringComparison.OrdinalIgnoreCase);
 
-    // Keys repeat on every record; senders choose them, so the table stops growing at a fixed size.
-    private const int MaxRememberedNames = 4096;
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> s_namesACredential =
-        new(StringComparer.Ordinal);
-
     // What a text must contain before a pattern can match it. Ordinary telemetry (a method, a route, a number, a
     // name) contains none of it and leaves the stage after these scans, with no pattern run and nothing allocated.
     private static readonly SearchValues<char> s_urlParts = SearchValues.Create("@?#");
@@ -215,40 +210,36 @@ internal static class CredentialRedaction
     ///     only names the text in the failure metric. A text the stage cannot process is replaced whole
     ///     (fail closed), never kept as sent.
     /// </summary>
-    internal static string Redact(string text, string? attributeKey = null) => Redact(text, attributeKey, 0);
+    internal static string Redact(string text, ref IngestCounts counts, string? attributeKey = null) =>
+        Redact(text, attributeKey, 0, ref counts);
 
     /// <summary>
     ///     The value of an attribute: replaced whole when the attribute's own name is a credential name
-    ///     (<c>http.request.header.authorization</c>, <c>db.password</c>), and through <see cref="Redact(string, string?)" />
-    ///     otherwise.
+    ///     (<c>http.request.header.authorization</c>, <c>db.password</c>), and through
+    ///     <see cref="Redact(string, ref IngestCounts, string?)" /> otherwise.
     /// </summary>
-    internal static string RedactValue(string? attributeKey, string text) =>
+    internal static string RedactValue(string? attributeKey, string text, ref IngestCounts counts) =>
         attributeKey is not null && text.Length > 0 && NamesACredential(attributeKey)
             ? Replacement
-            : Redact(text, attributeKey, 0);
+            : Redact(text, attributeKey, 0, ref counts);
 
     /// <summary>True when the name, or its last part, is a credential name such as password, token or api_key.</summary>
-    internal static bool NamesACredential(string name)
-    {
-        if (!name.AsSpan().ContainsAny(s_credentialNameParts)) return false;
-        if (s_namesACredential.TryGetValue(name, out var known)) return known;
-        var names = s_credentialNames.IsMatch(name) || s_camelCaseCredentialNames.IsMatch(name);
-        if (s_namesACredential.Count < MaxRememberedNames) s_namesACredential.TryAdd(name, names);
-        return names;
-    }
+    internal static bool NamesACredential(string name) =>
+        name.AsSpan().ContainsAny(s_credentialNameParts) &&
+        (s_credentialNames.IsMatch(name) || s_camelCaseCredentialNames.IsMatch(name));
 
     /// <summary>True when the bytes are text that holds a credential the stage recognises. Bytes that are no UTF-8 are not read.</summary>
-    internal static bool HoldsACredential(ReadOnlySpan<byte> bytes)
+    internal static bool HoldsACredential(ReadOnlySpan<byte> bytes, ref IngestCounts counts)
     {
         if (bytes.IsEmpty || !System.Text.Unicode.Utf8.IsValid(bytes)) return false;
         var text = Encoding.UTF8.GetString(bytes);
-        return !ReferenceEquals(Redact(text), text);
+        return !ReferenceEquals(Redact(text, ref counts), text);
     }
 
     // A JSON document inside a JSON string (tool_input inside a request body) is redacted as JSON too, this deep.
     private const int MaxJsonNesting = 12;
 
-    private static string Redact(string text, string? attributeKey, int nesting)
+    private static string Redact(string text, string? attributeKey, int nesting, ref IngestCounts counts)
     {
         var span = text.AsSpan();
         var slash = span.Contains('/');
@@ -286,7 +277,7 @@ internal static class CredentialRedaction
 
         try
         {
-            if (json && TryRedactJson(text, nesting, out var redactedJson)) return redactedJson;
+            if (json && TryRedactJson(text, nesting, ref counts, out var redactedJson)) return redactedJson;
             var redacted = text;
             if (pem) redacted = RedactPem(redacted);
             if (logins)
@@ -338,16 +329,10 @@ internal static class CredentialRedaction
         catch (Exception)
         {
             // Never log the exception: a parser/regex exception can retain the input.
-            return Failed(attributeKey, "processing_error");
+            var registryKey = attributeKey is null ? "" : AttributeCatalog.Find(attributeKey)?.Key ?? "";
+            counts.Add(new FailedRedaction(registryKey, "processing_error"));
+            return FailureReplacement;
         }
-    }
-
-    private static string Failed(string? attributeKey, string category)
-    {
-        // The metric names the registry's key, never a sender's own suffix of a template key.
-        NamiCollectorMetrics.AttributeSanitizationFailed(
-            attributeKey is null ? "" : AttributeCatalog.Find(attributeKey)?.Key ?? "", category);
-        return FailureReplacement;
     }
 
     // A PEM private key, from its BEGIN line to its END line or, when that is missing, to the end of the text:
@@ -870,7 +855,7 @@ internal static class CredentialRedaction
     // of a member whose name is a credential name goes whole. So an escaped quote cannot hide the end of a
     // credential, and the result is JSON again. With nothing to redact the text is returned as sent, byte for byte;
     // otherwise it is written anew, compact, with every other value as it was.
-    private static bool TryRedactJson(string text, int nesting, out string redacted)
+    private static bool TryRedactJson(string text, int nesting, ref IngestCounts counts, out string redacted)
     {
         redacted = text;
         try
@@ -883,7 +868,7 @@ internal static class CredentialRedaction
                        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping, MaxDepth = 64
                    }))
             {
-                WriteRedacted(document.RootElement, writer, false, nesting + 1, ref changed);
+                WriteRedacted(document.RootElement, writer, false, nesting + 1, ref counts, ref changed);
             }
 
             if (changed) redacted = Encoding.UTF8.GetString(buffer.WrittenSpan);
@@ -897,7 +882,7 @@ internal static class CredentialRedaction
     }
 
     private static void WriteRedacted(JsonElement element, Utf8JsonWriter writer, bool credential, int nesting,
-        ref bool changed)
+        ref IngestCounts counts, ref bool changed)
     {
         switch (element.ValueKind)
         {
@@ -908,13 +893,13 @@ internal static class CredentialRedaction
                 foreach (var member in element.EnumerateObject())
                 {
                     var sent = member.Name;
-                    var name = Redact(sent, null, nesting);
+                    var name = Redact(sent, null, nesting, ref counts);
                     changed |= !ReferenceEquals(name, sent);
                     writer.WritePropertyName(name);
                     // Under a credential name everything goes, however deep: an object, a list, a number.
                     WriteRedacted(member.Value, writer,
                         credential || NamesACredential(sent) || (jwk && s_jwkPrivateNames.Contains(sent)), nesting,
-                        ref changed);
+                        ref counts, ref changed);
                 }
 
                 writer.WriteEndObject();
@@ -926,14 +911,14 @@ internal static class CredentialRedaction
                 foreach (var item in element.EnumerateArray())
                 {
                     var argument = arguments.IsCredential(item.ValueKind is JsonValueKind.String ? item.GetString() : null);
-                    WriteRedacted(item, writer, credential || argument, nesting, ref changed);
+                    WriteRedacted(item, writer, credential || argument, nesting, ref counts, ref changed);
                 }
 
                 writer.WriteEndArray();
                 break;
             case JsonValueKind.String:
                 var text = element.GetString()!;
-                var kept = credential && text.Length > 0 ? Replacement : Redact(text, null, nesting);
+                var kept = credential && text.Length > 0 ? Replacement : Redact(text, null, nesting, ref counts);
                 changed |= !ReferenceEquals(kept, text);
                 writer.WriteStringValue(kept);
                 break;
