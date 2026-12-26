@@ -718,6 +718,21 @@ public sealed class AttributeBoundsTests
         Assert.AreEqual(1L, conflicting.RejectedSpans);
     }
 
+    [TestMethod]
+    public void Attribute_SentTwice_IsCountedOnce_WhenTheRecordIsReduced()
+    {
+        KeyValue[] attributes =
+        [
+            Text("acme.twin", "same"), Text("acme.twin", "same"),
+            .. Enumerable.Range(0, OtlpConverter.MaxAttributesPerRecord).Select(static i => Text($"acme.pad.{i:D3}", new string('p', 200)))
+        ];
+
+        var batch = Batch(attributes);
+
+        Assert.AreEqual(1U, Assert.ContainsSingle(batch.Spans).DroppedAttributesCount, "The record was reduced.");
+        Assert.AreEqual(1L, batch.Counts[new CoalescedAttribute("acme")]);
+    }
+
     /// <summary>
     ///     The bound before materialization leaves a sentinel in place of a structure that could never fit. It can
     ///     sit on every carrier of all three signals; wherever it sits, its attribute is dropped and counted (a log
