@@ -20,9 +20,12 @@ internal static class ConventionsCheckTool
 
     internal static ToolRows RunFromQuery(NamesSentQueryResult query, ToolWindow window, string[]? requested)
     {
-        var sent = query.Names.ToLookup(static name => name.Name, StringComparer.Ordinal);
+        var sent = query.NamesByService.OrderBy(static service => service.Key, StringComparer.Ordinal)
+            .SelectMany(static service => service.Value.OrderBy(static name => name.Key.Signal, StringComparer.Ordinal)
+                .Select(name => new SentName(name.Key.Kind, name.Key.Name, service.Key, name.Key.Signal, name.Value.Records, name.Value.LastSeenUnixNano)))
+            .ToLookup(static name => name.Name, StringComparer.Ordinal);
         var rows = requested is null ? Outdated(sent) : requested.SelectMany(name => Judged(name, sent[name]));
-        return new ToolRows("names", [.. rows.Select(ToolValues.Json)], query.EvidenceCount,
+        return new ToolRows("names", RowsOnDemand.Of([.. rows]), query.EvidenceCount,
             ["traces", "metrics", "logs"], ContractFields.For<ProjectedCheckedName>(),
             Context: new JsonObject
             {
@@ -92,8 +95,7 @@ internal static class ConventionsCheckTool
     {
         NameUse[] sentBy =
         [
-            .. uses.OrderByDescending(static use => use.Count).ThenBy(static use => use.Service, StringComparer.Ordinal)
-                .ThenBy(static use => use.Signal, StringComparer.Ordinal)
+            .. uses.OrderByDescending(static use => use.Count)
                 .Select(static use => new NameUse
                 {
                     Service = use.Service,
@@ -106,4 +108,6 @@ internal static class ConventionsCheckTool
     }
 
     private static string Day(DateOnly day) => day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    private sealed record SentName(string Kind, string Name, string Service, string Signal, long Count, ulong LastSeenUnixNano);
 }

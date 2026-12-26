@@ -126,7 +126,7 @@ internal static class ToolOracle
 
     private static ToolRows ConventionsCheck(StorageSnapshot snapshot, ToolWindow window, string[]? requested)
     {
-        var sent = new Dictionary<(string Kind, string Name, string Service, string Signal), (long Count, ulong LastSeen)>();
+        var sent = new Dictionary<string, SentNames>(StringComparer.Ordinal);
         long examined = 0;
         foreach (var span in snapshot.Spans)
             Record("traces", span.ServiceName, span.StartTimeUnixNano, span.AttributesJson, span.ResourceJson, span.SessionId, null,
@@ -142,11 +142,8 @@ internal static class ToolOracle
             Record(null, series.ServiceName, series.LastSeenUnixNano, series.AttributesJson, series.ResourceJson, null,
                 series.MetricName, [series.ScopeAttributesJson]);
         return ConventionsCheckTool.RunFromQuery(new NamesSentQueryResult(
-            new SnapshotHandle(snapshot.Id, snapshot.ProjectId, snapshot.CapturedAt, snapshot.Signals, 0),
-            [
-                .. sent.Select(static use => new SentName(use.Key.Kind, use.Key.Name, use.Key.Service, use.Key.Signal,
-                    use.Value.Count, use.Value.LastSeen))
-            ], examined), window, requested);
+            new SnapshotHandle(snapshot.Id, snapshot.ProjectId, snapshot.CapturedAt, snapshot.Signals, 0), sent, examined),
+            window, requested);
 
         void Record(string? signal, string? service, ulong time, string? attributes, string? resource, string? session,
             string? metric, string?[] further)
@@ -161,14 +158,15 @@ internal static class ToolOracle
             foreach (var name in ((string?[])[attributes, resource, .. further])
                      .SelectMany(static json => StoredAttributeJson.Attributes(json)).Select(static pair => pair.Key)
                      .Distinct(StringComparer.Ordinal))
-                Count(("attribute", name, service ?? "unknown", signal ?? "metrics"), time);
-            if (metric is not null) Count(("metric", metric, service ?? "unknown", "metrics"), time);
+                Count(service ?? "unknown", ("attribute", name, signal ?? "metrics"), time);
+            if (metric is not null) Count(service ?? "unknown", ("metric", metric, "metrics"), time);
         }
 
-        void Count((string, string, string, string) use, ulong time)
+        void Count(string service, (string, string, string) use, ulong time)
         {
-            var before = sent.GetValueOrDefault(use);
-            sent[use] = (before.Count + 1, Math.Max(before.LastSeen, time));
+            if (!sent.TryGetValue(service, out var names)) sent[service] = names = [];
+            var before = names.GetValueOrDefault(use);
+            names[use] = (before.Records + 1, Math.Max(before.LastSeenUnixNano, time));
         }
     }
 

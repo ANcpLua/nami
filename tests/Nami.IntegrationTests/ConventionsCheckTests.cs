@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.Time.Testing;
@@ -94,6 +96,44 @@ public sealed class ConventionsCheckTests(TestContext context)
             string.Join(" | ", Names(answer).Select(static row => Text(row, "name") + ": " + string.Join(", ", row.GetProperty("sent_by").EnumerateArray()
                 .Select(static use => $"{Text(use, "service")} {Text(use, "signal")} {use.GetProperty("count")}")))));
         Assert.HasCount(1, Names(await CheckAsync(store, """{"service":"payments"}""")));
+    }
+
+    [TestMethod]
+    public async Task ANameSentEquallyOften_ListsItsSendersByServiceThenSignal()
+    {
+        var clock = new FakeTimeProvider(TestData.s_now);
+        await using var store = new DuckDbStore(":memory:", timeProvider: clock);
+        var time = TestData.Nanos(TestData.s_now.AddSeconds(-5));
+        await StorageTestData.SeedTraces(store, WithAnOutdatedKey(OtlpData.Traces(time, service: "shop")), context.CancellationToken);
+        await StorageTestData.SeedMetrics(store, WithAnOutdatedKey(OtlpData.Metrics(time, service: "shop")), context.CancellationToken);
+        await StorageTestData.SeedLogs(store, WithAnOutdatedKey(OtlpData.Logs(time, service: "checkout")), clock, context.CancellationToken);
+        await StorageTestData.SeedMetrics(store, WithAnOutdatedKey(OtlpData.Metrics(time, service: "checkout")), context.CancellationToken);
+        clock.Advance(TimeSpan.FromSeconds(1));
+
+        Assert.AreEqual("checkout logs, checkout metrics, shop metrics, shop traces",
+            string.Join(", ", Assert.ContainsSingle(Names(await CheckAsync(store))).GetProperty("sent_by").EnumerateArray()
+                .Select(static use => $"{Text(use, "service")} {Text(use, "signal")}")));
+
+        static string WithAnOutdatedKey(string export) => export.Replace("""{"key":"service.name",""",
+            """{"key":"deployment.environment","value":{"stringValue":"prod"}},{"key":"service.name",""", StringComparison.Ordinal);
+    }
+
+    [TestMethod]
+    public async Task AServiceNamedLikeTheHashOfALongOne_KeepsItsNamesApart()
+    {
+        var clock = new FakeTimeProvider(TestData.s_now);
+        await using var store = new DuckDbStore(":memory:", timeProvider: clock);
+        var time = TestData.Nanos(TestData.s_now.AddSeconds(-5));
+        var longName = new string('s', 100);
+        var itsHash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(longName)));
+        await StorageTestData.SeedTraces(store, OtlpData.Traces(time, service: longName,
+            attributes: new JsonArray(OtlpData.Attribute("http.method", "GET"))), context.CancellationToken);
+        await StorageTestData.SeedTraces(store, OtlpData.Traces(time, offset: 1, service: itsHash,
+            attributes: new JsonArray(OtlpData.Attribute("gen_ai.system", "anthropic"))), context.CancellationToken);
+        clock.Advance(TimeSpan.FromSeconds(1));
+
+        Assert.AreEqual($"gen_ai.system {itsHash}, http.method {longName}", string.Join(", ", Names(await CheckAsync(store))
+            .Select(static row => $"{Text(row, "name")} {Text(Assert.ContainsSingle(row.GetProperty("sent_by").EnumerateArray().ToArray()), "service")}")));
     }
 
     /// <summary>An empty work list means something only with the number of names that were looked at.</summary>

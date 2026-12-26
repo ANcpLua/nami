@@ -8,9 +8,13 @@ internal sealed partial class DuckDbStore
 {
     // Every statement here takes $1 project, $2 service or NULL, $3 the filters as JSON ('[]' without any),
     // $4 the snapshot's number, $5 and $6 the window. A record counts once for a name it carries in several places.
-    private const string SentFrom =
-        "SELECT service, kind, name, count(*), max(seen) FROM (" +
-        "SELECT service, seen, unnest(names, recursive := true) FROM records) GROUP BY service, kind, name";
+    private const string ServiceIsShorterThanItsHash = "strlen(service) < 64";
+
+    private const string CountedUnderEachService =
+        "SELECT service_key, kind, name, count(*), max(seen) FROM (SELECT service_key, seen, unnest(names, recursive := true) FROM (" +
+        "SELECT if(" + ServiceIsShorterThanItsHash + ", service, sha256(service)) AS service_key, seen, " +
+        "if(" + ServiceIsShorterThanItsHash + ", names, list_append(names, {'kind': 'service', 'name': service})) AS names FROM records)) " +
+        "GROUP BY service_key, kind, name ORDER BY service_key, kind = 'service' DESC";
 
     private const string RecordKeysSql =
         "list_distinct(flatten([coalesce(json_keys(attributes_json), []), coalesce(json_keys(resource_json), []), " +
@@ -41,17 +45,17 @@ internal sealed partial class DuckDbStore
     private const string SentSpansSql =
         "WITH records AS (SELECT coalesce(service_name, 'unknown') AS service, start_time_unix_nano AS seen, " +
         "list_transform(" + SpanKeysSql + AsAttributes + " AS names " + SentSpansWindow +
-        "AND ($3 = '[]' OR " + RecordDefiniteP3 + ")) " + SentFrom;
+        "AND ($3 = '[]' OR " + RecordDefiniteP3 + ")) " + CountedUnderEachService;
 
     private const string SentLogsSql =
         "WITH records AS (SELECT coalesce(service_name, 'unknown') AS service, " + LogTimeSql + " AS seen, " +
         "list_transform(" + RecordKeysSql + AsAttributes + " AS names " + SentLogsWindow +
-        "AND ($3 = '[]' OR " + RecordDefiniteP3 + ")) " + SentFrom;
+        "AND ($3 = '[]' OR " + RecordDefiniteP3 + ")) " + CountedUnderEachService;
 
     private const string SentMetricsSql =
         "WITH records AS (SELECT coalesce(service_name, 'unknown') AS service, last_seen_unix_nano AS seen, " +
         "list_append(list_transform(" + RecordKeysSql + AsAttributes + ", {'kind': 'metric', 'name': metric_name}) AS names " +
-        SentMetricsWindow + "AND ($3 = '[]' OR " + MetricDefiniteP3 + ")) " + SentFrom;
+        SentMetricsWindow + "AND ($3 = '[]' OR " + MetricDefiniteP3 + ")) " + CountedUnderEachService;
 
     // Records whose match SQL cannot decide, as in sources_status: read whole, and decided by AttributeFilterMatcher.
     // Their names come as JSON text: DuckDB.NET reads a LIST through reflection, which NativeAOT does not keep.
@@ -86,29 +90,28 @@ internal sealed partial class DuckDbStore
     {
         var filters = attributes is { Count: > 0 } ? attributes : null;
         var filtersJson = filters is null ? "[]" : AttributeFilterMatcher.SerializeSqlFilters(filters);
-        var sent = new Dictionary<(string Kind, string Name, string Service, string Signal), (long Count, ulong LastSeen)>();
+        var namesByService = new Dictionary<string, SentNames>(StringComparer.Ordinal);
         long examined = 0;
 
         Read("traces", SentSpansSql, SentSpansAmbiguousSql, SentSpansCountSql, tracesEnd);
         Read("logs", SentLogsSql, SentLogsAmbiguousSql, SentLogsCountSql, logsEnd);
         Read("metrics", SentMetricsSql, SentMetricsAmbiguousSql, SentMetricsCountSql, metricsEnd);
 
-        return new NamesSentQueryResult(snapshot,
-        [
-            .. sent.Select(static entry => new SentName(entry.Key.Kind, entry.Key.Name, entry.Key.Service, entry.Key.Signal,
-                entry.Value.Count, entry.Value.LastSeen))
-        ], examined);
+        return new NamesSentQueryResult(snapshot, namesByService, examined);
 
         void Read(string signal, string definiteSql, string ambiguousSql, string countSql, ulong endNano)
         {
             using (var command = Command(definiteSql, endNano))
             using (var reader = command.ExecuteReader())
             {
+                string? currentKey = null;
+                SentNames? names = null;
                 while (reader.Read())
                 {
                     ct.ThrowIfCancellationRequested();
-                    Add((reader.GetString(1), reader.GetString(2), reader.GetString(0), signal), reader.GetInt64(3),
-                        DuckDbValueReader.Read<ulong>(reader, 4, 0));
+                    var (key, kind, name) = (reader.GetString(0), reader.GetString(1), reader.GetString(2));
+                    if (key != currentKey) (currentKey, names) = (key, NamesOf(kind == "service" ? name : key));
+                    if (kind != "service") names!.Add(kind, name, signal, reader.GetInt64(3), DuckDbValueReader.Read<ulong>(reader, 4, 0));
                 }
             }
 
@@ -122,15 +125,16 @@ internal sealed partial class DuckDbStore
                     if (!AttributeFilterMatcher.MatchesRecord(filters, DuckDbValueReader.ReadString(reader, 2),
                             DuckDbValueReader.ReadString(reader, 3), DuckDbValueReader.ReadString(reader, 4)))
                         continue;
+                    var names = NamesOf(reader.GetString(0));
                     var seen = DuckDbValueReader.Read<ulong>(reader, 1, 0);
-                    using (var names = JsonDocument.Parse(reader.GetString(5)))
+                    using (var keys = JsonDocument.Parse(reader.GetString(5)))
                     {
-                        foreach (var key in names.RootElement.EnumerateArray())
-                            Add(("attribute", key.GetString()!, reader.GetString(0), signal), 1, seen);
+                        foreach (var key in keys.RootElement.EnumerateArray())
+                            names.Add("attribute", key.GetString()!, signal, 1, seen);
                     }
 
                     if (DuckDbValueReader.ReadString(reader, 6) is { } metric)
-                        Add(("metric", metric, reader.GetString(0), signal), 1, seen);
+                        names.Add("metric", metric, signal, 1, seen);
                 }
             }
 
@@ -148,10 +152,10 @@ internal sealed partial class DuckDbStore
             return command;
         }
 
-        void Add((string, string, string, string) use, long count, ulong seen)
+        SentNames NamesOf(string service)
         {
-            var before = sent.GetValueOrDefault(use);
-            sent[use] = (before.Count + count, Math.Max(before.LastSeen, seen));
+            if (!namesByService.TryGetValue(service, out var names)) namesByService[service] = names = [];
+            return names;
         }
     }
 }

@@ -52,6 +52,19 @@ public sealed class RecordedExceptionsTests(TestContext context)
             "The line at ERROR that names no exception is in no group, and the answer says that there is one.");
     }
 
+    [TestMethod]
+    public async Task ErrorsRecent_GroupsAlikeInCountAndType_AreInTheOrderOfOperationThenService()
+    {
+        await using var store = new DuckDbStore(":memory:", timeProvider: new FakeTimeProvider(s_now));
+        foreach (var (service, operation, offset) in new[] { ("shop", "POST /b", 0), ("parcels", "POST /b", 1), ("shop", "POST /a", 2), ("parcels", "POST /a", 3) })
+            await StorageTestData.SeedTraces(store, OtlpData.Traces(TestData.Nanos(s_now.AddSeconds(-5)), offset: offset, service: service,
+                operation: operation, error: true), context.CancellationToken);
+
+        Assert.AreEqual("POST /a parcels, POST /a shop, POST /b parcels, POST /b shop",
+            string.Join(", ", (await AskAsync(store, "errors_recent", new JsonObject())).GetProperty("groups").EnumerateArray()
+                .Select(static group => $"{group.GetProperty("operation")} {group.GetProperty("service")}")));
+    }
+
     /// <summary>
     ///     A program's own word on how bad an exception is: DEBUG and TRACE say that it is no problem ("Exceptions that don't
     ///     indicate an actual issue SHOULD be recorded with severity DEBUG", OpenTelemetry 1.46.0, exceptions in logs). Every

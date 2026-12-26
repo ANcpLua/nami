@@ -240,18 +240,18 @@ internal sealed record SessionsGetQueryResult(
     IReadOnlyList<SessionLogCandidate> SessionLogs,
     IReadOnlyList<SessionSpanCandidate> SessionSpans);
 
-/// <summary>How many spans, log records or metric series (<paramref name="Signal" />) of one service carried a name, and the latest.</summary>
-internal sealed record SentName(
-    string Kind,
-    string Name,
-    string Service,
-    string Signal,
-    long Count,
-    ulong LastSeenUnixNano);
+internal sealed class SentNames : Dictionary<(string Kind, string Name, string Signal), (long Records, ulong LastSeenUnixNano)>
+{
+    internal void Add(string kind, string name, string signal, long records, ulong lastSeenUnixNano)
+    {
+        var before = this.GetValueOrDefault((kind, name, signal));
+        this[(kind, name, signal)] = (before.Records + records, Math.Max(before.LastSeenUnixNano, lastSeenUnixNano));
+    }
+}
 
 internal sealed record NamesSentQueryResult(
     SnapshotHandle Snapshot,
-    IReadOnlyList<SentName> Names,
+    IReadOnlyDictionary<string, SentNames> NamesByService,
     long EvidenceCount);
 
 internal sealed record ObservedSdkCandidate(
