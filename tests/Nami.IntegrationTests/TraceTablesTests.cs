@@ -242,7 +242,7 @@ public sealed class TraceTablesTests(TestContext context)
         await using var store = new DuckDbStore(":memory:", timeProvider: clock);
         foreach (var body in ClaudeCodeCapture.SignedIn().Where(static body => body.Signal == "traces"))
         {
-            var batch = OtlpConverter.ConvertTraceRequest(ExportTraceServiceRequest.Parser.ParseFrom(body.Payload));
+            var batch = OtlpConverter.ConvertTraceRequest(ExportTraceServiceRequest.Parser.ParseFrom(body.Payload), TestData.AnyReceivedTime);
             await store.EnqueueAsync(new SpanBatch(IngestionStorageMapper.ToSpanStorageRows(batch)), context.CancellationToken);
         }
 

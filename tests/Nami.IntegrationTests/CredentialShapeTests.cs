@@ -127,7 +127,7 @@ public sealed partial class CredentialShapeTests(TestContext context)
                 Name = "span", StartTimeUnixNano = Time, EndTimeUnixNano = Time + 1, Attributes = { shape.Attribute }
             };
             var row = Assert.ContainsSingle(IngestionStorageMapper.ToSpanStorageRows(OtlpConverter.ConvertTraceRequest(
-                new ExportTraceServiceRequest { ResourceSpans = { new ResourceSpans { ScopeSpans = { new ScopeSpans { Spans = { span } } } } } })));
+                new ExportTraceServiceRequest { ResourceSpans = { new ResourceSpans { ScopeSpans = { new ScopeSpans { Spans = { span } } } } } }, TestData.AnyReceivedTime)));
             survivors.AddRange(Survivors(shape.Name, row.AttributesJson ?? "", set).Select(found => found + " => " + row.AttributesJson));
         }
 

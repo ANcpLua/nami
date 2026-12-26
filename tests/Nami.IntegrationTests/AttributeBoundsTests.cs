@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using Google.Protobuf;
 using Nami.Collector.Ingestion;
+using Nami.Tests.Infrastructure;
 using OpenTelemetry.Proto.Collector.Logs.V1;
 using OpenTelemetry.Proto.Collector.Trace.V1;
 using OpenTelemetry.Proto.Common.V1;
@@ -186,7 +187,7 @@ public sealed class AttributeBoundsTests
             var log = Assert.ContainsSingle(OtlpConverter.ConvertLogs(new ExportLogsServiceRequest
             {
                 ResourceLogs = { new ResourceLogs { ScopeLogs = { new ScopeLogs { LogRecords = { new LogRecord { TimeUnixNano = Time, Attributes = { attributes } } } } } } }
-            }, TimeProvider.System).Logs);
+            }, TestData.AnyReceivedTime).Logs);
             var stored = Nami.Collector.Storage.PersistedAttributePolicy.SerializeAttributes(log.Attributes)!;
 
             Assert.AreEqual(Encoding.UTF8.GetByteCount(stored), OtlpConverter.StoredBytesOf(attributes),
@@ -227,20 +228,20 @@ public sealed class AttributeBoundsTests
             }
         };
 
-        var bounded = Assert.ContainsSingle(OtlpConverter.ConvertTraceRequest(request, limits).Spans);
+        var bounded = Assert.ContainsSingle(OtlpConverter.ConvertTraceRequest(request, TestData.AnyReceivedTime, limits).Spans);
         Assert.AreEqual(new string('a', 64 - MarkerBytes) + Marker, bounded.Attributes["acme.a"].AsString());
         Assert.AreEqual(OtlpAttributeValueKind.Empty, Assert.ContainsSingle(bounded.Attributes["acme.b"].AsArray()!).Kind, "nested deeper than one");
         Assert.IsFalse(bounded.Attributes.ContainsKey("acme.c"), "two attributes at most, the smallest first");
         Assert.AreEqual(1U, bounded.DroppedAttributesCount);
 
-        var byDefault = Assert.ContainsSingle(OtlpConverter.ConvertTraceRequest(request).Spans);
+        var byDefault = Assert.ContainsSingle(OtlpConverter.ConvertTraceRequest(request, TestData.AnyReceivedTime).Spans);
         Assert.AreEqual(new string('a', 100), byDefault.Attributes["acme.a"].AsString(), "the next call has the defaults again");
         Assert.AreEqual(new string('c', 200), byDefault.Attributes["acme.c"].AsString());
 
         var logs = OtlpConverter.ConvertLogs(new ExportLogsServiceRequest
         {
             ResourceLogs = { new ResourceLogs { ScopeLogs = { new ScopeLogs { LogRecords = { new LogRecord { TimeUnixNano = Time, Body = new AnyValue { StringValue = new string('b', 100) } } } } } } }
-        }, TimeProvider.System, limits);
+        }, TestData.AnyReceivedTime, limits);
         var body = Assert.ContainsSingle(Nami.Collector.Storage.IngestionStorageMapper.ToLogStorageRows(logs)).Body;
         using var stored = JsonDocument.Parse(body!);
         Assert.AreEqual(new string('b', 64 - MarkerBytes) + Marker, stored.RootElement.GetString());
@@ -315,7 +316,7 @@ public sealed class AttributeBoundsTests
                     }
                 }
             }
-        }, TimeProvider.System).Logs);
+        }, TestData.AnyReceivedTime).Logs);
         Assert.AreEqual(new string('b', Cap - MarkerBytes) + Marker, log.Body.AsString());
     }
 
@@ -334,7 +335,7 @@ public sealed class AttributeBoundsTests
             return OtlpConverter.ConvertLogs(new ExportLogsServiceRequest
             {
                 ResourceLogs = { new ResourceLogs { ScopeLogs = { new ScopeLogs { LogRecords = { new LogRecord { TimeUnixNano = Time, Body = body } } } } } }
-            }, TimeProvider.System);
+            }, TestData.AnyReceivedTime);
         }
 
         // 20,000 integers are well within the cap as values and take more than half a megabyte of JSON as stored.
@@ -399,7 +400,7 @@ public sealed class AttributeBoundsTests
                     ScopeSpans = { new ScopeSpans { Scope = new InstrumentationScope { Name = "s", Attributes = { many } }, Spans = { span } } }
                 }
             }
-        });
+        }, TestData.AnyReceivedTime);
 
         Assert.AreEqual(0L, batch.RejectedSpans, batch.RejectionMessage);
         var stored = Assert.ContainsSingle(batch.Spans);
@@ -446,7 +447,7 @@ public sealed class AttributeBoundsTests
             var batch = OtlpConverter.ConvertTraceRequest(new ExportTraceServiceRequest
             {
                 ResourceSpans = { new ResourceSpans { Resource = new Resource { Attributes = { order } }, ScopeSpans = { new ScopeSpans { Spans = { span } } } } }
-            });
+            }, TestData.AnyReceivedTime);
             Assert.AreEqual(0L, batch.RejectedSpans, batch.RejectionMessage);
             return Assert.ContainsSingle(Nami.Collector.Storage.IngestionStorageMapper.ToSpanStorageRows(batch));
         }).ToArray();
@@ -493,7 +494,7 @@ public sealed class AttributeBoundsTests
         var batch = OtlpConverter.ConvertTraceRequest(new ExportTraceServiceRequest
         {
             ResourceSpans = { new ResourceSpans { ScopeSpans = { new ScopeSpans { Spans = { innocent, heavy } } } } }
-        });
+        }, TestData.AnyReceivedTime);
 
         Assert.AreEqual(1L, batch.RejectedSpans);
         Assert.Contains("session, usage and cost attributes", batch.RejectionMessage!);
@@ -535,7 +536,7 @@ public sealed class AttributeBoundsTests
         }.ToByteArray();
         Assert.IsLessThan(16 * 1024 * 1024, bytes.Length, "The export fits the OTLP/HTTP size bound.");
 
-        var batch = OtlpConverter.ConvertTraceRequest(ExportTraceServiceRequest.Parser.ParseFrom(bytes));
+        var batch = OtlpConverter.ConvertTraceRequest(ExportTraceServiceRequest.Parser.ParseFrom(bytes), TestData.AnyReceivedTime);
 
         Assert.AreEqual(0L, batch.RejectedSpans, batch.RejectionMessage);
         Assert.HasCount(2, batch.Spans);
@@ -687,7 +688,7 @@ public sealed class AttributeBoundsTests
         var log = Assert.ContainsSingle(OtlpConverter.ConvertLogs(new ExportLogsServiceRequest
         {
             ResourceLogs = { new ResourceLogs { ScopeLogs = { new ScopeLogs { LogRecords = { new LogRecord { TimeUnixNano = Time, Attributes = { repeated } } } } } } }
-        }, TimeProvider.System).Logs);
+        }, TestData.AnyReceivedTime).Logs);
         var serialized = Nami.Collector.Storage.PersistedAttributePolicy.SerializeAttributes(log.Attributes)!;
         Assert.AreEqual(Encoding.UTF8.GetByteCount(serialized), OtlpConverter.StoredBytesOf(repeated),
             "a dropped colliding key must not charge the record's stored-byte budget");
@@ -794,7 +795,7 @@ public sealed class AttributeBoundsTests
                     }
                 }
             }
-        });
+        }, TestData.AnyReceivedTime);
         var span = Assert.ContainsSingle(traces.Spans);
         Assert.AreEqual(2U, span.DroppedAttributesCount, "the attribute that is the sentinel and the one that holds it");
         Assert.AreEqual(1U, span.ResourceDroppedAttributesCount);
@@ -827,7 +828,7 @@ public sealed class AttributeBoundsTests
                     }
                 }
             }
-        }, TimeProvider.System);
+        }, TestData.AnyReceivedTime);
         var log = Assert.ContainsSingle(logs.Logs);
         Assert.AreEqual(OtlpAttributeValueKind.Empty, log.Body.Kind);
         Assert.AreEqual(2U, log.DroppedAttributesCount, "the attribute, and the body, which has no count of its own");
@@ -870,7 +871,7 @@ public sealed class AttributeBoundsTests
                     }
                 }
             }
-        });
+        }, TestData.AnyReceivedTime);
         Assert.AreEqual(0L, metrics.RejectedDataPoints, metrics.RejectionMessage);
         var metricRows = Nami.Collector.Storage.MetricStorageMapper.ToStorageRows(metrics);
 
@@ -948,7 +949,7 @@ public sealed class AttributeBoundsTests
         var batch = OtlpConverter.ConvertTraceRequest(new ExportTraceServiceRequest
         {
             ResourceSpans = { new ResourceSpans { ScopeSpans = { new ScopeSpans { Spans = { span } } } } }
-        });
+        }, TestData.AnyReceivedTime);
         Assert.AreEqual(0L, batch.RejectedSpans, batch.RejectionMessage);
         return batch;
     }

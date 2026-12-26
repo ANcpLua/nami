@@ -1,4 +1,3 @@
-using Microsoft.Extensions.Time.Testing;
 using Nami.Collector.Ingestion;
 using Nami.Collector.Storage;
 using Nami.Tests.Infrastructure;
@@ -46,11 +45,10 @@ public sealed class StorageIdentityTests
     [TestMethod]
     public void StorageIds_FixedRecords_KeepTheIdsTheyWereStoredWith()
     {
-        var logs = OtlpConverter.ConvertLogs(ExportLogsServiceRequest.Parser.ParseJson(Logs),
-            new FakeTimeProvider(TestData.s_now));
+        var logs = OtlpConverter.ConvertLogs(ExportLogsServiceRequest.Parser.ParseJson(Logs), TestData.Nanos(TestData.s_now));
         var log = Assert.ContainsSingle(IngestionStorageMapper.ToLogStorageRows(logs));
         var metrics = MetricStorageMapper.ToStorageRows(
-            OtlpConverter.ConvertMetrics(ExportMetricsServiceRequest.Parser.ParseJson(Metrics)));
+            OtlpConverter.ConvertMetrics(ExportMetricsServiceRequest.Parser.ParseJson(Metrics), TestData.AnyReceivedTime));
         var series = Assert.ContainsSingle(metrics.Series);
         var observation = Assert.ContainsSingle(metrics.Observations);
 

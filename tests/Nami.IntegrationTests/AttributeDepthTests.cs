@@ -6,6 +6,7 @@ using Microsoft.Extensions.Time.Testing;
 using Nami.Collector.Ingestion;
 using Nami.Collector.Storage;
 using Nami.Grpc;
+using Nami.Tests.Infrastructure;
 using Nami.Tools;
 using OpenTelemetry.Proto.Collector.Trace.V1;
 using OpenTelemetry.Proto.Common.V1;
@@ -37,7 +38,7 @@ public sealed class AttributeDepthTests(TestContext context)
     [DataRow(true, 47, ArgumentsDisplayName = "Arrays 47 deep, protobuf's limit")]
     public async Task Export_AttributeNestedPastTheBound_KeepsTheSpan_WithAnEmptyValueBelowTheBound(bool arrays, int depth)
     {
-        var batch = OtlpConverter.ConvertTraceRequest(Export(Nested(depth, arrays)));
+        var batch = OtlpConverter.ConvertTraceRequest(Export(Nested(depth, arrays)), TestData.AnyReceivedTime);
 
         // The OpenTelemetry rule: a value deeper than the limit is replaced by an empty value; the record stays.
         Assert.AreEqual(0L, batch.RejectedSpans, batch.RejectionMessage);
@@ -66,7 +67,7 @@ public sealed class AttributeDepthTests(TestContext context)
     [DataRow(true, 16, ArgumentsDisplayName = "Arrays at the bound")]
     public async Task Export_AttributeNestedToTheBound_StoredAndReadable(bool arrays, int depth)
     {
-        var batch = OtlpConverter.ConvertTraceRequest(Export(Nested(depth, arrays)));
+        var batch = OtlpConverter.ConvertTraceRequest(Export(Nested(depth, arrays)), TestData.AnyReceivedTime);
 
         Assert.AreEqual(0L, batch.RejectedSpans, batch.RejectionMessage);
         await using var store = new DuckDbStore(":memory:", timeProvider: new FakeTimeProvider(s_now));

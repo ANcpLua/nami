@@ -9,6 +9,13 @@ internal static class TestData
     internal static readonly DateTimeOffset s_now =
         DateTimeOffset.Parse("2026-10-24T12:00:00Z", CultureInfo.InvariantCulture);
 
+    /// <summary>
+    ///     The time of receipt for a conversion whose test does not care about it. 2100 is after every record a test sends,
+    ///     one dated by the real clock included, so none is refused as from the future. A test that does care passes the
+    ///     time it means.
+    /// </summary>
+    internal static ulong AnyReceivedTime { get; } = Nanos(new DateTimeOffset(2100, 1, 1, 0, 0, 0, TimeSpan.Zero));
+
     internal static string HostBinary => Path.Combine(ProcessRunner.RepositoryRoot, "artifacts", "publish", "nami");
 
     internal static ExportTraceServiceRequest ParseTraces(string json)

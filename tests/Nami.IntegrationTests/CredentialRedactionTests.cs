@@ -1,9 +1,8 @@
-using System.Globalization;
 using System.Reflection;
 using Google.Protobuf;
-using Microsoft.Extensions.Time.Testing;
 using Nami.Collector.Ingestion;
 using Nami.Collector.Storage;
+using Nami.Tests.Infrastructure;
 using OpenTelemetry.Proto.Collector.Logs.V1;
 using OpenTelemetry.Proto.Collector.Metrics.V1;
 using OpenTelemetry.Proto.Collector.Trace.V1;
@@ -292,7 +291,7 @@ public sealed class CredentialRedactionTests
         var batch = OtlpConverter.ConvertTraceRequest(new ExportTraceServiceRequest
         {
             ResourceSpans = { new ResourceSpans { ScopeSpans = { new ScopeSpans { Spans = { span } } } } }
-        });
+        }, TestData.AnyReceivedTime);
 
         var stored = Assert.ContainsSingle(batch.Spans);
         var attributes = stored.Attributes;
@@ -334,7 +333,7 @@ public sealed class CredentialRedactionTests
         var batch = OtlpConverter.ConvertTraceRequest(new ExportTraceServiceRequest
         {
             ResourceSpans = { new ResourceSpans { ScopeSpans = { new ScopeSpans { Spans = { span } } } } }
-        });
+        }, TestData.AnyReceivedTime);
 
         var attributes = Assert.ContainsSingle(batch.Spans).Attributes;
         Assert.AreEqual(R, Assert.ContainsSingle(attributes["http.request.header.authorization"].AsArray()!).AsString());
@@ -400,7 +399,7 @@ public sealed class CredentialRedactionTests
         var batch = OtlpConverter.ConvertTraceRequest(new ExportTraceServiceRequest
         {
             ResourceSpans = { new ResourceSpans { ScopeSpans = { new ScopeSpans { Spans = { credentialKeysSpan, collidingSpan } } } } }
-        });
+        }, TestData.AnyReceivedTime);
 
         var storedKeys = batch.Spans[0];
         var truncatedPasswordKey = BoundedText.Truncate(oversizedPasswordKey, OtlpConverter.MaxValueUtf8Bytes);
@@ -445,14 +444,13 @@ public sealed class CredentialRedactionTests
     [TestMethod]
     public void Convert_EveryStringOfAnExport_PassesTheStage()
     {
-        var clock = new FakeTimeProvider(DateTimeOffset.Parse("2026-11-15T12:35:00Z", CultureInfo.InvariantCulture));
         var planted = new List<string>();
 
-        var traces = OtlpConverter.ConvertTraceRequest(Traces(Plant));
+        var traces = OtlpConverter.ConvertTraceRequest(Traces(Plant), TestData.AnyReceivedTime);
         Assert.AreEqual(0, traces.RejectedSpans, traces.RejectionMessage);
-        var logs = OtlpConverter.ConvertLogs(Logs(Plant), clock);
+        var logs = OtlpConverter.ConvertLogs(Logs(Plant), TestData.AnyReceivedTime);
         Assert.AreEqual(0, logs.RejectedLogRecords, logs.RejectionMessage);
-        var metrics = OtlpConverter.ConvertMetrics(Metrics(Plant));
+        var metrics = OtlpConverter.ConvertMetrics(Metrics(Plant), TestData.AnyReceivedTime);
         Assert.AreEqual(0, metrics.RejectedDataPoints, metrics.RejectionMessage);
         var metricRows = MetricStorageMapper.ToStorageRows(metrics);
         var rows = IngestionStorageMapper.ToSpanStorageRows(traces).Cast<object>()

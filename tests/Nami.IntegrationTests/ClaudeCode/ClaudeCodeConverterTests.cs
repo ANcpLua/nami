@@ -2,6 +2,7 @@ using System.Text;
 using Google.Protobuf;
 using Nami.Collector.Ingestion;
 using Nami.SemanticConventions;
+using Nami.Tests.Infrastructure;
 using OpenTelemetry.Proto.Collector.Logs.V1;
 using OpenTelemetry.Proto.Collector.Metrics.V1;
 using OpenTelemetry.Proto.Collector.Trace.V1;
@@ -104,7 +105,7 @@ public sealed class ClaudeCodeConverterTests
             TimeUnixNano = 1, Attributes = { Text("tool_parameters", parameters), Text("tool_name", "Bash") }
         });
 
-        var batch = OtlpConverter.ConvertLogs(request, TimeProvider.System);
+        var batch = OtlpConverter.ConvertLogs(request, TestData.AnyReceivedTime);
 
         Assert.AreEqual(0L, batch.RejectedLogRecords, batch.RejectionMessage);
         var log = Assert.ContainsSingle(batch.Logs);
@@ -217,7 +218,7 @@ public sealed class ClaudeCodeConverterTests
     private static LogIngestionRecord ConvertLog(string scope, LogRecord record)
     {
         record.TimeUnixNano = 1_794_745_800_000_000_000;
-        var batch = OtlpConverter.ConvertLogs(Logs(scope, record), TimeProvider.System);
+        var batch = OtlpConverter.ConvertLogs(Logs(scope, record), TestData.AnyReceivedTime);
         Assert.AreEqual(0L, batch.RejectedLogRecords, batch.RejectionMessage);
         return Assert.ContainsSingle(batch.Logs);
     }
@@ -266,7 +267,7 @@ public sealed class ClaudeCodeConverterTests
                     ScopeSpans = { new ScopeSpans { Scope = new InstrumentationScope { Name = scope }, Spans = { span } } }
                 }
             }
-        });
+        }, TestData.AnyReceivedTime);
         Assert.AreEqual(0L, batch.RejectedSpans, batch.RejectionMessage);
         return Assert.ContainsSingle(batch.Spans);
     }

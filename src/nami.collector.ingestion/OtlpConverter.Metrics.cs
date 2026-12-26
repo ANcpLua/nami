@@ -13,16 +13,10 @@ namespace Nami.Collector.Ingestion;
 
 internal static partial class OtlpConverter
 {
-    /// <inheritdoc cref="ConvertTraceRequest(OpenTelemetry.Proto.Collector.Trace.V1.ExportTraceServiceRequest, TimeProvider, IngestLimits?)" />
-    public static MetricIngestionBatch ConvertMetrics(ExportMetricsServiceRequest request, TimeProvider timeProvider,
-        IngestLimits? limits) =>
-        new Session(limits ?? IngestLimits.Default).ConvertMetrics(request, timeProvider);
-
-    public static MetricIngestionBatch ConvertMetrics(ExportMetricsServiceRequest request, IngestLimits? limits) =>
-        ConvertMetrics(request, TimeProvider.System, limits);
-
-    public static MetricIngestionBatch ConvertMetrics(ExportMetricsServiceRequest request) =>
-        ConvertMetrics(request, TimeProvider.System, limits: null);
+    /// <inheritdoc cref="ConvertTraceRequest" />
+    public static MetricIngestionBatch ConvertMetrics(ExportMetricsServiceRequest request, ulong receivedTimeUnixNano,
+        IngestLimits? limits = null) =>
+        new Session(limits ?? IngestLimits.Default).ConvertMetrics(request, receivedTimeUnixNano);
 
     private static long CountMetricPoints(ProtoMetric metric) => metric.DataCase switch
     {
@@ -68,11 +62,11 @@ internal static partial class OtlpConverter
 
     private sealed partial class Session
     {
-        internal MetricIngestionBatch ConvertMetrics(ExportMetricsServiceRequest request, TimeProvider timeProvider)
+        internal MetricIngestionBatch ConvertMetrics(ExportMetricsServiceRequest request, ulong receivedTimeUnixNano)
         {
             var points = new List<MetricPointIngestionRecord>();
             var partial = new PartialSuccess();
-            var maxTimestamp = MaxAllowedTimestamp(TimeConversions.ToUnixNanoUnsigned(timeProvider.GetUtcNow()));
+            var maxTimestamp = MaxAllowedTimestamp(receivedTimeUnixNano);
 
             foreach (var resourceMetrics in request.ResourceMetrics)
             {

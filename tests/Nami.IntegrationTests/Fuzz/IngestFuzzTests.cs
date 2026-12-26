@@ -22,7 +22,9 @@ namespace Nami.IntegrationTests.Fuzz;
 [TestCategory("Integration")]
 public sealed class IngestFuzzTests(TestContext context)
 {
-    private static readonly DateTimeOffset s_now = DateTimeOffset.Parse("2026-11-16T00:00:00Z", CultureInfo.InvariantCulture);
+    // After the captured Claude Code sessions in the corpus (2026-12-16): earlier, the converter refuses each of their
+    // records as from the future, and none is stored or read back.
+    private static readonly DateTimeOffset s_now = DateTimeOffset.Parse("2026-12-17T00:00:00Z", CultureInfo.InvariantCulture);
 
     [TestMethod]
     public async Task OtlpExports_Mutated_NeverCrashNorStoreARecordThatBreaksARule()

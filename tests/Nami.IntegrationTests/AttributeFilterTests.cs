@@ -447,22 +447,23 @@ public sealed class AttributeFilterTests(TestContext context)
         var clock = new FakeTimeProvider(TimeConversions.NanosToDateTimeOffset(maxTime).AddSeconds(5));
         await using var store = new DuckDbStore(":memory:", timeProvider: clock);
 
+        var received = TestData.Nanos(clock.GetUtcNow());
         foreach (var body in bodies)
         {
             switch (body.Signal)
             {
                 case "traces":
-                    var traces = OtlpConverter.ConvertTraceRequest(ExportTraceServiceRequest.Parser.ParseFrom(body.Payload));
+                    var traces = OtlpConverter.ConvertTraceRequest(ExportTraceServiceRequest.Parser.ParseFrom(body.Payload), received);
                     await store.EnqueueAsync(new SpanBatch(IngestionStorageMapper.ToSpanStorageRows(traces, "default")),
                         context.CancellationToken);
                     break;
                 case "logs":
-                    var logs = OtlpConverter.ConvertLogs(ExportLogsServiceRequest.Parser.ParseFrom(body.Payload), clock);
+                    var logs = OtlpConverter.ConvertLogs(ExportLogsServiceRequest.Parser.ParseFrom(body.Payload), received);
                     await store.InsertLogsAsync(IngestionStorageMapper.ToLogStorageRows(logs, "default"),
                         context.CancellationToken);
                     break;
                 case "metrics":
-                    var metrics = OtlpConverter.ConvertMetrics(ExportMetricsServiceRequest.Parser.ParseFrom(body.Payload));
+                    var metrics = OtlpConverter.ConvertMetrics(ExportMetricsServiceRequest.Parser.ParseFrom(body.Payload), received);
                     var rows = MetricStorageMapper.ToStorageRows(metrics, "default");
                     await store.InsertMetricsAsync(rows.Series, rows.Observations, context.CancellationToken);
                     break;

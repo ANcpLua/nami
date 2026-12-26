@@ -1,4 +1,5 @@
 using Nami.Collector.Ingestion;
+using Nami.Tests.Infrastructure;
 using OpenTelemetry.Proto.Collector.Metrics.V1;
 
 namespace Nami.IntegrationTests;
@@ -48,5 +49,5 @@ public sealed class OtlpIdentifierTests
 
     private static MetricIngestionBatch ConvertGauge(string exemplarIds) =>
         OtlpConverter.ConvertMetrics(ExportMetricsServiceRequest.Parser.ParseJson(
-            Gauge.Replace("<ids>", exemplarIds, StringComparison.Ordinal)));
+            Gauge.Replace("<ids>", exemplarIds, StringComparison.Ordinal)), TestData.AnyReceivedTime);
 }

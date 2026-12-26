@@ -8,6 +8,7 @@ using Microsoft.Extensions.Options;
 using Nami.Collector.Ingestion;
 using Nami.Collector.Storage;
 using Nami.Telemetry;
+using Nami.Tests.Infrastructure;
 using Nami.Tools;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Trace;
@@ -175,7 +176,7 @@ public sealed class EngineAuditUnitTests
             }
         };
 
-        var batch = OtlpConverter.ConvertMetrics(request);
+        var batch = OtlpConverter.ConvertMetrics(request, TestData.AnyReceivedTime);
         var unbounded = MetricStorageMapper.ToStorageRows(batch);
         Assert.HasCount(1, unbounded.Series);
         Assert.AreEqual(20_000, unbounded.Series[0].Description!.Length);

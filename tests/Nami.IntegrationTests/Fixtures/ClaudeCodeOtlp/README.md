@@ -312,19 +312,19 @@ where `claude` is signed in. It costs about one cent (Haiku).
    pinned values in the tests. Ids and numbers are pinned in
    `tests/Nami.IntegrationTests/ClaudeCodeCaptureTests.cs`,
    `tests/Nami.IntegrationTests/ClaudeCode/ClaudeCodeIngestTests.cs` (events and failed spans
-   per folder, answered requests), `tests/Nami.IntegrationTests/ClaudeCode/ClaudeCodeCapture.cs`,
+   per folder, answered requests),
    `tests/Nami.IntegrationTests/RequestMessageBoundTests.cs` (bodies and the largest request),
    `tests/Nami.Tests/Infrastructure/ClaudeCodeCapture.cs`,
    `tests/Nami.EndToEndTests/Sessions/SignedInSessions.cs` (session ids, tokens, cost, tool
    calls, commands, duration bounds, the window start),
    `tests/Nami.EndToEndTests/Sessions/SessionsSearchAcceptanceTests.cs` (the window starts
    between and after the sessions), `tests/Nami.IntegrationTests/SessionToolsTests.cs` (its clock
-   must stand after the capture, or no session is retained) and `tests/Nami.EndToEndTests/Sessions/ContentAtIngestTests.cs`
+   must stand after the capture, or no session is retained), `tests/Nami.IntegrationTests/Fuzz/IngestFuzzTests.cs`
+   (its clock too, or every captured record is refused as from the future) and `tests/Nami.EndToEndTests/Sessions/ContentAtIngestTests.cs`
    (the 16 `tool_result` events and a sentence of the subagent's prompt). The runs that
    `ClaimCheckAcceptanceTests.cs` plants use the event sequences 101 and 103, which must stay
    above s1's highest `event.sequence` (24 now). The version or date is also named in
-   `ClaudeCode/ClaudeCodeContent.cs`, `Sessions/SessionTools.cs` and a comment in
-   `src/nami.collector.ingestion/OtlpConverter.cs`. `README.md` quotes the messages per record
+   `ClaudeCode/ClaudeCodeContent.cs` and `Sessions/SessionTools.cs`. `README.md` quotes the messages per record
    under its ingest bounds, `src/nami.collector.ingestion/IngestLimits.cs` the messages of 512
    records, `eng/scripts/ingest_bounds_rss.py` builds its fixture-like spans to the messages per
    span, and `docs/testing.md` quotes the capture's date.

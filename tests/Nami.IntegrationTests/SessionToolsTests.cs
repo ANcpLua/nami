@@ -450,7 +450,7 @@ public sealed class SessionToolsTests(TestContext context)
         foreach (var body in bodies.Where(static b => b.Signal == "logs"))
         {
             var request = ExportLogsServiceRequest.Parser.ParseFrom(body.Payload);
-            var batch = OtlpConverter.ConvertLogs(request, clock);
+            var batch = OtlpConverter.ConvertLogs(request, TestData.Nanos(clock.GetUtcNow()));
             var rows = IngestionStorageMapper.ToLogStorageRows(batch);
             await store.InsertLogsAsync(rows, context.CancellationToken);
         }
