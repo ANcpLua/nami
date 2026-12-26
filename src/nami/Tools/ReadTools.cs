@@ -50,19 +50,18 @@ internal static class SourcesStatusTool
     internal static ToolRows BuildRowsFromLastSeen(string[] services, Func<string, string, ulong> lastSeenFor,
         IReadOnlyDictionary<(string Service, string Signal), long> errorRecords, ToolWindow window, long evidenceCount)
     {
-        var rows = new List<JsonObject>(services.Length);
-        foreach (var service in services)
+        return new ToolRows("services", new RowsOnDemand(services.Length, index => ToolValues.Json(StatusOf(services[index]))),
+            evidenceCount, ["traces", "metrics", "logs"], ContractFields.For<ProjectedSourceStatus>());
+
+        SourceStatus StatusOf(string service)
         {
             var signals = new List<SignalStatus>(3);
             foreach (var signal in new[] { "traces", "metrics", "logs" })
                 signals.Add(BuildSignalStatus(signal, lastSeenFor(service, signal), window,
                     errorRecords.TryGetValue((service, signal), out var errors) ? errors : null));
 
-            rows.Add(ToolValues.Json(new SourceStatus { Service = service, Signals = signals }));
+            return new SourceStatus { Service = service, Signals = signals };
         }
-
-        return new ToolRows("services", rows, evidenceCount, ["traces", "metrics", "logs"],
-            ContractFields.For<ProjectedSourceStatus>());
     }
 
     internal static SignalStatus BuildSignalStatus(string signal, ulong lastSeen, ToolWindow window, long? errorRecords = null)
@@ -139,7 +138,8 @@ internal static class TracesSlowestTool
 internal static class LogsSearchTool
 {
     public static ToolRows RunFromQuery(LogsSearchQueryResult result) =>
-        new("records", new StoredHits(result), result.EvidenceCount, ["logs"], ContractFields.For<ProjectedLogHit>());
+        new("records", new RowsOnDemand(result.Matched, index => Hit(result.Logs[index - result.Offset])),
+            result.EvidenceCount, ["logs"], ContractFields.For<ProjectedLogHit>());
 
     /// <summary>A stack trace is long, so a hit has one only when the call asks for the member by name.</summary>
     internal static bool WantsStackTraces(string[] fields) => fields.Contains("exception_stacktrace", StringComparer.Ordinal);
@@ -169,35 +169,20 @@ internal static class LogsSearchTool
             SpanId = spanId
         });
 
+    private static JsonObject Hit(LogSearchCandidate l) =>
+        BuildLogHit(
+            ToolValues.EffectiveLogTime(l.TimeUnixNano, l.ObservedTimeUnixNano, l.ReceivedTimeUnixNano),
+            l.SeverityText,
+            l.SeverityNumber,
+            ToolValues.Body(l.Body),
+            l.ExceptionJson,
+            ToolValues.StoredText(l.ExceptionStackTraceJson),
+            l.ServiceName,
+            l.TraceId,
+            l.SpanId,
+            l.AttributesJson);
+
     private static string? NullIfEmpty(string? text) => text is "" ? null : text;
-
-    /// <summary>
-    ///     All hits of a search as <see cref="ToolPaginator.Page" /> reads them: <see cref="Count" /> is every hit, and
-    ///     the indexer serves the ones the store read, from the cursor's offset on, as many as one page can hold.
-    /// </summary>
-    private sealed class StoredHits(LogsSearchQueryResult result) : IReadOnlyList<JsonObject>
-    {
-        public int Count => result.Matched;
-
-        public JsonObject this[int index] => Hit(result.Logs[index - result.Offset]);
-
-        public IEnumerator<JsonObject> GetEnumerator() => result.Logs.Select(Hit).GetEnumerator();
-
-        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
-
-        private static JsonObject Hit(LogSearchCandidate l) =>
-            BuildLogHit(
-                ToolValues.EffectiveLogTime(l.TimeUnixNano, l.ObservedTimeUnixNano, l.ReceivedTimeUnixNano),
-                l.SeverityText,
-                l.SeverityNumber,
-                ToolValues.Body(l.Body),
-                l.ExceptionJson,
-                ToolValues.StoredText(l.ExceptionStackTraceJson),
-                l.ServiceName,
-                l.TraceId,
-                l.SpanId,
-                l.AttributesJson);
-    }
 }
 
 internal static class ChangesRecentTool
@@ -215,12 +200,13 @@ internal static class ChangesRecentTool
     internal static ToolRows ComputeChanges(IReadOnlyList<ResourceObservationRow> resources, long totalResources,
         ToolWindow window)
     {
-        var changes = new List<Change>();
+        var byServiceThenKey = new List<Change>();
         var windowEnd = NamiTimeConversions.ToUnixNanoUnsigned(window.End);
         foreach (var service in resources.Where(r =>
                          window.Matches(r.ServiceName) && window.MatchesResource(r.AttributesJson))
                      .GroupBy(static r => r.ServiceName).OrderBy(static g => g.Key, StringComparer.Ordinal))
         {
+            var changes = new List<Change>();
             var states = new Dictionary<string, KeyState>(StringComparer.Ordinal);
             foreach (var resource in service.OrderBy(static r => r.ObservedUnixNano)
                          .ThenBy(static r => r.SequenceNumber))
@@ -260,13 +246,11 @@ internal static class ChangesRecentTool
             // The last values hold until the end of the window, so a value gone by then is settled there.
             foreach (var state in states.Values)
                 state.Advance(windowEnd, window, changes);
+            byServiceThenKey.AddRange(changes.OrderBy(static c => c.SourceKey, StringComparer.Ordinal));
         }
 
-        var rows = changes.OrderByDescending(static c => c.ObservedAt, StringComparer.Ordinal)
-            .ThenBy(static c => c.Service, StringComparer.Ordinal)
-            .ThenBy(static c => c.SourceKey, StringComparer.Ordinal)
-            .Select(ToolValues.Json).ToArray();
-        return new ToolRows("changes", rows, totalResources, ["traces", "metrics", "logs"],
+        var rows = byServiceThenKey.OrderByDescending(static c => c.ObservedAt, StringComparer.Ordinal).ToArray();
+        return new ToolRows("changes", RowsOnDemand.Of(rows), totalResources, ["traces", "metrics", "logs"],
             ContractFields.For<ProjectedChange>());
     }
 
@@ -389,6 +373,21 @@ internal static class TracesGetTool
         return new ToolRows("trace", [result], spans.Count, ["traces"],
             ContractFields.For<ProjectedTrace>(), Single: true, PagedLists: [TraceTables.Spans], Tables: tables);
     }
+}
+
+internal sealed class RowsOnDemand(int count, Func<int, JsonObject> make) : IReadOnlyList<JsonObject>
+{
+    private readonly Dictionary<int, JsonObject> _made = [];
+
+    internal static RowsOnDemand Of<T>(T[] rows) => new(rows.Length, index => ToolValues.Json(rows[index]));
+
+    public int Count => count;
+
+    public JsonObject this[int index] => _made.TryGetValue(index, out var row) ? row : _made[index] = make(index);
+
+    public IEnumerator<JsonObject> GetEnumerator() => Enumerable.Range(0, count).Select(index => this[index]).GetEnumerator();
+
+    IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 }
 
 internal static class ToolValues

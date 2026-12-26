@@ -50,6 +50,29 @@ public sealed class ChangesRecentTests(TestContext context)
     }
 
     [TestMethod]
+    public async Task ChangesRecent_ChangesOfOneMoment_AreInTheOrderOfServiceThenKey()
+    {
+        var clock = new FakeTimeProvider(TestData.s_now);
+        await using var store = new DuckDbStore(":memory:", timeProvider: clock);
+        foreach (var service in new[] { "payments", "checkout" })
+        {
+            var export = JsonNode.Parse(OtlpData.Metrics(TestData.Nanos(clock.GetUtcNow()), service: service))!;
+            var attributes = export["resourceMetrics"]![0]!["resource"]!["attributes"]!.AsArray();
+            attributes.Add((JsonNode)OtlpData.Attribute("service.version", "2.0.0"));
+            attributes.Add((JsonNode)OtlpData.Attribute("cicd.pipeline.name", "release"));
+            await StorageTestData.SeedMetrics(store, export.ToJsonString(), context.CancellationToken);
+        }
+
+        clock.Advance(TimeSpan.FromSeconds(1));
+        var snapshot = await store.ReadSnapshotAsync("default", ct: context.CancellationToken);
+        var answer = await ToolOracle.AnswerAsync(store, "changes_recent", snapshot, "{}", context.CancellationToken);
+
+        Assert.AreEqual("checkout cicd.pipeline.name, checkout service.version, payments cicd.pipeline.name, payments service.version",
+            string.Join(", ", answer.Content.GetProperty("changes").EnumerateArray()
+                .Select(static change => $"{change.GetProperty("service")} {change.GetProperty("source_key")}")));
+    }
+
+    [TestMethod]
     public async Task ChangesRecent_ConcurrentRollingUpgradeVersions_EmitsSingleTransitionWithoutFlapping()
     {
         var clock = new FakeTimeProvider(TestData.s_now);
