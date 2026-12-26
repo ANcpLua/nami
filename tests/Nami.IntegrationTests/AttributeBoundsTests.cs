@@ -733,6 +733,18 @@ public sealed class AttributeBoundsTests
         Assert.AreEqual(1L, batch.Counts[new CoalescedAttribute("acme")]);
     }
 
+    [TestMethod]
+    public void Name_WithAnEmoji_StaysAsSent_AndCountsNoReplacedValue()
+    {
+        var batch = Converted(new Span
+        {
+            TraceId = Id(16, 1), SpanId = Id(8, 1), Name = "checkout 😀", StartTimeUnixNano = Time, EndTimeUnixNano = Time + 1
+        });
+
+        Assert.AreEqual("checkout 😀", Assert.ContainsSingle(batch.Spans).Name);
+        Assert.DoesNotContain(static entry => entry.Key is ReplacedValue, batch.Counts.All);
+    }
+
     /// <summary>
     ///     The bound before materialization leaves a sentinel in place of a structure that could never fit. It can
     ///     sit on every carrier of all three signals; wherever it sits, its attribute is dropped and counted (a log
@@ -926,16 +938,14 @@ public sealed class AttributeBoundsTests
         return batch;
     }
 
-    private static TraceIngestionBatch Converted(params KeyValue[] attributes)
+    private static TraceIngestionBatch Converted(params KeyValue[] attributes) => Converted(new Span
     {
-        var span = new Span
-        {
-            TraceId = Id(16, 1), SpanId = Id(8, 1), Name = "span", StartTimeUnixNano = Time, EndTimeUnixNano = Time + 1,
-            Attributes = { attributes }
-        };
-        return OtlpConverter.ConvertTraceRequest(new ExportTraceServiceRequest
-        {
-            ResourceSpans = { new ResourceSpans { ScopeSpans = { new ScopeSpans { Spans = { span } } } } }
-        }, TestData.AnyReceivedTime);
-    }
+        TraceId = Id(16, 1), SpanId = Id(8, 1), Name = "span", StartTimeUnixNano = Time, EndTimeUnixNano = Time + 1,
+        Attributes = { attributes }
+    });
+
+    private static TraceIngestionBatch Converted(Span span) => OtlpConverter.ConvertTraceRequest(new ExportTraceServiceRequest
+    {
+        ResourceSpans = { new ResourceSpans { ScopeSpans = { new ScopeSpans { Spans = { span } } } } }
+    }, TestData.AnyReceivedTime);
 }
