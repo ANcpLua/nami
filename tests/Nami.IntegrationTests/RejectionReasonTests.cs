@@ -1,5 +1,8 @@
 using Google.Protobuf;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Nami.Collector.Ingestion;
+using Nami.Tests.Infrastructure;
 using OpenTelemetry.Proto.Collector.Logs.V1;
 using OpenTelemetry.Proto.Collector.Metrics.V1;
 using OpenTelemetry.Proto.Collector.Trace.V1;
@@ -17,7 +20,7 @@ namespace Nami.IntegrationTests;
 /// </summary>
 [TestClass]
 [TestCategory("Integration")]
-public sealed class RejectionReasonTests
+public sealed class RejectionReasonTests(TestContext context)
 {
     private const ulong Received = 1_794_745_800_000_000_000;
     private const ulong Time = Received - 1_000_000_000;
@@ -100,6 +103,18 @@ public sealed class RejectionReasonTests
 
         Assert.AreEqual(reason, outcome.Message);
         Assert.AreEqual((1, outcome.Sent - 1), (outcome.Kept, outcome.Rejected));
+    }
+
+    [TestMethod]
+    public void Converter_ThrowsNothing_AndCatchesNothing()
+    {
+        var found = Directory.EnumerateFiles(Path.Combine(ProcessRunner.RepositoryRoot, "src", "nami.collector.ingestion"), "OtlpConverter*.cs")
+            .SelectMany(file => CSharpSyntaxTree.ParseText(File.ReadAllText(file), path: file, cancellationToken: context.CancellationToken)
+                .GetRoot(context.CancellationToken).DescendantNodes())
+            .Where(static node => node is ThrowStatementSyntax or ThrowExpressionSyntax or CatchClauseSyntax)
+            .Select(static node => $"{node.GetLocation().GetLineSpan()}: {node}");
+
+        Assert.IsEmpty(found);
     }
 
     private readonly record struct Outcome(long Sent, int Kept, long Rejected, string? Message);
