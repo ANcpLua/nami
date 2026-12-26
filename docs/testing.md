@@ -11,7 +11,7 @@ root as shown below. The scripts resolve `nami.slnx`, the SDK in `global.json`, 
 | `./eng/test.sh` | Build once, prepare the native host, then run Unit → Integration → EndToEnd. |
 | `./eng/test.sh --status current` | Show which test is still running, using the MTP diagnostic events. |
 | `./eng/build.sh Check --Configuration Release` | The full local gate: registry, contracts, warnings, all suites and the native host proof. GitHub runs the same steps for code changes in parallel jobs under `.github/workflows/check.yml` ([Landing a change](#landing-a-change)). |
-| `./eng/build.sh Warnings --Configuration Release` | The gate's warnings step alone, after `Compile`: the build fails on its own warnings, then every warning or error of Rider's inspections. |
+| `./eng/build.sh Warnings --Configuration Release` | The gate's warnings step alone, after `Compile`: the build fails on its own warnings, then the step fails when the OTLP converter reaches outside the process ([below](#the-converter-reaches-nothing-outside-the-process)) and on every warning or error of Rider's inspections. |
 
 The .NET test applications use MSTest 4.5.3 and native Microsoft.Testing.Platform. `tests/Nami.Tests` is a support
 library, not a fourth test application. `Nami.UnitTests`, `Nami.IntegrationTests` and
@@ -137,6 +137,8 @@ outputs; one warning or error of Rider's fails the step, and the gate lists it. 
 count. The build's warnings are `Compile`'s: a Release build fails on each of them, so the step runs only
 after a build that had none.
 
+Before that the target runs `ref effects` ([below](#the-converter-reaches-nothing-outside-the-process)).
+
 Without `--rider-only` RefTrace also rebuilds the solution into a folder of its own, with warnings left as
 warnings, to list what the build reports. The gate did that until 2026-12-15. After `Compile` that rebuild could
 only say `0 errors, 0 warnings` again, and it ran beside jb: on that day, one run after the other on this Mac,
@@ -260,6 +262,28 @@ The [I1–I18 / D1–D6 evidence matrix](integration/requirement-evidence.md) di
 product proofs, test-harness proofs and the remaining product scope. The test counts the gate must
 see are in [`eng/test-baseline.json`](../eng/test-baseline.json) and, as the floors the test runner
 enforces, in [`eng/test-suites.json`](../eng/test-suites.json); the two must agree.
+
+### The converter reaches nothing outside the process
+
+An export, its time of receipt and the limits go into `OtlpConverter`, and the batch comes out. It reads no clock: the
+HTTP endpoint and the three gRPC services read the collector's, once per request, and hand the time in as Unix
+nanoseconds. A test gives the time it means, or `TestData.AnyReceivedTime` when it doesn't matter.
+
+The `Warnings` target checks that with `ref effects` (RefTrace), before Rider's inspections because it takes seconds.
+It follows the calls of the types `Nami.Collector.Ingestion.OtlpConverter*` through the engine's five assemblies and
+fails when one reaches the clock or randomness, the environment, a file, the network, a database or a process. The
+finding names the path and the line. The command is in `eng/build/Build.cs`.
+
+What the converter changes in memory is not forbidden yet: the counters of `NamiCollectorMetrics`, a cache in
+`CredentialRedaction`, a record's budget, the lists it fills. And `ref effects` does not see into a function that is
+handed in from outside: an injected `Func` that reads the clock would pass, which is why the time comes in as a
+value. RefTrace's `docs/REFERENCE.md` lists what else it misses. After a Release build this shows everything the
+converter touches, in the DLLs the gate reads:
+
+```bash
+dotnet tool run ref -- effects --type 'Nami.Collector.Ingestion.OtlpConverter*' \
+    artifacts/bin/nami/release/{nami,nami.collector.ingestion,nami.collector.storage,Nami.Api.Contracts,Nami.SemanticConventions}.dll
+```
 
 ## Toolchain versions
 
