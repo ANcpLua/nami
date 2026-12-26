@@ -36,19 +36,16 @@ internal static partial class OtlpConverter
         return converted;
     }
 
-    private static void ValidateAscendingBounds(RepeatedField<double> bounds)
+    private static bool AreFiniteAndAscending(RepeatedField<double> bounds)
     {
         var previous = double.NegativeInfinity;
         foreach (var bound in bounds)
         {
-            if (!double.IsFinite(bound) || bound <= previous)
-            {
-                throw new InvalidDataException(
-                    "OTLP histogram explicit bounds must be finite and strictly ascending.");
-            }
-
+            if (!double.IsFinite(bound) || bound <= previous) return false;
             previous = bound;
         }
+
+        return true;
     }
 
     private static MetricTemporality ConvertTemporality(ProtoTemporality temporality) => temporality switch
@@ -70,58 +67,31 @@ internal static partial class OtlpConverter
 
             foreach (var resourceMetrics in request.ResourceMetrics)
             {
-                if (!TryConvertMetricResource(resourceMetrics.Resource, resourceMetrics.SchemaUrl, out var resource,
-                        out var resourceIdentity, out var resourceError))
+                if (!ConvertResource(resourceMetrics.Resource, resourceMetrics.SchemaUrl)
+                        .IsKept(out var resource, out var rejection) ||
+                    !MetricAttributeIdentity(resourceMetrics.Resource?.Attributes ?? [])
+                        .IsKept(out var resourceIdentity, out rejection))
                 {
                     partial.Reject(resourceMetrics.ScopeMetrics.Sum(static scope => scope.Metrics.Sum(CountMetricPoints)),
-                        resourceError);
+                        rejection);
                     continue;
                 }
 
                 foreach (var scopeMetrics in resourceMetrics.ScopeMetrics)
                 {
-                    if (!TryConvertMetricScope(scopeMetrics.Scope, scopeMetrics.SchemaUrl, out var scope,
-                            out var scopeIdentity, out var scopeError))
+                    if (!ConvertScope(scopeMetrics.Scope, scopeMetrics.SchemaUrl).IsKept(out var scope, out rejection) ||
+                        !MetricAttributeIdentity(scopeMetrics.Scope?.Attributes ?? [])
+                            .IsKept(out var scopeIdentity, out rejection))
                     {
-                        partial.Reject(scopeMetrics.Metrics.Sum(CountMetricPoints), scopeError);
+                        partial.Reject(scopeMetrics.Metrics.Sum(CountMetricPoints), rejection);
                         continue;
                     }
 
                     foreach (var metric in scopeMetrics.Metrics)
                     {
-                        MetricStreamMetadata stream;
-                        try
-                        {
-                            if (string.IsNullOrWhiteSpace(metric.Name))
-                                throw new InvalidDataException("OTLP metric name must not be empty.");
-                            stream = new MetricStreamMetadata(
-                                resource.ProjectIdHint,
-                                Kept(metric.Name),
-                                KeptOrNull(metric.Unit),
-                                KeptOrNull(metric.Description),
-                                resource.ServiceName,
-                                scope.SchemaUrl ?? resource.SchemaUrl,
-                                resource.Attributes,
-                                resource.EntityRefs,
-                                resource.SchemaUrl,
-                                resource.DroppedAttributesCount,
-                                scope.Name,
-                                scope.Version,
-                                scope.SchemaUrl,
-                                scope.Attributes,
-                                scope.DroppedAttributesCount,
-                                ToContractAttributes(ConvertAttributes(metric.Metadata, NewBudget(), counted: false,
-                                    out _)),
-                                resourceIdentity,
-                                scopeIdentity);
-                        }
-                        catch (InvalidDataException error)
-                        {
-                            partial.Reject(CountMetricPoints(metric), error);
-                            continue;
-                        }
-
-                        ConvertMetricPoints(metric, stream, maxTimestamp, points, partial);
+                        if (ConvertMetric(metric, resource, resourceIdentity, scope, scopeIdentity, maxTimestamp, points, partial)
+                            is { } wholeMetric)
+                            partial.Reject(CountMetricPoints(metric), wholeMetric);
                     }
                 }
             }
@@ -129,132 +99,94 @@ internal static partial class OtlpConverter
             return new MetricIngestionBatch(points, partial.Rejected, partial.Message) { Counts = _counts };
         }
 
-        private bool TryConvertMetricResource(OpenTelemetry.Proto.Resource.V1.Resource? proto, string? schemaUrl,
-            out ConvertedResource resource, out string identity, [NotNullWhen(false)] out InvalidDataException? error)
+        /// <summary>Adds the points of a metric, or says why none of them is kept.</summary>
+        private Rejection? ConvertMetric(ProtoMetric metric, ConvertedResource resource, string resourceIdentity,
+            ConvertedScope scope, string scopeIdentity, ulong maxTimestamp, List<MetricPointIngestionRecord> points,
+            PartialSuccess partial)
         {
-            if (!TryConvertResource(proto, schemaUrl, out resource, out error))
-            {
-                identity = string.Empty;
-                return false;
-            }
+            if (string.IsNullOrWhiteSpace(metric.Name)) return new Rejection("OTLP metric name must not be empty.");
+            var (name, unit, description) = (Kept(metric.Name), KeptOrNull(metric.Unit), KeptOrNull(metric.Description));
+            if (!ConvertAttributes(metric.Metadata, NewBudget(), counted: false, out _)
+                    .IsKept(out var metadata, out var rejection))
+                return rejection;
 
-            try
-            {
-                identity = MetricAttributeIdentity(proto?.Attributes ?? []);
-                return true;
-            }
-            catch (InvalidDataException failure)
-            {
-                resource = default;
-                identity = string.Empty;
-                error = failure;
-                return false;
-            }
-        }
-
-        private bool TryConvertMetricScope(InstrumentationScope? proto, string? schemaUrl,
-            out ConvertedScope scope, out string identity, [NotNullWhen(false)] out InvalidDataException? error)
-        {
-            if (!TryConvertScope(proto, schemaUrl, out scope, out error))
-            {
-                identity = string.Empty;
-                return false;
-            }
-
-            try
-            {
-                identity = MetricAttributeIdentity(proto?.Attributes ?? []);
-                return true;
-            }
-            catch (InvalidDataException failure)
-            {
-                scope = default;
-                identity = string.Empty;
-                error = failure;
-                return false;
-            }
-        }
-
-        private void ConvertMetricPoints(ProtoMetric metric, MetricStreamMetadata stream,
-            ulong maxTimestamp, List<MetricPointIngestionRecord> points, PartialSuccess partial)
-        {
+            var stream = new MetricStreamMetadata(
+                resource.ProjectIdHint,
+                name,
+                unit,
+                description,
+                resource.ServiceName,
+                scope.SchemaUrl ?? resource.SchemaUrl,
+                resource.Attributes,
+                resource.EntityRefs,
+                resource.SchemaUrl,
+                resource.DroppedAttributesCount,
+                scope.Name,
+                scope.Version,
+                scope.SchemaUrl,
+                scope.Attributes,
+                scope.DroppedAttributesCount,
+                ToContractAttributes(metadata),
+                resourceIdentity,
+                scopeIdentity);
             switch (metric.DataCase)
             {
                 case ProtoMetric.DataOneofCase.Gauge:
                     AddPoints(metric.Gauge.DataPoints, point => CreateGaugePoint(stream, point));
-                    break;
+                    return null;
                 case ProtoMetric.DataOneofCase.Sum:
                     var sumTemporality = ConvertTemporality(metric.Sum.AggregationTemporality);
                     AddPoints(metric.Sum.DataPoints,
                         point => CreateSumPoint(stream, point, sumTemporality, metric.Sum.IsMonotonic));
-                    break;
+                    return null;
                 case ProtoMetric.DataOneofCase.Histogram:
                     var histTemporality = ConvertTemporality(metric.Histogram.AggregationTemporality);
                     AddPoints(metric.Histogram.DataPoints,
                         point => CreateHistogramPoint(stream, point, histTemporality));
-                    break;
+                    return null;
                 case ProtoMetric.DataOneofCase.ExponentialHistogram:
                     var expTemporality = ConvertTemporality(metric.ExponentialHistogram.AggregationTemporality);
                     AddPoints(metric.ExponentialHistogram.DataPoints,
                         point => CreateExponentialHistogramPoint(stream, point, expTemporality));
-                    break;
+                    return null;
                 case ProtoMetric.DataOneofCase.Summary:
                     AddPoints(metric.Summary.DataPoints, point => CreateSummaryPoint(stream, point));
-                    break;
+                    return null;
                 case ProtoMetric.DataOneofCase.None:
                 default:
-                    partial.Reject(CountMetricPoints(metric),
-                        new InvalidDataException("An OTLP metric carries an unknown data point set."));
-                    break;
+                    return new Rejection("An OTLP metric carries an unknown data point set.");
             }
 
-            return;
-
-            void AddPoints<T>(IEnumerable<T> source, Func<T, MetricPointIngestionRecord> convert)
+            void AddPoints<T>(IEnumerable<T> source, Func<T, Converted<MetricPointIngestionRecord>> convert)
             {
                 foreach (var point in source)
                 {
-                    try
-                    {
-                        var record = convert(point);
-                        if (record.TimeUnixNano is 0)
-                        {
-                            throw new InvalidDataException(
-                                "An OTLP metric data point requires a nonzero time_unix_nano.");
-                        }
-
-                        if (record.StartTimeUnixNano is { } start && start > record.TimeUnixNano)
-                        {
-                            throw new InvalidDataException(
-                                "OTLP metric start_time_unix_nano must not exceed time_unix_nano.");
-                        }
-
-                        if (record.TimeUnixNano > maxTimestamp ||
-                            (record.StartTimeUnixNano is { } s && s > maxTimestamp) ||
-                            record.Exemplars.Any(ex => ex.TimeUnixNano > maxTimestamp))
-                        {
-                            _counts.Add(new RejectedRecord("future_timestamp"));
-                            throw new InvalidDataException(
-                                "OTLP metric timestamp exceeds allowed future clock skew.");
-                        }
-
-                        points.Add(record);
-                    }
-                    catch (InvalidDataException error)
-                    {
-                        partial.Reject(1, error);
-                    }
+                    if (!convert(point).IsKept(out var record, out var pointRejection)) partial.Reject(1, pointRejection);
+                    else if (WrongTime(record, maxTimestamp) is { } wrongTime) partial.Reject(1, wrongTime);
+                    else points.Add(record);
                 }
             }
         }
 
-        private MetricPointIngestionRecord CreateGaugePoint(MetricStreamMetadata stream, ProtoNumberDataPoint point) =>
+        private Rejection? WrongTime(MetricPointIngestionRecord point, ulong maxTimestamp)
+        {
+            if (point.TimeUnixNano is 0)
+                return new Rejection("An OTLP metric data point requires a nonzero time_unix_nano.");
+            if (point.StartTimeUnixNano > point.TimeUnixNano)
+                return new Rejection("OTLP metric start_time_unix_nano must not exceed time_unix_nano.");
+            var latest = point.TimeUnixNano;
+            foreach (var exemplar in point.Exemplars) latest = Math.Max(latest, exemplar.TimeUnixNano);
+            return latest > maxTimestamp ? AheadOfTheClock("metric") : null;
+        }
+
+        private Converted<MetricPointIngestionRecord> CreateGaugePoint(MetricStreamMetadata stream,
+            ProtoNumberDataPoint point) =>
             CreateRecord(stream, point.Attributes,
                 new CommonContract.GaugeMetric { Data = ToNumberData(point) },
-                point.TimeUnixNano, point.StartTimeUnixNano, point.Flags, ConvertExemplars(point.Exemplars));
+                point.TimeUnixNano, point.StartTimeUnixNano, point.Flags, point.Exemplars);
 
-        private MetricPointIngestionRecord CreateSumPoint(MetricStreamMetadata stream, ProtoNumberDataPoint point,
-            MetricTemporality temporality, bool monotonic) =>
+        private Converted<MetricPointIngestionRecord> CreateSumPoint(MetricStreamMetadata stream,
+            ProtoNumberDataPoint point, MetricTemporality temporality, bool monotonic) =>
             CreateRecord(stream, point.Attributes,
                 new CommonContract.SumMetric
                 {
@@ -262,18 +194,15 @@ internal static partial class OtlpConverter
                     Temporality = temporality,
                     IsMonotonic = monotonic
                 },
-                point.TimeUnixNano, point.StartTimeUnixNano, point.Flags, ConvertExemplars(point.Exemplars));
+                point.TimeUnixNano, point.StartTimeUnixNano, point.Flags, point.Exemplars);
 
-        private MetricPointIngestionRecord CreateHistogramPoint(MetricStreamMetadata stream,
+        private Converted<MetricPointIngestionRecord> CreateHistogramPoint(MetricStreamMetadata stream,
             HistogramDataPoint point, MetricTemporality temporality)
         {
             if (point.BucketCounts.Count is not 0 && point.ExplicitBounds.Count + 1 != point.BucketCounts.Count)
-            {
-                throw new InvalidDataException(
-                    "An OTLP histogram must carry one more count than explicit bound.");
-            }
-
-            ValidateAscendingBounds(point.ExplicitBounds);
+                return new Rejection("An OTLP histogram must carry one more count than explicit bound.");
+            if (!AreFiniteAndAscending(point.ExplicitBounds))
+                return new Rejection("OTLP histogram explicit bounds must be finite and strictly ascending.");
             return CreateRecord(stream, point.Attributes,
                 new CommonContract.HistogramMetric
                 {
@@ -288,10 +217,10 @@ internal static partial class OtlpConverter
                         BucketCounts = point.BucketCounts.ToArray()
                     }
                 },
-                point.TimeUnixNano, point.StartTimeUnixNano, point.Flags, ConvertExemplars(point.Exemplars));
+                point.TimeUnixNano, point.StartTimeUnixNano, point.Flags, point.Exemplars);
         }
 
-        private MetricPointIngestionRecord CreateExponentialHistogramPoint(MetricStreamMetadata stream,
+        private Converted<MetricPointIngestionRecord> CreateExponentialHistogramPoint(MetricStreamMetadata stream,
             ExponentialHistogramDataPoint point, MetricTemporality temporality) =>
             CreateRecord(stream, point.Attributes,
                 new CommonContract.ExponentialHistogramMetric
@@ -322,9 +251,10 @@ internal static partial class OtlpConverter
                             }
                     }
                 },
-                point.TimeUnixNano, point.StartTimeUnixNano, point.Flags, ConvertExemplars(point.Exemplars));
+                point.TimeUnixNano, point.StartTimeUnixNano, point.Flags, point.Exemplars);
 
-        private MetricPointIngestionRecord CreateSummaryPoint(MetricStreamMetadata stream, SummaryDataPoint point) =>
+        private Converted<MetricPointIngestionRecord> CreateSummaryPoint(MetricStreamMetadata stream,
+            SummaryDataPoint point) =>
             CreateRecord(stream, point.Attributes,
                 new CommonContract.SummaryMetric
                 {
@@ -340,7 +270,7 @@ internal static partial class OtlpConverter
                             }).ToArray()
                     }
                 },
-                point.TimeUnixNano, point.StartTimeUnixNano, point.Flags, exemplars: null);
+                point.TimeUnixNano, point.StartTimeUnixNano, point.Flags, []);
 
         private static CommonContract.MetricNumberPointData ToNumberData(ProtoNumberDataPoint point) => new()
         {
@@ -354,65 +284,80 @@ internal static partial class OtlpConverter
             }
         };
 
-        private NormalizedMetricExemplars ConvertExemplars(IEnumerable<ProtoExemplar> exemplars)
+        private Converted<NormalizedMetricExemplars> ConvertExemplars(IEnumerable<ProtoExemplar> exemplars)
         {
             var converted = new NormalizedMetricExemplars();
             var budget = NewBudget();
             foreach (var exemplar in exemplars)
             {
-                var attributes = ConvertAttributes(exemplar.FilteredAttributes, budget, counted: false, out _);
+                if (!ConvertAttributes(exemplar.FilteredAttributes, budget, counted: false, out _)
+                        .IsKept(out var attributes, out var rejection))
+                    return rejection;
+                CommonContract.MetricNumberValue? value = exemplar.ValueCase switch
+                {
+                    ProtoExemplar.ValueOneofCase.AsInt =>
+                        new CommonContract.AttributeIntValue { Value = exemplar.AsInt },
+                    ProtoExemplar.ValueOneofCase.AsDouble =>
+                        new CommonContract.AttributeDoubleValue { Value = exemplar.AsDouble },
+                    _ => null
+                };
+                if (value is null) return new Rejection("OTLP metric exemplars require a numeric value.");
+                if ((WrongOptionalId(exemplar.TraceId, 16, "exemplar.trace_id") ??
+                     WrongOptionalId(exemplar.SpanId, 8, "exemplar.span_id")) is { } wrongId)
+                    return wrongId;
+
                 converted.Renames.AddRange(NormalizedAttributes.Collect([attributes]));
                 converted.Add(new CommonContract.MetricExemplar
                 {
                     TimeUnixNano = exemplar.TimeUnixNano,
-                    Value = exemplar.ValueCase switch
-                    {
-                        ProtoExemplar.ValueOneofCase.AsInt =>
-                            new CommonContract.AttributeIntValue { Value = exemplar.AsInt },
-                        ProtoExemplar.ValueOneofCase.AsDouble =>
-                            new CommonContract.AttributeDoubleValue { Value = exemplar.AsDouble },
-                        ProtoExemplar.ValueOneofCase.None =>
-                            throw new InvalidDataException("OTLP metric exemplars require a numeric value."),
-                        _ => throw new InvalidDataException("OTLP metric exemplars require a numeric value.")
-                    },
+                    Value = value,
                     FilteredAttributes = ToContractAttributes(attributes),
-                    TraceId = RequireIdOrAbsent(exemplar.TraceId, 16, "exemplar.trace_id"),
-                    SpanId = RequireIdOrAbsent(exemplar.SpanId, 8, "exemplar.span_id")
+                    TraceId = HexOrNull(exemplar.TraceId),
+                    SpanId = HexOrNull(exemplar.SpanId)
                 });
             }
 
             return converted;
         }
 
-        private MetricPointIngestionRecord CreateRecord(MetricStreamMetadata stream,
+        private Converted<MetricPointIngestionRecord> CreateRecord(MetricStreamMetadata stream,
             RepeatedField<KeyValue> attributes, CommonContract.MetricShape shape,
-            ulong timeUnixNano, ulong startTimeUnixNano, uint flags, NormalizedMetricExemplars? exemplars) => new()
+            ulong timeUnixNano, ulong startTimeUnixNano, uint flags, IEnumerable<ProtoExemplar> exemplars)
         {
-            ProjectIdHint = stream.ProjectIdHint,
-            MetricName = stream.MetricName,
-            Shape = shape,
-            Unit = stream.Unit,
-            Description = stream.Description,
-            ServiceName = stream.ServiceName,
-            SchemaUrl = stream.SchemaUrl,
-            ResourceSchemaUrl = stream.ResourceSchemaUrl,
-            ResourceDroppedAttributesCount = stream.ResourceDroppedAttributesCount,
-            ScopeName = stream.ScopeName,
-            ScopeVersion = stream.ScopeVersion,
-            ScopeSchemaUrl = stream.ScopeSchemaUrl,
-            ScopeAttributes = stream.ScopeAttributes,
-            ScopeDroppedAttributesCount = stream.ScopeDroppedAttributesCount,
-            Attributes = ConvertAttributes(attributes, NewBudget(), counted: false, out _),
-            ResourceAttributes = stream.ResourceAttributes,
-            ResourceEntityRefs = stream.ResourceEntityRefs,
-            ResourceIdentity = stream.ResourceIdentity,
-            ScopeIdentity = stream.ScopeIdentity,
-            AttributesIdentity = MetricAttributeIdentity(attributes),
-            InstrumentMetadata = stream.InstrumentMetadata,
-            TimeUnixNano = timeUnixNano,
-            StartTimeUnixNano = NullIfZero(startTimeUnixNano),
-            Flags = flags,
-            Exemplars = exemplars ?? new NormalizedMetricExemplars()
-        };
+            if (!ConvertExemplars(exemplars).IsKept(out var keptExemplars, out var rejection) ||
+                !ConvertAttributes(attributes, NewBudget(), counted: false, out _)
+                    .IsKept(out var keptAttributes, out rejection) ||
+                !MetricAttributeIdentity(attributes).IsKept(out var identity, out rejection))
+                return rejection;
+
+            return new MetricPointIngestionRecord
+            {
+                ProjectIdHint = stream.ProjectIdHint,
+                MetricName = stream.MetricName,
+                Shape = shape,
+                Unit = stream.Unit,
+                Description = stream.Description,
+                ServiceName = stream.ServiceName,
+                SchemaUrl = stream.SchemaUrl,
+                ResourceSchemaUrl = stream.ResourceSchemaUrl,
+                ResourceDroppedAttributesCount = stream.ResourceDroppedAttributesCount,
+                ScopeName = stream.ScopeName,
+                ScopeVersion = stream.ScopeVersion,
+                ScopeSchemaUrl = stream.ScopeSchemaUrl,
+                ScopeAttributes = stream.ScopeAttributes,
+                ScopeDroppedAttributesCount = stream.ScopeDroppedAttributesCount,
+                Attributes = keptAttributes,
+                ResourceAttributes = stream.ResourceAttributes,
+                ResourceEntityRefs = stream.ResourceEntityRefs,
+                ResourceIdentity = stream.ResourceIdentity,
+                ScopeIdentity = stream.ScopeIdentity,
+                AttributesIdentity = identity,
+                InstrumentMetadata = stream.InstrumentMetadata,
+                TimeUnixNano = timeUnixNano,
+                StartTimeUnixNano = NullIfZero(startTimeUnixNano),
+                Flags = flags,
+                Exemplars = keptExemplars
+            };
+        }
     }
 }

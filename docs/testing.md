@@ -270,7 +270,15 @@ of it (`IngestCounts`). Nothing else happens. `OtlpIntake` stands behind the HTT
 reads the collector's clock, once per request, adds the counts to the meter and writes the rows to the store. A test
 gives the time it means, or `TestData.AnyReceivedTime` when it doesn't matter, and reads the counts from the batch.
 
-The `Warnings` target checks that with `ref effects` (RefTrace), before Rider's inspections because it takes seconds.
+What nami does not keep is part of the answer too, not an exception. A step of the conversion returns `Converted<T>`:
+the part as nami keeps it, or a `Rejection` with the reason the sender reads in the partial success. A check that can
+only say no returns `Rejection?`. The first rejection ends the record, or the resource, scope or metric it is about, and
+the export goes on with the next one. `RejectionReasonTests` holds the reasons word for word, and that nothing in
+`OtlpConverter*.cs` throws or catches. An exception that comes out of the conversion all the same is a defect, and the
+same export would meet it again. So `OtlpIntake` refuses that export for good, with an answer that exporters don't retry.
+
+The `Warnings` target checks with `ref effects` (RefTrace) that nothing else happens, before Rider's inspections because
+it takes seconds.
 The entry points `ConvertTraceRequest`, `ConvertLogs` and `ConvertMetrics` are held to `--pure`: no call from them,
 followed through the engine's five assemblies, may touch anything but what was made on the way. The gate selects them
 as `Convert*`, which takes in the private `ConvertTemporality`. All of `Nami.Collector.Ingestion.OtlpConverter*` is

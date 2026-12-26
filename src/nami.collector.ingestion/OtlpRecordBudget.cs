@@ -32,6 +32,9 @@ internal sealed class OtlpRecordBudget
     internal int RemainingBytes => _remaining;
     internal bool IsExhausted => _remaining < 0 || _valueRemaining < 0;
 
+    /// <summary>Why the record is not kept. A key deep inside a value ends the reading with it, as a bound does.</summary>
+    internal Rejection? Rejection { get; private set; }
+
     internal bool FitsAttribute(bool counted, int kept) =>
         !(counted && kept >= _limits.MaxAttributesPerRecord) && _remaining > 0;
 
@@ -43,9 +46,13 @@ internal sealed class OtlpRecordBudget
     internal void ChargeDecoded(long bytes) =>
         _valueRemaining = _valueRemaining < 0 || bytes > _valueRemaining ? -1 : _valueRemaining - (int)bytes;
 
-    internal void RejectValue() => _valueRemaining = -1;
+    internal void DropValue() => _valueRemaining = -1;
 
-    internal void RejectRecord() => _remaining = -1;
+    internal void Reject(Rejection rejection)
+    {
+        Rejection = rejection;
+        DropValue();
+    }
 
     internal void RecordDropped() => _dropped++;
 
