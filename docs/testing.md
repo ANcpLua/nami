@@ -618,7 +618,9 @@ before and 50 after, `errors_recent` 69 and 95, `logs_search` 36 and 52 (one rou
 
 What the gate holds instead is the cause, counted in allocated bytes on the test's own thread:
 `ValueBoundsTests.AnAttributeOfAMillionEmptyValues_IsNeverBuilt` and the allocation tests of `IngressLimitTests`;
-and the bounds themselves: `RequestMessageBoundTests` and `IngestGateTests`.
+and the bounds themselves: `RequestMessageBoundTests` and `IngestGateTests`. A question runs on the store's threads, so
+`AnswerCostTests` counts what the whole process allocates and runs alone. It asks the same question about an export
+with a short and with a long `service.name` and counts the difference in copies of that name.
 
 ## Current diagnostics: one entry, no report history in the workspace
 
