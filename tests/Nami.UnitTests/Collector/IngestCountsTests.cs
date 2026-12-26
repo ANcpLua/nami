@@ -42,4 +42,17 @@ public sealed class IngestCountsTests
         ];
         Assert.AreSequenceEqual(expected, measured.Order(StringComparer.Ordinal).ToArray());
     }
+
+    [TestMethod]
+    public void Counts_CopiedBeforeMoreIsAdded_StayAsTheyWere()
+    {
+        var failed = new FailedRedaction("user.id", "processing_error");
+        var counts = new IngestCounts();
+        counts.Add(failed);
+
+        var before = counts;
+        counts.Add(failed);
+
+        Assert.AreEqual((1L, 2L), (before[failed], counts[failed]));
+    }
 }

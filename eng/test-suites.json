@@ -1,13 +1,13 @@
 {
   "Unit": {
     "project": "tests/Nami.UnitTests/Nami.UnitTests.csproj",
-    "minimumExpectedTests": 189,
+    "minimumExpectedTests": 190,
     "verbosity": "Minimal",
     "timeout": "5m"
   },
   "Integration": {
     "project": "tests/Nami.IntegrationTests/Nami.IntegrationTests.csproj",
-    "minimumExpectedTests": 1412,
+    "minimumExpectedTests": 1413,
     "verbosity": "Normal",
     "timeout": "15m"
   },

@@ -78,7 +78,8 @@ internal static partial class OtlpConverter
 
             if (!Equals(seen[entry.Key], entry.Value))
                 throw new InvalidDataException("OTLP attributes require unique keys; duplicate values conflict.");
-            _counts.Add(new CoalescedAttribute(entry.Key.Split('.', 2)[0]));
+            var dot = entry.Key.IndexOf('.');
+            _counts.Add(new CoalescedAttribute(dot < 0 ? entry.Key : entry.Key[..dot]));
             return false;
         }
 
@@ -135,11 +136,13 @@ internal static partial class OtlpConverter
             int nesting = 0)
         {
             var checkpoint = budget.Save();
+            var countedBefore = _counts;
             var attributes = new NormalizedAttributes();
             var stored = keys is null ? null : new Dictionary<string, string>(StringComparer.Ordinal);
             if (!TryConvertInOrder(source, source.Count, budget, counted, nesting, attributes, stored, out dropped))
             {
                 budget.Restore(checkpoint);
+                _counts = countedBefore;
                 attributes = new NormalizedAttributes();
                 stored?.Clear();
                 var reduced = source.Where(static attribute => !IsUnresolvedProfilingKey(attribute))

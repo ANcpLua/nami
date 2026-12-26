@@ -1,3 +1,5 @@
+using System.Collections.Immutable;
+
 namespace Nami.Collector.Ingestion;
 
 internal closed record Counted;
@@ -16,17 +18,13 @@ internal sealed record MissingServiceName : Counted;
 
 internal struct IngestCounts
 {
-    private Dictionary<Counted, long>? _counts;
+    private ImmutableDictionary<Counted, long>? _counts;
 
-    internal readonly IEnumerable<KeyValuePair<Counted, long>> All => _counts ?? Enumerable.Empty<KeyValuePair<Counted, long>>();
+    internal readonly ImmutableDictionary<Counted, long> All => _counts ?? ImmutableDictionary<Counted, long>.Empty;
 
-    internal readonly long this[Counted counted] => _counts?.GetValueOrDefault(counted) ?? 0;
+    internal readonly long this[Counted counted] => All.GetValueOrDefault(counted);
 
-    internal void Add(Counted counted, long count = 1)
-    {
-        _counts ??= new Dictionary<Counted, long>();
-        _counts[counted] = _counts.GetValueOrDefault(counted) + count;
-    }
+    internal void Add(Counted counted, long count = 1) => _counts = All.SetItem(counted, this[counted] + count);
 }
 
 internal sealed partial record TraceIngestionBatch { public IngestCounts Counts { get; init; } }
