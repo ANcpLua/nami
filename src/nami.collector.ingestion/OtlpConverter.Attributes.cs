@@ -1,3 +1,4 @@
+using System.Text.Unicode;
 using Google.Protobuf.Collections;
 using ProtoAnyValue = OpenTelemetry.Proto.Common.V1.AnyValue;
 using ProtoKeyValue = OpenTelemetry.Proto.Common.V1.KeyValue;
@@ -85,31 +86,20 @@ internal static partial class OtlpConverter
 
         private string WellFormed(string text, OtlpRecordBudget? budget = null)
         {
-            if (text.AsSpan().IndexOfAnyInRange('\uD800', '\uDFFF') < 0) return text;
-            var builder = new StringBuilder(text.Length);
+            if (Utf16.IsValid(text)) return text;
+            var characters = text.ToCharArray();
             var replaced = 0;
-            for (var i = 0; i < text.Length; i++)
+            for (var rest = characters.AsSpan(); Utf16.IndexOfInvalidSubsequence(rest) is var lone and >= 0; rest = rest[(lone + 1)..])
             {
-                if (char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
-                {
-                    builder.Append(text[i]).Append(text[++i]);
-                }
-                else if (char.IsSurrogate(text[i]))
-                {
-                    builder.Append('\uFFFD');
-                    replaced++;
-                }
-                else
-                {
-                    builder.Append(text[i]);
-                }
+                rest[lone] = '\uFFFD';
+                replaced++;
             }
 
             if (budget is null)
                 _counts.Add(new ReplacedValue("invalid_utf16"), replaced);
             else
                 budget.RecordSurrogates(replaced);
-            return builder.ToString();
+            return new string(characters);
         }
 
         private string? StatusMessageOf(ProtoStatus? status) =>
