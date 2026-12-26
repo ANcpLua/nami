@@ -20,6 +20,9 @@ internal static partial class OtlpConverter
     private const int MaxStatusMessageUtf8Bytes = 1024;
     private const string CredentialArgument = "password";
 
+    private static readonly Rejection s_emptyKey = new("OTLP attributes require nonempty, unique keys.");
+    private static readonly Rejection s_conflictingKeys = new("OTLP attributes require unique keys; duplicate values conflict.");
+
     private static readonly FrozenSet<string> s_priorityKeys = FrozenSet.Create(StringComparer.Ordinal,
         "anthropic.session.id", "session.id", "ccr.session.id", "input_tokens", "output_tokens", "cache_read_tokens",
         "cache_creation_tokens", "cache_creation_5m_tokens", "cache_creation_1h_tokens", "cost_usd", "cost_usd_micros");
@@ -37,8 +40,7 @@ internal static partial class OtlpConverter
         var session = new Session(IngestLimits.Default);
         var budget = OtlpRecordBudget.Unbounded(IngestLimits.Default);
         var before = budget.RemainingBytes;
-        _ = session.TryConvertInOrder(attributes, attributes.Count, budget, false, 0, new NormalizedAttributes(), null,
-            out _);
+        _ = session.TryConvertInOrder(attributes, attributes.Count, budget, false, new NormalizedAttributes(), null, out _);
         return before - budget.RemainingBytes;
     }
 
@@ -70,15 +72,22 @@ internal static partial class OtlpConverter
     {
         private IngestCounts _counts;
 
-        private bool TryAcceptWireKey(Dictionary<string, ProtoAnyValue?> seen, ProtoKeyValue entry)
+        private bool TryAcceptWireKey(Dictionary<string, ProtoAnyValue?> seen, ProtoKeyValue entry, OtlpRecordBudget budget)
         {
             if (IsUnresolvedProfilingKey(entry)) return false;
             if (string.IsNullOrWhiteSpace(entry.Key))
-                throw new InvalidDataException("OTLP attributes require nonempty, unique keys.");
-            if (seen.TryAdd(entry.Key, entry.Value)) return true;
+            {
+                budget.Reject(s_emptyKey);
+                return false;
+            }
 
+            if (seen.TryAdd(entry.Key, entry.Value)) return true;
             if (!Equals(seen[entry.Key], entry.Value))
-                throw new InvalidDataException("OTLP attributes require unique keys; duplicate values conflict.");
+            {
+                budget.Reject(s_conflictingKeys);
+                return false;
+            }
+
             var dot = entry.Key.IndexOf('.');
             _counts.Add(new CoalescedAttribute(dot < 0 ? entry.Key : entry.Key[..dot]));
             return false;
@@ -116,46 +125,40 @@ internal static partial class OtlpConverter
         private string Bounded(string text) =>
             text.Length <= limits.MaxValueUtf8Bytes / 3 ? text : BoundedText.Truncate(text, limits.MaxValueUtf8Bytes);
 
-        private string Kept(string value, OtlpRecordBudget? budget = null) =>
-            Bounded(CredentialRedaction.Redact(WellFormed(value, budget), ref _counts));
+        private string Kept(string value) => Bounded(CredentialRedaction.Redact(WellFormed(value), ref _counts));
 
         private string? KeptOrNull(string? value) => string.IsNullOrEmpty(value) ? null : Kept(value);
 
-        internal NormalizedAttributes ConvertAttributes(RepeatedField<ProtoKeyValue> source, OtlpRecordBudget budget,
-            bool counted, out uint dropped, NormalizedAttributes? into = null, Dictionary<string, string>? keys = null,
-            int nesting = 0)
+        private Converted<NormalizedAttributes> ConvertAttributes(RepeatedField<ProtoKeyValue> source,
+            OtlpRecordBudget budget, bool counted, out uint dropped, Dictionary<string, string>? keys = null)
         {
             var checkpoint = budget.Save();
             var countedBefore = _counts;
             var attributes = new NormalizedAttributes();
-            var stored = keys is null ? null : new Dictionary<string, string>(StringComparer.Ordinal);
-            if (!TryConvertInOrder(source, source.Count, budget, counted, nesting, attributes, stored, out dropped))
+            if (!TryConvertInOrder(source, source.Count, budget, counted, attributes, keys, out dropped) &&
+                budget.Rejection is null)
             {
                 budget.Restore(checkpoint);
                 _counts = countedBefore;
                 attributes = new NormalizedAttributes();
-                stored?.Clear();
+                keys?.Clear();
                 var reduced = source.Where(static attribute => !IsUnresolvedProfilingKey(attribute))
                     .Select(static attribute => (Attribute: attribute, Size: attribute.CalculateSize()))
                     .OrderBy(static item => IsPriorityKey(item.Attribute.Key) ? 0 : 1)
                     .ThenBy(static item => item.Size)
                     .ThenBy(static item => item.Attribute.Key, StringComparer.Ordinal)
                     .Select(static item => item.Attribute);
-                _ = TryConvertInOrder(reduced, source.Count, budget, counted, nesting, attributes, stored, out dropped,
-                    reduce: true);
+                _ = TryConvertInOrder(reduced, source.Count, budget, counted, attributes, keys, out dropped, reduce: true);
             }
 
+            if (budget.Rejection is { } rejection) return rejection;
             budget.CommitTo(ref _counts);
-            if (stored is not null && keys is not null)
-                foreach (var (sent, key) in stored) keys.TryAdd(sent, key);
-            if (into is null) return attributes;
-            foreach (var (key, value) in attributes) into[key] = value;
-            return into;
+            return attributes;
         }
 
         internal bool TryConvertInOrder(IEnumerable<ProtoKeyValue> source, int count, OtlpRecordBudget budget,
-            bool counted, int nesting, NormalizedAttributes attributes, Dictionary<string, string>? keys,
-            out uint dropped, bool reduce = false)
+            bool counted, NormalizedAttributes attributes, Dictionary<string, string>? keys, out uint dropped,
+            bool reduce = false)
         {
             dropped = 0;
             budget.ChargeStored(1);
@@ -164,7 +167,11 @@ internal static partial class OtlpConverter
             var kept = 0;
             foreach (var attribute in source)
             {
-                if (!TryAcceptWireKey(seen, attribute)) continue;
+                if (!TryAcceptWireKey(seen, attribute, budget))
+                {
+                    if (budget.Rejection is not null) return false;
+                    continue;
+                }
 
                 var entryCheckpoint = budget.Save();
                 if (budget.FitsAttribute(counted, kept))
@@ -181,7 +188,7 @@ internal static partial class OtlpConverter
 
                     budget.ChargeStored(StoredString(key) + 2);
                     budget.BeginValue();
-                    var value = ConvertValue(attribute.Value, rawKey, budget, nesting);
+                    var value = ConvertValue(attribute.Value, rawKey, budget, 0);
                     if (!budget.IsExhausted)
                     {
                         kept++;
@@ -189,15 +196,18 @@ internal static partial class OtlpConverter
                         keys?.TryAdd(attribute.Key, key);
                         continue;
                     }
+
+                    if (budget.Rejection is not null) return false;
                 }
 
                 budget.Restore(entryCheckpoint);
                 if (!reduce) return false;
-                if (nesting == 0 && IsPriorityKey(attribute.Key))
+                if (IsPriorityKey(attribute.Key))
                 {
-                    throw new InvalidDataException(
+                    budget.Reject(new Rejection(
                         "OTLP record does not fit nami's limits even with its session, usage and cost attributes alone " +
-                        $"({limits.MaxAttributesPerRecord} attributes, {limits.MaxValueUtf8Bytes} bytes per value, {limits.MaxRecordAttributeBytes} bytes per record).");
+                        $"({limits.MaxAttributesPerRecord} attributes, {limits.MaxValueUtf8Bytes} bytes per value, {limits.MaxRecordAttributeBytes} bytes per record)."));
+                    return false;
                 }
 
                 dropped++;
@@ -213,7 +223,8 @@ internal static partial class OtlpConverter
             var seen = new Dictionary<string, ProtoAnyValue?>(StringComparer.Ordinal);
             foreach (var member in source)
             {
-                if (!TryAcceptWireKey(seen, member)) continue;
+                if (budget.IsExhausted) return false;
+                if (!TryAcceptWireKey(seen, member, budget)) continue;
 
                 var memberCheckpoint = budget.Save();
                 var rawKey = WellFormed(member.Key, budget);
@@ -226,10 +237,9 @@ internal static partial class OtlpConverter
                 budget.ChargeDecoded(Utf8Bytes(key));
                 budget.ChargeStored(StoredString(key) + (members.Count > 0 ? 2 : 1));
                 members[key] = ConvertValue(member.Value, credentialKey ?? rawKey, budget, nesting);
-                if (budget.IsExhausted) return false;
             }
 
-            return true;
+            return !budget.IsExhausted;
         }
 
         private OtlpAttributeValue ConvertValue(ProtoAnyValue? value, string? attributeKey, OtlpRecordBudget budget,
@@ -241,7 +251,7 @@ internal static partial class OtlpConverter
                 case ProtoAnyValue.ValueOneofCase.StringValue:
                     if (string.Equals(value.StringValue, OversizedValueSentinel, StringComparison.Ordinal))
                     {
-                        budget.RejectValue();
+                        budget.DropValue();
                         return OtlpAttributeValue.Empty;
                     }
 
@@ -273,7 +283,7 @@ internal static partial class OtlpConverter
                          CredentialRedaction.NamesACredential(attributeKey)) ||
                         CredentialRedaction.HoldsACredential(value.BytesValue.Span, ref _counts))
                     {
-                        budget.RejectValue();
+                        budget.DropValue();
                         return OtlpAttributeValue.Empty;
                     }
 
@@ -289,7 +299,8 @@ internal static partial class OtlpConverter
                 case ProtoAnyValue.ValueOneofCase.StringValueStrindex:
                     break;
                 default:
-                    throw new InvalidDataException("OTLP AnyValue contains an unknown value kind.");
+                    budget.Reject(new Rejection("OTLP AnyValue contains an unknown value kind."));
+                    return OtlpAttributeValue.Empty;
             }
 
             budget.ChargeStored(4);
@@ -306,15 +317,9 @@ internal static partial class OtlpConverter
                 return false;
             }
 
-            if (nesting == 0 && IsOversizedStructure(value))
+            if (minimumStoredBytes > budget.RemainingBytes || (nesting == 0 && IsOversizedStructure(value)))
             {
-                budget.RejectValue();
-                return false;
-            }
-
-            if (minimumStoredBytes > budget.RemainingBytes)
-            {
-                budget.RejectRecord();
+                budget.DropValue();
                 return false;
             }
 
@@ -356,7 +361,7 @@ internal static partial class OtlpConverter
                 ? attributeKey
                 : null;
             var whole = TryConvertMembers(value.KvlistValue.Values, budget, nesting + 1, members, inherited);
-            if (!whole) budget.RejectValue();
+            if (!whole) budget.DropValue();
             return whole ? OtlpAttributeValue.FromKeyValueList(members) : OtlpAttributeValue.Empty;
         }
     }

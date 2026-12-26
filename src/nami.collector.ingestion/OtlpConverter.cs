@@ -43,21 +43,19 @@ internal static partial class OtlpConverter
         return 0;
     }
 
-    private static string RequireId(ByteString value, int requiredBytes, string field)
-    {
-        if (value.Length != requiredBytes || value.Span.IndexOfAnyExcept((byte)0) < 0)
-        {
-            throw new InvalidDataException(
-                $"OTLP field '{field}' must be a nonzero {requiredBytes}-byte identifier; got {value.Length}.");
-        }
+    private static Rejection? WrongId(ByteString value, int requiredBytes, string field) =>
+        value.Length == requiredBytes && value.Span.ContainsAnyExcept((byte)0)
+            ? null
+            : new Rejection($"OTLP field '{field}' must be a nonzero {requiredBytes}-byte identifier; got {value.Length}.");
 
-        return Convert.ToHexStringLower(value.Span);
-    }
+    private static Rejection? WrongOptionalId(ByteString value, int requiredBytes, string field) =>
+        value.IsEmpty ? null : WrongId(value, requiredBytes, field);
 
-    private static string? RequireIdOrAbsent(ByteString value, int requiredBytes, string field) =>
-        value.Length is 0 ? null : RequireId(value, requiredBytes, field);
+    private static string Hex(ByteString id) => Convert.ToHexStringLower(id.Span);
 
-    private readonly record struct ConvertedResource(
+    private static string? HexOrNull(ByteString id) => id.IsEmpty ? null : Hex(id);
+
+    private sealed record ConvertedResource(
         string ServiceName,
         string? ProjectIdHint,
         NormalizedAttributes Attributes,
@@ -65,7 +63,7 @@ internal static partial class OtlpConverter
         string? SchemaUrl,
         uint DroppedAttributesCount);
 
-    private readonly record struct ConvertedScope(
+    private sealed record ConvertedScope(
         string? Name,
         string? Version,
         string? SchemaUrl,
@@ -79,10 +77,10 @@ internal static partial class OtlpConverter
         internal long Rejected { get; private set; }
         internal string? Message => _reasons.Count is 0 ? null : string.Join("; ", _reasons);
 
-        internal void Reject(long count, InvalidDataException error)
+        internal void Reject(long count, Rejection rejection)
         {
             Rejected += count;
-            _reasons.Add(error.Message);
+            _reasons.Add(rejection.Reason);
         }
 
         internal void Warn(string warning) => _reasons.Add(warning);
@@ -96,6 +94,12 @@ internal static partial class OtlpConverter
             return ulong.MaxValue - receivedTimeUnixNano <= skew ? ulong.MaxValue : receivedTimeUnixNano + skew;
         }
 
+        private Rejection AheadOfTheClock(string what)
+        {
+            _counts.Add(new RejectedRecord("future_timestamp"));
+            return new Rejection($"OTLP {what} timestamp exceeds allowed future clock skew.");
+        }
+
         internal TraceIngestionBatch ConvertTraces(ExportTraceServiceRequest request, ulong receivedTimeUnixNano)
         {
             var spans = new List<SpanIngestionRecord>();
@@ -104,31 +108,26 @@ internal static partial class OtlpConverter
 
             foreach (var resourceSpan in request.ResourceSpans)
             {
-                if (!TryConvertResource(resourceSpan.Resource, resourceSpan.SchemaUrl, out var resource,
-                        out var resourceError))
+                if (!ConvertResource(resourceSpan.Resource, resourceSpan.SchemaUrl).IsKept(out var resource, out var rejection))
                 {
-                    partial.Reject(resourceSpan.ScopeSpans.Sum(static scope => scope.Spans.Count), resourceError);
+                    partial.Reject(resourceSpan.ScopeSpans.Sum(static scope => scope.Spans.Count), rejection);
                     continue;
                 }
 
                 foreach (var scopeSpans in resourceSpan.ScopeSpans)
                 {
-                    if (!TryConvertScope(scopeSpans.Scope, scopeSpans.SchemaUrl, out var scope, out var scopeError))
+                    if (!ConvertScope(scopeSpans.Scope, scopeSpans.SchemaUrl).IsKept(out var scope, out rejection))
                     {
-                        partial.Reject(scopeSpans.Spans.Count, scopeError);
+                        partial.Reject(scopeSpans.Spans.Count, rejection);
                         continue;
                     }
 
                     foreach (var span in scopeSpans.Spans)
                     {
-                        try
-                        {
-                            spans.Add(CreateSpanRecord(span, resource, scope, maxTimestamp, partial));
-                        }
-                        catch (InvalidDataException error)
-                        {
-                            partial.Reject(1, error);
-                        }
+                        if (CreateSpanRecord(span, resource, scope, maxTimestamp, partial).IsKept(out var record, out rejection))
+                            spans.Add(record);
+                        else
+                            partial.Reject(1, rejection);
                     }
                 }
             }
@@ -150,20 +149,19 @@ internal static partial class OtlpConverter
 
             foreach (var resourceLogs in otlp.ResourceLogs)
             {
-                if (!TryConvertResource(resourceLogs.Resource, resourceLogs.SchemaUrl, out var resource,
-                        out var resourceError))
+                if (!ConvertResource(resourceLogs.Resource, resourceLogs.SchemaUrl).IsKept(out var resource, out var rejection))
                 {
                     var count = resourceLogs.ScopeLogs.Sum(static scope => scope.LogRecords.Count);
-                    partial.Reject(count, resourceError);
+                    partial.Reject(count, rejection);
                     ordinal += count;
                     continue;
                 }
 
                 foreach (var scopeLogs in resourceLogs.ScopeLogs)
                 {
-                    if (!TryConvertScope(scopeLogs.Scope, scopeLogs.SchemaUrl, out var scope, out var scopeError))
+                    if (!ConvertScope(scopeLogs.Scope, scopeLogs.SchemaUrl).IsKept(out var scope, out rejection))
                     {
-                        partial.Reject(scopeLogs.LogRecords.Count, scopeError);
+                        partial.Reject(scopeLogs.LogRecords.Count, rejection);
                         ordinal += scopeLogs.LogRecords.Count;
                         continue;
                     }
@@ -171,15 +169,11 @@ internal static partial class OtlpConverter
                     foreach (var log in scopeLogs.LogRecords)
                     {
                         var requestOrdinal = ordinal++;
-                        try
-                        {
-                            logs.Add(CreateLogRecord(log, resource, scope, requestOrdinal, receivedTimeUnixNano,
-                                maxTimestamp, partial));
-                        }
-                        catch (InvalidDataException error)
-                        {
-                            partial.Reject(1, error);
-                        }
+                        if (CreateLogRecord(log, resource, scope, requestOrdinal, receivedTimeUnixNano, maxTimestamp, partial)
+                            .IsKept(out var record, out rejection))
+                            logs.Add(record);
+                        else
+                            partial.Reject(1, rejection);
                     }
                 }
             }
@@ -192,52 +186,27 @@ internal static partial class OtlpConverter
             };
         }
 
-        private bool TryConvertResource(ProtoResource? proto, string? schemaUrl,
-            out ConvertedResource converted, [NotNullWhen(false)] out InvalidDataException? error)
-        {
-            try
-            {
-                var projection = ExtractResourceProjection(proto, out var dropped);
-                converted = new ConvertedResource(
+        private Converted<ConvertedResource> ConvertResource(ProtoResource? proto, string? schemaUrl) =>
+            ExtractResourceProjection(proto, out var dropped).IsKept(out var projection, out var rejection)
+                ? new ConvertedResource(
                     ExtractServiceName(proto),
                     ExtractProjectIdHint(proto),
                     projection.Attributes,
                     projection.EntityRefs,
                     KeptOrNull(schemaUrl),
-                    (proto?.DroppedAttributesCount ?? 0) + dropped);
-                error = null;
-                return true;
-            }
-            catch (InvalidDataException failure)
-            {
-                converted = default;
-                error = failure;
-                return false;
-            }
-        }
+                    (proto?.DroppedAttributesCount ?? 0) + dropped)
+                : rejection;
 
-        private bool TryConvertScope(ProtoInstrumentationScope? proto, string? schemaUrl,
-            out ConvertedScope converted, [NotNullWhen(false)] out InvalidDataException? error)
-        {
-            try
-            {
-                var attributes = ConvertAttributes(proto?.Attributes ?? [], NewBudget(), counted: true, out var dropped);
-                converted = new ConvertedScope(
+        private Converted<ConvertedScope> ConvertScope(ProtoInstrumentationScope? proto, string? schemaUrl) =>
+            ConvertAttributes(proto?.Attributes ?? [], NewBudget(), counted: true, out var dropped)
+                .IsKept(out var attributes, out var rejection)
+                ? new ConvertedScope(
                     KeptOrNull(proto?.Name),
                     KeptOrNull(proto?.Version),
                     KeptOrNull(schemaUrl),
                     attributes,
-                    (proto?.DroppedAttributesCount ?? 0) + dropped);
-                error = null;
-                return true;
-            }
-            catch (InvalidDataException failure)
-            {
-                converted = default;
-                error = failure;
-                return false;
-            }
-        }
+                    (proto?.DroppedAttributesCount ?? 0) + dropped)
+                : rejection;
 
         private string ExtractServiceName(ProtoResource? resource)
         {
@@ -285,24 +254,25 @@ internal static partial class OtlpConverter
             return null;
         }
 
-        private ResourceProjection ExtractResourceProjection(ProtoResource? resource, out uint dropped)
+        private Converted<ResourceProjection> ExtractResourceProjection(ProtoResource? resource, out uint dropped)
         {
             dropped = 0;
             if (resource is null) return new ResourceProjection(new NormalizedAttributes(), []);
 
-            if (resource.EntityRefs.Count is 0)
-            {
-                return new ResourceProjection(
-                    ConvertAttributes(resource.Attributes, NewBudget(), counted: false, out dropped), []);
-            }
-
-            var persistedKeysByWireKey = new Dictionary<string, string>(StringComparer.Ordinal);
-            var attrs = ConvertAttributes(resource.Attributes, NewBudget(), counted: false, out dropped,
-                keys: persistedKeysByWireKey);
-            return new ResourceProjection(attrs, ExtractResourceEntityRefs(resource, persistedKeysByWireKey, attrs));
+            var persistedKeysByWireKey = resource.EntityRefs.Count is 0
+                ? null
+                : new Dictionary<string, string>(StringComparer.Ordinal);
+            if (!ConvertAttributes(resource.Attributes, NewBudget(), counted: false, out dropped, persistedKeysByWireKey)
+                    .IsKept(out var attributes, out var rejection))
+                return rejection;
+            if (persistedKeysByWireKey is null) return new ResourceProjection(attributes, []);
+            return ExtractResourceEntityRefs(resource, persistedKeysByWireKey, attributes)
+                .IsKept(out var entityRefs, out rejection)
+                ? new ResourceProjection(attributes, entityRefs)
+                : rejection;
         }
 
-        private IReadOnlyList<ResourceEntityRefIngestionRecord> ExtractResourceEntityRefs(
+        private Converted<ResourceEntityRefIngestionRecord[]> ExtractResourceEntityRefs(
             ProtoResource resource,
             IReadOnlyDictionary<string, string> persistedKeysByWireKey,
             NormalizedAttributes projectedAttributes)
@@ -313,15 +283,15 @@ internal static partial class OtlpConverter
             foreach (var entityRef in resource.EntityRefs)
             {
                 if (string.IsNullOrWhiteSpace(entityRef.Type))
-                    throw new InvalidDataException("OTLP resource entity type must not be empty.");
+                    return new Rejection("OTLP resource entity type must not be empty.");
                 if (entityRef.IdKeys.Count is 0)
-                    throw new InvalidDataException("OTLP resource entity must contain at least one id_key.");
+                    return new Rejection("OTLP resource entity must contain at least one id_key.");
+                if (!NormalizeEntityReferenceKeys(entityRef.IdKeys, persistedKeysByWireKey, "id_key")
+                        .IsKept(out var idKeys, out var rejection) ||
+                    !NormalizeEntityReferenceKeys(entityRef.DescriptionKeys, persistedKeysByWireKey, "description_key")
+                        .IsKept(out var descriptionKeys, out rejection))
+                    return rejection;
 
-                var idKeys = NormalizeEntityReferenceKeys(entityRef.IdKeys, persistedKeysByWireKey, "id_key");
-                var descriptionKeys = NormalizeEntityReferenceKeys(
-                    entityRef.DescriptionKeys,
-                    persistedKeysByWireKey,
-                    "description_key");
                 var value = new ResourceEntityRefIngestionRecord(
                     KeptOrNull(entityRef.SchemaUrl),
                     Kept(entityRef.Type),
@@ -329,15 +299,15 @@ internal static partial class OtlpConverter
                     descriptionKeys);
                 var identity = GetEntityReferenceIdentity(value, projectedAttributes);
                 if (!identities.Add(identity))
-                    throw new InvalidDataException("OTLP resource contains a duplicate entity reference.");
+                    return new Rejection("OTLP resource contains a duplicate entity reference.");
                 entityRefs.Add((identity, value));
             }
 
             entityRefs.Sort(static (left, right) => StringComparer.Ordinal.Compare(left.Identity, right.Identity));
-            return [.. entityRefs.Select(static item => item.Value)];
+            return entityRefs.Select(static item => item.Value).ToArray();
         }
 
-        private static IReadOnlyList<string> NormalizeEntityReferenceKeys(
+        private static Converted<string[]> NormalizeEntityReferenceKeys(
             RepeatedField<string> keys,
             IReadOnlyDictionary<string, string> persistedKeysByWireKey,
             string fieldName)
@@ -346,21 +316,14 @@ internal static partial class OtlpConverter
             foreach (var key in keys)
             {
                 if (string.IsNullOrWhiteSpace(key))
-                    throw new InvalidDataException($"OTLP resource entity {fieldName} must not be empty.");
+                    return new Rejection($"OTLP resource entity {fieldName} must not be empty.");
                 if (!persistedKeysByWireKey.TryGetValue(key, out var persistedKey))
-                {
-                    throw new InvalidDataException(
-                        $"OTLP resource entity {fieldName} does not reference a persisted resource attribute.");
-                }
-
+                    return new Rejection($"OTLP resource entity {fieldName} does not reference a persisted resource attribute.");
                 if (!normalized.Add(persistedKey))
-                {
-                    throw new InvalidDataException(
-                        $"OTLP resource entity contains a duplicate {fieldName}.");
-                }
+                    return new Rejection($"OTLP resource entity contains a duplicate {fieldName}.");
             }
 
-            return [.. normalized.Order(StringComparer.Ordinal)];
+            return normalized.Order(StringComparer.Ordinal).ToArray();
         }
 
         private static string GetEntityReferenceIdentity(
@@ -379,46 +342,55 @@ internal static partial class OtlpConverter
             return builder.ToString();
         }
 
-        private SpanIngestionRecord CreateSpanRecord(ProtoSpan span, ConvertedResource resource, ConvertedScope scope,
-            ulong maxTimestamp, PartialSuccess partial)
+        private Converted<SpanIngestionRecord> CreateSpanRecord(ProtoSpan span, ConvertedResource resource,
+            ConvertedScope scope, ulong maxTimestamp, PartialSuccess partial)
         {
             if (span.EndTimeUnixNano < span.StartTimeUnixNano ||
                 span is { StartTimeUnixNano: 0, EndTimeUnixNano: 0 })
-                throw new InvalidDataException("OTLP span requires start and end times with end >= start.");
-
+                return new Rejection("OTLP span requires start and end times with end >= start.");
             if (span.StartTimeUnixNano > maxTimestamp || span.EndTimeUnixNano > maxTimestamp)
-            {
-                _counts.Add(new RejectedRecord("future_timestamp"));
-                throw new InvalidDataException("OTLP span timestamp exceeds allowed future clock skew.");
-            }
+                return AheadOfTheClock("span");
 
             var budget = NewBudget();
             budget.ChargeStored(
                 StoredString(CollectorSemanticAttributeCatalog.ServiceName) + 2 + StoredString(resource.ServiceName));
-            var attributes = new NormalizedAttributes
-            {
-                [CollectorSemanticAttributeCatalog.ServiceName] = OtlpAttributeValue.FromString(resource.ServiceName)
-            };
-            ConvertAttributes(span.Attributes, budget, counted: true, out var dropped, attributes);
+            if (!ConvertAttributes(span.Attributes, budget, counted: true, out var dropped)
+                    .IsKept(out var attributes, out var rejection))
+                return rejection;
+            attributes.Values.TryAdd(CollectorSemanticAttributeCatalog.ServiceName,
+                OtlpAttributeValue.FromString(resource.ServiceName));
+            if ((WrongId(span.SpanId, 8, "span_id") ?? WrongId(span.TraceId, 16, "trace_id") ??
+                 WrongOptionalId(span.ParentSpanId, 8, "parent_span_id")) is { } wrongId)
+                return wrongId;
+
+            var traceState = KeptOrNull(span.TraceState);
+            var name = Kept(span.Name ?? "unknown");
+            var kind = DefinedOrZero((int)span.Kind, (int)ProtoSpan.Types.SpanKind.Consumer, SpanKindWarning, partial);
+            int? statusCode = span.Status is null
+                ? null
+                : DefinedOrZero((int)span.Status.Code, (int)ProtoStatusCode.Error, StatusCodeWarning, partial);
+            var statusMessage = StatusMessageOf(span.Status);
+            if (!BuildSpanEvents(span, budget, maxTimestamp).IsKept(out var events, out rejection) ||
+                !BuildSpanLinks(span, budget).IsKept(out var links, out rejection))
+                return rejection;
+
             return new SpanIngestionRecord
             {
                 ProjectIdHint = resource.ProjectIdHint,
-                SpanId = RequireId(span.SpanId, 8, "span_id"),
-                TraceId = RequireId(span.TraceId, 16, "trace_id"),
-                ParentSpanId = RequireIdOrAbsent(span.ParentSpanId, 8, "parent_span_id"),
-                TraceState = KeptOrNull(span.TraceState),
+                SpanId = Hex(span.SpanId),
+                TraceId = Hex(span.TraceId),
+                ParentSpanId = HexOrNull(span.ParentSpanId),
+                TraceState = traceState,
                 Flags = span.Flags,
                 DroppedAttributesCount = span.DroppedAttributesCount + dropped,
                 DroppedEventsCount = span.DroppedEventsCount,
                 DroppedLinksCount = span.DroppedLinksCount,
-                Name = Kept(span.Name ?? "unknown"),
-                Kind = DefinedOrZero((int)span.Kind, (int)ProtoSpan.Types.SpanKind.Consumer, SpanKindWarning, partial),
+                Name = name,
+                Kind = kind,
                 StartTimeUnixNano = span.StartTimeUnixNano,
                 EndTimeUnixNano = span.EndTimeUnixNano,
-                StatusCode = span.Status is not null
-                    ? DefinedOrZero((int)span.Status.Code, (int)ProtoStatusCode.Error, StatusCodeWarning, partial)
-                    : null,
-                StatusMessage = StatusMessageOf(span.Status),
+                StatusCode = statusCode,
+                StatusMessage = statusMessage,
                 ServiceName = resource.ServiceName,
                 Attributes = attributes,
                 ResourceAttributes = resource.Attributes,
@@ -431,25 +403,21 @@ internal static partial class OtlpConverter
                 ScopeDroppedAttributesCount = scope.DroppedAttributesCount,
                 ResourceSchemaUrl = resource.SchemaUrl,
                 ResourceDroppedAttributesCount = resource.DroppedAttributesCount,
-                Events = BuildSpanEvents(span, budget, maxTimestamp),
-                Links = BuildSpanLinks(span, budget)
+                Events = events,
+                Links = links
             };
         }
 
-        private List<SpanEventIngest> BuildSpanEvents(ProtoSpan span, OtlpRecordBudget budget, ulong maxTimestamp)
+        private Converted<List<SpanEventIngest>> BuildSpanEvents(ProtoSpan span, OtlpRecordBudget budget,
+            ulong maxTimestamp)
         {
-            if (span.Events.Count is 0) return [];
-
             var events = new List<SpanEventIngest>(span.Events.Count);
             foreach (var e in span.Events)
             {
-                if (e.TimeUnixNano > maxTimestamp)
-                {
-                    _counts.Add(new RejectedRecord("future_timestamp"));
-                    throw new InvalidDataException("OTLP span event timestamp exceeds allowed future clock skew.");
-                }
-
-                var attributes = ConvertAttributes(e.Attributes, budget, counted: true, out var dropped);
+                if (e.TimeUnixNano > maxTimestamp) return AheadOfTheClock("span event");
+                if (!ConvertAttributes(e.Attributes, budget, counted: true, out var dropped)
+                        .IsKept(out var attributes, out var rejection))
+                    return rejection;
                 events.Add(new SpanEventIngest(Kept(e.Name ?? ""), e.TimeUnixNano, attributes,
                     e.DroppedAttributesCount + dropped));
             }
@@ -457,36 +425,33 @@ internal static partial class OtlpConverter
             return events;
         }
 
-        private List<SpanLinkIngest> BuildSpanLinks(ProtoSpan span, OtlpRecordBudget budget)
+        private Converted<List<SpanLinkIngest>> BuildSpanLinks(ProtoSpan span, OtlpRecordBudget budget)
         {
-            if (span.Links.Count is 0) return [];
-
             var links = new List<SpanLinkIngest>(span.Links.Count);
             foreach (var l in span.Links)
             {
-                var attributes = ConvertAttributes(l.Attributes, budget, counted: true, out var dropped);
-                links.Add(new SpanLinkIngest(
-                    RequireId(l.TraceId, 16, "link.trace_id"),
-                    RequireId(l.SpanId, 8, "link.span_id"),
-                    attributes, KeptOrNull(l.TraceState), l.Flags,
+                if (!ConvertAttributes(l.Attributes, budget, counted: true, out var dropped)
+                        .IsKept(out var attributes, out var rejection))
+                    return rejection;
+                if ((WrongId(l.TraceId, 16, "link.trace_id") ?? WrongId(l.SpanId, 8, "link.span_id")) is { } wrongId)
+                    return wrongId;
+                links.Add(new SpanLinkIngest(Hex(l.TraceId), Hex(l.SpanId), attributes, KeptOrNull(l.TraceState), l.Flags,
                     l.DroppedAttributesCount + dropped));
             }
 
             return links;
         }
 
-        private LogIngestionRecord CreateLogRecord(ProtoLogRecord log, ConvertedResource resource, ConvertedScope scope,
-            int requestOrdinal, ulong receivedTimeUnixNano, ulong maxTimestamp, PartialSuccess partial)
+        private Converted<LogIngestionRecord> CreateLogRecord(ProtoLogRecord log, ConvertedResource resource,
+            ConvertedScope scope, int requestOrdinal, ulong receivedTimeUnixNano, ulong maxTimestamp,
+            PartialSuccess partial)
         {
-            if (log.TimeUnixNano > maxTimestamp || log.ObservedTimeUnixNano > maxTimestamp)
-            {
-                _counts.Add(new RejectedRecord("future_timestamp"));
-                throw new InvalidDataException("OTLP log timestamp exceeds allowed future clock skew.");
-            }
+            if (log.TimeUnixNano > maxTimestamp || log.ObservedTimeUnixNano > maxTimestamp) return AheadOfTheClock("log");
 
             var budget = NewBudget();
             var beforeBody = budget.Save();
             var body = ConvertValue(log.Body, null, budget, 0);
+            if (budget.Rejection is { } wrongBody) return wrongBody;
             var bodyDropped = 0U;
             if (budget.IsExhausted)
             {
@@ -497,17 +462,21 @@ internal static partial class OtlpConverter
             }
 
             budget.BeginValue();
-            var attributes = ConvertAttributes(log.Attributes, budget, counted: true, out var dropped);
+            if (!ConvertAttributes(log.Attributes, budget, counted: true, out var dropped)
+                    .IsKept(out var attributes, out var rejection))
+                return rejection;
             dropped += bodyDropped;
 
             var severityNumber = DefinedOrZero((int)log.SeverityNumber, (int)ProtoSeverityNumber.Fatal4,
                 SeverityNumberWarning, partial);
+            if ((WrongOptionalId(log.TraceId, 16, "trace_id") ?? WrongOptionalId(log.SpanId, 8, "span_id")) is { } wrongId)
+                return wrongId;
 
             return new LogIngestionRecord
             {
                 ProjectIdHint = resource.ProjectIdHint,
-                TraceId = RequireIdOrAbsent(log.TraceId, 16, "trace_id"),
-                SpanId = RequireIdOrAbsent(log.SpanId, 8, "span_id"),
+                TraceId = HexOrNull(log.TraceId),
+                SpanId = HexOrNull(log.SpanId),
                 EventName = KeptOrNull(log.EventName),
                 Flags = log.Flags,
                 DroppedAttributesCount = log.DroppedAttributesCount + dropped,

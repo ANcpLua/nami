@@ -9,20 +9,20 @@ internal static partial class OtlpConverter
     // Identity precedes lossy persistence policy. Otherwise denied resource/scope/point
     // attributes merge unrelated streams. Only the digest reaches storage, never these values.
     // https://github.com/open-telemetry/opentelemetry-specification/blob/v1.61.0/specification/metrics/data-model.md#opentelemetry-protocol-data-model
-    private static string MetricAttributeIdentity(IEnumerable<KeyValue> attributes) =>
-        Convert.ToHexStringLower(SHA256.HashData(CanonicalAttributes(attributes).ToByteArray()));
+    private static Converted<string> MetricAttributeIdentity(IEnumerable<KeyValue> attributes) =>
+        CanonicalAttributes(attributes).IsKept(out var canonical, out var rejection)
+            ? Convert.ToHexStringLower(SHA256.HashData(canonical.ToByteArray()))
+            : rejection;
 
-    private static KeyValueList CanonicalAttributes(IEnumerable<KeyValue> attributes)
+    private static Converted<KeyValueList> CanonicalAttributes(IEnumerable<KeyValue> attributes)
     {
         var values = new SortedDictionary<string, AnyValue>(StringComparer.Ordinal);
         foreach (var attribute in attributes)
         {
             if (IsUnresolvedProfilingKey(attribute)) continue;
-            if (string.IsNullOrWhiteSpace(attribute.Key))
-                throw new InvalidDataException("OTLP attributes require nonempty, unique keys.");
-            var value = CanonicalIdentityValue(attribute.Value);
-            if (!values.TryAdd(attribute.Key, value) && !values[attribute.Key].Equals(value))
-                throw new InvalidDataException("OTLP attributes require unique keys; duplicate values conflict.");
+            if (string.IsNullOrWhiteSpace(attribute.Key)) return s_emptyKey;
+            if (!CanonicalIdentityValue(attribute.Value).IsKept(out var value, out var rejection)) return rejection;
+            if (!values.TryAdd(attribute.Key, value) && !values[attribute.Key].Equals(value)) return s_conflictingKeys;
         }
 
         var result = new KeyValueList();
@@ -31,7 +31,7 @@ internal static partial class OtlpConverter
         return result;
     }
 
-    private static AnyValue CanonicalIdentityValue(AnyValue? value)
+    private static Converted<AnyValue> CanonicalIdentityValue(AnyValue? value)
     {
         if (value is null) return new AnyValue();
         switch (value.ValueCase)
@@ -42,10 +42,17 @@ internal static partial class OtlpConverter
             case AnyValue.ValueOneofCase.DoubleValue: return new AnyValue { DoubleValue = value.DoubleValue };
             case AnyValue.ValueOneofCase.BytesValue: return new AnyValue { BytesValue = value.BytesValue };
             case AnyValue.ValueOneofCase.KvlistValue:
-                return new AnyValue { KvlistValue = CanonicalAttributes(value.KvlistValue.Values) };
+                return CanonicalAttributes(value.KvlistValue.Values).IsKept(out var members, out var rejectedMember)
+                    ? new AnyValue { KvlistValue = members }
+                    : rejectedMember;
             case AnyValue.ValueOneofCase.ArrayValue:
                 var array = new ArrayValue();
-                array.Values.Add(value.ArrayValue.Values.Select(CanonicalIdentityValue));
+                foreach (var item in value.ArrayValue.Values)
+                {
+                    if (!CanonicalIdentityValue(item).IsKept(out var canonical, out var rejectedItem)) return rejectedItem;
+                    array.Values.Add(canonical);
+                }
+
                 return new AnyValue { ArrayValue = array };
             case AnyValue.ValueOneofCase.None:
             case AnyValue.ValueOneofCase.StringValueStrindex:
