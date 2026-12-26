@@ -35,8 +35,8 @@ internal static class CollectorEndpointExtensions
     /// <summary>
     ///     One OTLP/HTTP export of any signal: an undecodable body is 413 over a size or message bound, 415 for a media type or
     ///     content encoding OTLP does not define, the transport's own status (e.g. 400 or 408) for an incomplete or timed-out
-    ///     request body, and 400 otherwise; a decoded export the converter or the storage mapper rejects is 400, and one the
-    ///     store cannot persist is a retryable 503.
+    ///     request body, and 400 otherwise; a decoded export the converter or the storage mapper rejects or dies of is 400,
+    ///     and one the store cannot persist is a retryable 503.
     /// </summary>
     private static async Task<IResult> IngestOtlpAsync<TRequest, TResponse>(
         HttpContext context,

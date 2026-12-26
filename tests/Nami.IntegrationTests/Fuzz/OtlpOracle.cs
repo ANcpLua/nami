@@ -23,8 +23,8 @@ internal sealed record FuzzFinding(string Stage, string Signature, string Detail
 ///     Runs one OTLP/HTTP body through what the endpoint runs (decode, convert, map, persist, acknowledge) and then
 ///     every read tool over the stored snapshot, and judges each stage the way the endpoint answers it: a decode
 ///     failure is 400/413/415, an <see cref="InvalidDataException" /> after decoding is 400, and any other exception is
-///     a retryable 503, which for a deterministic input is a defect. Accepted records must also hold every rule the
-///     converter promises, and every tool must answer over what was stored.
+///     a defect that costs the sender the whole export. Accepted records must also hold every rule the converter
+///     promises, and every tool must answer over what was stored.
 /// </summary>
 internal sealed partial class OtlpOracle(TimeProvider clock)
 {
@@ -74,7 +74,7 @@ internal sealed partial class OtlpOracle(TimeProvider clock)
         }
         catch (Exception error) when (!ct.IsCancellationRequested)
         {
-            findings.Add(Finding("convert", error, "the converter threw; the endpoint answers a retryable 503"));
+            findings.Add(Finding("convert", error, "the converter threw; the whole export is refused"));
             return findings;
         }
 
@@ -110,7 +110,7 @@ internal sealed partial class OtlpOracle(TimeProvider clock)
         }
         catch (Exception error) when (!ct.IsCancellationRequested)
         {
-            findings.Add(Finding("persist", error, "mapping or storage threw; the endpoint answers a retryable 503"));
+            findings.Add(Finding("persist", error, "mapping or storage threw; the whole export is lost or sent again"));
             return findings;
         }
 

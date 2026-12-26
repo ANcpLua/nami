@@ -12,8 +12,8 @@ internal static class GrpcExport
         refusal.RetryAfterSeconds is null ? StatusCode.ResourceExhausted : StatusCode.Unavailable, refusal.Message));
 
     // Single source of truth for the OTLP gRPC export error contract: cancellation -> Cancelled,
-    // shutdown or a post-decode processing failure -> Unavailable so exporters retry;
-    // malformed payload (bad id lengths) -> InvalidArgument so exporters do not retry.
+    // shutdown or a failure of the store -> Unavailable so exporters retry;
+    // a payload nami refuses or cannot convert -> InvalidArgument so exporters do not retry.
     public static async Task<T> ExecuteAsync<T>(Func<Task<T>> export, string dataKind,
         CancellationToken cancellationToken = default)
     {
