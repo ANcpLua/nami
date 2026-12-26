@@ -272,7 +272,7 @@ internal static partial class OtlpConverter
                 foreach (var attr in resource.Attributes)
                 {
                     if (!string.Equals(attr.Key, key, StringComparison.Ordinal) ||
-                        attr.Value.ValueCase is not ProtoAnyValue.ValueOneofCase.StringValue ||
+                        attr.Value?.ValueCase is not ProtoAnyValue.ValueOneofCase.StringValue ||
                         string.IsNullOrWhiteSpace(attr.Value.StringValue))
                     {
                         continue;
