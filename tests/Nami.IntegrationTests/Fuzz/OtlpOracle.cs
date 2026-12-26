@@ -8,6 +8,7 @@ using Nami.Collector.Ingestion;
 using Nami.Collector.Ingestion.Models;
 using Nami.Collector.Storage;
 using Nami.Grpc;
+using Nami.Tests.Infrastructure;
 using Nami.Tools;
 using OpenTelemetry.Proto.Collector.Logs.V1;
 using OpenTelemetry.Proto.Collector.Metrics.V1;
@@ -57,13 +58,14 @@ internal sealed partial class OtlpOracle(TimeProvider clock)
         if (total == 0) return findings;
 
         object batch;
+        var received = TestData.Nanos(clock.GetUtcNow());
         try
         {
             batch = input.Signal switch
             {
-                FuzzSignal.Traces => OtlpConverter.ConvertTraceRequest((ExportTraceServiceRequest)request),
-                FuzzSignal.Logs => OtlpConverter.ConvertLogs((ExportLogsServiceRequest)request, clock),
-                _ => OtlpConverter.ConvertMetrics((ExportMetricsServiceRequest)request)
+                FuzzSignal.Traces => OtlpConverter.ConvertTraceRequest((ExportTraceServiceRequest)request, received),
+                FuzzSignal.Logs => OtlpConverter.ConvertLogs((ExportLogsServiceRequest)request, received),
+                _ => OtlpConverter.ConvertMetrics((ExportMetricsServiceRequest)request, received)
             };
         }
         catch (InvalidDataException)

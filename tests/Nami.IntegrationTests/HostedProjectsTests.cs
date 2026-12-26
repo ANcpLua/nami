@@ -76,7 +76,7 @@ public sealed class HostedProjectsTests(TestContext context)
         var metrics = names.Select(name => $$"""{"name":"{{name}}","description":"{{description}}","gauge":{"dataPoints":[{{string.Join(',', points)}}]} }""");
         var request = ExportMetricsServiceRequest.Parser.ParseJson(TestData.ProtobufJson(
             $$"""{"resourceMetrics":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"quiet"} }]},"scopeMetrics":[{"scope":{"name":"Quiet.Runtime"},"metrics":[{{string.Join(',', metrics)}}]}]}]}"""));
-        var rows = MetricStorageMapper.ToStorageRows(OtlpConverter.ConvertMetrics(request, _clock, null), project);
+        var rows = MetricStorageMapper.ToStorageRows(OtlpConverter.ConvertMetrics(request, Nanos()), project);
         await store.InsertMetricsAsync(rows.Series, rows.Observations, context.CancellationToken);
     }
 
@@ -1023,7 +1023,7 @@ public sealed class HostedProjectsTests(TestContext context)
         {
             var request = ExportMetricsServiceRequest.Parser.ParseJson(TestData.ProtobufJson(
                 $$$"""{"resourceMetrics":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"quiet"}}]},"scopeMetrics":[{"scope":{"name":"Quiet.Runtime"},"metrics":[{"name":"dup.metric","description":"{{{firstDesc}}}","gauge":{"dataPoints":[{"timeUnixNano":"{{{at}}}","asInt":"1"}]}}]}]}]}"""));
-            var rows = MetricStorageMapper.ToStorageRows(OtlpConverter.ConvertMetrics(request, _clock, null), project);
+            var rows = MetricStorageMapper.ToStorageRows(OtlpConverter.ConvertMetrics(request, Nanos()), project);
             var first = rows.Series[0];
             var duplicateSeries = new[] { first, first with { Description = secondDesc } };
             await store.InsertMetricsAsync(duplicateSeries, rows.Observations, context.CancellationToken);

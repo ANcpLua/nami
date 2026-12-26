@@ -36,7 +36,8 @@ internal static class CollectorEndpointExtensions
             OtlpPayloadParser.ParseTraceRequestAsync,
             static request => request.ResourceSpans.Count is 0,
             new ExportTraceServiceResponse(),
-            request => OtlpConverter.ConvertTraceRequest(request, timeProvider, limits.Value),
+            timeProvider,
+            (request, receivedTimeUnixNano) => OtlpConverter.ConvertTraceRequest(request, receivedTimeUnixNano, limits.Value),
             async (batch, token) =>
             {
                 var spans = IngestionStorageMapper.ToSpanStorageRows(batch,
@@ -61,7 +62,8 @@ internal static class CollectorEndpointExtensions
             OtlpPayloadParser.ParseLogsRequestAsync,
             static request => request.ResourceLogs.Count is 0,
             new ExportLogsServiceResponse(),
-            request => OtlpConverter.ConvertLogs(request, timeProvider, limits.Value),
+            timeProvider,
+            (request, receivedTimeUnixNano) => OtlpConverter.ConvertLogs(request, receivedTimeUnixNano, limits.Value),
             async (batch, token) =>
             {
                 var logs = IngestionStorageMapper.ToLogStorageRows(batch, AuthenticatedProject.ForHttpIngest(context),
@@ -86,7 +88,8 @@ internal static class CollectorEndpointExtensions
             OtlpPayloadParser.ParseMetricsRequestAsync,
             static request => request.ResourceMetrics.Count is 0,
             new ExportMetricsServiceResponse(),
-            request => OtlpConverter.ConvertMetrics(request, timeProvider, limits.Value),
+            timeProvider,
+            (request, receivedTimeUnixNano) => OtlpConverter.ConvertMetrics(request, receivedTimeUnixNano, limits.Value),
             async (batch, token) =>
             {
                 var write = MetricStorageMapper.ToStorageRows(batch, AuthenticatedProject.ForHttpIngest(context),
@@ -111,7 +114,8 @@ internal static class CollectorEndpointExtensions
         Func<HttpRequest, OtlpPayloadEncoding, IngestLimits, CancellationToken, Task<TRequest>> parse,
         Func<TRequest, bool> isEmpty,
         IMessage emptyResponse,
-        Func<TRequest, TBatch> convert,
+        TimeProvider timeProvider,
+        Func<TRequest, ulong, TBatch> convert,
         Func<TBatch, CancellationToken, Task> persist,
         Func<TBatch, IMessage> acknowledge,
         Action<ILogger, string> logFailure,
@@ -158,7 +162,8 @@ internal static class CollectorEndpointExtensions
             if (isEmpty(request))
                 return OtlpHttpResult.Success(encoding, emptyResponse);
 
-            var batch = convert(request);
+            // The request's one time of receipt; the converter reads no clock.
+            var batch = convert(request, NamiTimeConversions.ToUnixNanoUnsigned(timeProvider.GetUtcNow()));
             await persist(batch, ct);
             return OtlpHttpResult.Success(encoding, acknowledge(batch));
         }

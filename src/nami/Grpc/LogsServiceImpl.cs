@@ -18,7 +18,8 @@ internal sealed class LogsServiceImpl(
     {
         return GrpcExport.ExecuteAsync(async () =>
         {
-            var logBatch = OtlpConverter.ConvertLogs(request, timeProvider, limits?.Value);
+            var receivedTimeUnixNano = NamiTimeConversions.ToUnixNanoUnsigned(timeProvider.GetUtcNow());
+            var logBatch = OtlpConverter.ConvertLogs(request, receivedTimeUnixNano, limits?.Value);
             var logs = IngestionStorageMapper.ToLogStorageRows(
                 logBatch, AuthenticatedProject.ForGrpcIngest(context, options?.Value),
                 limits?.Value.MaxRequestStoredBytes ?? IngestLimits.DefaultMaxRequestStoredBytes);

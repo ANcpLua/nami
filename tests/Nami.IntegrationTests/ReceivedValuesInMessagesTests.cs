@@ -48,7 +48,7 @@ public sealed class ReceivedValuesInMessagesTests(TestContext context)
                 break;
         }
 
-        var message = MessageOf(() => OtlpConverter.ConvertTraceRequest(Traces(entity)).RejectionMessage);
+        var message = MessageOf(() => OtlpConverter.ConvertTraceRequest(Traces(entity), TestData.AnyReceivedTime).RejectionMessage);
 
         Assert.Contains("OTLP resource entity", message);
         Assert.DoesNotContain("ZQE900X000ZZZZZZ", message);
@@ -91,7 +91,7 @@ public sealed class ReceivedValuesInMessagesTests(TestContext context)
             ResourceMetrics = { new ResourceMetrics { Resource = Service(), ScopeMetrics = { new ScopeMetrics { Metrics = { metric } } } } }
         };
 
-        var message = MessageOf(() => OtlpConverter.ConvertMetrics(request).RejectionMessage);
+        var message = MessageOf(() => OtlpConverter.ConvertMetrics(request, TestData.AnyReceivedTime).RejectionMessage);
 
         Assert.IsFalse(string.IsNullOrEmpty(message), "The metric was not refused, so the test proves nothing.");
         Assert.DoesNotContain("ZQE900X000ZZZZZZ", message);

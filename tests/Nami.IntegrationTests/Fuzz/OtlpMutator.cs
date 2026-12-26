@@ -950,7 +950,8 @@ internal sealed class OtlpMutator(Random random, ulong nowNanos)
         2 => ulong.MaxValue,
         3 => (ulong)long.MaxValue,
         4 => (ulong)long.MaxValue + 1UL,
-        5 => nowNanos + 3_600_000_000_000UL,
+        // Ahead of the collector's clock and inside the five minutes the converter allows, so it is stored.
+        5 => nowNanos + 240_000_000_000UL,
         6 => nowNanos - 1UL,
         // A producer that sends microseconds, and year 9999 in microseconds.
         7 => nowNanos / 1000UL,

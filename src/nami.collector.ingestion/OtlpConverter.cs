@@ -1,6 +1,5 @@
 using Google.Protobuf;
 using Google.Protobuf.Collections;
-using Nami.Collector.Ingestion.Primitives;
 using OpenTelemetry.Proto.Collector.Logs.V1;
 using OpenTelemetry.Proto.Collector.Trace.V1;
 using ProtoAnyValue = OpenTelemetry.Proto.Common.V1.AnyValue;
@@ -20,24 +19,20 @@ internal static partial class OtlpConverter
     private const string SeverityNumberWarning =
         "OTLP log severity_number outside 0-24 is recorded as SEVERITY_NUMBER_UNSPECIFIED (0).";
 
-    /// <summary>Converts with the bounds given; without any, with the defaults of <see cref="IngestLimits" />.</summary>
-    public static TraceIngestionBatch ConvertTraceRequest(ExportTraceServiceRequest request, TimeProvider timeProvider,
-        IngestLimits? limits) =>
-        new Session(limits ?? IngestLimits.Default).ConvertTraces(request, timeProvider);
+    /// <summary>
+    ///     Converts an export received at <paramref name="receivedTimeUnixNano" />, which bounds how far ahead a record may be
+    ///     dated (<see cref="IngestLimits.MaxFutureClockSkewSeconds" />) and which every log record keeps. The converter reads
+    ///     no clock: the endpoint does, once per request. Without <paramref name="limits" /> it takes the defaults of
+    ///     <see cref="IngestLimits" />.
+    /// </summary>
+    public static TraceIngestionBatch ConvertTraceRequest(ExportTraceServiceRequest request, ulong receivedTimeUnixNano,
+        IngestLimits? limits = null) =>
+        new Session(limits ?? IngestLimits.Default).ConvertTraces(request, receivedTimeUnixNano);
 
-    public static TraceIngestionBatch ConvertTraceRequest(ExportTraceServiceRequest request, IngestLimits? limits) =>
-        ConvertTraceRequest(request, TimeProvider.System, limits);
-
-    public static TraceIngestionBatch ConvertTraceRequest(ExportTraceServiceRequest request) =>
-        ConvertTraceRequest(request, TimeProvider.System, limits: null);
-
-    /// <inheritdoc cref="ConvertTraceRequest(ExportTraceServiceRequest, IngestLimits?)" />
-    public static LogIngestionBatch ConvertLogs(ExportLogsServiceRequest otlp, TimeProvider timeProvider,
-        IngestLimits? limits) =>
-        new Session(limits ?? IngestLimits.Default).ConvertLogs(otlp, timeProvider);
-
-    public static LogIngestionBatch ConvertLogs(ExportLogsServiceRequest otlp, TimeProvider timeProvider) =>
-        ConvertLogs(otlp, timeProvider, limits: null);
+    /// <inheritdoc cref="ConvertTraceRequest" />
+    public static LogIngestionBatch ConvertLogs(ExportLogsServiceRequest otlp, ulong receivedTimeUnixNano,
+        IngestLimits? limits = null) =>
+        new Session(limits ?? IngestLimits.Default).ConvertLogs(otlp, receivedTimeUnixNano);
 
     private static int DefinedOrZero(int value, int maximum, string warning, PartialSuccess partial)
     {
@@ -95,17 +90,17 @@ internal static partial class OtlpConverter
 
     private sealed partial class Session
     {
-        private ulong MaxAllowedTimestamp(ulong receivedTime)
+        private ulong MaxAllowedTimestamp(ulong receivedTimeUnixNano)
         {
             var skew = (ulong)limits.MaxFutureClockSkewSeconds * 1_000_000_000UL;
-            return ulong.MaxValue - receivedTime <= skew ? ulong.MaxValue : receivedTime + skew;
+            return ulong.MaxValue - receivedTimeUnixNano <= skew ? ulong.MaxValue : receivedTimeUnixNano + skew;
         }
 
-        internal TraceIngestionBatch ConvertTraces(ExportTraceServiceRequest request, TimeProvider timeProvider)
+        internal TraceIngestionBatch ConvertTraces(ExportTraceServiceRequest request, ulong receivedTimeUnixNano)
         {
             var spans = new List<SpanIngestionRecord>();
             var partial = new PartialSuccess();
-            var maxTimestamp = MaxAllowedTimestamp(TimeConversions.ToUnixNanoUnsigned(timeProvider.GetUtcNow()));
+            var maxTimestamp = MaxAllowedTimestamp(receivedTimeUnixNano);
 
             foreach (var resourceSpan in request.ResourceSpans)
             {
@@ -145,13 +140,12 @@ internal static partial class OtlpConverter
             };
         }
 
-        internal LogIngestionBatch ConvertLogs(ExportLogsServiceRequest otlp, TimeProvider timeProvider)
+        internal LogIngestionBatch ConvertLogs(ExportLogsServiceRequest otlp, ulong receivedTimeUnixNano)
         {
             var logs = new List<LogIngestionRecord>();
             var partial = new PartialSuccess();
             var ordinal = 0;
-            var receivedTime = TimeConversions.ToUnixNanoUnsigned(timeProvider.GetUtcNow());
-            var maxTimestamp = MaxAllowedTimestamp(receivedTime);
+            var maxTimestamp = MaxAllowedTimestamp(receivedTimeUnixNano);
 
             foreach (var resourceLogs in otlp.ResourceLogs)
             {
@@ -178,8 +172,8 @@ internal static partial class OtlpConverter
                         var requestOrdinal = ordinal++;
                         try
                         {
-                            logs.Add(CreateLogRecord(log, resource, scope, requestOrdinal, receivedTime, maxTimestamp,
-                                partial));
+                            logs.Add(CreateLogRecord(log, resource, scope, requestOrdinal, receivedTimeUnixNano,
+                                maxTimestamp, partial));
                         }
                         catch (InvalidDataException error)
                         {
@@ -480,7 +474,7 @@ internal static partial class OtlpConverter
         }
 
         private LogIngestionRecord CreateLogRecord(ProtoLogRecord log, ConvertedResource resource, ConvertedScope scope,
-            int requestOrdinal, ulong receivedTime, ulong maxTimestamp, PartialSuccess partial)
+            int requestOrdinal, ulong receivedTimeUnixNano, ulong maxTimestamp, PartialSuccess partial)
         {
             if (log.TimeUnixNano > maxTimestamp || log.ObservedTimeUnixNano > maxTimestamp)
             {
@@ -519,7 +513,7 @@ internal static partial class OtlpConverter
                 {
                     ProducerEventTime = log.TimeUnixNano is 0 ? null : log.TimeUnixNano,
                     ProducerObservedTime = log.ObservedTimeUnixNano is 0 ? null : log.ObservedTimeUnixNano,
-                    CollectorReceivedTime = receivedTime
+                    CollectorReceivedTime = receivedTimeUnixNano
                 },
                 SeverityNumber = severityNumber,
                 SeverityText = Kept(log.SeverityText),

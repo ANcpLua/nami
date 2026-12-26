@@ -2,6 +2,7 @@ using Google.Protobuf;
 using AttributeValue = Nami.Api.Contracts.Common.AttributeValue;
 using Nami.Collector.Ingestion;
 using Nami.Collector.Storage;
+using Nami.Tests.Infrastructure;
 using OpenTelemetry.Proto.Collector.Logs.V1;
 using OpenTelemetry.Proto.Collector.Trace.V1;
 using OpenTelemetry.Proto.Common.V1;
@@ -61,7 +62,7 @@ public sealed class StoredAsSentTests
                     }
                 }
             }
-        });
+        }, TestData.AnyReceivedTime);
         Assert.AreEqual(0L, batch.RejectedSpans, batch.RejectionMessage);
         var row = Assert.ContainsSingle(IngestionStorageMapper.ToSpanStorageRows(batch));
 
@@ -205,7 +206,7 @@ public sealed class StoredAsSentTests
                     ScopeLogs = { new ScopeLogs { Scope = new InstrumentationScope { Name = scope }, LogRecords = { record } } }
                 }
             }
-        }, TimeProvider.System);
+        }, TestData.AnyReceivedTime);
         Assert.AreEqual(0L, batch.RejectedLogRecords, batch.RejectionMessage);
         return Assert.ContainsSingle(IngestionStorageMapper.ToLogStorageRows(batch));
     }

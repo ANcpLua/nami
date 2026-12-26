@@ -54,7 +54,7 @@ public sealed class StorageBatchWriteTests(TestContext context)
         {
             ResourceLogs = { new OpenTelemetry.Proto.Logs.V1.ResourceLogs { ScopeLogs = { scope } } }
         };
-        var rows = IngestionStorageMapper.ToLogStorageRows(OtlpConverter.ConvertLogs(request, TimeProvider.System));
+        var rows = IngestionStorageMapper.ToLogStorageRows(OtlpConverter.ConvertLogs(request, Nami.Tests.Infrastructure.TestData.AnyReceivedTime));
         await using (var store = new DuckDbStore(path))
             await store.InsertLogsAsync(rows, context.CancellationToken);
 
@@ -188,7 +188,7 @@ public sealed class StorageBatchWriteTests(TestContext context)
         var points = IngestLimits.DefaultMaxRequestRecords / series;
         var rows = MetricStorageMapper.ToStorageRows(OtlpConverter.ConvertMetrics(MetricsRequest(
             Enumerable.Range(0, series).Select(metric => Gauge("bound." + (uint)metric,
-                Enumerable.Range(0, points).Select(point => Point(point, metric * 10_000L + point, point)))))));
+                Enumerable.Range(0, points).Select(point => Point(point, metric * 10_000L + point, point))))), Nami.Tests.Infrastructure.TestData.AnyReceivedTime));
         Assert.HasCount(IngestLimits.DefaultMaxRequestRecords, rows.Observations);
         TimeSpan elapsed;
         await using (var store = new DuckDbStore(path, memoryLimit: "256MB"))
@@ -283,7 +283,7 @@ public sealed class StorageBatchWriteTests(TestContext context)
 
         async Task Insert(DuckDbStore store, OpenTelemetry.Proto.Collector.Metrics.V1.ExportMetricsServiceRequest request)
         {
-            var rows = MetricStorageMapper.ToStorageRows(OtlpConverter.ConvertMetrics(request));
+            var rows = MetricStorageMapper.ToStorageRows(OtlpConverter.ConvertMetrics(request, Nami.Tests.Infrastructure.TestData.AnyReceivedTime));
             await store.InsertMetricsAsync(rows.Series, rows.Observations, context.CancellationToken);
         }
     }
@@ -419,7 +419,6 @@ public sealed class StorageBatchWriteTests(TestContext context)
     public void LogIdentity_DistinctTraceIdsProduceDistinctLogIds()
     {
         var now = DateTimeOffset.Parse("2026-12-20T00:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
-        var clock = new Microsoft.Extensions.Time.Testing.FakeTimeProvider(now);
         var timeNano = Nami.Tests.Infrastructure.TestData.Nanos(now);
         var requestA = OpenTelemetry.Proto.Collector.Logs.V1.ExportLogsServiceRequest.Parser.ParseJson(
             Nami.Tests.Infrastructure.TestData.ProtobufJson(
@@ -430,8 +429,8 @@ public sealed class StorageBatchWriteTests(TestContext context)
                 Nami.Tests.Infrastructure.OtlpData.Logs(timeNano,
                     trace: "fedcba9876543210fedcba9876543210", span: "0123456789abcdef")));
 
-        var batchA = OtlpConverter.ConvertLogs(requestA, clock, IngestLimits.Default);
-        var batchB = OtlpConverter.ConvertLogs(requestB, clock, IngestLimits.Default);
+        var batchA = OtlpConverter.ConvertLogs(requestA, timeNano, IngestLimits.Default);
+        var batchB = OtlpConverter.ConvertLogs(requestB, timeNano, IngestLimits.Default);
         var rowsA = IngestionStorageMapper.ToLogStorageRows(batchA, ProjectScope.DefaultProjectId, IngestLimits.Default.MaxRequestStoredBytes);
         var rowsB = IngestionStorageMapper.ToLogStorageRows(batchB, ProjectScope.DefaultProjectId, IngestLimits.Default.MaxRequestStoredBytes);
 
@@ -711,7 +710,7 @@ public sealed class StorageBatchWriteTests(TestContext context)
         }
 
         var request = new ExportTraceServiceRequest { ResourceSpans = { new ResourceSpans { ScopeSpans = { scope } } } };
-        return IngestionStorageMapper.ToSpanStorageRows(OtlpConverter.ConvertTraceRequest(request));
+        return IngestionStorageMapper.ToSpanStorageRows(OtlpConverter.ConvertTraceRequest(request, Nami.Tests.Infrastructure.TestData.AnyReceivedTime));
     }
 
     private static OpenTelemetry.Proto.Collector.Metrics.V1.ExportMetricsServiceRequest MetricsRequest(

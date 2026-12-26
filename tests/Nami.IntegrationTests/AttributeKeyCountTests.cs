@@ -2,6 +2,7 @@ using System.Globalization;
 using Microsoft.Extensions.Time.Testing;
 using Nami.Collector.Ingestion;
 using Nami.Collector.Storage;
+using Nami.Tests.Infrastructure;
 using OpenTelemetry.Proto.Collector.Logs.V1;
 using OpenTelemetry.Proto.Common.V1;
 using OpenTelemetry.Proto.Logs.V1;
@@ -46,7 +47,7 @@ public sealed class AttributeKeyCountTests(TestContext context)
             ResourceLogs = { new ResourceLogs { Resource = resource, ScopeLogs = { new ScopeLogs { LogRecords = { log } } } } }
         };
         var clock = new FakeTimeProvider(s_now);
-        var rows = IngestionStorageMapper.ToLogStorageRows(OtlpConverter.ConvertLogs(request, clock));
+        var rows = IngestionStorageMapper.ToLogStorageRows(OtlpConverter.ConvertLogs(request, TestData.Nanos(s_now)));
         Assert.IsTrue(Assert.ContainsSingle(rows).ResourceDroppedAttributesCount is null or 0, "no key of the resource is dropped");
         await using var store = new DuckDbStore(":memory:", timeProvider: clock);
 

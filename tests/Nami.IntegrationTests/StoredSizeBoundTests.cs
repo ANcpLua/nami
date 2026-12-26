@@ -6,6 +6,7 @@ using Google.Protobuf.Reflection;
 using Grpc.Core;
 using Nami.Collector.Ingestion;
 using Nami.Collector.Storage;
+using Nami.Tests.Infrastructure;
 using OpenTelemetry.Proto.Collector.Logs.V1;
 using OpenTelemetry.Proto.Collector.Metrics.V1;
 using OpenTelemetry.Proto.Collector.Trace.V1;
@@ -178,7 +179,7 @@ public sealed class StoredSizeBoundTests(TestContext context)
         var export = Export(Signals.Logs, 1, 20, LargeResource(1, 2_000));
         // Counted twice, by what was sent and by what the rows hold; the larger of the two decides.
         var size = Math.Max(OtlpStoredSize.Of(export), IngestionStorageMapper.ToLogStorageRows(
-            OtlpConverter.ConvertLogs((ExportLogsServiceRequest)export, TimeProvider.System)).Sum(LogStorageRow.StoredBytes));
+            OtlpConverter.ConvertLogs((ExportLogsServiceRequest)export, TestData.AnyReceivedTime)).Sum(LogStorageRow.StoredBytes));
         Assert.IsGreaterThan(20 * 2_000, size);
 
         await using (var over = await StartAsync(size - 1))

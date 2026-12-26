@@ -934,7 +934,7 @@ public sealed class StorageLifetimeTests(TestContext context)
             ResourceJson = """{"service.name":"shop"}"""
         };
         var metricBatch = OtlpConverter.ConvertMetrics(
-            ExportMetricsServiceRequest.Parser.ParseJson(TestData.ProtobufJson(OtlpData.Metrics(TestData.Nanos(TestData.s_now)))));
+            ExportMetricsServiceRequest.Parser.ParseJson(TestData.ProtobufJson(OtlpData.Metrics(TestData.Nanos(TestData.s_now)))), TestData.AnyReceivedTime);
         var metricRows = MetricStorageMapper.ToStorageRows(metricBatch);
         var metricObservation = metricRows.Observations[0];
         var metricSeries = metricRows.Series.Single(s => s.SeriesId == metricObservation.SeriesId);
