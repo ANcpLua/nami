@@ -16,8 +16,9 @@ internal static class OtlpApiKeyValidator
 
     public static async ValueTask<ProjectApiKey?> ResolveAsync(string? candidate, OtlpApiKeyOptions options, INamiStore store)
     {
+        if (string.IsNullOrWhiteSpace(candidate)) return null;
         var operatorKey = Resolve(candidate, options);
-        if (store.Projects is null || candidate is not { Length: > 0 and <= LongestKey })
+        if (store.Projects is null || candidate.Length > LongestKey)
             return operatorKey;
         var hostedKey = await ResolveHashAsync(HostedProjects.Hash(candidate), store).ConfigureAwait(false);
         return operatorKey ?? hostedKey;

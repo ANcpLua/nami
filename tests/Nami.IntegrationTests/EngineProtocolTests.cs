@@ -31,9 +31,9 @@ public sealed class EngineProtocolTests(TestContext context)
 
     // JSON.stringify(EngineCommandJson.toJson(request)) + "\n", as engine.ts encodes a call.
     private static string Call(string id, string tool = "sources_status", string input = "{}", string traceparent = "null",
-        string tracestate = "null", string? revision = null) =>
+        string tracestate = "null", string? revision = null, string? credential = null) =>
         $"{{\"id\":\"{id}\",\"revision\":\"{revision ?? ContractRevision.Value}\",\"method\":\"call\",\"name\":\"{tool}\"," +
-        $"\"input\":{input},\"credential\":null,\"traceparent\":{traceparent},\"tracestate\":{tracestate}}}\n";
+        $"\"input\":{input},\"credential\":{(credential is null ? "null" : $"\"{credential}\"")},\"traceparent\":{traceparent},\"tracestate\":{tracestate}}}\n";
 
     private static string Health(string id) =>
         $"{{\"id\":\"{id}\",\"revision\":\"{ContractRevision.Value}\",\"method\":\"health\"}}\n";
@@ -686,6 +686,175 @@ public sealed class EngineProtocolTests(TestContext context)
         }
     }
 
+    [TestMethod]
+    [Timeout(60000, CooperativeCancellation = true)]
+    public async Task HostedTurn_CancelledInExecutionQueueAndUnauthorizedCall_DoNotDecrementQuota()
+    {
+        const string OperatorReadKey = "operator-read-key";
+        const string HostedReadKey = "hosted-read-key";
+        const string HostedIngestKey = "hosted-ingest-key";
+
+        var clock = new FakeTimeProvider(s_now);
+        await using var inner = new DuckDbStore(":memory:", timeProvider: clock, hosted: new HostedOptions { Mode = "on" });
+        var (project, refusal) = await inner.CreateProjectAsync(
+            HostedProjects.Hash(HostedReadKey), HostedProjects.Hash(HostedIngestKey), ct: context.CancellationToken);
+        Assert.IsNull(refusal);
+        Assert.IsNotNull(project);
+
+        await using var store = new HeldStore(inner);
+        var apiKeyOptions = new OtlpApiKeyOptions
+        {
+            AuthMode = OtlpApiKeyOptions.ApiKeyMode,
+            Keys = [new ProjectApiKey("operator", OperatorReadKey, ApiKeyRoles.Read)]
+        };
+        await using var provider = new ServiceCollection()
+            .AddSingleton<INamiStore>(store)
+            .AddSingleton(Options.Create(apiKeyOptions))
+            .AddSingleton<NamiToolService>()
+            .AddSingleton<ILoggerFactory>(NullLoggerFactory.Instance)
+            .BuildServiceProvider();
+        await using var diagnostics = new Lines();
+        await using var session = new EngineSession(provider, diagnostics);
+        Assert.IsNotNull(await session.ReadLineAsync(TimeSpan.FromSeconds(30), context.CancellationToken),
+            "The engine did not report ready.");
+
+        // 1. Unauthorized call (hosted ingest key lacks Read role): must return unauthorized without charging quota.
+        await session.WriteAsync(Call("unauth", credential: HostedIngestKey), context.CancellationToken);
+        var unauthLine = await session.ReadLineAsync(TimeSpan.FromSeconds(20), context.CancellationToken);
+        Assert.IsNotNull(unauthLine);
+        using (var doc = JsonDocument.Parse(unauthLine))
+        {
+            Assert.AreEqual("unauth", doc.RootElement.GetProperty("id").GetString());
+            Assert.IsTrue(doc.RootElement.GetProperty("is_error").GetBoolean());
+            Assert.AreEqual("unauthorized", doc.RootElement.GetProperty("result").GetProperty("code").GetString());
+        }
+
+        Assert.AreEqual(HostedLimits.CallUnits, project.Count.Calls.Left, 1e-9,
+            "An unauthorized call rejected before execution must not decrement hosted project quota.");
+
+        // 2. Fill all worker slots with held operator calls so the hosted call enters HostedTurn and blocks on _execution.
+        var workerIds = Enumerable.Range(1, EngineLimits.WorkersDefault)
+            .Select(static i => $"op-{i}")
+            .ToArray();
+        await session.WriteAsync(string.Concat(workerIds.Select(static id => Call(id, credential: OperatorReadKey))),
+            context.CancellationToken);
+        await store.ArrivedAsync(EngineLimits.WorkersDefault, context.CancellationToken);
+
+        await session.WriteAsync(Call("hosted-queued", credential: HostedReadKey), context.CancellationToken);
+
+        // Wait deterministically until "hosted-queued" holds projects.Answering (meaning it is waiting on _execution).
+        var projects = inner.Projects!;
+        var enteredQueue = false;
+        var probeDeadline = TimeProvider.System.GetTimestamp() + 10 * TimeProvider.System.TimestampFrequency;
+        while (!enteredQueue && TimeProvider.System.GetTimestamp() < probeDeadline)
+        {
+            using var probeCts = new CancellationTokenSource();
+            var probe = projects.Answering.EnterAsync(probeCts.Token);
+            if (probe.IsCompleted)
+            {
+                if (await probe) projects.Answering.Leave();
+                await Task.Delay(5, context.CancellationToken);
+            }
+            else
+            {
+                enteredQueue = true;
+                await probeCts.CancelAsync();
+                try { await probe; } catch (OperationCanceledException) { }
+            }
+        }
+
+        Assert.IsTrue(enteredQueue, "Hosted call did not acquire HostedTurn before blocking on _execution.");
+
+        // Cancel the hosted call while it is waiting in _execution.
+        await session.WriteAsync(Cancel("hosted-queued"), context.CancellationToken);
+
+        // Wait until the cancelled turn releases projects.Answering.
+        Assert.IsTrue(await projects.Answering.EnterAsync(context.CancellationToken).WaitAsync(TimeSpan.FromSeconds(10), context.CancellationToken));
+        projects.Answering.Leave();
+
+        store.Open();
+        for (var i = 0; i < workerIds.Length; i++)
+            Assert.IsNotNull(await session.ReadLineAsync(TimeSpan.FromSeconds(20), context.CancellationToken));
+
+        Assert.AreEqual(HostedLimits.CallUnits, project.Count.Calls.Left, 1e-9,
+            "A hosted call cancelled while waiting in _execution must not decrement quota.");
+
+        // 3. A subsequent real hosted call succeeds (semaphores not leaked) and DOES decrement quota.
+        await session.WriteAsync(Call("hosted-ok", credential: HostedReadKey), context.CancellationToken);
+        var okLine = await session.ReadLineAsync(TimeSpan.FromSeconds(20), context.CancellationToken);
+        Assert.IsNotNull(okLine);
+        using (var doc = JsonDocument.Parse(okLine))
+        {
+            Assert.AreEqual("hosted-ok", doc.RootElement.GetProperty("id").GetString());
+            Assert.IsFalse(doc.RootElement.GetProperty("is_error").GetBoolean(), okLine);
+        }
+
+        await session.CloseInputAsync();
+        await session.Run.WaitAsync(TimeSpan.FromSeconds(10), context.CancellationToken);
+
+        Assert.IsLessThan(HostedLimits.CallUnits, project.Count.Calls.Left,
+            "An executed hosted call must charge call quota.");
+    }
+
+    [TestMethod]
+    [Timeout(60000, CooperativeCancellation = true)]
+    public async Task EngineProtocol_UsesInjectedTimeProvider_ForHealthDurationAndWriteTimeout()
+    {
+        var clock = new FakeTimeProvider(s_now);
+        await using var inner = new DuckDbStore(":memory:", timeProvider: clock);
+        await using var store = new SteppingStatsStore(inner, clock, TimeSpan.FromMilliseconds(125));
+        await using var provider = new ServiceCollection()
+            .AddSingleton<INamiStore>(store)
+            .AddSingleton(Options.Create(new OtlpApiKeyOptions()))
+            .AddSingleton<NamiToolService>()
+            .AddSingleton<ILoggerFactory>(NullLoggerFactory.Instance)
+            .BuildServiceProvider();
+        await using var diagnostics = new Lines();
+        var toEngine = new Pipe();
+        await using var input = toEngine.Reader.AsStream();
+        await using var stalledOutput = new StallingOutputStream();
+        using var stopping = CancellationTokenSource.CreateLinkedTokenSource(context.CancellationToken);
+
+        var run = Task.Run(() => EngineProtocol.RunAsync(provider, stopping.Token, input, stalledOutput, diagnostics,
+            TimeSpan.FromSeconds(5), clock), context.CancellationToken);
+
+        try
+        {
+            await stalledOutput.ReadyWritten.WaitAsync(TimeSpan.FromSeconds(20), context.CancellationToken);
+            using (var readyDoc = JsonDocument.Parse(Assert.ContainsSingle(stalledOutput.Lines())))
+            {
+                var result = readyDoc.RootElement.GetProperty("result");
+                Assert.AreEqual(125.0, result.GetProperty("total_duration_ms").GetDouble(), 1e-6);
+                Assert.AreEqual(125.0, result.GetProperty("entries").GetProperty("duckdb").GetProperty("duration_ms").GetDouble(), 1e-6);
+            }
+
+            stalledOutput.StallNextWrites();
+            await toEngine.Writer.WriteAsync(Encoding.UTF8.GetBytes(Call("1")), context.CancellationToken);
+
+            // Wait until the write hits the stalled output, then advance the fake clock to trigger writeTimeout.
+            await stalledOutput.StallEntered.WaitAsync(TimeSpan.FromSeconds(10), context.CancellationToken);
+            Assert.IsEmpty(diagnostics.Written(), "Write timeout must not fire before the injected TimeProvider advances.");
+
+            clock.Advance(TimeSpan.FromSeconds(5));
+            var deadline = TimeProvider.System.GetTimestamp() + 10 * TimeProvider.System.TimestampFrequency;
+            while (diagnostics.Written().Length == 0 && TimeProvider.System.GetTimestamp() < deadline)
+                await Task.Delay(10, context.CancellationToken);
+
+            string[] expected = ["nami engine: the host has not read stdout for 5 s; replies wait."];
+            Assert.AreSequenceEqual(expected, diagnostics.Written());
+
+            stalledOutput.Release();
+            await toEngine.Writer.CompleteAsync();
+            await run.WaitAsync(TimeSpan.FromSeconds(10), context.CancellationToken);
+        }
+        finally
+        {
+            stalledOutput.Release();
+            await stopping.CancelAsync();
+            await toEngine.Writer.CompleteAsync();
+        }
+    }
+
     /// <summary>Serves one engine over pipes for the test body, which exchanges frames for replies.</summary>
     private async Task WithEngineAsync(Func<Func<string, Task<JsonElement>>, Task> body)
     {
@@ -757,6 +926,10 @@ public sealed class EngineProtocolTests(TestContext context)
         /// <summary>The reads for a tool that have started.</summary>
         internal int Arrived => Volatile.Read(ref _arrived);
 
+        public HostedProjects? Projects => inner.Projects;
+
+        public ValueTask<ProjectKey?> OpenProjectAsync(string keyHash) => inner.OpenProjectAsync(keyHash);
+
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
         public async Task<AnalyticalResult> QueryAnalyticsAsync(string projectId, string? snapshotId, AnalyticalQuery query,
@@ -814,6 +987,25 @@ public sealed class EngineProtocolTests(TestContext context)
         }
     }
 
+    private sealed class SteppingStatsStore(INamiStore inner, FakeTimeProvider clock, TimeSpan step) : INamiStore
+    {
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        public Task<AnalyticalResult> QueryAnalyticsAsync(string projectId, string? snapshotId, AnalyticalQuery query, CancellationToken ct = default) =>
+            inner.QueryAnalyticsAsync(projectId, snapshotId, query, ct);
+        public ValueTask EnqueueAsync(SpanBatch batch, CancellationToken ct = default) => inner.EnqueueAsync(batch, ct);
+        public Task InsertLogsAsync(IReadOnlyList<LogStorageRow> logs, CancellationToken ct = default) => inner.InsertLogsAsync(logs, ct);
+        public Task InsertMetricsAsync(IReadOnlyList<MetricSeriesRow> series, IReadOnlyList<MetricObservationRow> observations, CancellationToken ct = default) =>
+            inner.InsertMetricsAsync(series, observations, ct);
+        public Task<(long Logs, long Spans, long MetricPoints, long MetricSeries)> DeleteExpiredAsync(ulong cutoffUnixNano, CancellationToken ct = default) =>
+            inner.DeleteExpiredAsync(cutoffUnixNano, ct);
+        public StorageFileMetrics GetStorageFileMetrics() => inner.GetStorageFileMetrics();
+        public Task<StorageStats> GetStorageStatsAsync(string projectId, CancellationToken ct = default)
+        {
+            clock.Advance(step);
+            return inner.GetStorageStatsAsync(projectId, ct);
+        }
+    }
+
     /// <summary>An output stream that passes the ready frame through, then blocks subsequent writes until released, capturing every written line.</summary>
     private sealed class StallingOutputStream(bool ignoreCancellation = false) : Stream
     {
@@ -821,10 +1013,12 @@ public sealed class EngineProtocolTests(TestContext context)
         private readonly MemoryStream _captured = new();
         private readonly TaskCompletionSource _readyWritten = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly TaskCompletionSource _release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _stallEntered = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private bool _disposed;
         private volatile bool _stall;
 
         internal Task ReadyWritten => _readyWritten.Task;
+        internal Task StallEntered => _stallEntered.Task;
         public override bool CanRead => false;
         public override bool CanSeek => false;
         public override bool CanWrite => true;
@@ -850,6 +1044,7 @@ public sealed class EngineProtocolTests(TestContext context)
         {
             if (_stall)
             {
+                _stallEntered.TrySetResult();
                 if (ignoreCancellation)
                     await _release.Task;
                 else

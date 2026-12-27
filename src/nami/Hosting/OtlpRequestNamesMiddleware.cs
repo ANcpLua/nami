@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Net;
 using System.Net.Sockets;
 using Microsoft.Extensions.Options;
@@ -30,7 +31,8 @@ internal sealed class OtlpRequestNamesMiddleware
     /// <summary>The names this machine has for itself, as a Host header and a URL carry them.</summary>
     private static readonly string[] s_loopbackNames = ["localhost", "127.0.0.1", "[::1]"];
 
-    private static readonly HashSet<string> s_loopback = new(s_loopbackNames, StringComparer.OrdinalIgnoreCase);
+    private static readonly FrozenSet<string> s_loopback =
+        s_loopbackNames.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 
     private readonly HashSet<string> _allowedOrigins;
     private readonly bool _judgesHost;

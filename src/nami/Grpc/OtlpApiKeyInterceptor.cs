@@ -34,8 +34,8 @@ internal sealed class OtlpApiKeyInterceptor(IOptions<OtlpApiKeyOptions> configur
             return await continuation(request, context).ConfigureAwait(false);
         }
 
-        if (await OtlpApiKeyValidator.ResolveAsync(
-                context.RequestHeaders.GetValue(OtlpConstants.ApiKeyHeaderName), _options, store).ConfigureAwait(false) is not { } credential)
+        var supplied = SingleApiKey(context.RequestHeaders);
+        if (await OtlpApiKeyValidator.ResolveAsync(supplied, _options, store).ConfigureAwait(false) is not { } credential)
             throw new RpcException(new Status(StatusCode.Unauthenticated, "Missing or invalid API key."));
 
         if ((credential.Roles & ApiKeyRoles.Ingest) is ApiKeyRoles.None)
@@ -56,5 +56,20 @@ internal sealed class OtlpApiKeyInterceptor(IOptions<OtlpApiKeyOptions> configur
         AuthenticatedProject.Set(context, credential.ProjectId);
 
         return await continuation(request, context).ConfigureAwait(false);
+    }
+
+    private static string? SingleApiKey(Metadata headers)
+    {
+        string? supplied = null;
+        var count = 0;
+        foreach (var entry in headers)
+        {
+            if (entry.IsBinary || !string.Equals(entry.Key, OtlpConstants.ApiKeyHeaderName, StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (++count > 1) return null;
+            supplied = entry.Value;
+        }
+
+        return supplied;
     }
 }

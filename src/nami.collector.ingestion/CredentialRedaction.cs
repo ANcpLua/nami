@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Buffers.Text;
 using System.Text.RegularExpressions;
 
 namespace Nami.Collector.Ingestion;
@@ -819,22 +820,29 @@ internal static class CredentialRedaction
         var header = match.ValueSpan[..match.ValueSpan.IndexOf('.')];
         if (header.Length > 4096) return Replacement;
         // Recognize a JWT by its JSON JOSE header rather than erasing ordinary type and method names.
-        var base64 = header.ToString().Replace('-', '+').Replace('_', '/');
-        if (base64.Length % 4 == 1) return match.Value;
-        base64 = base64.PadRight((base64.Length + 3) / 4 * 4, '=');
         Span<byte> decoded = stackalloc byte[3072];
-        if (!Convert.TryFromBase64String(base64, decoded, out var length)) return match.Value;
+        if (Base64Url.DecodeFromChars(header, decoded, out _, out var length) != OperationStatus.Done)
+            return match.Value;
         var offset = 0;
         while (offset < length && decoded[offset] is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n') offset++;
         if (offset == length || decoded[offset] != (byte)'{') return match.Value;
         try
         {
-            using var document = JsonDocument.Parse(decoded[..length].ToArray(),
-                new JsonDocumentOptions { MaxDepth = 16 });
-            return document.RootElement.TryGetProperty("alg", out var algorithm)
-                   && algorithm.ValueKind == JsonValueKind.String
-                ? Replacement
-                : match.Value;
+            var reader = new Utf8JsonReader(decoded[..length], new JsonReaderOptions { MaxDepth = 16 });
+            if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject) return match.Value;
+            var hasAlg = false;
+            while (reader.Read())
+            {
+                if (reader.TokenType == JsonTokenType.EndObject)
+                    return hasAlg && !reader.Read() ? Replacement : match.Value;
+                if (reader.TokenType != JsonTokenType.PropertyName) return match.Value;
+                var isAlg = reader.ValueTextEquals("alg"u8);
+                if (!reader.Read()) return match.Value;
+                if (isAlg) hasAlg = reader.TokenType == JsonTokenType.String;
+                if (reader.TokenType is JsonTokenType.StartObject or JsonTokenType.StartArray) reader.Skip();
+            }
+
+            return match.Value;
         }
         catch (JsonException)
         {

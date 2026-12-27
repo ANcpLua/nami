@@ -6,13 +6,25 @@ import type { ReadKey } from "./store.js";
 /** The fewest characters of a read key that may be typed into a public page: what Railway's secret(32) makes. */
 export const SHORTEST_KEY = 32;
 
-const digest = (text: string) => createHash("sha256").update(text).digest();
+const cachedDigests = new WeakMap<ReadKey, { readonly key: string; readonly digest: Buffer }>();
 
-/** The read key that was typed, or undefined. Every key is compared, so the time taken names none of them. */
-export function typedKey(keys: readonly ReadKey[], typed: string): ReadKey | undefined {
-  const given = digest(typed);
-  let match: ReadKey | undefined;
-  for (const key of keys) if (timingSafeEqual(digest(key.key), given)) match = key;
+/** Fixed-length SHA-256 digest of a credential text for constant-time comparison. */
+export const keyDigest = (text: string): Buffer => createHash("sha256").update(text).digest();
+
+function digestOf(entry: ReadKey): Uint8Array {
+  if (entry.digest !== undefined && entry.digest.byteLength === 32) return entry.digest;
+  const cached = cachedDigests.get(entry);
+  if (cached !== undefined && cached.key === entry.key) return cached.digest;
+  const digest = keyDigest(entry.key);
+  cachedDigests.set(entry, { key: entry.key, digest });
+  return digest;
+}
+
+/** The read key that was typed, or undefined. Every key is compared over fixed-length SHA-256 digests, so neither key length nor position leaks. */
+export function typedKey<T extends ReadKey>(keys: readonly T[], typed: string): T | undefined {
+  const given = keyDigest(typed);
+  let match: T | undefined;
+  for (const key of keys) if (timingSafeEqual(digestOf(key), given)) match = key;
   return match;
 }
 

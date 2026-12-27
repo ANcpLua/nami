@@ -149,12 +149,22 @@ internal static partial class NamiSelfTelemetry
 /// <summary>Process-local credential for loopback self-export; never persisted or returned to clients.</summary>
 internal sealed class SelfTelemetryCredential
 {
-    public string Key { get; } = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
+    private const int KeyLength = 64;
+    private readonly byte[] _keyBytes;
+
+    public SelfTelemetryCredential()
+    {
+        Key = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
+        _keyBytes = Encoding.ASCII.GetBytes(Key);
+    }
+
+    public string Key { get; }
 
     public bool Matches(string? supplied)
     {
-        return supplied is { Length: 64 } &&
-               CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(Key),
-                   Encoding.ASCII.GetBytes(supplied));
+        if (supplied is not { Length: KeyLength }) return false;
+        Span<byte> suppliedBytes = stackalloc byte[KeyLength];
+        _ = Encoding.ASCII.GetBytes(supplied, suppliedBytes);
+        return CryptographicOperations.FixedTimeEquals(_keyBytes, suppliedBytes);
     }
 }

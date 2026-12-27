@@ -1,5 +1,4 @@
 #!/usr/bin/env bun
-import { timingSafeEqual } from "node:crypto";
 import { resolve } from "node:path";
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
@@ -15,6 +14,7 @@ import { configuredPort } from "./port.js";
 import { removeReadyManifest, writeReadyManifest } from "./ready.js";
 import { refuse } from "./refuse.js";
 import { createServer } from "./server.js";
+import { keyDigest, typedKey } from "./sign-in/key-check.js";
 import { openSignIn, signInProblem, type SignIn } from "./sign-in/sign-in.js";
 import { stdioTransport } from "./stdio.js";
 
@@ -69,7 +69,7 @@ if (typeof keyDocument !== "object" || keyDocument === null || Array.isArray(key
       (entry as { roles: unknown[] }).roles.every(role => typeof role === "string"))))
   refuse(`${CONFIG.ProjectKeys} must be a JSON object of project keys; leave it blank or unset it for none.`);
 const keys = Object.entries(keyDocument as ProjectKeyDocument).flatMap(([project, entries]) => entries.map(entry =>
-  ({ project, key: entry.key, bytes: Buffer.from(entry.key), read: entry.roles.includes("read"), ingest: entry.roles.includes("ingest") })));
+  ({ project, key: entry.key, digest: keyDigest(entry.key), read: entry.roles.includes("read"), ingest: entry.roles.includes("ingest") })));
 const readKeys = keys.filter(key => key.read);
 // nami's own sign-in for Claude's connectors (docs/specs/sign-in.md), off unless it is asked for.
 const signInText = process.env[CONFIG.SignIn]?.trim().toLowerCase() || "off";
@@ -92,22 +92,20 @@ await engine.ready;
 
 let projects: Projects | undefined;
 function configured(supplied: string): (typeof keys)[number] | undefined {
-  const bytes = Buffer.from(supplied);
-  let match: (typeof keys)[number] | undefined;
-  for (const key of keys) if (bytes.length === key.bytes.length && timingSafeEqual(bytes, key.bytes)) match = key;
-  return match;
+  return typedKey(keys, supplied);
 }
 async function credential(request: Request): Promise<Credential | Response> {
   if (mode.toLowerCase() !== "apikey") return null;
   const supplied = request.headers.get("x-otlp-api-key") ?? "";
+  const own = configured(supplied);
   // A key the operator did not configure may be one of a project somebody created here.
   let project: EngineProject | undefined;
-  try { project = configured(supplied) ? undefined : await projects?.find(supplied); } catch (error) {
+  try { project = own ? undefined : await projects?.find(supplied); } catch (error) {
     // The engine could not say whose key it is; the sign-in answers the same (SignIn.access).
     if (error instanceof EngineError) return new Response(null, { status: 503, headers: { "Retry-After": "1" } });
     throw error;
   }
-  const match = project ? { read: project.role === "read" } : configured(supplied);
+  const match = project ? { read: project.role === "read" } : own;
   return !match || !match.read ? new Response(null, { status: match ? 403 : 401,
     headers: { "WWW-Authenticate": 'x-otlp-api-key realm="nami"' } }) : supplied;
 }

@@ -257,6 +257,33 @@ public sealed class RetentionCycleTests(TestContext context)
         Assert.AreSequenceEqual(["checkout"], snapshot.Metrics.Select(static m => m.ServiceName).ToArray());
     }
 
+    [TestMethod]
+    public async Task Cycle_Duration_UsesInjectedTimeProvider()
+    {
+        var clock = new FakeTimeProvider(TestData.s_now);
+        await using var store = new AdvancingRetentionStore(clock, TimeSpan.FromMilliseconds(375));
+        var log = new CycleLog();
+        using var service = new RetentionService(store, Options.Create(new RetentionOptions { Days = 1 }), clock, log);
+        await service.StartAsync(context.CancellationToken);
+        try
+        {
+            while (!log.Finished.Task.IsCompleted)
+            {
+                clock.Advance(TimeSpan.FromSeconds(1));
+                await Task.WhenAny(log.Finished.Task, Task.Delay(TimeSpan.FromMilliseconds(20), context.CancellationToken));
+                context.CancellationToken.ThrowIfCancellationRequested();
+            }
+        }
+        finally
+        {
+            await service.StopAsync(CancellationToken.None);
+        }
+
+        Assert.AreEqual(RetentionCompleted, await log.Finished.Task);
+        Assert.IsNotNull(log.ReportedDurationMs);
+        Assert.AreEqual(375.0, log.ReportedDurationMs.Value, 1e-6);
+    }
+
     private const int RetentionCompleted = 3001;
 
     /// <summary>A root span, its child and its grandchild in one trace that ended two days ago.</summary>
@@ -277,6 +304,7 @@ public sealed class RetentionCycleTests(TestContext context)
     private sealed class CycleLog : ILogger<RetentionService>
     {
         public TaskCompletionSource<int> Finished { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public double? ReportedDurationMs { get; private set; }
 
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
 
@@ -285,7 +313,35 @@ public sealed class RetentionCycleTests(TestContext context)
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
             Func<TState, Exception?, string> formatter)
         {
+            if (eventId.Id == 3001 && state is IEnumerable<KeyValuePair<string, object?>> properties)
+            {
+                foreach (var pair in properties)
+                    if (pair.Key == "DurationMs" && pair.Value is double ms) ReportedDurationMs = ms;
+            }
+
             if (eventId.Id is 3001 or 3002) Finished.TrySetResult(eventId.Id);
         }
+    }
+
+    private sealed class AdvancingRetentionStore(FakeTimeProvider clock, TimeSpan deleteDuration) : INamiStore
+    {
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        public Task<(long Logs, long Spans, long MetricPoints, long MetricSeries)> DeleteExpiredAsync(ulong cutoffUnixNano, CancellationToken ct = default)
+        {
+            clock.Advance(deleteDuration);
+            return Task.FromResult((1L, 0L, 0L, 0L));
+        }
+
+        public StorageFileMetrics GetStorageFileMetrics() => new(0, 0, 0, 0);
+        public Task<AnalyticalResult> QueryAnalyticsAsync(string projectId, string? snapshotId, AnalyticalQuery query, CancellationToken ct = default) =>
+            throw new NotSupportedException("Not used by retention duration test.");
+        public ValueTask EnqueueAsync(SpanBatch batch, CancellationToken ct = default) =>
+            throw new NotSupportedException("Not used by retention duration test.");
+        public Task InsertLogsAsync(IReadOnlyList<LogStorageRow> logs, CancellationToken ct = default) =>
+            throw new NotSupportedException("Not used by retention duration test.");
+        public Task InsertMetricsAsync(IReadOnlyList<MetricSeriesRow> series, IReadOnlyList<MetricObservationRow> observations, CancellationToken ct = default) =>
+            throw new NotSupportedException("Not used by retention duration test.");
+        public Task<StorageStats> GetStorageStatsAsync(string projectId, CancellationToken ct = default) =>
+            throw new NotSupportedException("Not used by retention duration test.");
     }
 }
