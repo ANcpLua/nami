@@ -42,7 +42,7 @@ sealed class Build : FalloutBuild, IHasConfiguration
     // pass on the command line reach that build through env.
     // In the gate it runs before the publish and the suites: a finding fails the run within the first minutes.
     // Before(PublishNative) puts it there; without it the step ran after the suites (the comment at Check says why).
-    public Target Warnings => d => d.Description("Fail when the OTLP converter is not pure (ref effects) and on every warning or error of Rider's inspections (ref warnings --gate --rider-only), after Compile failed on the build's")
+    public Target Warnings => d => d.Description("Fail when pure ingestion or storage cores are not pure (ref effects) and on every warning or error of Rider's inspections (ref warnings --gate --rider-only), after Compile failed on the build's")
         .DependsOn(Compile).Before(PublishNative)
         .Executes(() =>
         {
@@ -52,6 +52,9 @@ sealed class Build : FalloutBuild, IHasConfiguration
                           $"{engine}/Nami.Api.Contracts.dll {engine}/Nami.SemanticConventions.dll --type ";
             Run("dotnet", effects + "\"Nami.Collector.Ingestion.OtlpConverter\" --method \"Convert*\" --pure");
             Run("dotnet", effects + "\"Nami.Collector.Ingestion.OtlpConverter*\" " +
+                          "--forbid non-determinism --forbid environment --forbid filesystem --forbid network --forbid database --forbid process");
+            Run("dotnet", effects + "\"Nami.Collector.Storage.DuckDbStoreLogic*\" --pure");
+            Run("dotnet", effects + "\"Nami.Collector.Storage.DuckDbStoreLogic*\" " +
                           "--forbid non-determinism --forbid environment --forbid filesystem --forbid network --forbid database --forbid process");
             Run("env", $"MSBUILDDISABLENODEREUSE=1 UseSharedCompilation=false dotnet tool run ref -- warnings nami.slnx --gate -c {Configuration} --rider-only");
         });
