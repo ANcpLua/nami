@@ -5,7 +5,7 @@ import { pascal, resolveProperty, schemaName } from "./semantics.js";
 export interface ToolContract { name: string; input: Model; result: Model; error: Model }
 /** The `@tool` contracts by tool name: the one list both the engine's ContractTypes and the host's manifest come from. */
 export function toolContracts(program: Program): ToolContract[] {
-  return applications(program,"tool").map(([input,{name,result,error}]): ToolContract => ({name, input: input as Model, result, error})).sort((a,b) => a.name.localeCompare(b.name));
+  return applications(program,"tool").map(([input,{name,result,error}]): ToolContract => ({name, input: input as Model, result, error})).sort((a,b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 }
 export async function emitToolMetadata(program: Program, csharpDir: string): Promise<void> {
   const tools = toolContracts(program);
@@ -24,7 +24,7 @@ export async function emitToolMetadata(program: Program, csharpDir: string): Pro
   };
   for (const [property] of applications(program,"environment")) addDefault(property as ModelProperty,property as ModelProperty);
   for (const [property,{key}] of applications(program,"configuredBy")) addDefault(property as ModelProperty,key);
-  const configurationDefaults = Object.fromEntries([...defaults].sort(([a],[b])=>a.localeCompare(b)));
+  const configurationDefaults = Object.fromEntries([...defaults].sort(([a],[b])=>(a < b ? -1 : a > b ? 1 : 0)));
   await emitFile(program,{path:`${program.projectRoot}/generated/wire-manifest.json`,content:JSON.stringify({configuration,configurationDefaults,roots:[...rootTypes].map(t=>schemaName(t as Model)).sort(),tools:tools.map(t=>({name:t.name,input:schemaName(t.input),output:schemaName(t.result),error:schemaName(t.error)}))},null,2)+"\n"});
   const models = new Map<Model,string>();
   for (const tool of tools) {

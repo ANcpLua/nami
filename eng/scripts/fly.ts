@@ -104,7 +104,9 @@ async function image(world: World, named: string | undefined): Promise<string> {
   if (named !== undefined && !/^sha-[0-9a-f]{12}$/.test(named)) throw new Stop("--image takes a tag such as sha-4aec7c534ff3.");
   await world.git(["fetch", "-q", "origin", "main"]);
   const commits = named ? [named.slice(4)] : (await world.git(["log", "-30", "--format=%H", "origin/main"])).out.trim().split("\n");
-  const { token } = await (await world.fetch(`https://ghcr.io/token?scope=repository:${IMAGE}:pull`)).json() as { token: string };
+  const tokenResponse = await world.fetch(`https://ghcr.io/token?scope=repository:${IMAGE}:pull`, { signal: AbortSignal.timeout(10_000) });
+  if (!tokenResponse.ok) throw new Stop(`Could not get a GHCR pull token (${tokenResponse.status}).`);
+  const { token } = await tokenResponse.json() as { token: string };
   for (const commit of commits) {
     const tag = `sha-${commit.slice(0, 12)}`;
     const manifest = await world.fetch(`https://ghcr.io/v2/${IMAGE}/manifests/${tag}`, { method: "HEAD", headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.oci.image.index.v1+json" } });
@@ -196,7 +198,7 @@ async function check(world: World, visitors: boolean): Promise<boolean> {
   let well = await seen(world, origin, visitors ? visitor => world.wrongKey(visitor === 0 ? 4 : 6) : undefined);
   const say = (good: boolean, what: string) => { well &&= good; world.say(`${good ? "ok    " : "NOT OK"} ${what}`); };
   // Cloudflare in front would be the one visitor Fly.io sees.
-  const behind = await world.fetch(`${origin}/health`).then(answer => answer.headers.get("server") ?? "", () => "");
+  const behind = await world.fetch(`${origin}/health`, { signal: AbortSignal.timeout(10_000) }).then(answer => answer.headers.get("server") ?? "", () => "");
   say(!/cloudflare/i.test(behind), `the DNS record leads straight to Fly.io ("DNS only")`);
   const [ones, disks, addresses] = [await machines(world), await volumes(world), await list<{ Type: string }>(world, ["ips", "list", "-a", app])];
   say(ones.length === 1 && ones[0]!.state === "started" && (ones[0]!.checks ?? []).every(({ status }) => status === "passing"), "one machine, started, its health check passing");

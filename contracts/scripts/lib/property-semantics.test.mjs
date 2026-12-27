@@ -17,7 +17,10 @@ async function fixture(run) {
 using Nami.Api.Schema.Emit.CSharp;
 @csharpNamespace("Probe") namespace Probe;
 @encode(string) @minValue(-9223372036854775808) @maxValue(9223372036854775807) scalar Exact extends int64;
+@encode(string) scalar PlainInt64 extends int64;
+@encode(string) scalar PlainUInt64 extends uint64;
 model Envelope { @encodedName("application/json", "wire_value") value?: Exact | null; values: Record<Exact[]>; }
+model Unbounded { signed: PlainInt64; unsigned: PlainUInt64; items: string[]; }
 namespace Left { model Same { value: string; } }
 namespace Right { model Same { value: string; } }
 model Box<T> { value: T; }
@@ -44,7 +47,7 @@ test("emission composes optional nullable presence with the exact integer codec"
   await $onEmit({program,emitterOutputDir:join(directory,"out"),options:{}});
   const source=await readFile(join(directory,"out/Probe.cs"),"utf8");
   const declarations = [...source.matchAll(/public sealed class (\w+)/gu)].map(match => match[1]);
-  assert.equal(declarations.length, 7);
+  assert.equal(declarations.length, 8);
   assert.equal(new Set(declarations).size, declarations.length);
   assert.match(source,/OptionalNullableValueConverter<long, global::Nami.Api.Contracts.Int64StringConverter>/u);
   assert.match(source,/EncodedMapConverter<IReadOnlyList<long\?>/u);
@@ -54,13 +57,20 @@ test("emission composes optional nullable presence with the exact integer codec"
 }));
 
 test("generated codec retains decimal strings through nullable values, arrays and data map keys",()=>fixture(async(program,ns,directory)=>{
-  const source=renderSerialization(program,new Map([["Envelope",ns.models.get("Envelope")]]),()=>"string");
+  const source=renderSerialization(program,new Map([["Envelope",ns.models.get("Envelope")],["Unbounded",ns.models.get("Unbounded")]]),()=>"string");
   const path=join(directory,"codec.ts"); await writeFile(path,source);
-  const {EnvelopeJson}=await import(pathToFileURL(path).href);
+  const {EnvelopeJson,UnboundedJson}=await import(pathToFileURL(path).href);
   const value={value:"9223372036854775807",values:{type:["-9223372036854775808"],kind:["0"]}};
   assert.deepEqual(EnvelopeJson.fromJson(EnvelopeJson.toJson(value)),value);
   assert.deepEqual(EnvelopeJson.toJson({value:null,values:{}}),{wire_value:null,values:{}});
   assert.deepEqual(EnvelopeJson.toJson({values:{}}),{values:{}});
   assert.throws(()=>EnvelopeJson.toJson({value:9223372036854775807,values:{}}),TypeError);
   assert.throws(()=>EnvelopeJson.toJson({value:"9223372036854775808",values:{}}),RangeError);
+  assert.deepEqual(UnboundedJson.toJson({signed:"-9223372036854775808",unsigned:"18446744073709551615",items:["a"]}),{signed:"-9223372036854775808",unsigned:"18446744073709551615",items:["a"]});
+  assert.throws(()=>UnboundedJson.toJson({signed:"9223372036854775808",unsigned:"0",items:[]}),RangeError);
+  assert.throws(()=>UnboundedJson.toJson({signed:"0",unsigned:"18446744073709551616",items:[]}),RangeError);
+  assert.throws(()=>UnboundedJson.toJson({signed:"0",unsigned:"-1",items:[]}),RangeError);
+  assert.throws(()=>UnboundedJson.toJson({signed:null,unsigned:"0",items:[]}),TypeError);
+  assert.throws(()=>UnboundedJson.toJson({signed:"0",unsigned:"0",items:null}),TypeError);
+  assert.throws(()=>UnboundedJson.toJson({signed:"0",unsigned:"0",items:"oops"}),TypeError);
 }));

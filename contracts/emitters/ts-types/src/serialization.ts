@@ -4,6 +4,17 @@ import type { Model, ModelProperty, Program, Type, Union } from "@typespec/compi
 import { getDiscriminatedUnion, isArrayModelType, isRecordModelType, resolveEncodedName, walkPropertiesInherited } from "@typespec/compiler";
 import { isBody, isBodyRoot, isMetadata } from "@typespec/http";
 
+const INTEGER_BOUNDS: Record<string, readonly [string, string]> = {
+  int8: ["-128", "127"],
+  uint8: ["0", "255"],
+  int16: ["-32768", "32767"],
+  uint16: ["0", "65535"],
+  int32: ["-2147483648", "2147483647"],
+  uint32: ["0", "4294967295"],
+  int64: ["-9223372036854775808", "9223372036854775807"],
+  uint64: ["0", "18446744073709551615"],
+};
+
 /** Keep language names and encoded names separate, including recursive union/map/array members. */
 export function renderSerialization(program: Program, types: Map<string, Model | Union>, nameOf: (program: Program, type: Type) => string): string {
   const names = new Map<Type, string>([...types].map(([name, type]) => [type, name]));
@@ -11,14 +22,18 @@ export function renderSerialization(program: Program, types: Map<string, Model |
     const metadata = property ? resolveProperty(program, property) : undefined;
     if (type.kind === "Scalar" && (metadata?.encoding ?? effectiveEncoding(program, type))?.type.name === "string") {
       let scalar = type;
-      while (scalar.baseScalar && !/^(u?int)(8|16|32|64)$/u.test(scalar.name)) scalar = scalar.baseScalar;
-      if (/^(u?int)(8|16|32|64)$/u.test(scalar.name)) {
+      while (scalar.baseScalar && !Object.hasOwn(INTEGER_BOUNDS, scalar.name)) scalar = scalar.baseScalar;
+      const intrinsic = INTEGER_BOUNDS[scalar.name];
+      if (intrinsic) {
         let min = metadata?.minimum, max = metadata?.maximum;
         for (let current: typeof type | undefined = type; current; current = current.baseScalar) {
-          min ??= getMinValueAsNumeric(program,current)?.toString();
-          max ??= getMaxValueAsNumeric(program,current)?.toString();
+          min ??= getMinValueAsNumeric(program, current)?.toString();
+          max ??= getMaxValueAsNumeric(program, current)?.toString();
         }
-        return `{ decimal: true${min === undefined ? "" : `, minimum: ${JSON.stringify(min)}`}${max === undefined ? "" : `, maximum: ${JSON.stringify(max)}`} }`;
+        const [intrinsicMin, intrinsicMax] = intrinsic;
+        const effectiveMin = min === undefined || BigInt(min) < BigInt(intrinsicMin) ? intrinsicMin : min;
+        const effectiveMax = max === undefined || BigInt(max) > BigInt(intrinsicMax) ? intrinsicMax : max;
+        return `{ decimal: true, minimum: ${JSON.stringify(effectiveMin)}, maximum: ${JSON.stringify(effectiveMax)} }`;
       }
     }
     const name = names.get(type);
@@ -69,7 +84,7 @@ function matches(value: unknown, shape: Shape, encode: boolean): boolean {
 /** Structural and exact-value conversion. Full message validation remains at the boundary. */
 function convert(value: unknown, shape: Shape, encode: boolean): unknown {
   if (typeof shape === "function") return convert(value, shape(), encode);
-  if (typeof shape === "string" || "literal" in shape || value === null) return value;
+  if (typeof shape === "string" || "literal" in shape) return value;
   if ("decimal" in shape) {
     if (typeof value !== "string" || !/^(?:0|-?[1-9][0-9]*)$/.test(value)) throw new TypeError("Expected canonical integer decimal text.");
     const integer = BigInt(value);
@@ -81,8 +96,14 @@ function convert(value: unknown, shape: Shape, encode: boolean): unknown {
     if (!variant) throw new TypeError("No matching serialized union variant.");
     return convert(value, variant, encode);
   }
-  if ("array" in shape) return (value as unknown[]).map(item => convert(item, shape.array, encode));
-  if ("tuple" in shape) return (value as unknown[]).map((item, index) => convert(item, shape.tuple[index]!, encode));
+  if ("array" in shape) {
+    if (!Array.isArray(value)) throw new TypeError("Expected a serialized array.");
+    return value.map(item => convert(item, shape.array, encode));
+  }
+  if ("tuple" in shape) {
+    if (!Array.isArray(value) || value.length !== shape.tuple.length) throw new TypeError("Expected a serialized tuple.");
+    return value.map((item, index) => convert(item, shape.tuple[index]!, encode));
+  }
   if (!object(value)) throw new TypeError("Expected a serialized model object.");
   if ("record" in shape) return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, convert(item, shape.record, encode)]));
   if ("tag" in shape) {
