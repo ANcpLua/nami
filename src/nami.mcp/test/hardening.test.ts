@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createMcpHandler } from "@modelcontextprotocol/server";
@@ -9,8 +9,10 @@ import { healthUrl } from "../src/healthcheck.js";
 import { Intake } from "../src/hosted/intake.js";
 import type { Projects } from "../src/hosted/projects.js";
 import { Sample, SAMPLE_NOTE, SLOT } from "../src/hosted/sample.js";
+import { runKeys } from "../src/keys.js";
 import { createServer } from "../src/server.js";
 import { keyDigest, typedKey } from "../src/sign-in/key-check.js";
+import { openSignIn } from "../src/sign-in/sign-in.js";
 import { SignIns, type ReadKey } from "../src/sign-in/store.js";
 
 describe("hosted/sample.ts", () => {
@@ -304,5 +306,141 @@ describe("sign-in/key-check.ts", () => {
     expect(typedKey(plain, shortKey)?.project).toBe("p3");
     expect(typedKey(plain, longKey)).toBeUndefined();
     expect(typedKey([], shortKey)).toBeUndefined();
+  });
+});
+
+describe("injectable clocks (sign-in.ts, keys.ts, intake.ts)", () => {
+  test("openSignIn uses injected clock for /register, consent page expiry, and wrong-key lockout", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "nami-signin-clock-"));
+    try {
+      let clock = Date.UTC(2020, 4, 15, 12, 0, 0);
+      const readKey = "fake-alpha-read-key-0123456789abcdef";
+      const key: ReadKey = { project: "alpha", key: readKey, digest: keyDigest(readKey) };
+      const origin = "https://nami.example";
+      const signIn = openSignIn({
+        origin,
+        path: join(dir, "sign-in.db"),
+        keys: [key],
+        platform: undefined,
+        report: () => {},
+        now: () => clock,
+      });
+
+      // 1. /register emits client_id_issued_at from the injected clock (2020), not wall clock.
+      const regResp = await signIn.answer(
+        new Request(`${origin}/register`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ client_name: "Test", redirect_uris: ["http://localhost/cb"] }),
+        }),
+        new URL(`${origin}/register`),
+        "127.0.0.1",
+      );
+      expect(regResp?.status).toBe(201);
+      const reg = await regResp!.json() as { client_id: string; client_id_issued_at: number };
+      expect(reg.client_id_issued_at).toBe(Math.floor(clock / 1000));
+
+      // 2. GET /authorize seals consent page with until = clock + 10 min.
+      const verifier = "v".repeat(43);
+      const challenge = createHash("sha256").update(verifier).digest("base64url");
+      const authUrl = new URL(`${origin}/authorize`);
+      authUrl.searchParams.set("client_id", reg.client_id);
+      authUrl.searchParams.set("redirect_uri", "http://localhost/cb");
+      authUrl.searchParams.set("response_type", "code");
+      authUrl.searchParams.set("code_challenge_method", "S256");
+      authUrl.searchParams.set("code_challenge", challenge);
+      const getConsent = async (): Promise<string> => {
+        const resp = await signIn.answer(new Request(authUrl.href), authUrl, "127.0.0.1");
+        expect(resp?.status).toBe(200);
+        const html = await resp!.text();
+        const match = /name="request"\s+value="([^"]+)"/.exec(html);
+        expect(match).not.toBeNull();
+        return match![1]!;
+      };
+
+      const sealed = await getConsent();
+      const postConsent = (reqVal: string, typedValue: string) => signIn.answer(
+        new Request(`${origin}/authorize`, {
+          method: "POST",
+          headers: { origin, "content-type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({ request: reqVal, answer: "allow", key: typedValue }).toString(),
+        }),
+        new URL(`${origin}/authorize`),
+        "198.51.100.42",
+      );
+
+      // At +10min - 1ms it is still accepted; at +10min it is rejected with 400.
+      clock += 10 * 60_000 - 1;
+      const inTime = await postConsent(sealed, readKey);
+      expect(inTime?.status).toBe(303);
+
+      clock += 1;
+      const expired = await postConsent(sealed, readKey);
+      expect(expired?.status).toBe(400);
+
+      // 3. Wrong-key rate-limit window (10 attempts / 15 min) follows injected clock.
+      const freshSealed = await getConsent();
+      for (let i = 0; i < 10; i++) {
+        const wrong = await postConsent(freshSealed, "wrong-key");
+        expect(wrong?.status).toBe(403);
+      }
+      const lockedOut = await postConsent(freshSealed, readKey);
+      expect(lockedOut?.status).toBe(429);
+
+      clock += 15 * 60_000;
+      const unlocked = await postConsent(await getConsent(), readKey);
+      expect(unlocked?.status).toBe(303);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("runKeys uses injected clock for keys.log timestamps and wait deadline rollback", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "nami-keys-clock-"));
+    const server = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      async fetch() { return new Response(null, { status: 200 }); },
+    });
+    const serverReject = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      async fetch() { return new Response(null, { status: 401 }); },
+    });
+    try {
+      const keysPath = join(dir, "project-keys.json");
+      writeFileSync(keysPath, JSON.stringify({ default: [{ key: "seed-key-0123456789abcdef", roles: ["ingest"] }] }), { mode: 0o600 });
+
+      // 1. Successful add stamps keys.log using the injected clock (2020-05-15), not wall clock.
+      const fixedMs = Date.UTC(2020, 4, 15, 12, 34, 56);
+      const rcOk = await runKeys(
+        ["add", "probe", "--dir", dir, "--apply", "true", "--url", `http://127.0.0.1:${server.port}`, "--by", "clock-test"],
+        () => fixedMs,
+      );
+      expect(rcOk).toBe(0);
+      const logText = readFileSync(join(dir, "keys.log"), "utf8");
+      expect(logText).toContain("2020-05-15");
+      expect(logText).toContain("clock-test | added | probe");
+
+      // 2. Advancing injected clock past --wait immediately aborts polling and rolls back without sleeping.
+      const beforeRollback = readFileSync(keysPath, "utf8");
+      let ticks = 0;
+      let virtualMs = fixedMs;
+      const rcTimeout = await runKeys(
+        ["add", "slow", "--dir", dir, "--apply", "true", "--wait", "30", "--url", `http://127.0.0.1:${serverReject.port}`, "--by", "clock-test"],
+        () => {
+          ticks++;
+          // Advance once past the 30s wait window when polling begins so polling exits immediately while rollback still has its window.
+          if (ticks === 3) virtualMs += 60_000;
+          return virtualMs;
+        },
+      );
+      expect(rcTimeout).toBe(1);
+      expect(readFileSync(keysPath, "utf8")).toBe(beforeRollback);
+    } finally {
+      await server.stop(true);
+      await serverReject.stop(true);
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

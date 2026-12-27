@@ -29,7 +29,7 @@ A key is made here, stands in files that only you can read, and is never printed
 type Entry = { key: string; roles: string[] };
 type Document = Record<string, Entry[]>;
 /** The nami that runs: what starts it again, where it listens, and how long it may take. */
-type Running = { apply: string; url: URL; wait: number };
+type Running = { apply: string; url: URL; wait: number; now: () => number };
 
 /** What went wrong and what to do about it; never a key. */
 class Refused extends Error {}
@@ -89,8 +89,8 @@ function formerly(log: string, print: string): string {
   catch { return "unknown"; }
 }
 
-function now(): string {
-  const at = new Date(), two = (value: number): string => String(value).padStart(2, "0"), east = -at.getTimezoneOffset();
+function formatTimestamp(timestampMs: number): string {
+  const at = new Date(timestampMs), two = (value: number): string => String(value).padStart(2, "0"), east = -at.getTimezoneOffset();
   return `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())} ${two(at.getHours())}:${two(at.getMinutes())}:${two(at.getSeconds())} `
     + `${east < 0 ? "-" : "+"}${two(Math.floor(Math.abs(east) / 60))}:${two(Math.abs(east) % 60)}`;
 }
@@ -120,7 +120,7 @@ function known(url: URL, key: string): Promise<boolean | undefined> {
  * it fails, or somebody stops the command, all is as before.
  */
 async function change(path: string, next: Document, running: Running, expected: [key: string, known: boolean][], follows: () => void): Promise<void> {
-  const { apply, url, wait } = running, before = readFileSync(path, "utf8");
+  const { apply, url, wait, now } = running, before = readFileSync(path, "utf8");
   let stopped = false, restoring = false, end = (): void => {};
   /** Whether the command came to a good end in time. It is a group of its own, so whatever it started ends with it. */
   const start = async (until: number): Promise<boolean> => {
@@ -129,7 +129,7 @@ async function change(path: string, next: Document, running: Running, expected: 
     end = () => { try { process.kill(-child.pid!, "SIGKILL"); } catch { /* it has ended */ } done(false); };
     child.on("error", () => done(false));
     child.on("exit", code => done(code === 0));
-    const late = setTimeout(end, Math.max(0, until - Date.now()));
+    const late = setTimeout(end, Math.max(0, until - now()));
     try { return await promise; } finally { clearTimeout(late); end = () => {}; }
   };
   const stop = (): void => { stopped = true; if (!restoring) end(); };
@@ -137,10 +137,10 @@ async function change(path: string, next: Document, running: Running, expected: 
   for (const signal of signals) process.on(signal, stop);
   try {
     write(path, `${JSON.stringify(next)}\n`);
-    const until = Date.now() + wait * 1000;
+    const until = now() + wait * 1000;
     let reason: string, taken = false;
     if (await start(until)) {
-      for (; !taken && !stopped && Date.now() < until; await new Promise(done => setTimeout(done, 250)))
+      for (; !taken && !stopped && now() < until; await new Promise(done => setTimeout(done, 250)))
         taken = (await Promise.all(expected.map(async ([key, wanted]) => await known(url, key) === wanted))).every(Boolean);
       reason = `nami at ${url.origin} did not take the change within ${wait} seconds`;
     } else reason = `"${apply}" failed or took longer than ${wait} seconds`;
@@ -150,7 +150,7 @@ async function change(path: string, next: Document, running: Running, expected: 
     }
     restoring = true;
     write(path, before);
-    throw new Refused(`${reason}. ${path} is as it was${await start(Date.now() + wait * 1000) ? "" : `, but "${apply}" failed again: look whether nami runs`}.`);
+    throw new Refused(`${reason}. ${path} is as it was${await start(now() + wait * 1000) ? "" : `, but "${apply}" failed again: look whether nami runs`}.`);
   } finally { for (const signal of signals) process.off(signal, stop); }
 }
 
@@ -202,7 +202,7 @@ function openLog(path: string): number {
   } catch { throw new Refused(`${path} cannot be written, so nothing is changed. It has to be a file of its own and no link.`); }
 }
 
-export async function runKeys(args: string[]): Promise<number> {
+export async function runKeys(args: string[], clock: () => number = Date.now): Promise<number> {
   const options = new Map<string, string>(), words: string[] = [];
   for (let at = 0; at < args.length; at++) {
     const word = args[at]!;
@@ -233,11 +233,11 @@ export async function runKeys(args: string[]): Promise<number> {
     if (!(wait > 0 && wait <= 3600)) throw new Refused("--wait takes the seconds, up to 3600.");
     const address = options.get("--url") ?? `http://127.0.0.1:${CONFIG_DEFAULTS.OtlpPort}`;
     if (!URL.canParse(address) || !/^https?:$/.test(new URL(address).protocol)) throw new Refused("--url takes an http address.");
-    const running: Running = { apply, url: new URL(address), wait };
+    const running: Running = { apply, url: new URL(address), wait, now: clock };
     return await locked(dir, async () => {
       const lines = openLog(log);
       const note = (what: string, who: string, print: string, ...files: string[]): void =>
-        void writeSync(lines, `${[now(), by, what, who, print, files.map(plain).join(", ")].join(" | ")}\n`);
+        void writeSync(lines, `${[formatTimestamp(clock()), by, what, who, print, files.map(plain).join(", ")].join(" | ")}\n`);
       try {
         const document = readDocument(path), has = holders(dir);
         const entries = Object.entries(document).flatMap(([project, keys]) => keys.map(entry => ({ project, entry })));

@@ -24,7 +24,12 @@ export class Intake {
   private readonly arriving = new Set<Arriving>();
   private readonly senders = new Map<string, { exports: number; bytes: number }>();
 
-  constructor(private readonly projects: Projects, private readonly listener: string, private readonly operatorKeys: (key: string) => boolean) {}
+  constructor(
+    private readonly projects: Projects,
+    private readonly listener: string,
+    private readonly operatorKeys: (key: string) => boolean,
+    private readonly now: () => number = () => performance.now(),
+  ) {}
 
   /** The answer to a request for one of the OTLP paths; undefined for any other path. */
   async answer(request: Request, url: URL): Promise<Response | undefined> {
@@ -83,7 +88,7 @@ export class Intake {
   /** Whether so many more bytes fit, after bodies that have been arriving for too long were given up, the oldest first. */
   private room(bytes: number, self: Arriving): boolean {
     for (const body of this.arriving) {
-      if (HELD_BYTES - this.held >= bytes || performance.now() - body.since < PATIENCE_MS) break;
+      if (HELD_BYTES - this.held >= bytes || this.now() - body.since < PATIENCE_MS) break;
       if (body === self) continue;
       this.arriving.delete(body);
       body.giveUp();
@@ -99,7 +104,7 @@ export class Intake {
     const cancel = () => { void reader.cancel().catch(() => { /* the sender is gone */ }); };
     let late = false;
     const giveUp = () => { late = true; chunks.length = 0; release(); cancel(); };
-    const own: Arriving = { bytes: 0, since: performance.now(), giveUp };
+    const own: Arriving = { bytes: 0, since: this.now(), giveUp };
     this.arriving.add(own);
     const timer = setTimeout(giveUp, BODY_WAIT_MS);
     try {
