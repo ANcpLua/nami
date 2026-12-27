@@ -37,7 +37,12 @@ internal sealed partial record MetricPointIngestionRecord
         null => throw new InvalidOperationException("A metric shape is required.")
     };
 
-    public bool IsMonotonic => Shape is SumMetric { IsMonotonic: true };
+    public bool IsMonotonic => Shape switch
+    {
+        SumMetric value => value.IsMonotonic,
+        GaugeMetric or HistogramMetric or ExponentialHistogramMetric or SummaryMetric => false,
+        null => throw new InvalidOperationException("A metric shape is required.")
+    };
 
     public MetricPointData Data => Shape switch
     {

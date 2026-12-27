@@ -149,7 +149,12 @@ internal sealed class EngineProtocol(
             return;
         }
 
-        if (parsed is EngineCancel cancel)
+        var cancel = parsed switch
+        {
+            EngineCancel value => value,
+            EngineCall or EngineHealth or EngineCreateProject or EngineFindProject or EngineDeleteProject or null => null
+        };
+        if (cancel is not null)
         {
             if (cancel.Revision != ContractRevision.Value)
                 Drop("a cancel frame for another contract revision");

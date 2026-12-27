@@ -8,8 +8,8 @@ internal readonly union Converted<T>(T, Rejection) where T : class
 {
     internal bool IsKept([NotNullWhen(true)] out T? kept, [NotNullWhen(false)] out Rejection? rejection)
     {
-        kept = this is T value ? value : null;
-        rejection = this is Rejection why ? why : null;
+        kept = this switch { T value => value, Rejection or null => null };
+        rejection = this switch { Rejection why => why, T or null => null };
         return kept is not null;
     }
 }
