@@ -176,44 +176,42 @@ internal sealed partial class DuckDbStore
         sweep.ExecuteNonQuery();
     }
 
+    private static readonly string s_readSpansSql =
+        $"SELECT {SpanStorageRow.SelectColumnList} FROM {VersionedTable.Spans.ReadMacro}($1, $2) ORDER BY start_time_unix_nano, trace_id, span_id";
+
+    private static readonly string s_readLogsSql =
+        $"SELECT {LogStorageRow.SelectColumnList} FROM {VersionedTable.Logs.ReadMacro}($1, $2) ORDER BY time_unix_nano, log_id";
+
+    private static readonly string s_readMetricSeriesSql =
+        $"SELECT {MetricSeriesRow.SelectColumnList} FROM {VersionedTable.MetricSeries.ReadMacro}($1, $2) ORDER BY series_id";
+
+    private static readonly string s_readResourcesSql =
+        $"SELECT {ResourceObservationRow.SelectColumnList} FROM {VersionedTable.ResourceObservations.ReadMacro}($1, $2) ORDER BY observed_unix_nano, sequence_number";
+
+    private static readonly string s_readStabilitySql =
+        $"SELECT {AttributeStabilityRow.SelectColumnList} FROM attribute_stability WHERE project_id = $1 ORDER BY attribute_key";
+
+    private static readonly string s_readDiscoverySql =
+        $"SELECT {AttributeDiscoveryRow.SelectColumnList} FROM attribute_discovery WHERE project_id = $1 ORDER BY original_key";
+
     private static ProjectTables ReadProjectTables(DuckDBConnection connection, DbTransaction transaction,
         string projectId, ulong sequence, CancellationToken ct) =>
         new(
-            ReadTable(connection, transaction, projectId, VersionedTable.Spans, SpanStorageRow.SelectColumnList,
-                "start_time_unix_nano, trace_id, span_id", SpanStorageRow.MapFromReader, ct, sequence),
-            ReadTable(connection, transaction, projectId, VersionedTable.Logs, LogStorageRow.SelectColumnList,
-                "time_unix_nano, log_id", LogStorageRow.MapFromReader, ct, sequence),
-            ReadTable(connection, transaction, projectId, VersionedTable.MetricSeries,
-                MetricSeriesRow.SelectColumnList, "series_id", MetricSeriesRow.MapFromReader, ct, sequence),
-            ReadTable(connection, transaction, projectId, VersionedTable.ResourceObservations,
-                ResourceObservationRow.SelectColumnList, "observed_unix_nano, sequence_number",
-                ResourceObservationRow.MapFromReader, ct, sequence),
-            ReadTable(connection, transaction, projectId, "attribute_stability",
-                AttributeStabilityRow.SelectColumnList, "attribute_key", AttributeStabilityRow.MapFromReader, ct),
-            ReadTable(connection, transaction, projectId, "attribute_discovery",
-                AttributeDiscoveryRow.SelectColumnList, "original_key", AttributeDiscoveryRow.MapFromReader, ct));
+            ReadTable(connection, transaction, s_readSpansSql, SpanStorageRow.MapFromReader, ct, projectId, sequence),
+            ReadTable(connection, transaction, s_readLogsSql, LogStorageRow.MapFromReader, ct, projectId, sequence),
+            ReadTable(connection, transaction, s_readMetricSeriesSql, MetricSeriesRow.MapFromReader, ct, projectId,
+                sequence),
+            ReadTable(connection, transaction, s_readResourcesSql, ResourceObservationRow.MapFromReader, ct, projectId,
+                sequence),
+            ReadTable(connection, transaction, s_readStabilitySql, AttributeStabilityRow.MapFromReader, ct, projectId),
+            ReadTable(connection, transaction, s_readDiscoverySql, AttributeDiscoveryRow.MapFromReader, ct, projectId));
 
-    /// <summary>The rows of a versioned table as the snapshot with this number reads them.</summary>
-    private static List<T> ReadTable<T>(DuckDBConnection connection, DbTransaction transaction,
-        string projectId, VersionedTable table, string columns, string order, Func<DbDataReader, T> mapper,
-        CancellationToken ct, ulong sequence) =>
-        ReadTable(connection, transaction, table.ReadMacro + "($1, $2)", columns, order, mapper, ct, projectId,
-            sequence);
-
-    /// <summary>The stored rows of a table no tool reads through a snapshot.</summary>
-    private static List<T> ReadTable<T>(DuckDBConnection connection, DbTransaction transaction,
-        string projectId, string table, string columns, string order, Func<DbDataReader, T> mapper,
-        CancellationToken ct) =>
-        ReadTable(connection, transaction, table + " WHERE project_id = $1", columns, order, mapper, ct, projectId);
-
-    private static List<T> ReadTable<T>(DuckDBConnection connection, DbTransaction transaction, string source,
-        string columns, string order, Func<DbDataReader, T> mapper, CancellationToken ct,
-        params object[] parameters)
+    private static List<T> ReadTable<T>(DuckDBConnection connection, DbTransaction transaction, string sql,
+        Func<DbDataReader, T> mapper, CancellationToken ct, params object[] parameters)
     {
         using var read = connection.CreateCommand();
         read.Transaction = transaction;
-        // CA2100: source is a table or macro named by the two overloads above; the values are parameters.
-        read.CommandText = "SELECT " + columns + " FROM " + source + " ORDER BY " + order;
+        read.CommandText = sql;
         AddParameters(read, parameters);
         using var rows = read.ExecuteReader();
         var result = new List<T>();

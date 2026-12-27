@@ -520,9 +520,11 @@ public sealed partial class SnapshotVersionTests(TestContext context)
         using var probe = new DuckDBConnection($"DataSource={path}");
         probe.Open();
         using var command = probe.CreateCommand();
-        command.CommandText = "SELECT count(*) FROM \"" + table + "\"";
+        command.CommandText = $"SELECT count(*) FROM {QuoteIdentifier(table)}";
         return Convert.ToInt64(command.ExecuteScalar(), CultureInfo.InvariantCulture);
     }
+
+    private static string QuoteIdentifier(string name) => "\"" + name.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
 
     /// <summary>The number each span and log row carries, by table and id.</summary>
     private static Dictionary<string, ulong> Versions(string path)
