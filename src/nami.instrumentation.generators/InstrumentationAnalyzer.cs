@@ -151,9 +151,11 @@ public sealed class InstrumentationAnalyzer : DiagnosticAnalyzer
             var clients = new ConcurrentDictionary<ITypeSymbol, bool>(SymbolEqualityComparer.Default);
             var flow = new ChatClientFlow(start.Compilation.Assembly, start.Compilation.Options.OutputKind == OutputKind.DynamicallyLinkedLibrary);
             var builders = new ConcurrentBag<BuilderUse>();
+            var builderWrites = new ConcurrentBag<BuilderWrite>();
             var origins = new ConcurrentBag<(IOperation Client, ISymbol Member, string Name, Sureness Sure)>();
-            start.RegisterOperationAction(operation => ReadBuilder(operation, builders, canIntercept), OperationKind.Invocation,
-                OperationKind.LocalReference, OperationKind.ParameterReference, OperationKind.FieldReference, OperationKind.PropertyReference);
+            start.RegisterOperationAction(operation => ReadBuilder(operation, builders, builderWrites, canIntercept), OperationKind.Invocation,
+                OperationKind.LocalReference, OperationKind.ParameterReference, OperationKind.FieldReference, OperationKind.PropertyReference,
+                OperationKind.SimpleAssignment, OperationKind.CoalesceAssignment);
             start.RegisterOperationAction(operation =>
             {
                 ImmutableArray<ISymbol> written = operation.Operation switch
@@ -170,7 +172,7 @@ public sealed class InstrumentationAnalyzer : DiagnosticAnalyzer
                 OperationKind.FieldReference, OperationKind.PropertyReference, OperationKind.ParameterReference);
             start.RegisterCompilationEndAction(end =>
             {
-                foreach (var late in LateLayers(builders)) end.ReportDiagnostic(Unsupported(late,
+                foreach (var late in LateLayers(builders, builderWrites)) end.ReportDiagnostic(Unsupported(late,
                     "each model call beneath this layer. The builder was built before, and nami's layer stays where the first Build put it: above what is added later. Add every layer before the first Build, or start a new builder",
                     "Perhaps not"));
                 foreach (var (client, member, name, sure) in origins)
@@ -297,8 +299,15 @@ public sealed class InstrumentationAnalyzer : DiagnosticAnalyzer
 
     /// <summary>The calls that build a chat client and, for <see cref="LateLayers" />, where a variable's builder is built or extended.</summary>
     private static void ReadBuilder(OperationAnalysisContext context, ConcurrentBag<BuilderUse> builders,
-        bool canIntercept)
+        ConcurrentBag<BuilderWrite> builderWrites, bool canIntercept)
     {
+        if (context.Operation is IAssignmentOperation assignment)
+        {
+            if (ChatClientShapes.IsBuilder(assignment.Target.Type) && HolderOf(assignment.Target) is { } target)
+                builderWrites.Add(new BuilderWrite(target, assignment.Syntax));
+            return;
+        }
+
         if (context.Operation is IInvocationOperation build)
         {
             if (!ChatClientShapes.IsBuild(build.TargetMethod)) return;
@@ -314,6 +323,13 @@ public sealed class InstrumentationAnalyzer : DiagnosticAnalyzer
 
         if (!ChatClientShapes.IsBuilder(context.Operation.Type) || HolderOf(context.Operation) is not { } builder) return;
         var argument = context.Operation.Parent as IArgumentOperation;
+        if (argument is { Parameter.RefKind: RefKind.Out })
+        {
+            builderWrites.Add(new BuilderWrite(builder, argument.Syntax));
+            return;
+        }
+        if (argument is { Parameter.RefKind: RefKind.Ref })
+            builderWrites.Add(new BuilderWrite(builder, argument.Syntax));
         var call = argument is not null ? argument.Parent : context.Operation.Parent as IInvocationOperation;
         if (call is not (IInvocationOperation or IObjectCreationOperation)) return;
         var builds = call is IInvocationOperation invocation && ChatClientShapes.IsBuild(invocation.TargetMethod);
@@ -346,10 +362,11 @@ public sealed class InstrumentationAnalyzer : DiagnosticAnalyzer
     ///     Layers added to a builder that was surely built before, in an earlier statement around them. A type that keeps
     ///     its builder may call its members in any order, and is not judged.
     /// </summary>
-    private static IEnumerable<IOperation> LateLayers(ConcurrentBag<BuilderUse> builders)
+    private static IEnumerable<IOperation> LateLayers(ConcurrentBag<BuilderUse> builders, ConcurrentBag<BuilderWrite> builderWrites)
     {
         return builders.Where(layer => Adds(layer) && builders.Any(build =>
-                SymbolEqualityComparer.Default.Equals(build.Builder, layer.Builder) && IsBefore(build.Call.Syntax, layer.Call.Syntax) && Built(build)))
+                SymbolEqualityComparer.Default.Equals(build.Builder, layer.Builder) &&
+                IsBefore(build.Call.Syntax, layer.Call.Syntax, build.Builder, builderWrites) && Built(build)))
             .Select(static layer => layer.Call);
 
         bool Built(BuilderUse use, HashSet<ISymbol>? seen = null) =>
@@ -363,12 +380,29 @@ public sealed class InstrumentationAnalyzer : DiagnosticAnalyzer
                   builders.Any(next => SymbolEqualityComparer.Default.Equals(next.Builder, parameter) && Adds(next, seen)));
     }
 
-    private static bool IsBefore(SyntaxNode build, SyntaxNode layer) =>
-        build.SyntaxTree == layer.SyntaxTree && build.FirstAncestorOrSelf<StatementSyntax>() is { } statement and not ReturnStatementSyntax &&
-        statement.Span.End <= layer.SpanStart &&
+    private static bool IsBefore(SyntaxNode build, SyntaxNode layer, ISymbol builder, ConcurrentBag<BuilderWrite> writes)
+    {
+        if (build.SyntaxTree != layer.SyntaxTree ||
+            build.FirstAncestorOrSelf<StatementSyntax>() is not ({ } statement and not ReturnStatementSyntax and not LocalFunctionStatementSyntax) ||
+            statement.Span.End > layer.SpanStart)
+            return false;
+        for (var node = build.Parent; node is not null && node != statement; node = node.Parent)
+            if (node is AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax)
+                return false;
         // Within if and else without braces neither branch comes before the other.
-        (statement.Parent is GlobalStatementSyntax global ? global.Parent : statement.Parent) is (BlockSyntax or CompilationUnitSyntax or SwitchSectionSyntax) and { } around &&
-        around.Span.Contains(layer.Span);
+        if ((statement.Parent is GlobalStatementSyntax global ? global.Parent : statement.Parent) is not
+            ((BlockSyntax or CompilationUnitSyntax or SwitchSectionSyntax) and { } around) ||
+            !around.Span.Contains(layer.Span))
+            return false;
+        foreach (var write in writes)
+            if (SymbolEqualityComparer.Default.Equals(write.Builder, builder) &&
+                write.Syntax.SyntaxTree == build.SyntaxTree &&
+                around.Span.Contains(write.Syntax.Span) &&
+                statement.Span.End <= write.Syntax.SpanStart &&
+                write.Syntax.Span.End <= layer.SpanStart)
+                return false;
+        return true;
+    }
 
     /// <summary>A place where a builder is built, gets a layer or is passed on.</summary>
     private readonly struct BuilderUse(ISymbol builder, IOperation call, bool builds, ISymbol? passedTo)
@@ -377,6 +411,13 @@ public sealed class InstrumentationAnalyzer : DiagnosticAnalyzer
         public IOperation Call { get; } = call;
         public bool Builds { get; } = builds;
         public ISymbol? PassedTo { get; } = passedTo;
+    }
+
+    /// <summary>A write that gives a builder holder a new value.</summary>
+    private readonly struct BuilderWrite(ISymbol builder, SyntaxNode syntax)
+    {
+        public ISymbol Builder { get; } = builder;
+        public SyntaxNode Syntax { get; } = syntax;
     }
 
     private static void Read(OperationAnalysisContext context, ChatClientFlow flow,

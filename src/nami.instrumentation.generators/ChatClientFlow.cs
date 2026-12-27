@@ -261,7 +261,8 @@ internal sealed class ChatClientFlow(IAssemblySymbol application, bool isLibrary
 
     private static Use PassedTo(IParameterSymbol parameter)
     {
-        if (parameter is { ContainingSymbol: IMethodSymbol { ContainingType: { IsRecord: true } record } } &&
+        if (parameter is { ContainingSymbol: IMethodSymbol { MethodKind: MethodKind.Constructor, ContainingType: { IsRecord: true } record } ctor } &&
+            ctor.DeclaringSyntaxReferences.Any(static reference => reference.GetSyntax() is TypeDeclarationSyntax) &&
             record.GetMembers(parameter.Name).OfType<IPropertySymbol>().FirstOrDefault() is { } property) return new Use(property);
         var body = parameter.ContainingSymbol.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() switch
         {
