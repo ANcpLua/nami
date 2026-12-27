@@ -403,6 +403,27 @@ public sealed partial class InstrumentationGeneratorTests(TestContext context)
                                                   public static IChatClient OwnInner() => new Canned().AsBuilder().Build();
                                                   public static IChatClient Contract(Base step) => step.Run(new SilentModel());
                                                   public IChatClient Record() => new Settings(new SilentModel()).Client.AsBuilder().Build();
+                                                  public IChatClient RecordMethodBuild() => RecordWithCalledProperty.Wrap(new SilentModel());
+                                                  public static IChatClient DeferredLambda(ChatClientBuilder builder)
+                                                  {
+                                                      Func<IChatClient> make = () => builder.Build();
+                                                      builder.UseFunctionInvocation();
+                                                      return make();
+                                                  }
+                                                  public static IChatClient DeferredLocalFunction(ChatClientBuilder builder)
+                                                  {
+                                                      IChatClient Make() => builder.Build();
+                                                      builder.UseFunctionInvocation();
+                                                      return Make();
+                                                  }
+                                                  public static IChatClient ReassignedBuilder()
+                                                  {
+                                                      var builder = new SilentModel().AsBuilder();
+                                                      _ = builder.Build();
+                                                      builder = new SilentModel().AsBuilder();
+                                                      builder.UseFunctionInvocation();
+                                                      return builder.Build();
+                                                  }
                                                   public static IChatClient Late(ChatClientBuilder builder, bool plain)
                                                   {
                                                       if (plain) return builder.Build();
@@ -495,6 +516,22 @@ public sealed partial class InstrumentationGeneratorTests(TestContext context)
                                                       builder.UseFunctionInvocation(); // NAMI002 Perhaps not
                                                       return builder.Build();
                                                   }
+
+                                                  public static IChatClient LateLayerSelfAssigned(ChatClientBuilder builder)
+                                                  {
+                                                      builder.Build();
+                                                      builder = builder.UseFunctionInvocation(); // NAMI002 Perhaps not
+                                                      return builder.Build();
+                                                  }
+
+                                                  public static Func<IChatClient> LateLayerInLambda(ChatClientBuilder builder) => () =>
+                                                  {
+                                                      builder.Build();
+                                                      builder.UseFunctionInvocation(); // NAMI002 Perhaps not
+                                                      return builder.Build();
+                                                  };
+
+                                                  public Task RecordMethodCall() => Settings.Ask(new SilentModel()); // NAMI002 Not
                                               }
 
                                               /// Keeps a builder and adds to it in members that may be called in any order.
@@ -578,7 +615,16 @@ public sealed partial class InstrumentationGeneratorTests(TestContext context)
                                                   public override IChatClient Run(IChatClient inner) => inner.AsBuilder().Build();
                                               }
 
-                                              internal sealed record Settings(IChatClient Client);
+                                              internal sealed record Settings(IChatClient Client)
+                                              {
+                                                  public static Task Ask(IChatClient Client) => Client.GetResponseAsync("hello");
+                                              }
+
+                                              internal sealed record RecordWithCalledProperty(IChatClient Client)
+                                              {
+                                                  public Task CallProperty() => Client.GetResponseAsync("hello");
+                                                  public static IChatClient Wrap(IChatClient Client) => Client.AsBuilder().Build();
+                                              }
                                               """;
 
     internal static string PackageFeed =>
