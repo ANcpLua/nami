@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Frozen;
 using System.Diagnostics;
 using System.Text.Json.Nodes;
 using System.Xml;
@@ -146,6 +147,65 @@ internal static class LogsSearchTool
 
     /// <summary>Log attributes can be large, so a hit carries them only when the call asks for the member by name.</summary>
     internal static bool WantsAttributes(string[] fields) => fields.Contains("attributes", StringComparer.Ordinal);
+
+    /// <summary>Default projections emit service; explicit projections skip reading it from storage when excluded.</summary>
+    internal static bool WantsService(string[] fields) =>
+        fields.Length == 0 || fields.Contains("service", StringComparer.Ordinal);
+
+    // Guaranteed UTF-8 minimum bytes for each always-emitted LogHit member (including quotes and colon):
+    // "timestamp":"1970-01-01T00:00:00Z" (34), "severity":"x" (14, non-empty via NullIfEmpty fallback),
+    // "body":"" (9), "service":"" (12).
+    private const int MinTimestampFieldBytes = 34;
+    private const int MinSeverityFieldBytes = 14;
+    private const int MinBodyFieldBytes = 9;
+    private const int MinServiceFieldBytes = 12;
+
+    /// <summary>
+    ///     Strict lower bound on UTF-8 bytes per hit in the <c>records</c> JSON array (object + array comma), derived
+    ///     solely from members that <see cref="BuildLogHit" /> always emits non-null. Default <paramref name="fields" />
+    ///     emits all four required members (75 bytes/row); explicit projections sum deduplicated always-emitted fields
+    ///     and fall back to 3 bytes/row (<c>{},</c>) when only optional fields are requested.
+    /// </summary>
+    internal static int MinBytesPerRow(string[] fields)
+    {
+        if (fields.Length == 0)
+            return 2 + MinTimestampFieldBytes + MinSeverityFieldBytes + MinBodyFieldBytes + MinServiceFieldBytes + 4;
+
+        var count = 0;
+        var fieldBytes = 0;
+        if (fields.Contains("timestamp", StringComparer.Ordinal))
+        {
+            count++;
+            fieldBytes += MinTimestampFieldBytes;
+        }
+
+        if (fields.Contains("severity", StringComparer.Ordinal))
+        {
+            count++;
+            fieldBytes += MinSeverityFieldBytes;
+        }
+
+        if (fields.Contains("body", StringComparer.Ordinal))
+        {
+            count++;
+            fieldBytes += MinBodyFieldBytes;
+        }
+
+        if (fields.Contains("service", StringComparer.Ordinal))
+        {
+            count++;
+            fieldBytes += MinServiceFieldBytes;
+        }
+
+        // "{}" (2) + fields + (count - 1) field commas + 1 array comma = 2 + fieldBytes + count (or 3 when count == 0).
+        return count == 0 ? 3 : 2 + fieldBytes + count;
+    }
+
+    /// <summary>
+    ///     Maximum log hits to materialize for one page of <paramref name="maxBytes" />. Since the envelope exceeds 1 byte,
+    ///     at most <c>maxBytes / MinBytesPerRow(fields)</c> hits fit on a page, plus 1 overflow probe row (+2 margin).
+    /// </summary>
+    internal static int PageCapacity(string[] fields, int maxBytes) => maxBytes / MinBytesPerRow(fields) + 2;
 
     internal static byte? MinSeverityNumber(JsonElement input) =>
         ToolDispatcher.Text(input, "min_severity") is { } name ? ToolValues.SeverityNumber(name) : null;
@@ -428,11 +488,11 @@ internal static class ToolValues
 
     // Derived at read time: telemetry is stored as it was sent, so a tool that needs one name reads the keys a sender
     // may have used for it. The registry's successor table says which deprecated keys mean the same as a key.
-    private static readonly Dictionary<string, string[]> s_deprecatedKeysOf = AttributeCatalog.All
+    private static readonly FrozenDictionary<string, string[]> s_deprecatedKeysOf = AttributeCatalog.All
         .Where(static definition => definition.Successor is not null &&
                                     !definition.Type.StartsWith("template[", StringComparison.Ordinal))
         .GroupBy(static definition => definition.Successor!, StringComparer.Ordinal)
-        .ToDictionary(static group => group.Key,
+        .ToFrozenDictionary(static group => group.Key,
             static group => group.Select(static definition => definition.Key).Order(StringComparer.Ordinal).ToArray(),
             StringComparer.Ordinal);
 

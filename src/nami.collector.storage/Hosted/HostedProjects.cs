@@ -69,7 +69,32 @@ internal sealed class HostedProjects
     private CopyCount Copy => Volatile.Read(ref _copy);
 
     /// <summary>The SHA-256 of a key in hex: what the store keeps of it.</summary>
-    internal static string Hash(string key) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(key)));
+    internal static string Hash(string key)
+    {
+        Span<byte> hash = stackalloc byte[SHA256.HashSizeInBytes];
+        var byteCount = Encoding.UTF8.GetByteCount(key);
+        if (byteCount <= 256)
+        {
+            Span<byte> bytes = stackalloc byte[byteCount];
+            _ = Encoding.UTF8.GetBytes(key, bytes);
+            _ = SHA256.HashData(bytes, hash);
+        }
+        else
+        {
+            var rented = ArrayPool<byte>.Shared.Rent(byteCount);
+            try
+            {
+                var written = Encoding.UTF8.GetBytes(key, rented);
+                _ = SHA256.HashData(rented.AsSpan(0, written), hash);
+            }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(rented, clearArray: true);
+            }
+        }
+
+        return Convert.ToHexStringLower(hash);
+    }
 
     internal HostedProject? Find(string projectId) => _projects.GetValueOrDefault(projectId);
 

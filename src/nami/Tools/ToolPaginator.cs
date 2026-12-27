@@ -1,3 +1,5 @@
+using System.Buffers;
+using System.Buffers.Text;
 using System.Text;
 using System.Text.Json.Nodes;
 using Nami.Api.Contracts;
@@ -369,16 +371,28 @@ internal static class ToolPaginator
         internal int MaxCursorOverhead(int totalCount) => Encoding.UTF8.GetByteCount(Encode(totalCount)) + 24;
     }
 
-    private readonly record struct Cursor(string SnapshotId, string Tool, int? Offset, string QueryHash)
+    internal readonly record struct Cursor(string SnapshotId, string Tool, int? Offset, string QueryHash)
     {
         internal static Cursor Decode(string cursor)
         {
-            var encoded = cursor.Replace('-', '+').Replace('_', '/');
-            encoded = encoded.PadRight((encoded.Length + 3) / 4 * 4, '=');
-            var decoded = new byte[encoded.Length];
-            var parts = Convert.TryFromBase64String(encoded, decoded, out var length)
-                ? Encoding.UTF8.GetString(decoded, 0, length).Split('|')
-                : [];
+            var maxDecoded = Base64Url.GetMaxDecodedLength(cursor.Length);
+            byte[]? rented = null;
+            Span<byte> decoded = maxDecoded <= 256
+                ? stackalloc byte[maxDecoded]
+                : (rented = ArrayPool<byte>.Shared.Rent(maxDecoded));
+            string[] parts;
+            try
+            {
+                parts = Base64Url.DecodeFromChars(cursor, decoded, out _, out var length) == OperationStatus.Done
+                    ? Encoding.UTF8.GetString(decoded[..length]).Split('|')
+                    : [];
+            }
+            finally
+            {
+                if (rented is not null)
+                    ArrayPool<byte>.Shared.Return(rented);
+            }
+
             if (parts.Length != 4)
             {
                 throw new ToolInputException("cursor",
@@ -391,9 +405,18 @@ internal static class ToolPaginator
             return new Cursor(parts[0], parts[1], offset, parts[3]);
         }
 
-        internal static string Encode(string snapshotId, string tool, int offset, string queryHash) =>
-            Convert.ToBase64String(Encoding.UTF8.GetBytes(
-                    string.Join('|', snapshotId, tool, offset.ToString(CultureInfo.InvariantCulture), queryHash)))
-                .TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        internal static string Encode(string snapshotId, string tool, int offset, string queryHash)
+        {
+            var payload = string.Create(CultureInfo.InvariantCulture, $"{snapshotId}|{tool}|{offset}|{queryHash}");
+            var byteCount = Encoding.UTF8.GetByteCount(payload);
+            if (byteCount <= 256)
+            {
+                Span<byte> utf8 = stackalloc byte[byteCount];
+                _ = Encoding.UTF8.GetBytes(payload, utf8);
+                return Base64Url.EncodeToString(utf8);
+            }
+
+            return Base64Url.EncodeToString(Encoding.UTF8.GetBytes(payload));
+        }
     }
 }

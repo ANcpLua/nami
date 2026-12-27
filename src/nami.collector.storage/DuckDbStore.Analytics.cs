@@ -483,13 +483,18 @@ internal sealed partial class DuckDbStore
     // $5 the text or NULL, $6 the snapshot's number, $7 the lowest severity or NULL, $8 whether stack traces are asked for.
     // SQL has the last word on VARCHAR bodies and string/boolean/int exception attributes; any other stored JSON value
     // passes through as ambiguous (column 12 = FALSE) and is checked in C# with StoredAttributeJson.Text.
-    private const string LogsSearchHitSql =
+    private const string LogsSearchHitPrefixSql =
         "SELECT log_id, trace_id, span_id, time_unix_nano, observed_time_unix_nano, received_time_unix_nano, " +
-        "severity_number, severity_text, body, service_name, " +
-        "CASE WHEN " + LogCarriesExceptionSql + " THEN " + LogExceptionAttributesSql + " END, " +
+        "severity_number, severity_text, body, ";
+
+    private const string LogsSearchHitSuffixSql =
+        ", CASE WHEN " + LogCarriesExceptionSql + " THEN " + LogExceptionAttributesSql + " END, " +
         "CASE WHEN $8 THEN json_extract(l.attributes_json, '$.\"exception.stacktrace\"') END, " +
         LogsSearchQueryDefiniteSql + ", " +
         "CASE WHEN NOT " + LogsSearchQueryDefiniteSql + " THEN " + LogExceptionSearchAttributesSql + " END";
+
+    private const string LogsSearchHitWithServiceSql = LogsSearchHitPrefixSql + "service_name" + LogsSearchHitSuffixSql;
+    private const string LogsSearchHitWithoutServiceSql = LogsSearchHitPrefixSql + "CAST(NULL AS VARCHAR)" + LogsSearchHitSuffixSql;
 
     private const string LogsSearchWindowSql =
         " FROM logs_at($1, $6) l " + LogWindowSql +
@@ -498,17 +503,22 @@ internal sealed partial class DuckDbStore
         "OR " + LogExceptionDefiniteQuerySql + " OR " + LogExceptionAmbiguousQuerySql + ") ";
 
     private const string LogsSearchOrderSql =
-        " ORDER BY coalesce(nullif(time_unix_nano, 0), nullif(observed_time_unix_nano, 0)) DESC NULLS LAST, log_id ASC";
+        " ORDER BY coalesce(nullif(time_unix_nano, 0), nullif(observed_time_unix_nano, 0), received_time_unix_nano, 0) DESC, log_id ASC";
 
-    private const string LogsSearchUnfilteredSql =
-        LogsSearchHitSql + ", CASE WHEN $9 THEN l.attributes_json END" + LogsSearchWindowSql + LogsSearchOrderSql;
+    private const string LogsSearchUnfilteredTailSql =
+        ", CASE WHEN $9 THEN l.attributes_json END" + LogsSearchWindowSql + LogsSearchOrderSql;
 
-    private const string LogsSearchFilteredSql =
-        LogsSearchHitSql + ", " + RecordDefiniteP9 + " AS verified_in_sql, " +
+    private const string LogsSearchFilteredTailSql =
+        ", " + RecordDefiniteP9 + " AS verified_in_sql, " +
         "CASE WHEN " + RecordDefiniteP9 + " THEN NULL ELSE session_id END, " +
         "CASE WHEN NOT $10 AND " + RecordDefiniteP9 + " THEN NULL ELSE attributes_json END, " +
         "CASE WHEN " + RecordDefiniteP9 + " THEN NULL ELSE resource_json END" +
         LogsSearchWindowSql + "AND " + RecordMaybeP9 + LogsSearchOrderSql;
+
+    private const string LogsSearchUnfilteredSql = LogsSearchHitWithServiceSql + LogsSearchUnfilteredTailSql;
+    private const string LogsSearchUnfilteredNoServiceSql = LogsSearchHitWithoutServiceSql + LogsSearchUnfilteredTailSql;
+    private const string LogsSearchFilteredSql = LogsSearchHitWithServiceSql + LogsSearchFilteredTailSql;
+    private const string LogsSearchFilteredNoServiceSql = LogsSearchHitWithoutServiceSql + LogsSearchFilteredTailSql;
 
     private const string ChangesRecentUnfilteredSql =
         "SELECT " + ResourceObservationRow.SelectColumnList +
@@ -1294,14 +1304,24 @@ internal sealed partial class DuckDbStore
         ulong logsEnd,
         CancellationToken ct)
     {
+        const int MaxServiceCacheEntries = 256;
         var hasFilter = attributes is { Count: > 0 };
+        var selectServiceFromSql = search.WithService && service is null;
         // Every hit is counted, in the answer's order, and only those of the requested page are kept.
         var logs = new List<LogSearchCandidate>();
         var matched = 0;
+        string? lastServiceName = null;
+        HashSet<string>? seenServiceNames = null;
         using (var cmd = connection.CreateCommand())
         {
             cmd.Transaction = tx;
-            cmd.CommandText = hasFilter ? LogsSearchFilteredSql : LogsSearchUnfilteredSql;
+            cmd.CommandText = (hasFilter, selectServiceFromSql) switch
+            {
+                (true, true) => LogsSearchFilteredSql,
+                (true, false) => LogsSearchFilteredNoServiceSql,
+                (false, true) => LogsSearchUnfilteredSql,
+                (false, false) => LogsSearchUnfilteredNoServiceSql
+            };
             cmd.Parameters.Add(new DuckDBParameter { Value = snapshot.ProjectId });
             cmd.Parameters.Add(new DuckDBParameter { Value = (object?)service ?? DBNull.Value });
             cmd.Parameters.Add(new DuckDBParameter { Value = startNano });
@@ -1344,6 +1364,44 @@ internal sealed partial class DuckDbStore
                 var attributesJson = search.WithAttributes
                     ? (readRawAttributes ? rawAttributes : DuckDbValueReader.ReadString(reader, hasFilter ? 16 : 14))
                     : null;
+                string? serviceName;
+                if (!search.WithService)
+                {
+                    serviceName = null;
+                }
+                else if (service is not null)
+                {
+                    serviceName = service;
+                }
+                else
+                {
+                    var rawService = DuckDbValueReader.ReadString(reader, 9);
+                    if (rawService is null)
+                    {
+                        serviceName = null;
+                    }
+                    else if (string.Equals(rawService, lastServiceName, StringComparison.Ordinal))
+                    {
+                        serviceName = lastServiceName;
+                    }
+                    else
+                    {
+                        seenServiceNames ??= new HashSet<string>(StringComparer.Ordinal);
+                        if (seenServiceNames.TryGetValue(rawService, out var cached))
+                        {
+                            serviceName = cached;
+                        }
+                        else
+                        {
+                            if (seenServiceNames.Count < MaxServiceCacheEntries)
+                                seenServiceNames.Add(rawService);
+                            serviceName = rawService;
+                        }
+
+                        lastServiceName = serviceName;
+                    }
+                }
+
                 logs.Add(new LogSearchCandidate(
                     reader.GetString(0),
                     DuckDbValueReader.ReadString(reader, 1),
@@ -1354,7 +1412,7 @@ internal sealed partial class DuckDbStore
                     DuckDbValueReader.Read<byte>(reader, 6, 0),
                     DuckDbValueReader.ReadString(reader, 7),
                     DuckDbValueReader.ReadString(reader, 8),
-                    DuckDbValueReader.ReadString(reader, 9),
+                    serviceName,
                     exceptionJson,
                     DuckDbValueReader.ReadString(reader, 11),
                     attributesJson));

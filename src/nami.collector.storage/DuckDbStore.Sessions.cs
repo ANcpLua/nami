@@ -14,7 +14,7 @@ internal sealed partial class DuckDbStore
     private const string SessionsSearchUnfilteredSql =
         SessionLogSelectColumns +
         "FROM logs_at($1, $5) " +
-        "WHERE session_id IS NOT NULL " +
+        "WHERE nullif(session_id, '') IS NOT NULL " +
         "AND ($2 IS NULL OR service_name = $2) " +
         "AND coalesce(nullif(time_unix_nano, 0), nullif(observed_time_unix_nano, 0), received_time_unix_nano, 0) >= $3 " +
         "AND coalesce(nullif(time_unix_nano, 0), nullif(observed_time_unix_nano, 0), received_time_unix_nano, 0) < $4";
@@ -22,7 +22,7 @@ internal sealed partial class DuckDbStore
     private const string SessionsSearchFilteredSql =
         SessionLogSelectColumns +
         "FROM logs_at($1, $6) " +
-        "WHERE session_id IS NOT NULL " +
+        "WHERE nullif(session_id, '') IS NOT NULL " +
         "AND ($2 IS NULL OR service_name = $2) " +
         "AND coalesce(nullif(time_unix_nano, 0), nullif(observed_time_unix_nano, 0), received_time_unix_nano, 0) >= $3 " +
         "AND coalesce(nullif(time_unix_nano, 0), nullif(observed_time_unix_nano, 0), received_time_unix_nano, 0) < $4 " +
@@ -31,7 +31,7 @@ internal sealed partial class DuckDbStore
     private const string SessionsGetLogsSql =
         SessionLogSelectColumns +
         "FROM logs_at($1, $4) " +
-        "WHERE session_id = $2 " +
+        "WHERE nullif(session_id, '') IS NOT NULL AND session_id = $2 " +
         "AND coalesce(nullif(time_unix_nano, 0), nullif(observed_time_unix_nano, 0), received_time_unix_nano, 0) < $3";
 
     private const string SessionsEvidenceCountSql =
@@ -46,13 +46,15 @@ internal sealed partial class DuckDbStore
         "WHERE l.session_id IN (SELECT unnest(from_json($2, '[\"VARCHAR\"]'))) " +
         "AND coalesce(nullif(l.time_unix_nano, 0), nullif(l.observed_time_unix_nano, 0), l.received_time_unix_nano, 0) < $3 " +
         "AND (l.event_name IN ('api_request', 'tool_result') " +
-        "OR (l.body IS NOT NULL AND (l.body IN ('\"claude_code.api_request\"', '\"claude_code.tool_result\"') " +
-        "OR (json_valid(l.body) AND json_type(l.body) = 'VARCHAR' " +
-        "AND json_extract_string(l.body, '$') IN ('claude_code.api_request', 'claude_code.tool_result')))) " +
-        "OR (l.event_name IS NULL AND l.attributes_json IS NOT NULL " +
+        "OR CASE WHEN l.body IN ('\"claude_code.api_request\"', '\"claude_code.tool_result\"') THEN TRUE " +
+        "WHEN l.body IS NOT NULL AND json_valid(l.body) AND json_type(l.body) = 'VARCHAR' " +
+        "THEN coalesce(json_extract_string(l.body, '$') IN ('claude_code.api_request', 'claude_code.tool_result'), FALSE) " +
+        "ELSE FALSE END " +
+        "OR CASE WHEN l.event_name IS NULL AND l.attributes_json IS NOT NULL " +
         "AND strpos(l.attributes_json, '\"event.name\"') > 0 " +
-        "AND json_type(json_extract(l.attributes_json, '$.\"event.name\"')) = 'VARCHAR' " +
-        "AND json_extract_string(l.attributes_json, '$.\"event.name\"') IN ('api_request', 'tool_result')))";
+        "THEN coalesce(json_type(json_extract(l.attributes_json, '$.\"event.name\"')) = 'VARCHAR' " +
+        "AND json_extract_string(l.attributes_json, '$.\"event.name\"') IN ('api_request', 'tool_result'), FALSE) " +
+        "ELSE FALSE END)";
 
     private const string SessionSpanGenAiPredicate =
         "(nullif(s.gen_ai_operation_name, '') IS NOT NULL " +
@@ -65,12 +67,12 @@ internal sealed partial class DuckDbStore
     // session.id alongside a distinct subagent gen_ai.conversation.id) roll into their parent session, while
     // standard GenAI spans without session.id (such as agy and Microsoft.Extensions.AI) resolve via conversation ID.
     private const string SessionSpanResolvedIdExpr =
-        "coalesce(" +
-        "nullif(s.session_id, ''), " +
-        "CASE WHEN s.attributes_json IS NOT NULL " +
-        "AND json_type(json_extract(s.attributes_json, '$.\"gen_ai.conversation.id\"')) = 'VARCHAR' " +
+        "CASE WHEN nullif(s.session_id, '') IS NOT NULL THEN s.session_id " +
+        "WHEN s.attributes_json IS NOT NULL AND strpos(s.attributes_json, '\"gen_ai.conversation.id\"') > 0 " +
+        "THEN CASE WHEN json_type(json_extract(s.attributes_json, '$.\"gen_ai.conversation.id\"')) = 'VARCHAR' " +
         "THEN nullif(json_extract_string(s.attributes_json, '$.\"gen_ai.conversation.id\"'), '') " +
-        "ELSE NULL END)";
+        "ELSE NULL END " +
+        "ELSE NULL END";
 
     // Identifies which candidate session_ids have at least one GenAI span visible up to tracesEnd (independent of
     // window start, service, or attribute filters), so a session read whole by sessions_get and one listed by

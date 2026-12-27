@@ -8,13 +8,23 @@ internal sealed partial class DuckDbStore
 {
     // Every statement here takes $1 project, $2 service or NULL, $3 the filters as JSON ('[]' without any),
     // $4 the snapshot's number, $5 and $6 the window. A record counts once for a name it carries in several places.
+    // Long service names are hashed once per distinct service in the services CTE rather than per record, and
+    // carried once via UNION ALL instead of appended to every record's list.
     private const string ServiceIsShorterThanItsHash = "strlen(service) < 64";
 
+    private const string ServicesCteHead =
+        "WITH services AS (SELECT service, if(" + ServiceIsShorterThanItsHash + ", service, sha256(service)) AS service_key " +
+        "FROM (SELECT DISTINCT coalesce(service_name, 'unknown') AS service ";
+
     private const string CountedUnderEachService =
-        "SELECT service_key, kind, name, count(*), max(seen) FROM (SELECT service_key, seen, unnest(names, recursive := true) FROM (" +
-        "SELECT if(" + ServiceIsShorterThanItsHash + ", service, sha256(service)) AS service_key, seen, " +
-        "if(" + ServiceIsShorterThanItsHash + ", names, list_append(names, {'kind': 'service', 'name': service})) AS names FROM records)) " +
-        "GROUP BY service_key, kind, name ORDER BY service_key, kind = 'service' DESC";
+        "SELECT service_key, kind, name, cnt, last_seen FROM (" +
+        "SELECT service_key, 'service' AS kind, service AS name, 0::BIGINT AS cnt, 0::UBIGINT AS last_seen " +
+        "FROM services WHERE NOT (" + ServiceIsShorterThanItsHash + ") " +
+        "UNION ALL " +
+        "SELECT service_key, kind, name, count(*) AS cnt, max(seen) AS last_seen " +
+        "FROM (SELECT service_key, seen, unnest(names, recursive := true) FROM records) " +
+        "GROUP BY service_key, kind, name" +
+        ") ORDER BY service_key, kind = 'service' DESC";
 
     private const string RecordKeysSql =
         "list_distinct(flatten([coalesce(json_keys(attributes_json), []), coalesce(json_keys(resource_json), []), " +
@@ -27,35 +37,47 @@ internal sealed partial class DuckDbStore
 
     private const string AsAttributes = ", lambda k: {'kind': 'attribute', 'name': k})";
 
-    private const string SentSpansWindow =
-        "FROM spans_at($1, $4) WHERE ($2 IS NULL OR coalesce(service_name, 'unknown') = $2) " +
+    private const string SentSpansWhere =
+        "WHERE ($2 IS NULL OR coalesce(service_name, 'unknown') = $2) " +
         "AND start_time_unix_nano >= $5 AND start_time_unix_nano < $6 ";
+
+    private const string SentSpansWindow = "FROM spans_at($1, $4) " + SentSpansWhere;
 
     private const string LogTimeSql =
         "coalesce(nullif(time_unix_nano, 0), nullif(observed_time_unix_nano, 0), received_time_unix_nano, 0)";
 
-    private const string SentLogsWindow =
-        "FROM logs_at($1, $4) WHERE ($2 IS NULL OR coalesce(service_name, 'unknown') = $2) " +
+    private const string SentLogsWhere =
+        "WHERE ($2 IS NULL OR coalesce(service_name, 'unknown') = $2) " +
         "AND " + LogTimeSql + " >= $5 AND " + LogTimeSql + " < $6 ";
 
-    private const string SentMetricsWindow =
-        "FROM metric_series_at($1, $4) WHERE ($2 IS NULL OR coalesce(service_name, 'unknown') = $2) " +
+    private const string SentLogsWindow = "FROM logs_at($1, $4) " + SentLogsWhere;
+
+    private const string SentMetricsWhere =
+        "WHERE ($2 IS NULL OR coalesce(service_name, 'unknown') = $2) " +
         "AND last_seen_unix_nano >= $5 AND last_seen_unix_nano < $6 ";
 
+    private const string SentMetricsWindow = "FROM metric_series_at($1, $4) " + SentMetricsWhere;
+
     private const string SentSpansSql =
-        "WITH records AS (SELECT coalesce(service_name, 'unknown') AS service, start_time_unix_nano AS seen, " +
-        "list_transform(" + SpanKeysSql + AsAttributes + " AS names " + SentSpansWindow +
-        "AND ($3 = '[]' OR " + RecordDefiniteP3 + ")) " + CountedUnderEachService;
+        ServicesCteHead + SentSpansWindow + ")), " +
+        "records AS (SELECT services.service_key, start_time_unix_nano AS seen, " +
+        "list_transform(" + SpanKeysSql + AsAttributes + " AS names " +
+        "FROM spans_at($1, $4) JOIN services ON coalesce(service_name, 'unknown') = services.service " +
+        SentSpansWhere + "AND ($3 = '[]' OR " + RecordDefiniteP3 + ")) " + CountedUnderEachService;
 
     private const string SentLogsSql =
-        "WITH records AS (SELECT coalesce(service_name, 'unknown') AS service, " + LogTimeSql + " AS seen, " +
-        "list_transform(" + RecordKeysSql + AsAttributes + " AS names " + SentLogsWindow +
-        "AND ($3 = '[]' OR " + RecordDefiniteP3 + ")) " + CountedUnderEachService;
+        ServicesCteHead + SentLogsWindow + ")), " +
+        "records AS (SELECT services.service_key, " + LogTimeSql + " AS seen, " +
+        "list_transform(" + RecordKeysSql + AsAttributes + " AS names " +
+        "FROM logs_at($1, $4) JOIN services ON coalesce(service_name, 'unknown') = services.service " +
+        SentLogsWhere + "AND ($3 = '[]' OR " + RecordDefiniteP3 + ")) " + CountedUnderEachService;
 
     private const string SentMetricsSql =
-        "WITH records AS (SELECT coalesce(service_name, 'unknown') AS service, last_seen_unix_nano AS seen, " +
+        ServicesCteHead + SentMetricsWindow + ")), " +
+        "records AS (SELECT services.service_key, last_seen_unix_nano AS seen, " +
         "list_append(list_transform(" + RecordKeysSql + AsAttributes + ", {'kind': 'metric', 'name': metric_name}) AS names " +
-        SentMetricsWindow + "AND ($3 = '[]' OR " + MetricDefiniteP3 + ")) " + CountedUnderEachService;
+        "FROM metric_series_at($1, $4) JOIN services ON coalesce(service_name, 'unknown') = services.service " +
+        SentMetricsWhere + "AND ($3 = '[]' OR " + MetricDefiniteP3 + ")) " + CountedUnderEachService;
 
     // Records whose match SQL cannot decide, as in sources_status: read whole, and decided by AttributeFilterMatcher.
     // Their names come as JSON text: DuckDB.NET reads a LIST through reflection, which NativeAOT does not keep.
