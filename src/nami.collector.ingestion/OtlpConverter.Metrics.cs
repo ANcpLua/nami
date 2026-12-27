@@ -28,11 +28,15 @@ internal static partial class OtlpConverter
         _ => 0
     };
 
-    private static NormalizedContractAttributes ToContractAttributes(NormalizedAttributes attributes)
+    private static NormalizedContractAttributes ToContractAttributes(NormalizedAttributes attributes,
+        IReadOnlyList<AttributeRename>? renames = null)
     {
-        var converted = new NormalizedContractAttributes(NormalizedAttributes.Collect([attributes]));
-        foreach (var pair in attributes.OrderBy(static pair => pair.Key, StringComparer.Ordinal))
+        var converted = new NormalizedContractAttributes(renames ?? NormalizedAttributes.Collect(attributes), attributes.Count);
+        if (attributes.Count is 0) return converted;
+        foreach (var pair in attributes)
             converted.Add(new CommonContract.Attribute { Key = pair.Key, Value = pair.Value });
+        if (converted.Values.Count > 1)
+            converted.Values.Sort(static (left, right) => StringComparer.Ordinal.Compare(left.Key, right.Key));
         return converted;
     }
 
@@ -132,40 +136,41 @@ internal static partial class OtlpConverter
             switch (metric.DataCase)
             {
                 case ProtoMetric.DataOneofCase.Gauge:
-                    AddPoints(metric.Gauge.DataPoints, point => CreateGaugePoint(stream, point));
+                    foreach (var point in metric.Gauge.DataPoints)
+                        AddPoint(CreateGaugePoint(stream, point), maxTimestamp, points, partial);
                     return null;
                 case ProtoMetric.DataOneofCase.Sum:
                     var sumTemporality = ConvertTemporality(metric.Sum.AggregationTemporality);
-                    AddPoints(metric.Sum.DataPoints,
-                        point => CreateSumPoint(stream, point, sumTemporality, metric.Sum.IsMonotonic));
+                    var isMonotonic = metric.Sum.IsMonotonic;
+                    foreach (var point in metric.Sum.DataPoints)
+                        AddPoint(CreateSumPoint(stream, point, sumTemporality, isMonotonic), maxTimestamp, points, partial);
                     return null;
                 case ProtoMetric.DataOneofCase.Histogram:
                     var histTemporality = ConvertTemporality(metric.Histogram.AggregationTemporality);
-                    AddPoints(metric.Histogram.DataPoints,
-                        point => CreateHistogramPoint(stream, point, histTemporality));
+                    foreach (var point in metric.Histogram.DataPoints)
+                        AddPoint(CreateHistogramPoint(stream, point, histTemporality), maxTimestamp, points, partial);
                     return null;
                 case ProtoMetric.DataOneofCase.ExponentialHistogram:
                     var expTemporality = ConvertTemporality(metric.ExponentialHistogram.AggregationTemporality);
-                    AddPoints(metric.ExponentialHistogram.DataPoints,
-                        point => CreateExponentialHistogramPoint(stream, point, expTemporality));
+                    foreach (var point in metric.ExponentialHistogram.DataPoints)
+                        AddPoint(CreateExponentialHistogramPoint(stream, point, expTemporality), maxTimestamp, points, partial);
                     return null;
                 case ProtoMetric.DataOneofCase.Summary:
-                    AddPoints(metric.Summary.DataPoints, point => CreateSummaryPoint(stream, point));
+                    foreach (var point in metric.Summary.DataPoints)
+                        AddPoint(CreateSummaryPoint(stream, point), maxTimestamp, points, partial);
                     return null;
                 case ProtoMetric.DataOneofCase.None:
                 default:
                     return new Rejection("An OTLP metric carries an unknown data point set.");
             }
+        }
 
-            void AddPoints<T>(IEnumerable<T> source, Func<T, Converted<MetricPointIngestionRecord>> convert)
-            {
-                foreach (var point in source)
-                {
-                    if (!convert(point).IsKept(out var record, out var pointRejection)) partial.Reject(1, pointRejection);
-                    else if (WrongTime(record, maxTimestamp) is { } wrongTime) partial.Reject(1, wrongTime);
-                    else points.Add(record);
-                }
-            }
+        private void AddPoint(Converted<MetricPointIngestionRecord> converted, ulong maxTimestamp,
+            List<MetricPointIngestionRecord> points, PartialSuccess partial)
+        {
+            if (!converted.IsKept(out var record, out var pointRejection)) partial.Reject(1, pointRejection);
+            else if (WrongTime(record, maxTimestamp) is { } wrongTime) partial.Reject(1, wrongTime);
+            else points.Add(record);
         }
 
         private Rejection? WrongTime(MetricPointIngestionRecord point, ulong maxTimestamp)
@@ -254,23 +259,32 @@ internal static partial class OtlpConverter
                 point.TimeUnixNano, point.StartTimeUnixNano, point.Flags, point.Exemplars);
 
         private Converted<MetricPointIngestionRecord> CreateSummaryPoint(MetricStreamMetadata stream,
-            SummaryDataPoint point) =>
-            CreateRecord(stream, point.Attributes,
+            SummaryDataPoint point)
+        {
+            var quantileCount = point.QuantileValues.Count;
+            var quantiles = quantileCount is 0 ? [] : new CommonContract.MetricQuantileValue[quantileCount];
+            for (var i = 0; i < quantileCount; i++)
+            {
+                var value = point.QuantileValues[i];
+                quantiles[i] = new CommonContract.MetricQuantileValue
+                {
+                    Quantile = value.Quantile,
+                    Value = value.Value
+                };
+            }
+
+            return CreateRecord(stream, point.Attributes,
                 new CommonContract.SummaryMetric
                 {
                     Data = new CommonContract.MetricSummaryPointData
                     {
                         Count = point.Count,
                         Sum = point.Sum,
-                        QuantileValues = point.QuantileValues.Select(static value =>
-                            new CommonContract.MetricQuantileValue
-                            {
-                                Quantile = value.Quantile,
-                                Value = value.Value
-                            }).ToArray()
+                        QuantileValues = quantiles
                     }
                 },
                 point.TimeUnixNano, point.StartTimeUnixNano, point.Flags, []);
+        }
 
         private static CommonContract.MetricNumberPointData ToNumberData(ProtoNumberDataPoint point) => new()
         {
@@ -306,12 +320,13 @@ internal static partial class OtlpConverter
                      WrongOptionalId(exemplar.SpanId, 8, "exemplar.span_id")) is { } wrongId)
                     return wrongId;
 
-                converted.Renames.AddRange(NormalizedAttributes.Collect([attributes]));
+                var renames = NormalizedAttributes.Collect(attributes);
+                if (renames.Count > 0) converted.Renames.AddRange(renames);
                 converted.Add(new CommonContract.MetricExemplar
                 {
                     TimeUnixNano = exemplar.TimeUnixNano,
                     Value = value,
-                    FilteredAttributes = ToContractAttributes(attributes),
+                    FilteredAttributes = ToContractAttributes(attributes, renames),
                     TraceId = HexOrNull(exemplar.TraceId),
                     SpanId = HexOrNull(exemplar.SpanId)
                 });

@@ -11,6 +11,7 @@ internal static class BoundedText
     // U+2026 and "[truncated]": 14 bytes of UTF-8, 12 UTF-16 units. It is nami's own marker; a sender's (Claude Code's
     // "[TRUNCATED ...]") is part of the sender's text.
     internal const string TruncationMarker = "…[truncated]";
+    private const int TruncationMarkerUtf8Bytes = 14;
 
     /// <summary>
     ///     The text itself while it is at most <paramref name="maxUtf8Bytes" /> of UTF-8; otherwise as many whole
@@ -19,11 +20,34 @@ internal static class BoundedText
     /// </summary>
     internal static string Truncate(string text, int maxUtf8Bytes)
     {
-        if (Encoding.UTF8.GetByteCount(text) <= maxUtf8Bytes) return text;
+        if ((long)text.Length * 3 <= maxUtf8Bytes || Encoding.UTF8.GetByteCount(text) <= maxUtf8Bytes) return text;
 
         // A budget too small for the marker holds as much of the text as fits and no marker.
-        var marker = Encoding.UTF8.GetByteCount(TruncationMarker) <= maxUtf8Bytes ? TruncationMarker : "";
-        var payload = Math.Max(maxUtf8Bytes - Encoding.UTF8.GetByteCount(marker), 0);
+        var marker = TruncationMarkerUtf8Bytes <= maxUtf8Bytes ? TruncationMarker : "";
+        var payload = Math.Max(maxUtf8Bytes - (marker.Length > 0 ? TruncationMarkerUtf8Bytes : 0), 0);
+        if (payload is 0) return marker;
+
+        // Fast path for valid UTF-16: walk runes directly without renting a byte buffer or transcoding twice.
+        var span = text.AsSpan();
+        var charIndex = 0;
+        var utf8Bytes = 0;
+        var hasLoneSurrogate = false;
+        while (charIndex < span.Length)
+        {
+            if (Rune.DecodeFromUtf16(span[charIndex..], out var rune, out var charsConsumed) is not OperationStatus.Done)
+            {
+                hasLoneSurrogate = true;
+                break;
+            }
+
+            var runeBytes = rune.Utf8SequenceLength;
+            if (utf8Bytes + runeBytes > payload) break;
+            utf8Bytes += runeBytes;
+            charIndex += charsConsumed;
+        }
+
+        if (!hasLoneSurrogate) return string.Concat(span[..charIndex], marker);
+
         var buffer = ArrayPool<byte>.Shared.Rent(payload);
         try
         {

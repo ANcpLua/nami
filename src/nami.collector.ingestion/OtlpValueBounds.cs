@@ -702,9 +702,9 @@ internal static class OtlpValueBounds
 
             var text = reader.ValueTextEquals("stringValue"u8) || reader.ValueTextEquals("string_value"u8);
             var bytes = !text && (reader.ValueTextEquals("bytesValue"u8) || reader.ValueTextEquals("bytes_value"u8));
-            var integer = reader.ValueTextEquals("intValue"u8) || reader.ValueTextEquals("int_value"u8);
-            var boolean = reader.ValueTextEquals("boolValue"u8) || reader.ValueTextEquals("bool_value"u8);
-            var floating = reader.ValueTextEquals("doubleValue"u8) || reader.ValueTextEquals("double_value"u8);
+            var integer = !text && !bytes && (reader.ValueTextEquals("intValue"u8) || reader.ValueTextEquals("int_value"u8));
+            var boolean = !text && !bytes && !integer && (reader.ValueTextEquals("boolValue"u8) || reader.ValueTextEquals("bool_value"u8));
+            var floating = !text && !bytes && !integer && !boolean && (reader.ValueTextEquals("doubleValue"u8) || reader.ValueTextEquals("double_value"u8));
             _ = reader.Read();
             switch (reader.TokenType)
             {
@@ -750,24 +750,44 @@ internal static class OtlpValueBounds
         if (!reader.ValueIsEscaped)
             return System.Text.Unicode.Utf8.IsValid(raw) ? raw.Length : OtlpUtf8Replacement.ReplacedLength(raw);
         long length = 0;
-        for (var i = 0; i < raw.Length; i++)
+        while (!raw.IsEmpty)
         {
-            length++;
-            if (raw[i] != (byte)'\\') continue;
-            if (++i >= raw.Length || raw[i] != (byte)'u') continue;
-            var unit = HexUnit(raw, i + 1);
-            i += 4;
-            if (unit is >= 0xD800 and < 0xDC00 && i + 6 < raw.Length && raw[i + 1] == (byte)'\\' &&
-                raw[i + 2] == (byte)'u' && HexUnit(raw, i + 3) is >= 0xDC00 and < 0xE000)
+            var backslash = raw.IndexOf((byte)'\\');
+            if (backslash < 0)
+                return length + (System.Text.Unicode.Utf8.IsValid(raw) ? raw.Length : OtlpUtf8Replacement.ReplacedLength(raw));
+            if (backslash > 0)
             {
-                // A surrogate pair is one code point of four bytes.
-                length += 3;
-                i += 6;
+                var plain = raw[..backslash];
+                length += System.Text.Unicode.Utf8.IsValid(plain) ? plain.Length : OtlpUtf8Replacement.ReplacedLength(plain);
+            }
+
+            raw = raw[backslash..];
+            // The reader validated every escape before handing the token over.
+            if (raw.Length >= 2 && raw[1] is (byte)'u')
+            {
+                var unit = HexUnit(raw, 2);
+                if (unit is >= 0xD800 and < 0xDC00 &&
+                    raw.Length >= 12 &&
+                    raw[6] == (byte)'\\' &&
+                    raw[7] == (byte)'u' &&
+                    HexUnit(raw, 8) is >= 0xDC00 and < 0xE000)
+                {
+                    // A surrogate pair is one code point of four UTF-8 bytes.
+                    length += 4;
+                    raw = raw[12..];
+                }
+                else
+                {
+                    // A lone surrogate is read as U+FFFD, three bytes like every other unit from U+0800 up.
+                    length += unit < 0x80 ? 1 : unit < 0x800 ? 2 : 3;
+                    raw = raw[Math.Min(6, raw.Length)..];
+                }
             }
             else
             {
-                // A lone surrogate is read as U+FFFD, three bytes like every other unit from U+0800 up.
-                length += unit < 0x80 ? 0 : unit < 0x800 ? 1 : 2;
+                // \" \\ \/ \b \f \n \r \t are each one ASCII byte.
+                length++;
+                raw = raw[Math.Min(2, raw.Length)..];
             }
         }
 

@@ -32,9 +32,22 @@ internal sealed class OtlpHttpResult : IResult
         if (_encoding is OtlpPayloadEncoding.Protobuf)
         {
             httpContext.Response.ContentType = OtlpPayloadParser.ProtobufContentType;
-            var payload = _message.ToByteArray();
-            httpContext.Response.ContentLength = payload.Length;
-            await httpContext.Response.Body.WriteAsync(payload, httpContext.RequestAborted).ConfigureAwait(false);
+            var size = _message.CalculateSize();
+            httpContext.Response.ContentLength = size;
+            if (size is 0) return;
+
+            var rented = ArrayPool<byte>.Shared.Rent(size);
+            try
+            {
+                _message.WriteTo(rented.AsSpan(0, size));
+                await httpContext.Response.Body.WriteAsync(rented.AsMemory(0, size), httpContext.RequestAborted)
+                    .ConfigureAwait(false);
+            }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(rented);
+            }
+
             return;
         }
 

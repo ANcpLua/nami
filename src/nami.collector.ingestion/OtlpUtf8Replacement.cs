@@ -39,6 +39,12 @@ internal static class OtlpUtf8Replacement
         MessageDescriptor descriptor,
         [NotNullWhen(true)] out byte[]? replaced)
     {
+        if (!HasInvalidUtf8(message, descriptor, 0))
+        {
+            replaced = null;
+            return false;
+        }
+
         var plan = new Plan();
         var measure = new Sink(default, false);
         if (!Rewrite(message, descriptor, 0, plan, ref measure) || !plan.ReplacedAnything)
@@ -53,6 +59,67 @@ internal static class OtlpUtf8Replacement
         if (!Rewrite(message, descriptor, 0, plan, ref write) || write.Length != replaced.Length)
             throw new InvalidOperationException("The UTF-8 rewrite did not match its measured output.");
         return true;
+    }
+
+    // Zero-allocation fast scan for the common valid-UTF-8 case so valid exports never allocate Plan or List<int>.
+    private static bool HasInvalidUtf8(ReadOnlySpan<byte> message, MessageDescriptor descriptor, int depth)
+    {
+        if (depth > MaxDepth)
+            return false;
+
+        var position = 0;
+        while (position < message.Length)
+        {
+            if (!TryReadVarint(message, ref position, out var tag))
+                return false;
+
+            var fieldNumber = tag >> 3;
+            if (fieldNumber is 0 or > int.MaxValue)
+                return false;
+
+            switch ((int)(tag & 7))
+            {
+                case WireTypeVarint:
+                    if (!TryReadVarint(message, ref position, out _))
+                        return false;
+                    break;
+
+                case WireTypeFixed64:
+                    if (!TrySkip(message, ref position, 8))
+                        return false;
+                    break;
+
+                case WireTypeFixed32:
+                    if (!TrySkip(message, ref position, 4))
+                        return false;
+                    break;
+
+                case WireTypeStartGroup:
+                    if (!TrySkipGroup(message, ref position))
+                        return false;
+                    break;
+
+                case WireTypeLengthDelimited:
+                    if (!TryReadVarint(message, ref position, out var length) ||
+                        length > (ulong)(message.Length - position))
+                        return false;
+                    var body = message.Slice(position, (int)length);
+                    position += (int)length;
+
+                    var field = descriptor.FindFieldByNumber((int)fieldNumber);
+                    if (field is { FieldType: FieldType.String } && !Utf8.IsValid(body))
+                        return true;
+                    if (field is { FieldType: FieldType.Message } &&
+                        HasInvalidUtf8(body, field.MessageType, depth + 1))
+                        return true;
+                    break;
+
+                default:
+                    return false;
+            }
+        }
+
+        return false;
     }
 
     private static bool Rewrite(ReadOnlySpan<byte> message, MessageDescriptor descriptor, int depth, Plan plan,
