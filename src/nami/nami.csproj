@@ -2,6 +2,8 @@
   <PropertyGroup>
     <RootNamespace>Nami</RootNamespace>
     <AssemblyName>nami</AssemblyName>
+    <!-- C# 15 runtime async: eliminates compiler-generated IAsyncStateMachine structs in the engine (SDK 11.0.101). -->
+    <Features>$(Features);runtime-async=on</Features>
     <PublishAot>true</PublishAot>
     <UseCurrentRuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' and '$(UseCurrentRuntimeIdentifier)' == ''">true</UseCurrentRuntimeIdentifier>
     <InvariantGlobalization>true</InvariantGlobalization>
