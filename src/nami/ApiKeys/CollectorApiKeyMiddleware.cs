@@ -33,10 +33,12 @@ internal sealed class CollectorApiKeyMiddleware(
             return;
         }
 
-        var supplied = context.Request.Headers[OtlpConstants.ApiKeyHeaderName].FirstOrDefault();
+        var apiKeys = context.Request.Headers[OtlpConstants.ApiKeyHeaderName];
+        var supplied = apiKeys.Count == 1 ? apiKeys[0] : null;
         var credential = await OtlpApiKeyValidator.ResolveAsync(supplied, options, store).ConfigureAwait(false);
         if (httpOtlp && credential is null && context.Connection.RemoteIpAddress is { } remote &&
-            IPAddress.IsLoopback(remote) && selfTelemetry.Matches(supplied))
+            IPAddress.IsLoopback(remote.IsIPv4MappedToIPv6 ? remote.MapToIPv4() : remote) &&
+            selfTelemetry.Matches(supplied))
             credential = new ProjectApiKey(NamiTelemetry.ServiceName, supplied!, ApiKeyRoles.Ingest);
         const ApiKeyRoles Required = ApiKeyRoles.Ingest;
         if (credential is null || (credential.Roles & Required) == 0)

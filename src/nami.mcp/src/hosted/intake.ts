@@ -1,6 +1,6 @@
 import type { EngineProject } from "../contracts/generated/api.js";
 import { EngineError } from "../engine.js";
-import type { Projects } from "./projects.js";
+import { keyHash, type Projects } from "./projects.js";
 
 /** The paths of OTLP/HTTP, which a hosted copy serves beside /mcp: a host maps one domain to one port. */
 const PATHS: ReadonlySet<string> = new Set(["/v1/traces", "/v1/logs", "/v1/metrics"]);
@@ -33,8 +33,10 @@ export class Intake {
     const type = request.headers.get("content-type") ?? "";
     const key = request.headers.get("x-otlp-api-key") ?? "";
     const busy = () => refusal(type, 503, "nami takes as many exports as it can at once; send the export again.", 1);
-    let sender = "";
-    if (!this.operatorKeys(key)) {
+    let sender: string;
+    if (this.operatorKeys(key)) {
+      sender = `operator:${keyHash(key)}`;
+    } else {
       let found: EngineProject | undefined;
       // Exporters send again after a 503 and drop the export after a 500 (OTLP/HTTP, "Retryable Response Codes").
       try { found = await this.projects.find(key); } catch (error) { if (error instanceof EngineError) return busy(); throw error; }
@@ -65,7 +67,7 @@ export class Intake {
       if (body === "long") return long();
       if (body === "full") return busy();
       const headers = new Headers({ "x-otlp-api-key": key });
-      for (const name of ["content-type", "content-encoding"]) { const value = request.headers.get(name); if (value !== null) headers.set(name, value); }
+      for (const name of ["content-type", "content-encoding", "x-nami-project"]) { const value = request.headers.get(name); if (value !== null) headers.set(name, value); }
       const reply = await fetch(this.listener + url.pathname, { method: "POST", headers, body, redirect: "manual", signal: AbortSignal.timeout(ANSWER_WAIT_MS) });
       const answer = new Headers();
       for (const name of ["content-type", "retry-after"]) { const value = reply.headers.get(name); if (value !== null) answer.set(name, value); }

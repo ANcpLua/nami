@@ -16,6 +16,7 @@ internal sealed class HostedTurn : IDisposable
     private readonly HostedProjects _projects;
     private long _answerBytes;
     private bool _entered;
+    private bool _started;
     private TimeSpan _took;
 
     private HostedTurn(HostedProjects projects, HostedProject project)
@@ -43,6 +44,7 @@ internal sealed class HostedTurn : IDisposable
             return turn;
         }
 
+        var enteredAnswering = false;
         try
         {
             if (!await projects.Answering.EnterAsync(cancellationToken).ConfigureAwait(false))
@@ -51,6 +53,8 @@ internal sealed class HostedTurn : IDisposable
                 turn.Refusal = new Refusal("This nami answers more at once than it takes. Wait for the earlier answers.", 1);
                 return turn;
             }
+
+            enteredAnswering = true;
 
             // Re-check after waiting in Turns/Answering: an earlier call may have placed the project into Rest or
             // exhausted copy quotas while this call waited.
@@ -67,21 +71,35 @@ internal sealed class HostedTurn : IDisposable
         }
         catch
         {
+            if (enteredAnswering) projects.Answering.Leave();
             project.Turns.Leave();
             throw;
         }
     }
 
+    internal void MarkStarted() => _started = true;
+
     internal void Answered(JsonElement content) => _answerBytes = Encoding.UTF8.GetByteCount(content.GetRawText());
 
-    internal void Took(TimeSpan took) => _took = took;
+    internal void Took(TimeSpan took)
+    {
+        _started = true;
+        _took = took;
+    }
 
     public void Dispose()
     {
         if (!_entered) return;
-        _projects.Answering.Leave();
-        _projects.CountCall(_project, _took, _answerBytes);
-        _project.Turns.Leave();
+        _entered = false;
+        try
+        {
+            if (_started) _projects.CountCall(_project, _took, _answerBytes);
+        }
+        finally
+        {
+            _projects.Answering.Leave();
+            _project.Turns.Leave();
+        }
     }
 }
 

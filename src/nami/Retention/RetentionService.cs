@@ -104,7 +104,7 @@ internal sealed partial class RetentionService(
         if (!_options.IsEnabled)
             return;
 
-        var startedAt = Stopwatch.GetTimestamp();
+        var startedAt = timeProvider.GetTimestamp();
         var fileBefore = store.GetStorageFileMetrics();
         var now = timeProvider.GetUtcNow();
         var cutoff = _options.Days > (now - DateTimeOffset.UnixEpoch).Days
@@ -112,7 +112,7 @@ internal sealed partial class RetentionService(
             : NamiTimeConversions.ToUnixNanoUnsigned(now.AddDays(-_options.Days));
         await store.SweepProjectsAsync(cancellationToken).ConfigureAwait(false);
         var deleted = await store.DeleteExpiredAsync(cutoff, cancellationToken).ConfigureAwait(false);
-        var duration = Stopwatch.GetElapsedTime(startedAt);
+        var duration = timeProvider.GetElapsedTime(startedAt);
         var fileAfter = store.GetStorageFileMetrics();
         if (deleted.Logs + deleted.Spans + deleted.MetricPoints + deleted.MetricSeries > 0)
         {

@@ -5,17 +5,19 @@ import { readFileSync } from "node:fs";
 import { CONFIG, CONFIG_DEFAULTS } from "./contracts/generated/manifest.js";
 import { configuredPort } from "./port.js";
 
-function healthUrl(): string {
-  const port = configuredPort(process.env);
+export function healthUrl(env: NodeJS.ProcessEnv = process.env): string {
+  const port = configuredPort(env);
   if (port !== 0) {
-    const bind = process.env[CONFIG.BindAddress] ?? CONFIG_DEFAULTS.BindAddress;
+    const bind = env[CONFIG.BindAddress] ?? CONFIG_DEFAULTS.BindAddress;
     // A wildcard listener is reached over loopback; a listener on one address only at that address.
-    const host = bind === "0.0.0.0" ? "127.0.0.1" : bind === "::" ? "[::1]" : bind.includes(":") ? `[${bind}]` : bind;
+    const host = bind === "0.0.0.0" ? "127.0.0.1"
+      : bind === "::" || bind === "[::]" ? "[::1]"
+      : bind.includes(":") && !bind.startsWith("[") ? `[${bind}]` : bind;
     return `http://${host}:${port}/health`;
   }
   // The operating system chose the port (0, however it is written): only the ready manifest knows the URL. The
   // host does not start with such a port and no manifest, so the file is named whenever a host can be running.
-  const ready = process.env[CONFIG.ReadyFile];
+  const ready = env[CONFIG.ReadyFile];
   if (!ready) throw new Error(`${CONFIG.Port}=0 leaves the port to the operating system; set ${CONFIG.ReadyFile} so that the ready manifest names it.`);
   const manifest: unknown = JSON.parse(readFileSync(ready, "utf8"));
   if (typeof manifest !== "object" || manifest === null || !("mcp" in manifest) || typeof manifest.mcp !== "string")

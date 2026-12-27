@@ -1,8 +1,11 @@
+using System.Net;
 using System.Text;
+using Grpc.Core;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Options;
 using Nami.Collector.Storage;
 using Nami.ApiKeys;
+using Nami.Grpc;
 using Nami.Telemetry;
 using RpcStatus = Google.Rpc.Status;
 
@@ -139,6 +142,124 @@ public sealed class IngestCredentialTests
             Nami.Grpc.GrpcExport.ExecuteAsync<int>(
                 () => throw new OperationCanceledException(cts.Token), "trace", cts.Token));
         Assert.AreEqual(global::Grpc.Core.StatusCode.Cancelled, clientCancelled.StatusCode);
+    }
+
+    [TestMethod]
+    [DataRow(new[] { IngestKey, "other-key" }, ArgumentsDisplayName = "Valid key followed by invalid key")]
+    [DataRow(new[] { "other-key", IngestKey }, ArgumentsDisplayName = "Invalid key followed by valid key")]
+    [DataRow(new[] { IngestKey, IngestKey }, ArgumentsDisplayName = "Duplicate identical valid keys")]
+    public async Task DuplicateApiKeyHeader_RejectedConsistentlyAcrossHttpAndGrpcMiddleware(string[] suppliedKeys)
+    {
+        await using var store = new DuckDbStore(":memory:");
+        var values = new Microsoft.Extensions.Primitives.StringValues(suppliedKeys);
+
+        // HTTP OTLP export -> 401 Unauthorized.
+        var httpReached = false;
+        var httpMiddleware = new CollectorApiKeyMiddleware(_ => { httpReached = true; return Task.CompletedTask; },
+            Options.Create(s_options), new SelfTelemetryCredential(), store);
+        var httpContext = new DefaultHttpContext();
+        httpContext.Request.Method = "POST";
+        httpContext.Request.Path = "/v1/traces";
+        httpContext.Request.ContentType = "application/json";
+        httpContext.Request.Headers["x-otlp-api-key"] = values;
+        httpContext.Response.Body = new MemoryStream();
+        await httpMiddleware.InvokeAsync(httpContext);
+        Assert.IsFalse(httpReached);
+        Assert.AreEqual(StatusCodes.Status401Unauthorized, httpContext.Response.StatusCode);
+
+        // gRPC OTLP export through middleware -> UNAUTHENTICATED (16).
+        var grpcReached = false;
+        var grpcMiddleware = new CollectorApiKeyMiddleware(_ => { grpcReached = true; return Task.CompletedTask; },
+            Options.Create(s_options), new SelfTelemetryCredential(), store);
+        var grpcContext = new DefaultHttpContext();
+        grpcContext.Request.Method = "POST";
+        grpcContext.Request.Protocol = HttpProtocol.Http2;
+        grpcContext.Request.Path = "/opentelemetry.proto.collector.trace.v1.TraceService/Export";
+        grpcContext.Request.ContentType = "application/grpc";
+        grpcContext.Request.Headers["x-otlp-api-key"] = values;
+        await grpcMiddleware.InvokeAsync(grpcContext);
+        Assert.IsFalse(grpcReached);
+        Assert.AreEqual("16", grpcContext.Response.Headers["grpc-status"].ToString());
+    }
+
+    [TestMethod]
+    [DataRow(new[] { IngestKey }, true, ArgumentsDisplayName = "Single valid ingest key accepted")]
+    [DataRow(new[] { IngestKey, "other-key" }, false, ArgumentsDisplayName = "Valid then invalid duplicate rejected")]
+    [DataRow(new[] { "other-key", IngestKey }, false, ArgumentsDisplayName = "Invalid then valid duplicate rejected")]
+    [DataRow(new[] { IngestKey, IngestKey }, false, ArgumentsDisplayName = "Identical duplicate keys rejected")]
+    public async Task GrpcInterceptor_DuplicateApiKeyMetadata_MatchesMiddlewareContract(string[] suppliedKeys, bool shouldAccept)
+    {
+        await using var store = new DuckDbStore(":memory:");
+        var interceptor = new OtlpApiKeyInterceptor(Options.Create(s_options), store);
+        var metadata = new Metadata();
+        foreach (var key in suppliedKeys) metadata.Add("x-otlp-api-key", key);
+        var callContext = new MinimalServerCallContext(metadata);
+        var reached = false;
+
+        if (shouldAccept)
+        {
+            var result = await interceptor.UnaryServerHandler("req", callContext, (_, _) =>
+            {
+                reached = true;
+                return Task.FromResult("ok");
+            });
+            Assert.IsTrue(reached);
+            Assert.AreEqual("ok", result);
+        }
+        else
+        {
+            var failure = await Assert.ThrowsExactlyAsync<RpcException>(() =>
+                interceptor.UnaryServerHandler("req", callContext, (_, _) =>
+                {
+                    reached = true;
+                    return Task.FromResult("ok");
+                }));
+            Assert.IsFalse(reached);
+            Assert.AreEqual(StatusCode.Unauthenticated, failure.StatusCode);
+        }
+    }
+
+    [TestMethod]
+    public async Task SelfTelemetry_Ipv4MappedIpv6Loopback_AuthenticatesHttpOtlpExport()
+    {
+        await using var store = new DuckDbStore(":memory:");
+        var selfTelemetry = new SelfTelemetryCredential();
+        string? authenticated = null;
+        var middleware = new CollectorApiKeyMiddleware(context =>
+        {
+            authenticated = AuthenticatedProject.ForHttpIngest(context);
+            return Task.CompletedTask;
+        }, Options.Create(s_options), selfTelemetry, store);
+
+        var httpContext = new DefaultHttpContext();
+        httpContext.Connection.RemoteIpAddress = IPAddress.Parse("::ffff:127.0.0.1");
+        httpContext.Request.Method = "POST";
+        httpContext.Request.Path = "/v1/traces";
+        httpContext.Request.Headers["x-otlp-api-key"] = selfTelemetry.Key;
+        httpContext.Response.Body = new MemoryStream();
+
+        await middleware.InvokeAsync(httpContext);
+
+        Assert.AreEqual(NamiTelemetry.ServiceName, authenticated);
+    }
+
+    private sealed class MinimalServerCallContext(Metadata requestHeaders) : ServerCallContext
+    {
+        private readonly Dictionary<object, object> _userState = new() { ["__HttpContext"] = new DefaultHttpContext() };
+        protected override string MethodCore => "/opentelemetry.proto.collector.trace.v1.TraceService/Export";
+        protected override string HostCore => "127.0.0.1";
+        protected override string PeerCore => "ipv4:127.0.0.1:12345";
+        protected override DateTime DeadlineCore => DateTime.MaxValue;
+        protected override Metadata RequestHeadersCore => requestHeaders;
+        protected override CancellationToken CancellationTokenCore => CancellationToken.None;
+        protected override Metadata ResponseTrailersCore { get; } = [];
+        protected override Status StatusCore { get; set; }
+        protected override WriteOptions? WriteOptionsCore { get; set; }
+        protected override AuthContext AuthContextCore => new("", []);
+        protected override IDictionary<object, object> UserStateCore => _userState;
+        protected override ContextPropagationToken CreatePropagationTokenCore(ContextPropagationOptions? options) =>
+            throw new NotSupportedException("Not used by API key interceptor test.");
+        protected override Task WriteResponseHeadersAsyncCore(Metadata responseHeaders) => Task.CompletedTask;
     }
 
     /// <summary>

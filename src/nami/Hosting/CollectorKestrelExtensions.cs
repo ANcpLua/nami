@@ -39,8 +39,9 @@ internal static class CollectorKestrelExtensions
                 // A process-local ingest listener remains reachable for self-telemetry when the
                 // public listener is bound to one particular NIC rather than a wildcard address. With an
                 // operating-system-chosen port there is no self-telemetry export, so no second listener either.
-                if (ports.OtlpHttp <= 0 || IPAddress.IsLoopback(address) || address.Equals(IPAddress.Any) ||
-                    address.Equals(IPAddress.IPv6Any)) return;
+                var plain = address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address;
+                if (ports.OtlpHttp <= 0 || IPAddress.IsLoopback(plain) || plain.Equals(IPAddress.Any) ||
+                    plain.Equals(IPAddress.IPv6Any)) return;
 
                 var loopback = address.AddressFamily == AddressFamily.InterNetworkV6
                     ? IPAddress.IPv6Loopback

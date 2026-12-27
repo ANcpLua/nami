@@ -6,7 +6,7 @@ import { closeSync, openSync } from "node:fs";
  * A read key: an entry of NAMI_OTLP_PROJECT_KEYS that has the role read, or the key of a project somebody created on a
  * hosted copy, of which nami has only the hash. The engine says whether that project still exists.
  */
-export interface ReadKey { readonly project: string; readonly key: string; readonly hash?: string }
+export interface ReadKey { readonly project: string; readonly key: string; readonly hash?: string; readonly digest?: Uint8Array }
 
 /** What a person agreed to on the consent page: which program reads which project, and where its code goes. */
 export interface Consent {
@@ -34,6 +34,11 @@ const HOSTED = "hosted:";
 const MOST_OF_ONE = 20;
 
 type Kind = "code" | "access" | "refresh";
+const TOKEN_PATTERN: Readonly<Record<Kind, RegExp>> = {
+  code: /^(nami_code_([\w-]{22})\.[\w-]{43})\.([\w-]{43})$/,
+  access: /^(nami_access_([\w-]{22})\.[\w-]{43})\.([\w-]{43})$/,
+  refresh: /^(nami_refresh_([\w-]{22})\.[\w-]{43})\.([\w-]{43})$/,
+};
 interface Row {
   id: string; read_key: string; client: string; resource: string; redirect_uri: string;
   /** The PKCE challenge while the code is unused; null from its first use on. */
@@ -103,7 +108,7 @@ export class SignIns {
     return `${text}.${this.mac("token", text)}`;
   }
   private signInOf(kind: Kind, token: string): string | undefined {
-    const [, text, id, mark] = new RegExp(`^(nami_${kind}_([\\w-]{22})\\.[\\w-]{43})\\.([\\w-]{43})$`).exec(token) ?? [];
+    const [, text, id, mark] = TOKEN_PATTERN[kind].exec(token) ?? [];
     return text !== undefined && same(Buffer.from(this.mac("token", text)), Buffer.from(mark!)) ? id : undefined;
   }
 

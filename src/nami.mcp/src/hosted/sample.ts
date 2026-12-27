@@ -236,7 +236,8 @@ export class Sample {
         // A new project knows nothing yet, also when nami refuses what comes next.
         this.notes.note("sample", "0");
       }
-      let next = Math.max(Math.ceil((now - PAST) / SLOT) * SLOT, Number(this.notes.recall("sample") ?? 0));
+      const saved = Number(this.notes.recall("sample") ?? 0);
+      let next = Math.max(Math.ceil((now - PAST) / SLOT) * SLOT, Number.isFinite(saved) ? saved : 0);
       while (next < over) {
         // A day at most in one export: it stays far below what one may hold.
         const end = Math.min(over, next + DAY), told: Told[] = [];

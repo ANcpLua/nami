@@ -24,7 +24,8 @@ internal sealed class EngineProtocol(
     Stream? input = null,
     Stream? output = null,
     TextWriter? diagnostics = null,
-    TimeSpan? writeTimeout = null) : IAsyncDisposable
+    TimeSpan? writeTimeout = null,
+    TimeProvider? timeProvider = null) : IAsyncDisposable
 {
     /// <summary>The longest id a refusal echoes; a longer one is the host's fault and is dropped like a frame without id.</summary>
     private const int MaxRefusedIdLength = 128;
@@ -44,6 +45,7 @@ internal sealed class EngineProtocol(
     private readonly ConcurrentDictionary<string, PendingCall> _pending = new(StringComparer.Ordinal);
     private readonly PipeReader _reader = PipeReader.Create(input ?? Console.OpenStandardInput());
     private readonly List<Task> _tasks = [];
+    private readonly TimeProvider _timeProvider = timeProvider ?? services.GetService<TimeProvider>() ?? TimeProvider.System;
     private readonly SemaphoreSlim _writes = new(1);
     private readonly TimeSpan _writeTimeout = ValidateWriteTimeout(writeTimeout);
     private Task? _abandonedWrite;
@@ -66,9 +68,9 @@ internal sealed class EngineProtocol(
     }
 
     internal static async Task RunAsync(IServiceProvider services, CancellationToken stopping, Stream? input = null,
-        Stream? output = null, TextWriter? diagnostics = null, TimeSpan? writeTimeout = null)
+        Stream? output = null, TextWriter? diagnostics = null, TimeSpan? writeTimeout = null, TimeProvider? timeProvider = null)
     {
-        await using var protocol = new EngineProtocol(services, stopping, input, output, diagnostics, writeTimeout);
+        await using var protocol = new EngineProtocol(services, stopping, input, output, diagnostics, writeTimeout, timeProvider);
         await protocol.ProcessAsync();
     }
 
@@ -83,7 +85,7 @@ internal sealed class EngineProtocol(
     {
         try
         {
-            await Respond("ready", await HealthAsync(services, _lifetime.Token), false);
+            await Respond("ready", await HealthAsync(services, _timeProvider, _lifetime.Token), false);
             // Inside a frame longer than the limit: its bytes are discarded as they arrive, up to the next newline.
             var skipping = false;
             while (!_lifetime.IsCancellationRequested)
@@ -227,7 +229,7 @@ internal sealed class EngineProtocol(
             {
                 var (answer, refused) = command switch
                 {
-                    EngineHealth => (await HealthAsync(services, cancellation.Token), false),
+                    EngineHealth => (await HealthAsync(services, _timeProvider, cancellation.Token), false),
                     EngineCreateProject or EngineFindProject or EngineDeleteProject =>
                         await HostedCommands.RunAsync(store, command, cancellation.Token),
                     EngineCall or EngineCancel or null => throw new UnreachableException()
@@ -260,13 +262,15 @@ internal sealed class EngineProtocol(
                 ActivityKind.Server, parent);
             activity?.SetTag("mcp.method.name", "tools/call");
             activity?.SetTag("gen_ai.tool.name", tool ?? OtherTool);
-            var started = Stopwatch.GetTimestamp();
+            var started = _timeProvider.GetTimestamp();
             // On a hosted copy a call has an end of its own: it holds a worker the other projects wait for.
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation.Token);
             if (turn is not null) deadline.CancelAfter(turn.Deadline);
             try
             {
-                var result = await services.GetRequiredService<NamiToolService>().InvokeAsync(
+                var toolService = services.GetRequiredService<NamiToolService>();
+                turn?.MarkStarted();
+                var result = await toolService.InvokeAsync(
                     request.Name, request.Input,
                     credential?.ProjectId ?? ProjectScope.DefaultProjectId,
                     deadline.Token);
@@ -287,8 +291,9 @@ internal sealed class EngineProtocol(
             }
             finally
             {
-                turn?.Took(Stopwatch.GetElapsedTime(started));
-                NamiTelemetry.Duration.Record(Stopwatch.GetElapsedTime(started).TotalSeconds,
+                var elapsed = _timeProvider.GetElapsedTime(started);
+                turn?.Took(elapsed);
+                NamiTelemetry.Duration.Record(elapsed.TotalSeconds,
                     new KeyValuePair<string, object?>("mcp.method.name", "tools/call"),
                     new KeyValuePair<string, object?>("gen_ai.tool.name", tool ?? OtherTool));
             }
@@ -353,7 +358,7 @@ internal sealed class EngineProtocol(
         {
             var writeTask = _output.WriteAsync(buffer.WrittenMemory, _lifetime.Token).AsTask();
             using var stallTimer = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
-            var delayTask = Task.Delay(_writeTimeout, stallTimer.Token);
+            var delayTask = Task.Delay(_writeTimeout, _timeProvider, stallTimer.Token);
             var first = await Task.WhenAny(writeTask, delayTask);
             if (first == writeTask)
             {
@@ -448,20 +453,21 @@ internal sealed class EngineProtocol(
         }
     }
 
-    private static async Task<JsonElement> HealthAsync(IServiceProvider services, CancellationToken cancellation)
+    private static async Task<JsonElement> HealthAsync(IServiceProvider services, TimeProvider timeProvider, CancellationToken cancellation)
     {
-        var started = Stopwatch.GetTimestamp();
+        var started = timeProvider.GetTimestamp();
         await services.GetRequiredService<INamiStore>()
             .GetStorageStatsAsync(ProjectScope.DefaultProjectId, cancellation);
+        var durationMs = timeProvider.GetElapsedTime(started).TotalMilliseconds;
         return ContractJson.Serialize(new HealthReport
         {
             Status = HealthStatus.Healthy,
-            TotalDurationMs = Stopwatch.GetElapsedTime(started).TotalMilliseconds,
+            TotalDurationMs = durationMs,
             ContractRevision = ContractRevision.Value,
             Entries = new Dictionary<string, HealthCheckEntry>
             {
                 ["duckdb"] = new()
-                { Status = HealthStatus.Healthy, DurationMs = Stopwatch.GetElapsedTime(started).TotalMilliseconds }
+                { Status = HealthStatus.Healthy, DurationMs = durationMs }
             }
         });
     }
