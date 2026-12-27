@@ -134,7 +134,7 @@ public sealed class HostedProjectsTests(TestContext context)
         var rows = new Dictionary<string, long>();
         foreach (var table in tables)
         {
-            command.CommandText = "SELECT count(*) FROM \"" + table.Replace("\"", "\"\"", StringComparison.Ordinal) + "\" WHERE project_id = $1";
+            command.CommandText = $"SELECT count(*) FROM {QuoteIdentifier(table)} WHERE project_id = $1";
             command.Parameters.Clear();
             command.Parameters.Add(new DuckDBParameter { Value = project });
             if (Convert.ToInt64(command.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture) is > 0 and var count) rows[table] = count;
@@ -142,6 +142,8 @@ public sealed class HostedProjectsTests(TestContext context)
 
         return rows;
     }
+
+    private static string QuoteIdentifier(string name) => "\"" + name.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
 
     [TestMethod]
     [Timeout(60000, CooperativeCancellation = true)]

@@ -382,11 +382,11 @@ public sealed class StorageBatchWriteTests(TestContext context)
         LogStorageRow.AppendStageBatchArrow(con, [logRows[0]], context.CancellationToken);
 
         // 1. Plain staged inserts for spans and logs must NOT compile to Merge Into / Hash Join on main table.
-        var spanPlainPlan = Explain(con, SpanStorageRow.MergePlainStageSql);
+        var spanPlainPlan = Explain(con, "EXPLAIN " + SpanStorageRow.MergePlainStageSql);
         Assert.DoesNotContain("Merge Into", spanPlainPlan, "Plain span insert must not use MERGE INTO: " + spanPlainPlan);
         Assert.DoesNotContain("Hash Join", spanPlainPlan, "Plain span insert must not hash-join spans: " + spanPlainPlan);
 
-        var logPlainPlan = Explain(con, LogStorageRow.MergePlainStageSql);
+        var logPlainPlan = Explain(con, "EXPLAIN " + LogStorageRow.MergePlainStageSql);
         Assert.DoesNotContain("Merge Into", logPlainPlan, "Plain log insert must not use MERGE INTO: " + logPlainPlan);
         Assert.DoesNotContain("Hash Join", logPlainPlan, "Plain log insert must not hash-join logs: " + logPlainPlan);
 
@@ -399,14 +399,14 @@ public sealed class StorageBatchWriteTests(TestContext context)
         }
 
         Assert.IsGreaterThan(0UL, historySeq, "Expected log_history to contain the overwritten log row.");
-        var unkeepPlan = Explain(con, VersionedTable.Logs.UnkeepKeySql, historySeq, "default", "log_00000001");
+        var unkeepPlan = Explain(con, "EXPLAIN " + VersionedTable.Logs.UnkeepKeySql, historySeq, "default", "log_00000001");
         Assert.DoesNotContain("main.logs", unkeepPlan, "UnkeepKeySql must never scan main logs table: " + unkeepPlan);
         Assert.DoesNotContain("Hash Join", unkeepPlan, "UnkeepKeySql must not hash-join main logs: " + unkeepPlan);
         Assert.Contains("log_history", unkeepPlan, "UnkeepKeySql must target log_history: " + unkeepPlan);
 
         // 3. KeepStagedByTraceIdSql on spans filters by trace_id (enabling idx_spans_trace_id index scans at scale).
         Assert.IsNotNull(VersionedTable.Spans.KeepStagedByTraceIdSql);
-        var keepByTracePlan = Explain(con, VersionedTable.Spans.KeepStagedByTraceIdSql, 5UL, 3UL, spanRows[0].TraceId);
+        var keepByTracePlan = Explain(con, "EXPLAIN " + VersionedTable.Spans.KeepStagedByTraceIdSql, 5UL, 3UL, spanRows[0].TraceId);
         Assert.Contains("trace_id", keepByTracePlan, "KeepStagedByTraceIdSql must filter on trace_id: " + keepByTracePlan);
     }
 
@@ -666,11 +666,11 @@ public sealed class StorageBatchWriteTests(TestContext context)
         System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
-    private static string Explain(DuckDBConnection connection, string sql, params object[] parameters)
+    private static string Explain(DuckDBConnection connection, string explainSql, params object[] parameters)
     {
         using var command = connection.CreateCommand();
-        // CA2100: sql is a generated or VersionedTable constant in tests.
-        command.CommandText = "EXPLAIN " + sql;
+        // CA2100: explainSql is EXPLAIN + a generated or VersionedTable static SQL constant in tests.
+        command.CommandText = explainSql;
         foreach (var value in parameters)
             command.Parameters.Add(new DuckDBParameter { Value = value });
         using var reader = command.ExecuteReader();

@@ -27,13 +27,10 @@ internal static class StoreDump
         var dump = new SortedDictionary<string, string[]>(StringComparer.Ordinal);
         foreach (var table in tables.Where(table => !excluded.Contains(table, StringComparer.Ordinal)))
         {
-            var columns = excluded.Where(entry => entry.StartsWith(table + ".", StringComparison.Ordinal))
-                .Select(entry => "\"" + entry[(table.Length + 1)..] + "\"").ToArray();
             using var read = connection.CreateCommand();
             // CA2100: the names are this store's own tables and the columns the calling test lists.
-            read.CommandText = "SELECT CAST(stored AS VARCHAR) FROM (SELECT *" +
-                               (columns.Length == 0 ? "" : " EXCLUDE (" + string.Join(", ", columns) + ")") +
-                               " FROM \"" + table + "\") AS stored ORDER BY 1";
+            read.CommandText =
+                $"SELECT CAST(stored AS VARCHAR) FROM (SELECT *{QuoteExcludeClause(table, excluded)} FROM {QuoteIdentifier(table)}) AS stored ORDER BY 1";
             using var reader = read.ExecuteReader();
             var rows = new List<string>();
             while (reader.Read()) rows.Add(reader.GetString(0));
@@ -41,5 +38,14 @@ internal static class StoreDump
         }
 
         return dump;
+    }
+
+    private static string QuoteIdentifier(string name) => "\"" + name.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
+
+    private static string QuoteExcludeClause(string table, string[] excluded)
+    {
+        var columns = excluded.Where(entry => entry.StartsWith(table + ".", StringComparison.Ordinal))
+            .Select(entry => QuoteIdentifier(entry[(table.Length + 1)..])).ToArray();
+        return columns.Length == 0 ? "" : " EXCLUDE (" + string.Join(", ", columns) + ")";
     }
 }
