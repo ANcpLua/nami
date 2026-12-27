@@ -54,8 +54,9 @@ internal sealed record TracesSlowestQuery(WindowSpec Window, string? Operation, 
 /// <param name="MinSeverityNumber">The lowest OTLP severity number of a hit, or null for every record. A record without a number has that of its text.</param>
 /// <param name="WithStackTraces">Whether the hits bring the stack traces of their exceptions.</param>
 /// <param name="WithAttributes">Whether the hits bring their structured log attributes.</param>
+/// <param name="WithService">Whether the hits bring their <c>service_name</c>.</param>
 internal sealed record LogsSearchQuery(WindowSpec Window, string? Query, byte? MinSeverityNumber, bool WithStackTraces,
-    bool WithAttributes, int Offset, int Capacity);
+    bool WithAttributes, int Offset, int Capacity, bool WithService = true);
 
 internal sealed record ChangesRecentQuery(WindowSpec Window);
 

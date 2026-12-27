@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Collections.Frozen;
 using System.Runtime.InteropServices;
 using System.Text;
 using Nami.Api.Contracts.Tools;
@@ -24,13 +25,14 @@ internal static class SessionClaimCheck
     private static readonly string[] s_configuration = ["--configuration", "-c"];
 
     // The calls of a subagent are calls of the session as well, so the call that started it changes nothing itself.
-    private static readonly HashSet<string> s_readingTools =
-        ["Agent", "Read", "Grep", "Glob", "TodoWrite", "TaskCreate", "TaskUpdate", "TaskGet", "TaskList"];
+    private static readonly FrozenSet<string> s_readingTools = FrozenSet.Create(StringComparer.Ordinal,
+        ["Agent", "Read", "Grep", "Glob", "TodoWrite", "TaskCreate", "TaskUpdate", "TaskGet", "TaskList"]);
 
-    private static readonly HashSet<string> s_readingCommands = ["cat", "echo", "grep", "head", "ls", "pwd", "rg", "tail", "wc"];
+    private static readonly FrozenSet<string> s_readingCommands = FrozenSet.Create(StringComparer.Ordinal,
+        ["cat", "echo", "grep", "head", "ls", "pwd", "rg", "tail", "wc"]);
 
-    private static readonly HashSet<string> s_gitCommands =
-        ["add", "commit", "diff", "fetch", "log", "push", "rev-parse", "show", "status"];
+    private static readonly FrozenSet<string> s_gitCommands = FrozenSet.Create(StringComparer.Ordinal,
+        ["add", "commit", "diff", "fetch", "log", "push", "rev-parse", "show", "status"]);
 
     /// <summary>
     ///     The claims in the order of the commits, and one sentence that counts the commits without one; null when there

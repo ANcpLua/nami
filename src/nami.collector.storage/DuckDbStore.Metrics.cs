@@ -80,28 +80,37 @@ internal sealed partial class DuckDbStore
         using var rollbackUninterrupted = WriterInterrupt.EndBeforeTheTransactionDoes();
         var news = newestOnly ? NewestOfEachStream(con, tx, series, observations) : null;
         var values = news?.Values ?? observations;
+        var persistedSeries = news?.Series ?? series;
         var charge = Charge(con, tx, news is null ? weight : weight with { Records = news.Records, Bytes = news.Bytes });
         var version = BeginWrite();
         // Series first: a point is only reachable through its series row, so writing the
         // point first would expose an unjoinable sample to a concurrent reader.
-        var kept = InsertRowsStaged(con, tx, series, s_metricSeriesStage, token, version: version);
+        var kept = InsertRowsStaged(con, tx, persistedSeries, s_metricSeriesStage, token, version: version);
         // An export's first observation of a timestamp is the one that arrived first.
         var arriving = new Dictionary<MetricObservationKey, MetricObservationRow>(values.Count);
         foreach (var row in values)
             arriving.TryAdd(new MetricObservationKey(row.ProjectId, row.SeriesId, row.TimeUnixNano), row);
         List<MetricObservationKey> changed = [.. arriving.Keys];
         var replacedExisting = news is { Replaced.Count: > 0 };
-        if (replacedExisting) changed.AddRange(DeleteValues(con, tx, series[0].ProjectId, news!.Replaced));
+        if (replacedExisting)
+        {
+            var seen = new HashSet<MetricObservationKey>(arriving.Keys);
+            foreach (var deleted in DeleteValues(con, tx, observations[0].ProjectId, news!.Replaced))
+            {
+                if (seen.Add(deleted))
+                    changed.Add(deleted);
+            }
+        }
         if (useConflictPath)
             InsertRowsStaged(con, tx, values, s_metricObservationStage, token);
         else
             InsertRowsPlain(con, tx, values, s_metricObservationStage, token);
         RefreshMetricProjections(con, tx, changed, arriving, token,
             allowPlainPointInsert: !useConflictPath && !replacedExisting,
-            noArrivingExemplars: values.All(static row => row.ExemplarsJson is null));
+            noArrivingExemplars: values.All(static row => row.ExemplarsJson is null or "[]"));
 
         var resources = RecordIngestion(con, tx, "metrics", version.Sequence,
-            series.Select(static row => new ArrivingResource(row.ProjectId, row.ServiceName, row.ResourceJson)), token);
+            persistedSeries.Select(static row => new ArrivingResource(row.ProjectId, row.ServiceName, row.ResourceJson)), token);
         await tx.CommitAsync(token).ConfigureAwait(false);
         CommitWrite(version, kept);
         CommitCharge(charge);
@@ -126,8 +135,9 @@ internal sealed partial class DuckDbStore
         return true;
     }
 
-    /// <summary>What an export of a hosted project changes: the values to store, the streams that lose the one they have, and what counts.</summary>
-    private sealed record StreamNews(List<MetricObservationRow> Values, List<string> Replaced, long Records, long Bytes);
+    /// <summary>What an export of a hosted project changes: the series and values to store, the streams that lose the one they have, and what counts.</summary>
+    private sealed record StreamNews(IReadOnlyList<MetricSeriesRow> Series, List<MetricObservationRow> Values,
+        List<string> Replaced, long Records, long Bytes);
 
     /// <summary>The streams a parameter names, as a list in JSON.</summary>
     private const string NamedStreams = "series_id IN (SELECT unnest(from_json($2, '[\"VARCHAR\"]')))";
@@ -147,12 +157,23 @@ internal sealed partial class DuckDbStore
         }
 
         var seriesBytes = new Dictionary<string, long>(series.Count, StringComparer.Ordinal);
+        var hasUnobservedSeries = false;
         foreach (var row in series)
         {
+            if (!newest.ContainsKey(row.SeriesId))
+            {
+                hasUnobservedSeries = true;
+                continue;
+            }
+
             var stored = MetricSeriesRow.StoredBytes(row);
             if (!seriesBytes.TryGetValue(row.SeriesId, out var existing) || stored > existing)
                 seriesBytes[row.SeriesId] = stored;
         }
+
+        var persistedSeries = hasUnobservedSeries
+            ? series.Where(row => newest.ContainsKey(row.SeriesId)).ToList()
+            : series;
 
         var held = ReadStreams(connection, transaction, observations[0].ProjectId, [.. newest.Keys]);
         var now = Projects!.Now;
@@ -161,7 +182,7 @@ internal sealed partial class DuckDbStore
         long records = 0, bytes = 0;
         foreach (var (seriesId, rowBytes) in seriesBytes)
         {
-            if (!newest.TryGetValue(seriesId, out var value)) continue;
+            var value = newest[seriesId];
             StreamSize? before = held.TryGetValue(seriesId, out var found) ? found : null;
             var counts = HostedRules.Stream(before, new StreamSize(value.TimeUnixNano,
                 rowBytes, MetricObservationRow.StoredBytes(value)), now);
@@ -172,7 +193,7 @@ internal sealed partial class DuckDbStore
             if (before is not null) replaced.Add(seriesId);
         }
 
-        return new StreamNews(values, replaced, records, bytes);
+        return new StreamNews(persistedSeries, values, replaced, records, bytes);
     }
 
     /// <summary>What nami holds of these streams, by their ID; a stream it does not know is not in it.</summary>
@@ -199,8 +220,15 @@ internal sealed partial class DuckDbStore
             while (reader.Read())
             {
                 var row = MetricObservationRow.MapFromReader(reader);
-                if (held.TryGetValue(row.SeriesId, out var stream))
-                    held[row.SeriesId] = stream with { TimeUnixNano = row.TimeUnixNano, ValueBytes = MetricObservationRow.StoredBytes(row) };
+                if (held.TryGetValue(row.SeriesId, out var stream) && row.TimeUnixNano >= stream.TimeUnixNano)
+                {
+                    var valueBytes = MetricObservationRow.StoredBytes(row);
+                    held[row.SeriesId] = stream with
+                    {
+                        TimeUnixNano = row.TimeUnixNano,
+                        ValueBytes = row.TimeUnixNano > stream.TimeUnixNano ? valueBytes : Math.Max(stream.ValueBytes, valueBytes)
+                    };
+                }
             }
         }
 

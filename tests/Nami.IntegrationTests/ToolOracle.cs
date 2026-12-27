@@ -353,7 +353,7 @@ internal static class ToolOracle
                 // An exception that was sent without a class is found by the name its group has.
                 l.ExceptionJson is not null && RecordedErrors.Attribute(l.ExceptionJson, exception[0]) is null &&
                 RecordedErrors.NameOfException(l.ExceptionJson).Contains(query, StringComparison.Ordinal))
-            .OrderByDescending(static l => EffectiveTime(l.Row))
+            .OrderByDescending(static l => EffectiveTime(l.Row) ?? l.Row.ReceivedTimeUnixNano ?? 0)
             .ThenBy(static l => l.Row.LogId, StringComparer.Ordinal)
             .Select(l => LogsSearchTool.BuildLogHit(EffectiveTime(l.Row) ?? l.Row.ReceivedTimeUnixNano ?? 0,
                 l.Row.SeverityText, l.Row.SeverityNumber, l.Body, l.ExceptionJson,
@@ -440,7 +440,7 @@ internal static class ToolOracle
             service: null, attributes: null);
         foreach (var row in snapshot.Logs)
         {
-            if (row.SessionId is null) continue;
+            if (string.IsNullOrEmpty(row.SessionId)) continue;
             var candidate = ToSessionCandidate(row);
             logs.Add(candidate);
             if (whole.Contains(candidate.EffectiveTimeUnixNano, "logs") &&
@@ -467,7 +467,7 @@ internal static class ToolOracle
         var sessionLogs = new List<SessionLogCandidate>();
         foreach (var log in snapshot.Logs)
         {
-            if (string.Equals(log.SessionId, sessionId, StringComparison.Ordinal))
+            if (!string.IsNullOrEmpty(log.SessionId) && string.Equals(log.SessionId, sessionId, StringComparison.Ordinal))
                 sessionLogs.Add(ToSessionCandidate(log));
         }
 
