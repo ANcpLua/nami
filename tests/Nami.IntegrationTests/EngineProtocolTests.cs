@@ -812,11 +812,14 @@ public sealed class EngineProtocolTests(TestContext context)
         await using var diagnostics = new Lines();
         var toEngine = new Pipe();
         await using var input = toEngine.Reader.AsStream();
-        await using var stalledOutput = new StallingOutputStream();
+        // Far longer than this test waits, so the system clock cannot end it. Half of it passes inside the stalled write:
+        // a timeout that starts only after the write has started does not end with the second half.
+        var writeTimeout = TimeSpan.FromMinutes(5);
+        await using var stalledOutput = new StallingOutputStream(onStall: () => clock.Advance(writeTimeout / 2));
         using var stopping = CancellationTokenSource.CreateLinkedTokenSource(context.CancellationToken);
 
         var run = Task.Run(() => EngineProtocol.RunAsync(provider, stopping.Token, input, stalledOutput, diagnostics,
-            TimeSpan.FromSeconds(5), clock), context.CancellationToken);
+            writeTimeout, clock), context.CancellationToken);
 
         try
         {
@@ -833,14 +836,14 @@ public sealed class EngineProtocolTests(TestContext context)
 
             // Wait until the write hits the stalled output, then advance the fake clock to trigger writeTimeout.
             await stalledOutput.StallEntered.WaitAsync(TimeSpan.FromSeconds(10), context.CancellationToken);
-            Assert.IsEmpty(diagnostics.Written(), "Write timeout must not fire before the injected TimeProvider advances.");
+            Assert.IsEmpty(diagnostics.Written(), "Write timeout must not fire before the injected TimeProvider has passed it.");
 
-            clock.Advance(TimeSpan.FromSeconds(5));
+            clock.Advance(writeTimeout / 2);
             var deadline = TimeProvider.System.GetTimestamp() + 10 * TimeProvider.System.TimestampFrequency;
             while (diagnostics.Written().Length == 0 && TimeProvider.System.GetTimestamp() < deadline)
                 await Task.Delay(10, context.CancellationToken);
 
-            string[] expected = ["nami engine: the host has not read stdout for 5 s; replies wait."];
+            string[] expected = ["nami engine: the host has not read stdout for 300 s; replies wait."];
             Assert.AreSequenceEqual(expected, diagnostics.Written());
 
             stalledOutput.Release();
@@ -1006,8 +1009,11 @@ public sealed class EngineProtocolTests(TestContext context)
         }
     }
 
-    /// <summary>An output stream that passes the ready frame through, then blocks subsequent writes until released, capturing every written line.</summary>
-    private sealed class StallingOutputStream(bool ignoreCancellation = false) : Stream
+    /// <summary>
+    ///     An output stream that passes the ready frame through, then blocks subsequent writes until released, capturing
+    ///     every written line. <paramref name="onStall" /> runs inside a write that blocks.
+    /// </summary>
+    private sealed class StallingOutputStream(bool ignoreCancellation = false, Action? onStall = null) : Stream
     {
         private readonly Lock _gate = new();
         private readonly MemoryStream _captured = new();
@@ -1044,6 +1050,7 @@ public sealed class EngineProtocolTests(TestContext context)
         {
             if (_stall)
             {
+                onStall?.Invoke();
                 _stallEntered.TrySetResult();
                 if (ignoreCancellation)
                     await _release.Task;

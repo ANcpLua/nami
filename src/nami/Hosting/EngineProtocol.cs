@@ -361,9 +361,9 @@ internal sealed class EngineProtocol(
         await _writes.WaitAsync(_lifetime.Token);
         try
         {
-            var writeTask = _output.WriteAsync(buffer.WrittenMemory, _lifetime.Token).AsTask();
             using var stallTimer = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
             var delayTask = Task.Delay(_writeTimeout, _timeProvider, stallTimer.Token);
+            var writeTask = _output.WriteAsync(buffer.WrittenMemory, _lifetime.Token).AsTask();
             var first = await Task.WhenAny(writeTask, delayTask);
             if (first == writeTask)
             {
