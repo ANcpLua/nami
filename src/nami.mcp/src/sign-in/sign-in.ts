@@ -70,20 +70,22 @@ export interface SignInOptions {
   readonly platform: Platform | undefined;
   /** On a hosted copy: the projects people create here, and what its pages say. */
   readonly hosted?: { readonly projects: Projects; readonly site: Omit<Site, "origin" | "limits" | "platform">; readonly listener: string };
+  /** Clock in Unix milliseconds; defaults to `Date.now` at the boundary. */
+  readonly now?: () => number;
   /** Takes one line for the operator; never a key or a token. */
   report(message: string): void;
 }
 
 /** Opens the store and serves the sign-in; throws when the file is no store of sign-ins. */
-export function openSignIn({ origin, path, keys, platform, hosted, report }: SignInOptions): SignIn {
+export function openSignIn({ origin, path, keys, platform, hosted, report, now = Date.now }: SignInOptions): SignIn {
   const resource = new URL("/mcp", origin);
-  const signIns = new SignIns(path, resource.href, keys, report);
-  const clients = new Clients(signIns);
-  const wrongKeys = new Tries(10, 15 * 60_000);
+  const signIns = new SignIns(path, resource.href, keys, report, now);
+  const clients = new Clients(signIns, now);
+  const wrongKeys = new Tries(10, 15 * 60_000, now);
   // A person needs one project, and a few more to try things out. Who asks is known here for a day and nowhere else.
-  const created = new Tries(5, 24 * 60 * 60_000);
+  const created = new Tries(5, 24 * 60 * 60_000, now);
   // A look at the sample takes the place of the oldest one when there are too many, so one caller gets a few dozen a day.
-  const looked = new Tries(30, 24 * 60 * 60_000);
+  const looked = new Tries(30, 24 * 60 * 60_000, now);
   // What is over is forgotten within the hour, also when nobody signs in: the addresses above and the sign-ins.
   setInterval(() => {
     try { wrongKeys.forget(); created.forget(); looked.forget(); signIns.forget(); } catch (error) { report(`Sign-in: ${error instanceof Error ? error.message : "expired sign-ins could not be removed"}`); }
@@ -92,8 +94,8 @@ export function openSignIn({ origin, path, keys, platform, hosted, report }: Sig
   // The keys of the sample follow from this store's secret: the same after a restart, in no store, and shown to nobody.
   const sample = hosted && new Sample(hosted.projects, hosted.listener, signIns, `nami_read_${signIns.mac("sample", "read")}`, `nami_send_${signIns.mac("sample", "send")}`, report);
   if (sample) {
-    void sample.goOn();
-    setInterval(() => { void sample.goOn(); }, 60_000).unref();
+    void sample.goOn(now());
+    setInterval(() => { void sample.goOn(now()); }, 60_000).unref();
   }
   const metadata: OAuthMetadata = {
     issuer: origin,
@@ -179,7 +181,7 @@ export function openSignIn({ origin, path, keys, platform, hosted, report }: Sig
       const challenge = required(query, "code_challenge");
       if (!/^[\w-]{43}$/.test(challenge)) throw new Refusal("invalid_request", "code_challenge is no SHA-256 in base64url.");
       checkResource(query);
-      const asked: Asked = { ...target, client: { id: client.id, name: client.name, host: client.host }, challenge, until: Date.now() + PAGE_LIFE };
+      const asked: Asked = { ...target, client: { id: client.id, name: client.name, host: client.host }, challenge, until: now() + PAGE_LIFE };
       return consentPage(await pageOf(asked, signIns.seal("consent", JSON.stringify(asked))));
     } catch (error) {
       if (error instanceof Refusal) return back(target, { error: error.code, error_description: error.message });
@@ -201,13 +203,13 @@ export function openSignIn({ origin, path, keys, platform, hosted, report }: Sig
     }
     const text = signIns.unseal("consent", sealed);
     const asked = text === undefined ? undefined : JSON.parse(text) as Asked;
-    if (!asked || asked.until <= Date.now()) return refusalPage(400, "This page is too old, or it was not made by this nami.");
+    if (!asked || asked.until <= now()) return refusalPage(400, "This page is too old, or it was not made by this nami.");
     const who = caller(peer, request.headers, platform?.name);
     if (hosted && site && answer === "create") {
       const project = await create(hosted.projects, who);
       if ("status" in project) return consentPage(await pageOf(asked, sealed), project);
       // The way back to Claude, with the new read key already typed. Keys and settings take time to save, so the page lasts longer.
-      const renewed = signIns.seal("consent", JSON.stringify({ ...asked, until: Date.now() + KEYS_PAGE_LIFE }));
+      const renewed = signIns.seal("consent", JSON.stringify({ ...asked, until: now() + KEYS_PAGE_LIFE }));
       return keysPage(site, project, `<form method="post" action="/authorize"><input type="hidden" name="request" value="${escaped(renewed)}">
 <input type="hidden" name="key" value="${escaped(project.readKey)}"><h2>3. Go back to Claude</h2>
 <button class="go" name="answer" value="allow">Connect ${escaped(asked.client.name)} to this project</button></form>`);
@@ -307,7 +309,7 @@ export function openSignIn({ origin, path, keys, platform, hosted, report }: Sig
       if (error instanceof ClientRefusal) throw new Refusal("invalid_redirect_uri", error.message);
       throw error;
     }
-    return Response.json({ client_id: client.id, client_id_issued_at: Math.floor(Date.now() / 1000), client_name: client.name,
+    return Response.json({ client_id: client.id, client_id_issued_at: Math.floor(now() / 1000), client_name: client.name,
       redirect_uris: client.redirectUris, grant_types: metadata.grant_types_supported, response_types: ["code"],
       token_endpoint_auth_method: "none", scope: SCOPE }, { status: 201, headers: NO_STORE });
   }

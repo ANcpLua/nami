@@ -163,13 +163,11 @@ seen.longProtoRefusalValid = protoBytes.byteLength === 4 + 20_000 && protoBytes[
 
 // Intake eviction byte accounting: evicting stale slow readers must release held bytes synchronously so held never exceeds 32 MiB.
 let perfNow = 0;
-const origPerfNow = performance.now.bind(performance);
-performance.now = () => perfNow;
 const origFetch = globalThis.fetch;
 try {
   globalThis.fetch = (async () => new Response("{}", { status: 200, headers: { "content-type": "application/json" } })) as unknown as typeof fetch;
   const fakeProjects = { limits: { requestBytes: 4 * 1024 * 1024 }, find: async (k: string) => ({ projectId: k, role: "ingest", refusal: null, retryAfter: null }) };
-  const intake = new Intake(fakeProjects as never, "http://127.0.0.1:1", () => false);
+  const intake = new Intake(fakeProjects as never, "http://127.0.0.1:1", () => false, () => perfNow);
   const controllers: ReadableStreamDefaultController<Uint8Array>[] = [];
   const slowPromises: Promise<Response | undefined>[] = [];
   // Fill all 32 MiB across 8 distinct senders (4 MiB each, 1 chunk written and stream left open).
@@ -202,7 +200,6 @@ try {
   seen.intakeMaxHeldWithinLimit = maxHeld <= 32 * 1024 * 1024;
   seen.intakeHeldAfterCleanup = heldRef.held;
 } finally {
-  performance.now = origPerfNow;
   globalThis.fetch = origFetch;
 }
 console.log(JSON.stringify(seen));
