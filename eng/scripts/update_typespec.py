@@ -161,11 +161,13 @@ def installed_reference(root, packages, roles, tag):
         for label in ("tspMain", "types", "typings"):
             if isinstance(installed.get(label), str):
                 entrypoints[label] = installed[label]
-        for key, value in installed.get("exports", {}).items():
-            if isinstance(value, dict):
-                for condition in ("types", "typespec"):
-                    if isinstance(value.get(condition), str):
-                        entrypoints[f"{key}:{condition}"] = value[condition]
+        exports = installed.get("exports")
+        if isinstance(exports, dict):
+            for key, value in exports.items():
+                if isinstance(value, dict):
+                    for condition in ("types", "typespec"):
+                        if isinstance(value.get(condition), str):
+                            entrypoints[f"{key}:{condition}"] = value[condition]
         sources = {}
         for label, relative in sorted(entrypoints.items()):
             if "*" in relative:

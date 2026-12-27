@@ -31,6 +31,7 @@ fail() { printf 'SMOKE FAILED: %s\n' "$*" >&2; docker logs "$id" 2>&1 | tail -40
 cleanup() {
     docker rm -f "$id" "$id-second" "$id-files" "$id-bun" >/dev/null 2>&1 || true
     docker volume rm "$id" >/dev/null 2>&1 || true
+    rm -rf "$work"
 }
 trap cleanup EXIT
 

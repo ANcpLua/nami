@@ -12,7 +12,7 @@ const generatedDirectories = [
 export const schemaPath = "internal/nami.contracts/Nami/Api/Contracts/contract-schemas.json";
 const hash = (value) => createHash("sha256").update(value).digest("hex");
 const equal = (left, right) => JSON.stringify(left) === JSON.stringify(right);
-const ordered = (value) => Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)));
+const ordered = (value) => Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
 
 async function filesIn(directory) {
   let entries;

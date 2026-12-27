@@ -314,6 +314,9 @@ class InstalledReferenceTests(unittest.TestCase):
             entries = value["packages"][0]["entrypoints"]
             self.assertTrue(entries["tspMain"]["exists"])
             self.assertEqual({"path": "contracts/node_modules/@typespec/compiler/missing.d.ts", "exists": False, "sha256": None}, entries["./secondary:types"])
+            (installed / "package.json").write_text(json.dumps(package(tspMain="main.tsp", exports="./index.js")))
+            string_exports = installed_reference(root, {"@typespec/compiler": package()}, {"@typespec/compiler": "compiler"}, "latest")
+            self.assertTrue(string_exports["packages"][0]["entrypoints"]["tspMain"]["exists"])
 
     def test_missing_required_typespec_entry_fails_validation(self):
         with tempfile.TemporaryDirectory() as directory:

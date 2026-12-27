@@ -69,7 +69,7 @@ export async function $onEmit(context: EmitContext): Promise<void> {
     scalar: (s) => {
       if (!selected(program, s)) return;
       const name = languageName(program,s,s.name,"typescript");
-      definitions.set(schemaName(s), isBranded(program, s) ? s.name : mapType(program, s));
+      if (outputFor(program, s)?.schema !== false) definitions.set(schemaName(s), isBranded(program, s) ? name : mapType(program, s));
       if (!isBranded(program, s)) return;
       if (emittedScalars.has(s)) return;
       emittedScalars.add(s);
@@ -89,7 +89,7 @@ export async function $onEmit(context: EmitContext): Promise<void> {
       if (emittedEnums.has(e)) return;
       emittedEnums.add(e);
       enumBlock.push(renderEnum(program, e));
-      definitions.set(schemaName(e), languageName(program,e,e.name,"typescript"));
+      if (outputFor(program, e)?.schema !== false) definitions.set(schemaName(e), languageName(program,e,e.name,"typescript"));
     },
     model: (m) => {
       if (!selected(program, m)) return;
@@ -112,7 +112,7 @@ export async function $onEmit(context: EmitContext): Promise<void> {
       modelBlock.push(renderInterface(program, m, name, false));
       jsonModels.push(renderInterface(program, m, name, true));
       serializable.set(name, m);
-      definitions.set(getFriendlyName(program, m) ?? schemaName({ name, namespace: m.namespace }), name);
+      if (outputFor(program, m)?.schema !== false) definitions.set(getFriendlyName(program, m) ?? schemaName({ name, namespace: m.namespace }), name);
     },
     union: (u) => {
       if (!selected(program, u) || !u.name || u.name.endsWith("Auth")) return;
@@ -121,7 +121,7 @@ export async function $onEmit(context: EmitContext): Promise<void> {
       unionBlock.push(renderUnion(program, u));
       jsonUnions.push(renderUnion(program, u));
       serializable.set(languageName(program,u,u.name,"typescript"), u);
-      definitions.set(schemaName(u), languageName(program,u,u.name,"typescript"));
+      if (outputFor(program, u)?.schema !== false) definitions.set(schemaName(u), languageName(program,u,u.name,"typescript"));
     },
   });
 

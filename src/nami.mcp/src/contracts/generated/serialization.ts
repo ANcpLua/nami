@@ -25,7 +25,7 @@ function matches(value: unknown, shape: Shape, encode: boolean): boolean {
 /** Structural and exact-value conversion. Full message validation remains at the boundary. */
 function convert(value: unknown, shape: Shape, encode: boolean): unknown {
   if (typeof shape === "function") return convert(value, shape(), encode);
-  if (typeof shape === "string" || "literal" in shape || value === null) return value;
+  if (typeof shape === "string" || "literal" in shape) return value;
   if ("decimal" in shape) {
     if (typeof value !== "string" || !/^(?:0|-?[1-9][0-9]*)$/.test(value)) throw new TypeError("Expected canonical integer decimal text.");
     const integer = BigInt(value);
@@ -37,8 +37,14 @@ function convert(value: unknown, shape: Shape, encode: boolean): unknown {
     if (!variant) throw new TypeError("No matching serialized union variant.");
     return convert(value, variant, encode);
   }
-  if ("array" in shape) return (value as unknown[]).map(item => convert(item, shape.array, encode));
-  if ("tuple" in shape) return (value as unknown[]).map((item, index) => convert(item, shape.tuple[index]!, encode));
+  if ("array" in shape) {
+    if (!Array.isArray(value)) throw new TypeError("Expected a serialized array.");
+    return value.map(item => convert(item, shape.array, encode));
+  }
+  if ("tuple" in shape) {
+    if (!Array.isArray(value) || value.length !== shape.tuple.length) throw new TypeError("Expected a serialized tuple.");
+    return value.map((item, index) => convert(item, shape.tuple[index]!, encode));
+  }
   if (!object(value)) throw new TypeError("Expected a serialized model object.");
   if ("record" in shape) return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, convert(item, shape.record, encode)]));
   if ("tag" in shape) {
@@ -67,7 +73,7 @@ export const AttributeBytesValueJson = {
   toJson: (value: Model.AttributeBytesValue): Json.AttributeBytesValue => convert(value, AttributeBytesValueShape, true) as Json.AttributeBytesValue,
   fromJson: (value: Json.AttributeBytesValue): Model.AttributeBytesValue => convert(value, AttributeBytesValueShape, false) as Model.AttributeBytesValue,
 };
-const AttributeIntValueShape: Shape = { fields: [["kind", "kind", { literal: "int" }], ["value", "value", { decimal: true }]] };
+const AttributeIntValueShape: Shape = { fields: [["kind", "kind", { literal: "int" }], ["value", "value", { decimal: true, minimum: "-9223372036854775808", maximum: "9223372036854775807" }]] };
 export const AttributeIntValueJson = {
   toJson: (value: Model.AttributeIntValue): Json.AttributeIntValue => convert(value, AttributeIntValueShape, true) as Json.AttributeIntValue,
   fromJson: (value: Json.AttributeIntValue): Model.AttributeIntValue => convert(value, AttributeIntValueShape, false) as Model.AttributeIntValue,
@@ -157,12 +163,12 @@ export const ResourceOmissionJson = {
   toJson: (value: Model.ResourceOmission): Json.ResourceOmission => convert(value, ResourceOmissionShape, true) as Json.ResourceOmission,
   fromJson: (value: Json.ResourceOmission): Model.ResourceOmission => convert(value, ResourceOmissionShape, false) as Model.ResourceOmission,
 };
-const SpanShape: Shape = { fields: [["spanId", "span_id", "string"], ["resourceId", "resource_id", "string"], ["scopeId", "scope_id", "string"], ["parentSpanId", "parent_span_id", "string"], ["traceState", "trace_state", "string"], ["name", "name", "string"], ["kind", "kind", "unknown"], ["startTimeUnixNano", "start_time_unix_nano", { decimal: true, minimum: "0" }], ["endTimeUnixNano", "end_time_unix_nano", { decimal: true, minimum: "0" }], ["selfTimeNs", "self_time_ns", { decimal: true, minimum: "0" }], ["attributes", "attributes", { record: () => AttributeValueShape }], ["droppedAttributesCount", "dropped_attributes_count", "number"], ["events", "events", { array: () => SpanEventShape }], ["droppedEventsCount", "dropped_events_count", "number"], ["links", "links", { array: () => SpanLinkShape }], ["omitted", "omitted", () => SpanOmissionShape], ["droppedLinksCount", "dropped_links_count", "number"], ["status", "status", () => SpanStatusShape], ["flags", "flags", "number"]] };
+const SpanShape: Shape = { fields: [["spanId", "span_id", "string"], ["resourceId", "resource_id", "string"], ["scopeId", "scope_id", "string"], ["parentSpanId", "parent_span_id", "string"], ["traceState", "trace_state", "string"], ["name", "name", "string"], ["kind", "kind", "unknown"], ["startTimeUnixNano", "start_time_unix_nano", { decimal: true, minimum: "0", maximum: "18446744073709551615" }], ["endTimeUnixNano", "end_time_unix_nano", { decimal: true, minimum: "0", maximum: "18446744073709551615" }], ["selfTimeNs", "self_time_ns", { decimal: true, minimum: "0", maximum: "18446744073709551615" }], ["attributes", "attributes", { record: () => AttributeValueShape }], ["droppedAttributesCount", "dropped_attributes_count", "number"], ["events", "events", { array: () => SpanEventShape }], ["droppedEventsCount", "dropped_events_count", "number"], ["links", "links", { array: () => SpanLinkShape }], ["omitted", "omitted", () => SpanOmissionShape], ["droppedLinksCount", "dropped_links_count", "number"], ["status", "status", () => SpanStatusShape], ["flags", "flags", "number"]] };
 export const SpanJson = {
   toJson: (value: Model.Span): Json.Span => convert(value, SpanShape, true) as Json.Span,
   fromJson: (value: Json.Span): Model.Span => convert(value, SpanShape, false) as Model.Span,
 };
-const SpanEventShape: Shape = { fields: [["name", "name", "string"], ["timeUnixNano", "time_unix_nano", { decimal: true, minimum: "0" }], ["attributes", "attributes", { record: () => AttributeValueShape }], ["droppedAttributesCount", "dropped_attributes_count", "number"]] };
+const SpanEventShape: Shape = { fields: [["name", "name", "string"], ["timeUnixNano", "time_unix_nano", { decimal: true, minimum: "0", maximum: "18446744073709551615" }], ["attributes", "attributes", { record: () => AttributeValueShape }], ["droppedAttributesCount", "dropped_attributes_count", "number"]] };
 export const SpanEventJson = {
   toJson: (value: Model.SpanEvent): Json.SpanEvent => convert(value, SpanEventShape, true) as Json.SpanEvent,
   fromJson: (value: Json.SpanEvent): Model.SpanEvent => convert(value, SpanEventShape, false) as Model.SpanEvent,
@@ -202,17 +208,17 @@ export const ConventionStatusOmissionJson = {
   toJson: (value: Model.ConventionStatusOmission): Json.ConventionStatusOmission => convert(value, ConventionStatusOmissionShape, true) as Json.ConventionStatusOmission,
   fromJson: (value: Json.ConventionStatusOmission): Model.ConventionStatusOmission => convert(value, ConventionStatusOmissionShape, false) as Model.ConventionStatusOmission,
 };
-const TraceSummaryShape: Shape = { fields: [["traceId", "trace_id", "string"], ["rootSpan", "root_span", () => RootSpanShape], ["spanCount", "span_count", "number"], ["durationNs", "duration_ns", { decimal: true, minimum: "0" }], ["startTime", "start_time", "string"], ["endTime", "end_time", "string"], ["services", "services", { array: "string" }], ["hasError", "has_error", "boolean"]] };
+const TraceSummaryShape: Shape = { fields: [["traceId", "trace_id", "string"], ["rootSpan", "root_span", () => RootSpanShape], ["spanCount", "span_count", "number"], ["durationNs", "duration_ns", { decimal: true, minimum: "0", maximum: "18446744073709551615" }], ["startTime", "start_time", "string"], ["endTime", "end_time", "string"], ["services", "services", { array: "string" }], ["hasError", "has_error", "boolean"]] };
 export const TraceSummaryJson = {
   toJson: (value: Model.TraceSummary): Json.TraceSummary => convert(value, TraceSummaryShape, true) as Json.TraceSummary,
   fromJson: (value: Json.TraceSummary): Model.TraceSummary => convert(value, TraceSummaryShape, false) as Model.TraceSummary,
 };
-const TraceShape: Shape = { fields: [["conventionStatus", "convention_status", () => ConventionStatusShape], ["resources", "resources", { array: () => ResourceShape }], ["scopes", "scopes", { array: () => InstrumentationScopeShape }], ["spans", "spans", { array: () => SpanShape }], ["rootMissing", "root_missing", "boolean"], ["rootCount", "root_count", "number"], ["traceId", "trace_id", "string"], ["rootSpan", "root_span", () => RootSpanShape], ["spanCount", "span_count", "number"], ["durationNs", "duration_ns", { decimal: true, minimum: "0" }], ["startTime", "start_time", "string"], ["endTime", "end_time", "string"], ["services", "services", { array: "string" }], ["hasError", "has_error", "boolean"]] };
+const TraceShape: Shape = { fields: [["conventionStatus", "convention_status", () => ConventionStatusShape], ["resources", "resources", { array: () => ResourceShape }], ["scopes", "scopes", { array: () => InstrumentationScopeShape }], ["spans", "spans", { array: () => SpanShape }], ["rootMissing", "root_missing", "boolean"], ["rootCount", "root_count", "number"], ["traceId", "trace_id", "string"], ["rootSpan", "root_span", () => RootSpanShape], ["spanCount", "span_count", "number"], ["durationNs", "duration_ns", { decimal: true, minimum: "0", maximum: "18446744073709551615" }], ["startTime", "start_time", "string"], ["endTime", "end_time", "string"], ["services", "services", { array: "string" }], ["hasError", "has_error", "boolean"]] };
 export const TraceJson = {
   toJson: (value: Model.Trace): Json.Trace => convert(value, TraceShape, true) as Json.Trace,
   fromJson: (value: Json.Trace): Model.Trace => convert(value, TraceShape, false) as Model.Trace,
 };
-const MetricExemplarShape: Shape = { fields: [["timeUnixNano", "time_unix_nano", { decimal: true, minimum: "0" }], ["value", "value", () => MetricNumberValueShape], ["filteredAttributes", "filtered_attributes", { array: () => AttributeShape }], ["traceId", "trace_id", "string"], ["spanId", "span_id", "string"]] };
+const MetricExemplarShape: Shape = { fields: [["timeUnixNano", "time_unix_nano", { decimal: true, minimum: "0", maximum: "18446744073709551615" }], ["value", "value", () => MetricNumberValueShape], ["filteredAttributes", "filtered_attributes", { array: () => AttributeShape }], ["traceId", "trace_id", "string"], ["spanId", "span_id", "string"]] };
 export const MetricExemplarJson = {
   toJson: (value: Model.MetricExemplar): Json.MetricExemplar => convert(value, MetricExemplarShape, true) as Json.MetricExemplar,
   fromJson: (value: Json.MetricExemplar): Model.MetricExemplar => convert(value, MetricExemplarShape, false) as Model.MetricExemplar,
@@ -227,17 +233,17 @@ export const MetricNumberPointDataJson = {
   toJson: (value: Model.MetricNumberPointData): Json.MetricNumberPointData => convert(value, MetricNumberPointDataShape, true) as Json.MetricNumberPointData,
   fromJson: (value: Json.MetricNumberPointData): Model.MetricNumberPointData => convert(value, MetricNumberPointDataShape, false) as Model.MetricNumberPointData,
 };
-const MetricHistogramPointDataShape: Shape = { fields: [["kind", "kind", { literal: "histogram" }], ["count", "count", { decimal: true, minimum: "0" }], ["sum", "sum", () => AttributeDoubleShape], ["min", "min", () => AttributeDoubleShape], ["max", "max", () => AttributeDoubleShape], ["explicitBounds", "explicit_bounds", { array: () => AttributeDoubleShape }], ["bucketCounts", "bucket_counts", { array: { decimal: true, minimum: "0" } }]] };
+const MetricHistogramPointDataShape: Shape = { fields: [["kind", "kind", { literal: "histogram" }], ["count", "count", { decimal: true, minimum: "0", maximum: "18446744073709551615" }], ["sum", "sum", () => AttributeDoubleShape], ["min", "min", () => AttributeDoubleShape], ["max", "max", () => AttributeDoubleShape], ["explicitBounds", "explicit_bounds", { array: () => AttributeDoubleShape }], ["bucketCounts", "bucket_counts", { array: { decimal: true, minimum: "0", maximum: "18446744073709551615" } }]] };
 export const MetricHistogramPointDataJson = {
   toJson: (value: Model.MetricHistogramPointData): Json.MetricHistogramPointData => convert(value, MetricHistogramPointDataShape, true) as Json.MetricHistogramPointData,
   fromJson: (value: Json.MetricHistogramPointData): Model.MetricHistogramPointData => convert(value, MetricHistogramPointDataShape, false) as Model.MetricHistogramPointData,
 };
-const MetricExponentialBucketsShape: Shape = { fields: [["offset", "offset", "number"], ["bucketCounts", "bucket_counts", { array: { decimal: true, minimum: "0" } }]] };
+const MetricExponentialBucketsShape: Shape = { fields: [["offset", "offset", "number"], ["bucketCounts", "bucket_counts", { array: { decimal: true, minimum: "0", maximum: "18446744073709551615" } }]] };
 export const MetricExponentialBucketsJson = {
   toJson: (value: Model.MetricExponentialBuckets): Json.MetricExponentialBuckets => convert(value, MetricExponentialBucketsShape, true) as Json.MetricExponentialBuckets,
   fromJson: (value: Json.MetricExponentialBuckets): Model.MetricExponentialBuckets => convert(value, MetricExponentialBucketsShape, false) as Model.MetricExponentialBuckets,
 };
-const MetricExponentialHistogramPointDataShape: Shape = { fields: [["kind", "kind", { literal: "exponential_histogram" }], ["count", "count", { decimal: true, minimum: "0" }], ["sum", "sum", () => AttributeDoubleShape], ["min", "min", () => AttributeDoubleShape], ["max", "max", () => AttributeDoubleShape], ["scale", "scale", "number"], ["zeroCount", "zero_count", { decimal: true, minimum: "0" }], ["zeroThreshold", "zero_threshold", () => AttributeDoubleShape], ["positive", "positive", () => MetricExponentialBucketsShape], ["negative", "negative", () => MetricExponentialBucketsShape]] };
+const MetricExponentialHistogramPointDataShape: Shape = { fields: [["kind", "kind", { literal: "exponential_histogram" }], ["count", "count", { decimal: true, minimum: "0", maximum: "18446744073709551615" }], ["sum", "sum", () => AttributeDoubleShape], ["min", "min", () => AttributeDoubleShape], ["max", "max", () => AttributeDoubleShape], ["scale", "scale", "number"], ["zeroCount", "zero_count", { decimal: true, minimum: "0", maximum: "18446744073709551615" }], ["zeroThreshold", "zero_threshold", () => AttributeDoubleShape], ["positive", "positive", () => MetricExponentialBucketsShape], ["negative", "negative", () => MetricExponentialBucketsShape]] };
 export const MetricExponentialHistogramPointDataJson = {
   toJson: (value: Model.MetricExponentialHistogramPointData): Json.MetricExponentialHistogramPointData => convert(value, MetricExponentialHistogramPointDataShape, true) as Json.MetricExponentialHistogramPointData,
   fromJson: (value: Json.MetricExponentialHistogramPointData): Model.MetricExponentialHistogramPointData => convert(value, MetricExponentialHistogramPointDataShape, false) as Model.MetricExponentialHistogramPointData,
@@ -247,7 +253,7 @@ export const MetricQuantileValueJson = {
   toJson: (value: Model.MetricQuantileValue): Json.MetricQuantileValue => convert(value, MetricQuantileValueShape, true) as Json.MetricQuantileValue,
   fromJson: (value: Json.MetricQuantileValue): Model.MetricQuantileValue => convert(value, MetricQuantileValueShape, false) as Model.MetricQuantileValue,
 };
-const MetricSummaryPointDataShape: Shape = { fields: [["kind", "kind", { literal: "summary" }], ["count", "count", { decimal: true, minimum: "0" }], ["sum", "sum", () => AttributeDoubleShape], ["quantileValues", "quantile_values", { array: () => MetricQuantileValueShape }]] };
+const MetricSummaryPointDataShape: Shape = { fields: [["kind", "kind", { literal: "summary" }], ["count", "count", { decimal: true, minimum: "0", maximum: "18446744073709551615" }], ["sum", "sum", () => AttributeDoubleShape], ["quantileValues", "quantile_values", { array: () => MetricQuantileValueShape }]] };
 export const MetricSummaryPointDataJson = {
   toJson: (value: Model.MetricSummaryPointData): Json.MetricSummaryPointData => convert(value, MetricSummaryPointDataShape, true) as Json.MetricSummaryPointData,
   fromJson: (value: Json.MetricSummaryPointData): Model.MetricSummaryPointData => convert(value, MetricSummaryPointDataShape, false) as Model.MetricSummaryPointData,
@@ -322,7 +328,7 @@ export const TracesGetResultJson = {
   toJson: (value: Model.TracesGetResult): Json.TracesGetResult => convert(value, TracesGetResultShape, true) as Json.TracesGetResult,
   fromJson: (value: Json.TracesGetResult): Model.TracesGetResult => convert(value, TracesGetResultShape, false) as Model.TracesGetResult,
 };
-const ProjectedTraceShape: Shape = { fields: [["conventionStatus", "convention_status", () => ConventionStatusShape], ["resources", "resources", { array: () => ResourceShape }], ["scopes", "scopes", { array: () => InstrumentationScopeShape }], ["spans", "spans", { array: () => SpanShape }], ["rootMissing", "root_missing", "boolean"], ["rootCount", "root_count", "number"], ["traceId", "trace_id", "string"], ["rootSpan", "root_span", () => RootSpanShape], ["spanCount", "span_count", "number"], ["durationNs", "duration_ns", { decimal: true, minimum: "0" }], ["startTime", "start_time", "string"], ["endTime", "end_time", "string"], ["services", "services", { array: "string" }], ["hasError", "has_error", "boolean"]] };
+const ProjectedTraceShape: Shape = { fields: [["conventionStatus", "convention_status", () => ConventionStatusShape], ["resources", "resources", { array: () => ResourceShape }], ["scopes", "scopes", { array: () => InstrumentationScopeShape }], ["spans", "spans", { array: () => SpanShape }], ["rootMissing", "root_missing", "boolean"], ["rootCount", "root_count", "number"], ["traceId", "trace_id", "string"], ["rootSpan", "root_span", () => RootSpanShape], ["spanCount", "span_count", "number"], ["durationNs", "duration_ns", { decimal: true, minimum: "0", maximum: "18446744073709551615" }], ["startTime", "start_time", "string"], ["endTime", "end_time", "string"], ["services", "services", { array: "string" }], ["hasError", "has_error", "boolean"]] };
 export const ProjectedTraceJson = {
   toJson: (value: Model.ProjectedTrace): Json.ProjectedTrace => convert(value, ProjectedTraceShape, true) as Json.ProjectedTrace,
   fromJson: (value: Json.ProjectedTrace): Model.ProjectedTrace => convert(value, ProjectedTraceShape, false) as Model.ProjectedTrace,
