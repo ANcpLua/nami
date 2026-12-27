@@ -13,11 +13,25 @@ internal static class OtlpConstants
         "/opentelemetry.proto.collector.metrics.v1.MetricsService/Export"
     ];
 
-    public static bool IsOtlpPath(string path) =>
-        s_paths.Any(candidate => IsExactPathOrTrailingSlash(path, candidate));
+    public static bool IsOtlpPath(string path)
+    {
+        foreach (var candidate in s_paths)
+        {
+            if (IsExactPathOrTrailingSlash(path, candidate)) return true;
+        }
 
-    public static bool IsGrpcOtlpPath(string path) =>
-        s_grpcPaths.Any(candidate => path.Equals(candidate, StringComparison.OrdinalIgnoreCase));
+        return false;
+    }
+
+    public static bool IsGrpcOtlpPath(string path)
+    {
+        foreach (var candidate in s_grpcPaths)
+        {
+            if (path.Equals(candidate, StringComparison.OrdinalIgnoreCase)) return true;
+        }
+
+        return false;
+    }
 
     private static bool IsExactPathOrTrailingSlash(string path, string candidate) =>
         path.Equals(candidate, StringComparison.OrdinalIgnoreCase) ||

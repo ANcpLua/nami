@@ -139,13 +139,35 @@ internal static class OtlpPayloadParser
     }
 
     /// <summary>
-    ///     A gRPC message. Its bytes are copied once: the value bounds are applied in place, and the buffers a
-    ///     message arrives in are the server's.
+    ///     A gRPC message. Its bytes are copied once: small exports use a pooled buffer, larger ones an exact-sized
+    ///     uninitialized array so cold-pool power-of-two rounding never inflates allocation ceilings.
     /// </summary>
     internal static T ParseProtobuf<T>(MessageParser<T> parser, MessageDescriptor descriptor,
         in ReadOnlySequence<byte> payload, IngestLimits limits)
-        where T : IMessage<T> =>
-        ParseProtobuf(parser, descriptor, payload.ToArray().AsSpan(), limits);
+        where T : IMessage<T>
+    {
+        if (payload.IsEmpty)
+            return ParseProtobuf(parser, descriptor, Span<byte>.Empty, limits);
+
+        var length = checked((int)payload.Length);
+        if (length <= ReadChunkBytes)
+        {
+            var rented = ArrayPool<byte>.Shared.Rent(length);
+            try
+            {
+                payload.CopyTo(rented);
+                return ParseProtobuf(parser, descriptor, rented.AsSpan(0, length), limits);
+            }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(rented);
+            }
+        }
+
+        var copy = GC.AllocateUninitializedArray<byte>(length);
+        payload.CopyTo(copy);
+        return ParseProtobuf(parser, descriptor, copy, limits);
+    }
 
     /// <summary>The same with the default bounds, for a caller that has no configuration.</summary>
     internal static T ParseProtobuf<T>(MessageParser<T> parser, MessageDescriptor descriptor,
@@ -245,11 +267,27 @@ internal static class OtlpPayloadParser
     private static async Task<MemoryStream> ReadBoundedPayloadAsync(HttpRequest request, IngestLimits limits,
         CancellationToken ct)
     {
-        var contentEncoding = request.Headers.ContentEncoding.ToString().Trim();
-        var isIdentity = contentEncoding.Length is 0 ||
+        var encodings = request.Headers.ContentEncoding;
+        bool isIdentity;
+        if (encodings.Count is 0)
+        {
+            isIdentity = true;
+        }
+        else if (encodings.Count is 1)
+        {
+            var value = encodings[0].AsSpan().Trim();
+            isIdentity = value.IsEmpty || value.Equals("identity", StringComparison.OrdinalIgnoreCase);
+            if (!isIdentity && !value.Equals("gzip", StringComparison.OrdinalIgnoreCase))
+                throw new OtlpUnsupportedContentEncodingException();
+        }
+        else
+        {
+            var contentEncoding = encodings.ToString().Trim();
+            isIdentity = contentEncoding.Length is 0 ||
                          string.Equals(contentEncoding, "identity", StringComparison.OrdinalIgnoreCase);
-        if (!isIdentity && !string.Equals(contentEncoding, "gzip", StringComparison.OrdinalIgnoreCase))
-            throw new OtlpUnsupportedContentEncodingException();
+            if (!isIdentity && !string.Equals(contentEncoding, "gzip", StringComparison.OrdinalIgnoreCase))
+                throw new OtlpUnsupportedContentEncodingException();
+        }
 
         var wireLimit = limits.MaxRequestWireBytes;
         var decompressedLimit = limits.MaxRequestDecompressedBytes;

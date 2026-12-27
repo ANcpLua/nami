@@ -88,11 +88,12 @@ internal static class OtlpJsonIdNormalizer
         private TextEnd _textCloses;
 
         // Protojson must ignore unknown fields, including future objects that happen to contain
-        // properties named traceId or spanId. Track the containing OTLP message path so
-        // only ids owned by known signal shapes are validated and rewritten.
-        private readonly List<string> _path = new(8);
+        // properties named traceId or spanId. Track the containing OTLP message path as compact
+        // enum tokens so only ids owned by known signal shapes are validated and rewritten, with
+        // zero string allocations per JSON property name.
+        private readonly List<KnownProperty> _path = new(8);
         private readonly Stack<bool> _containerSegments = new();
-        private string? _pendingProperty;
+        private KnownProperty _pendingProperty;
         private bool _separate;
 
         internal Reader(ReadOnlyMemory<byte> utf8Json) => _utf8 = utf8Json;
@@ -194,24 +195,24 @@ internal static class OtlpJsonIdNormalizer
             {
                 case JsonTokenType.PropertyName:
                     Separate();
-                    _pendingProperty = ReadName(ref reader);
+                    _pendingProperty = ReadKnownProperty(ref reader);
                     // The token as it was sent, not the name that was read from it.
                     return WriteStringToken(utf8, reader.ValueSpan, reader.ValueIsEscaped, TextEnd.QuoteAndColon);
 
                 case JsonTokenType.String:
-                    var expectedBytes = _pendingProperty is not null
-                        ? ExpectedIdByteLength(_path, _pendingProperty)
+                    var pending = _pendingProperty;
+                    var expectedBytes = pending is not KnownProperty.None
+                        ? ExpectedIdByteLength(_path, pending)
                         : 0;
                     Separate();
                     _separate = true;
+                    _pendingProperty = KnownProperty.None;
                     if (expectedBytes > 0)
                     {
-                        WriteIdAsBase64(ref reader, expectedBytes, _pendingProperty!);
-                        _pendingProperty = null;
+                        WriteIdAsBase64(ref reader, expectedBytes, pending);
                         return true;
                     }
 
-                    _pendingProperty = null;
                     return WriteStringToken(utf8, reader.ValueSpan, reader.ValueIsEscaped, TextEnd.Quote);
 
                 case JsonTokenType.Number:
@@ -220,7 +221,7 @@ internal static class OtlpJsonIdNormalizer
                     // Its string form is read exactly, so an integer too long for a double is passed on as one.
                     Separate();
                     _separate = true;
-                    _pendingProperty = null;
+                    _pendingProperty = KnownProperty.None;
                     return IsIntegerBeyondDoublePrecision(reader.ValueSpan)
                         ? WriteStringToken(utf8, reader.ValueSpan, false, TextEnd.Quote)
                         : WriteText(utf8, reader.ValueSpan, false, TextEnd.None);
@@ -272,7 +273,7 @@ internal static class OtlpJsonIdNormalizer
                     break;
             }
 
-            _pendingProperty = null;
+            _pendingProperty = KnownProperty.None;
             return true;
         }
 
@@ -386,29 +387,55 @@ internal static class OtlpJsonIdNormalizer
             return taken;
         }
 
-        private void WriteIdAsBase64(ref Utf8JsonReader reader, int expectedBytes, string field)
+        private void WriteIdAsBase64(ref Utf8JsonReader reader, int expectedBytes, KnownProperty property)
         {
             // A token longer than any id is refused on its length, counted on its bytes: no string of it is built.
             if (reader.ValueSpan.Length > MaxIdTokenBytes)
-                throw WrongLength(field, expectedBytes, CountCharacters(reader.ValueSpan, reader.ValueIsEscaped));
-
-            var hex = ReadString(ref reader);
-            // Empty means absent (e.g. a root span's parentSpanId); protojson maps it to empty bytes.
-            if (hex.Length is 0)
-            {
-                Write("\"\"");
-                return;
-            }
-
-            if (hex.Length != expectedBytes * 2)
-                throw WrongLength(field, expectedBytes, hex.Length);
+                throw WrongLength(PropertyDisplayName(property), expectedBytes, CountCharacters(reader.ValueSpan, reader.ValueIsEscaped));
 
             Span<byte> bytes = stackalloc byte[TraceIdBytes];
             bytes = bytes[..expectedBytes];
-            if (Convert.FromHexString(hex, bytes, out _, out _) is not OperationStatus.Done)
+
+            if (!reader.ValueIsEscaped)
             {
-                throw new InvalidDataException(
-                    $"OTLP/JSON field '{field}' must be hex-encoded per the OTLP spec; got a non-hex value.");
+                var span = reader.ValueSpan;
+                // Empty means absent (e.g. a root span's parentSpanId); protojson maps it to empty bytes.
+                if (span.IsEmpty)
+                {
+                    Write("\"\"");
+                    return;
+                }
+
+                // Every valid hex byte is ASCII, so FromHexString succeeding proves both length and hex validity in one pass.
+                if (span.Length != expectedBytes * 2 ||
+                    Convert.FromHexString(span, bytes, out _, out _) is not OperationStatus.Done)
+                {
+                    var chars = CountCharacters(span, false);
+                    var field = PropertyDisplayName(property);
+                    if (chars != expectedBytes * 2)
+                        throw WrongLength(field, expectedBytes, chars);
+                    throw new InvalidDataException(
+                        $"OTLP/JSON field '{field}' must be hex-encoded per the OTLP spec; got a non-hex value.");
+                }
+            }
+            else
+            {
+                var hex = ReadString(ref reader);
+                if (hex.Length is 0)
+                {
+                    Write("\"\"");
+                    return;
+                }
+
+                var field = PropertyDisplayName(property);
+                if (hex.Length != expectedBytes * 2)
+                    throw WrongLength(field, expectedBytes, hex.Length);
+
+                if (Convert.FromHexString(hex, bytes, out _, out _) is not OperationStatus.Done)
+                {
+                    throw new InvalidDataException(
+                        $"OTLP/JSON field '{field}' must be hex-encoded per the OTLP spec; got a non-hex value.");
+                }
             }
 
             Write('"');
@@ -483,12 +510,112 @@ internal static class OtlpJsonIdNormalizer
     }
 
     // No known member name is longer than "exponential_histogram", and an escape spells one character in six bytes.
-    // A longer name is no id and no part of a path to one, so no string is built for it.
+    // A longer name is no id and no part of a path to one.
     private const int MaxKnownNameBytes = 6 * 21;
-    private const string UnknownName = "";
 
-    private static string ReadName(ref Utf8JsonReader reader) =>
-        reader.ValueSpan.Length > MaxKnownNameBytes ? UnknownName : ReadString(ref reader);
+    private enum KnownProperty : byte
+    {
+        None = 0,
+        Unknown,
+        ResourceSpans,
+        ScopeSpans,
+        Spans,
+        Links,
+        ResourceLogs,
+        ScopeLogs,
+        LogRecords,
+        ResourceMetrics,
+        ScopeMetrics,
+        Metrics,
+        MetricData,
+        DataPoints,
+        Exemplars,
+        TraceId,
+        TraceIdSnake,
+        SpanId,
+        SpanIdSnake,
+        ParentSpanId,
+        ParentSpanIdSnake
+    }
+
+    private static KnownProperty ReadKnownProperty(ref Utf8JsonReader reader)
+    {
+        var span = reader.ValueSpan;
+        if (span.Length > MaxKnownNameBytes) return KnownProperty.Unknown;
+        if (!reader.ValueIsEscaped)
+        {
+            return span.Length switch
+            {
+                3 when span.SequenceEqual("sum"u8) => KnownProperty.MetricData,
+                5 when span.SequenceEqual("spans"u8) => KnownProperty.Spans,
+                5 when span.SequenceEqual("links"u8) => KnownProperty.Links,
+                5 when span.SequenceEqual("gauge"u8) => KnownProperty.MetricData,
+                6 when span.SequenceEqual("spanId"u8) => KnownProperty.SpanId,
+                7 when span.SequenceEqual("traceId"u8) => KnownProperty.TraceId,
+                7 when span.SequenceEqual("span_id"u8) => KnownProperty.SpanIdSnake,
+                7 when span.SequenceEqual("metrics"u8) => KnownProperty.Metrics,
+                8 when span.SequenceEqual("trace_id"u8) => KnownProperty.TraceIdSnake,
+                9 when span.SequenceEqual("scopeLogs"u8) => KnownProperty.ScopeLogs,
+                9 when span.SequenceEqual("histogram"u8) => KnownProperty.MetricData,
+                9 when span.SequenceEqual("exemplars"u8) => KnownProperty.Exemplars,
+                10 when span.SequenceEqual("scopeSpans"u8) => KnownProperty.ScopeSpans,
+                10 when span.SequenceEqual("logRecords"u8) => KnownProperty.LogRecords,
+                10 when span.SequenceEqual("dataPoints"u8) => KnownProperty.DataPoints,
+                10 when span.SequenceEqual("scope_logs"u8) => KnownProperty.ScopeLogs,
+                11 when span.SequenceEqual("scope_spans"u8) => KnownProperty.ScopeSpans,
+                11 when span.SequenceEqual("log_records"u8) => KnownProperty.LogRecords,
+                11 when span.SequenceEqual("data_points"u8) => KnownProperty.DataPoints,
+                12 when span.SequenceEqual("parentSpanId"u8) => KnownProperty.ParentSpanId,
+                12 when span.SequenceEqual("resourceLogs"u8) => KnownProperty.ResourceLogs,
+                12 when span.SequenceEqual("scopeMetrics"u8) => KnownProperty.ScopeMetrics,
+                13 when span.SequenceEqual("resourceSpans"u8) => KnownProperty.ResourceSpans,
+                13 when span.SequenceEqual("resource_logs"u8) => KnownProperty.ResourceLogs,
+                13 when span.SequenceEqual("scope_metrics"u8) => KnownProperty.ScopeMetrics,
+                14 when span.SequenceEqual("parent_span_id"u8) => KnownProperty.ParentSpanIdSnake,
+                14 when span.SequenceEqual("resource_spans"u8) => KnownProperty.ResourceSpans,
+                15 when span.SequenceEqual("resourceMetrics"u8) => KnownProperty.ResourceMetrics,
+                16 when span.SequenceEqual("resource_metrics"u8) => KnownProperty.ResourceMetrics,
+                20 when span.SequenceEqual("exponentialHistogram"u8) => KnownProperty.MetricData,
+                21 when span.SequenceEqual("exponential_histogram"u8) => KnownProperty.MetricData,
+                _ => KnownProperty.Unknown
+            };
+        }
+
+        if (reader.ValueTextEquals("traceId"u8)) return KnownProperty.TraceId;
+        if (reader.ValueTextEquals("trace_id"u8)) return KnownProperty.TraceIdSnake;
+        if (reader.ValueTextEquals("spanId"u8)) return KnownProperty.SpanId;
+        if (reader.ValueTextEquals("span_id"u8)) return KnownProperty.SpanIdSnake;
+        if (reader.ValueTextEquals("parentSpanId"u8)) return KnownProperty.ParentSpanId;
+        if (reader.ValueTextEquals("parent_span_id"u8)) return KnownProperty.ParentSpanIdSnake;
+        if (reader.ValueTextEquals("spans"u8)) return KnownProperty.Spans;
+        if (reader.ValueTextEquals("links"u8)) return KnownProperty.Links;
+        if (reader.ValueTextEquals("scopeSpans"u8) || reader.ValueTextEquals("scope_spans"u8)) return KnownProperty.ScopeSpans;
+        if (reader.ValueTextEquals("resourceSpans"u8) || reader.ValueTextEquals("resource_spans"u8)) return KnownProperty.ResourceSpans;
+        if (reader.ValueTextEquals("logRecords"u8) || reader.ValueTextEquals("log_records"u8)) return KnownProperty.LogRecords;
+        if (reader.ValueTextEquals("scopeLogs"u8) || reader.ValueTextEquals("scope_logs"u8)) return KnownProperty.ScopeLogs;
+        if (reader.ValueTextEquals("resourceLogs"u8) || reader.ValueTextEquals("resource_logs"u8)) return KnownProperty.ResourceLogs;
+        if (reader.ValueTextEquals("resourceMetrics"u8) || reader.ValueTextEquals("resource_metrics"u8)) return KnownProperty.ResourceMetrics;
+        if (reader.ValueTextEquals("scopeMetrics"u8) || reader.ValueTextEquals("scope_metrics"u8)) return KnownProperty.ScopeMetrics;
+        if (reader.ValueTextEquals("metrics"u8)) return KnownProperty.Metrics;
+        if (reader.ValueTextEquals("dataPoints"u8) || reader.ValueTextEquals("data_points"u8)) return KnownProperty.DataPoints;
+        if (reader.ValueTextEquals("exemplars"u8)) return KnownProperty.Exemplars;
+        if (reader.ValueTextEquals("gauge"u8) || reader.ValueTextEquals("sum"u8) ||
+            reader.ValueTextEquals("histogram"u8) || reader.ValueTextEquals("exponentialHistogram"u8) ||
+            reader.ValueTextEquals("exponential_histogram"u8))
+            return KnownProperty.MetricData;
+        return KnownProperty.Unknown;
+    }
+
+    private static string PropertyDisplayName(KnownProperty property) => property switch
+    {
+        KnownProperty.TraceId => "traceId",
+        KnownProperty.TraceIdSnake => "trace_id",
+        KnownProperty.SpanId => "spanId",
+        KnownProperty.SpanIdSnake => "span_id",
+        KnownProperty.ParentSpanId => "parentSpanId",
+        KnownProperty.ParentSpanIdSnake => "parent_span_id",
+        _ => ""
+    };
 
     // An integer literal (digits, with a sign at most: no fraction, no exponent) of sixteen digits or more. Every
     // integer of fewer digits is below 2^53 and exact as a double. In a field that is no 64-bit integer the string
@@ -583,79 +710,69 @@ internal static class OtlpJsonIdNormalizer
             : throw new FormatException("Expected four hexadecimal digits in a JSON Unicode escape.");
 
     private static void PushContainerPath(
-        List<string> path,
+        List<KnownProperty> path,
         Stack<bool> containerSegments,
-        ref string? pendingProperty)
+        ref KnownProperty pendingProperty)
     {
-        var addsSegment = pendingProperty is not null;
+        var addsSegment = pendingProperty is not KnownProperty.None;
         if (addsSegment)
-            path.Add(pendingProperty!);
+            path.Add(pendingProperty);
 
         containerSegments.Push(addsSegment);
-        pendingProperty = null;
+        pendingProperty = KnownProperty.None;
     }
 
-    private static void PopContainerPath(List<string> path, Stack<bool> containerSegments)
+    private static void PopContainerPath(List<KnownProperty> path, Stack<bool> containerSegments)
     {
         if (containerSegments.Pop())
             path.RemoveAt(path.Count - 1);
     }
 
     // protojson accepts both lowerCamelCase JSON names and original proto field names.
-    private static int ExpectedIdByteLength(IReadOnlyList<string> path, string propertyName)
+    private static int ExpectedIdByteLength(List<KnownProperty> path, KnownProperty property)
     {
+        if (property is not (KnownProperty.TraceId or KnownProperty.TraceIdSnake or KnownProperty.SpanId or
+            KnownProperty.SpanIdSnake or KnownProperty.ParentSpanId or KnownProperty.ParentSpanIdSnake))
+            return 0;
+
         if (IsTraceSpanPath(path))
         {
-            if (IsName(propertyName, "traceId", "trace_id")) return TraceIdBytes;
-            if (IsName(propertyName, "spanId", "span_id") ||
-                IsName(propertyName, "parentSpanId", "parent_span_id"))
-                return SpanIdBytes;
+            return property is KnownProperty.TraceId or KnownProperty.TraceIdSnake
+                ? TraceIdBytes
+                : SpanIdBytes;
         }
 
         if (!(IsTraceLinkPath(path) || IsLogRecordPath(path) || IsMetricExemplarPath(path)))
             return 0;
-        if (IsName(propertyName, "traceId", "trace_id")) return TraceIdBytes;
-        return IsName(propertyName, "spanId", "span_id") ? SpanIdBytes : 0;
+        if (property is KnownProperty.TraceId or KnownProperty.TraceIdSnake) return TraceIdBytes;
+        return property is KnownProperty.SpanId or KnownProperty.SpanIdSnake ? SpanIdBytes : 0;
     }
 
-    private static bool IsTraceSpanPath(IReadOnlyList<string> path) =>
+    private static bool IsTraceSpanPath(List<KnownProperty> path) =>
         path.Count is 3 &&
-        IsName(path[0], "resourceSpans", "resource_spans") &&
-        IsName(path[1], "scopeSpans", "scope_spans") &&
-        IsName(path[2], "spans", "spans");
+        path[0] is KnownProperty.ResourceSpans &&
+        path[1] is KnownProperty.ScopeSpans &&
+        path[2] is KnownProperty.Spans;
 
-    private static bool IsTraceLinkPath(IReadOnlyList<string> path) =>
+    private static bool IsTraceLinkPath(List<KnownProperty> path) =>
         path.Count is 4 &&
-        IsTraceSpanPathPrefix(path) &&
-        IsName(path[3], "links", "links");
+        path[0] is KnownProperty.ResourceSpans &&
+        path[1] is KnownProperty.ScopeSpans &&
+        path[2] is KnownProperty.Spans &&
+        path[3] is KnownProperty.Links;
 
-    private static bool IsTraceSpanPathPrefix(IReadOnlyList<string> path) =>
-        IsName(path[0], "resourceSpans", "resource_spans") &&
-        IsName(path[1], "scopeSpans", "scope_spans") &&
-        IsName(path[2], "spans", "spans");
-
-    private static bool IsLogRecordPath(IReadOnlyList<string> path) =>
+    private static bool IsLogRecordPath(List<KnownProperty> path) =>
         path.Count is 3 &&
-        IsName(path[0], "resourceLogs", "resource_logs") &&
-        IsName(path[1], "scopeLogs", "scope_logs") &&
-        IsName(path[2], "logRecords", "log_records");
+        path[0] is KnownProperty.ResourceLogs &&
+        path[1] is KnownProperty.ScopeLogs &&
+        path[2] is KnownProperty.LogRecords;
 
-    private static bool IsMetricExemplarPath(IReadOnlyList<string> path) =>
+    private static bool IsMetricExemplarPath(List<KnownProperty> path) =>
         path.Count is 6 &&
-        IsName(path[0], "resourceMetrics", "resource_metrics") &&
-        IsName(path[1], "scopeMetrics", "scope_metrics") &&
-        IsName(path[2], "metrics", "metrics") &&
-        IsMetricDataName(path[3]) &&
-        IsName(path[4], "dataPoints", "data_points") &&
-        IsName(path[5], "exemplars", "exemplars");
-
-    private static bool IsMetricDataName(string name) =>
-        IsName(name, "gauge", "gauge") ||
-        IsName(name, "sum", "sum") ||
-        IsName(name, "histogram", "histogram") ||
-        IsName(name, "exponentialHistogram", "exponential_histogram");
-
-    private static bool IsName(string actual, string jsonName, string protoName) =>
-        string.Equals(actual, jsonName, StringComparison.Ordinal) ||
-        string.Equals(actual, protoName, StringComparison.Ordinal);
+        path[0] is KnownProperty.ResourceMetrics &&
+        path[1] is KnownProperty.ScopeMetrics &&
+        path[2] is KnownProperty.Metrics &&
+        path[3] is KnownProperty.MetricData &&
+        path[4] is KnownProperty.DataPoints &&
+        path[5] is KnownProperty.Exemplars;
 }
