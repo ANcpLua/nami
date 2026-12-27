@@ -30,13 +30,17 @@
   </PropertyGroup>
 
   <!-- Release builds and every CI build fail on any warning and on NuGet audit findings (NU1901 to
-       NU1904: low to critical severity). The SDK sets TreatWarningsAsErrors for both, a Release build
-       and a CI build (the SDK's ContinuousIntegrationBuild, which it derives from CI=true, GITHUB_ACTIONS and
-       the other build-service variables, also without -c, such as eng/build.sh building eng/build). NativeAOT publish
-       hands both properties to ILC. Kept as a warning: NU1900, vulnerability data that could not be read, which
-       is not a finding. src/nami/nami.csproj, the one project ILC compiles, keeps two more and says why. Local
-       Debug builds keep warnings as warnings and still audit. -->
+       NU1904: low to critical severity). nami sets this itself, because ANcpLua.NET.Sdk leaves it to each
+       repository (2026-12-27). A CI build is the SDK's ContinuousIntegrationBuild, which it derives from CI=true,
+       GITHUB_ACTIONS and the other build-service variables, also without -c, such as eng/build.sh building eng/build.
+       Only .csproj projects get it, as before, so npm's warnings in the .esproj stay warnings. NativeAOT publish
+       hands TreatWarningsAsErrors, WarningsAsErrors and WarningsNotAsErrors to ILC. Kept as a warning: NU1900,
+       vulnerability data that could not be read, which is not a finding. src/nami/nami.csproj, the one project ILC
+       compiles, keeps two more and says why. Local Debug
+       builds keep warnings as warnings and still audit. -->
   <PropertyGroup Condition="'$(Configuration)' == 'Release' or '$(ContinuousIntegrationBuild)' == 'true'">
+    <TreatWarningsAsErrors Condition="'$(MSBuildProjectExtension)' == '.csproj'">true</TreatWarningsAsErrors>
+    <MSBuildTreatWarningsAsErrors Condition="'$(MSBuildProjectExtension)' == '.csproj'">true</MSBuildTreatWarningsAsErrors>
     <WarningsAsErrors>$(WarningsAsErrors);NU1901;NU1902;NU1903;NU1904</WarningsAsErrors>
     <WarningsNotAsErrors>$(WarningsNotAsErrors);NU1900</WarningsNotAsErrors>
   </PropertyGroup>

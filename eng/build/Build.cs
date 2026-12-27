@@ -35,8 +35,8 @@ sealed class Build : FalloutBuild, IHasConfiguration
     public Target Compile => d => d.Description("Build the Nami solution, including the TypeScript MCP adapter")
         .Executes(() => Run("dotnet", $"build nami.slnx -c {Configuration} -nodeReuse:false -p:UseSharedCompilation=false {BinaryLog("compile")}"));
     // ref warnings runs jb on the outputs Compile left. Compile has just built this tree with every warning an error
-    // (the Sdk sets TreatWarningsAsErrors and EnforceCodeStyleInBuild for Release), so the rebuild into a folder of
-    // its own that RefTrace makes for the build's warnings could only say "0 warnings" again: --rider-only leaves it
+    // (for Release, Directory.Build.props sets TreatWarningsAsErrors and the Sdk EnforceCodeStyleInBuild), so the rebuild
+    // into a folder of its own that RefTrace makes for the build's warnings could only say "0 warnings" again: --rider-only leaves it
     // out (RefTrace 0.24.0; on 2026-12-15 Rider took 58.5 s alone and 102.7 s beside that rebuild of 52.9 s).
     // RefTrace still builds in place, which finds nothing to do after Compile; the two switches the other targets
     // pass on the command line reach that build through env.
