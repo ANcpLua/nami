@@ -44,7 +44,7 @@ internal sealed partial class DuckDbStore
         // A project of the operator keeps every value; a hosted one the newest of each stream (HostedRules.Stream).
         var newestOnly = Projects?.Find(observations[0].ProjectId) is not null;
         var weight = Weigh(series, MetricSeriesRow.StoredBytes, static row => (row.ProjectId, row.ServiceName));
-        var uniqueObservations = HasUniqueObservationKeys(observations);
+        var uniqueObservations = DuckDbStoreLogic.HasUniqueObservationKeys(observations);
         await ExecuteWriteAsync(async (con, token) =>
         {
             if (uniqueObservations)
@@ -117,83 +117,16 @@ internal sealed partial class DuckDbStore
         CommitLatestResources(resources);
     }
 
-    private static bool HasUniqueObservationKeys(IReadOnlyList<MetricObservationRow> rows)
-    {
-        if (rows.Count is 1)
-            return rows[0].ProjectId is not null && rows[0].SeriesId is not null && rows[0].ObservationId is not null;
-        var seen = new HashSet<(string ProjectId, string SeriesId, string ObservationId)>(rows.Count);
-        for (var i = 0; i < rows.Count; i++)
-        {
-            var row = rows[i];
-            if (row.ProjectId is null || row.SeriesId is null || row.ObservationId is null ||
-                !seen.Add((row.ProjectId, row.SeriesId, row.ObservationId)))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    /// <summary>What an export of a hosted project changes: the series and values to store, the streams that lose the one they have, and what counts.</summary>
-    private sealed record StreamNews(IReadOnlyList<MetricSeriesRow> Series, List<MetricObservationRow> Values,
-        List<string> Replaced, long Records, long Bytes);
-
-    /// <summary>The streams a parameter names, as a list in JSON.</summary>
-    private const string NamedStreams = "series_id IN (SELECT unnest(from_json($2, '[\"VARCHAR\"]')))";
-
     /// <summary>
     ///     The newest value of each stream of an export, where it is newer than the one nami holds, and what the export counts.
     ///     Of two values with one time the first stands.
     /// </summary>
-    private StreamNews NewestOfEachStream(DuckDBConnection connection, DbTransaction transaction,
+    private DuckDbStoreLogic.StreamNews NewestOfEachStream(DuckDBConnection connection, DbTransaction transaction,
         IReadOnlyList<MetricSeriesRow> series, IReadOnlyList<MetricObservationRow> observations)
     {
-        var newest = new Dictionary<string, MetricObservationRow>(series.Count, StringComparer.Ordinal);
-        foreach (var row in observations)
-        {
-            if (!newest.TryGetValue(row.SeriesId, out var other) || row.TimeUnixNano > other.TimeUnixNano)
-                newest[row.SeriesId] = row;
-        }
-
-        var seriesBytes = new Dictionary<string, long>(series.Count, StringComparer.Ordinal);
-        var hasUnobservedSeries = false;
-        foreach (var row in series)
-        {
-            if (!newest.ContainsKey(row.SeriesId))
-            {
-                hasUnobservedSeries = true;
-                continue;
-            }
-
-            var stored = MetricSeriesRow.StoredBytes(row);
-            if (!seriesBytes.TryGetValue(row.SeriesId, out var existing) || stored > existing)
-                seriesBytes[row.SeriesId] = stored;
-        }
-
-        var persistedSeries = hasUnobservedSeries
-            ? series.Where(row => newest.ContainsKey(row.SeriesId)).ToList()
-            : series;
-
-        var held = ReadStreams(connection, transaction, observations[0].ProjectId, [.. newest.Keys]);
-        var now = Projects!.Now;
-        List<MetricObservationRow> values = [];
-        List<string> replaced = [];
-        long records = 0, bytes = 0;
-        foreach (var (seriesId, rowBytes) in seriesBytes)
-        {
-            var value = newest[seriesId];
-            StreamSize? before = held.TryGetValue(seriesId, out var found) ? found : null;
-            var counts = HostedRules.Stream(before, new StreamSize(value.TimeUnixNano,
-                rowBytes, MetricObservationRow.StoredBytes(value)), now);
-            records += counts.Records;
-            bytes += counts.Bytes;
-            if (!counts.Stores) continue;
-            values.Add(value);
-            if (before is not null) replaced.Add(seriesId);
-        }
-
-        return new StreamNews(persistedSeries, values, replaced, records, bytes);
+        var prepared = DuckDbStoreLogic.PrepareNewestStreams(series, observations);
+        var held = ReadStreams(connection, transaction, observations[0].ProjectId, prepared.StreamIds);
+        return DuckDbStoreLogic.SelectNewestStreamNews(prepared, held, Projects!.Now);
     }
 
     /// <summary>What nami holds of these streams, by their ID; a stream it does not know is not in it.</summary>
@@ -204,7 +137,7 @@ internal sealed partial class DuckDbStore
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
         AddParameters(command, projectId, JsonSerializer.Serialize(streams, StorageJsonSerializerContext.Default.IReadOnlyListString));
-        command.CommandText = "SELECT " + MetricSeriesRow.SelectColumnList + " FROM metric_series WHERE project_id = $1 AND " + NamedStreams;
+        command.CommandText = "SELECT " + MetricSeriesRow.SelectColumnList + " FROM metric_series WHERE project_id = $1 AND " + DuckDbStoreLogic.NamedStreamsSql;
         using (var reader = command.ExecuteReader())
         {
             while (reader.Read())
@@ -214,7 +147,7 @@ internal sealed partial class DuckDbStore
             }
         }
 
-        command.CommandText = "SELECT " + MetricObservationRow.SelectColumnList + " FROM metric_observations WHERE project_id = $1 AND " + NamedStreams;
+        command.CommandText = "SELECT " + MetricObservationRow.SelectColumnList + " FROM metric_observations WHERE project_id = $1 AND " + DuckDbStoreLogic.NamedStreamsSql;
         using (var reader = command.ExecuteReader())
         {
             while (reader.Read())
@@ -242,7 +175,7 @@ internal sealed partial class DuckDbStore
         var deleted = new List<MetricObservationKey>(streams.Count);
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
-        command.CommandText = "DELETE FROM metric_observations WHERE project_id = $1 AND " + NamedStreams + " RETURNING series_id, time_unix_nano";
+        command.CommandText = "DELETE FROM metric_observations WHERE project_id = $1 AND " + DuckDbStoreLogic.NamedStreamsSql + " RETURNING series_id, time_unix_nano";
         AddParameters(command, projectId, JsonSerializer.Serialize(streams, StorageJsonSerializerContext.Default.IReadOnlyListString));
         using var reader = command.ExecuteReader();
         while (reader.Read())

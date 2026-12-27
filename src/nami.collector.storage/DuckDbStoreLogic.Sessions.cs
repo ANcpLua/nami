@@ -1,0 +1,154 @@
+namespace Nami.Collector.Storage;
+
+internal static partial class DuckDbStoreLogic
+{
+    private const string SessionLogSelectColumns =
+        "SELECT log_id, session_id, " +
+        "coalesce(nullif(time_unix_nano, 0), nullif(observed_time_unix_nano, 0), received_time_unix_nano, 0), " +
+        "service_name, event_name, body, trace_id, span_id, attributes_json, resource_json ";
+
+    internal const string SessionsSearchUnfilteredSql =
+        SessionLogSelectColumns +
+        "FROM logs_at($1, $5) " +
+        "WHERE nullif(session_id, '') IS NOT NULL " +
+        "AND ($2 IS NULL OR service_name = $2) " +
+        "AND coalesce(nullif(time_unix_nano, 0), nullif(observed_time_unix_nano, 0), received_time_unix_nano, 0) >= $3 " +
+        "AND coalesce(nullif(time_unix_nano, 0), nullif(observed_time_unix_nano, 0), received_time_unix_nano, 0) < $4";
+
+    internal const string SessionsSearchFilteredSql =
+        SessionLogSelectColumns +
+        "FROM logs_at($1, $6) " +
+        "WHERE nullif(session_id, '') IS NOT NULL " +
+        "AND ($2 IS NULL OR service_name = $2) " +
+        "AND coalesce(nullif(time_unix_nano, 0), nullif(observed_time_unix_nano, 0), received_time_unix_nano, 0) >= $3 " +
+        "AND coalesce(nullif(time_unix_nano, 0), nullif(observed_time_unix_nano, 0), received_time_unix_nano, 0) < $4 " +
+        "AND " + RecordMaybeP5;
+
+    internal const string SessionsGetLogsSql =
+        SessionLogSelectColumns +
+        "FROM logs_at($1, $4) " +
+        "WHERE nullif(session_id, '') IS NOT NULL AND session_id = $2 " +
+        "AND coalesce(nullif(time_unix_nano, 0), nullif(observed_time_unix_nano, 0), received_time_unix_nano, 0) < $3";
+
+    internal const string SessionsEvidenceCountSql =
+        "SELECT (SELECT count(*) FROM logs_at($1, $2)) + (SELECT count(*) FROM spans_at($1, $2))";
+
+    // Identifies which candidate session_ids (from window logs and spans) have at least one Claude Code
+    // api_request/tool_result log visible up to logsEnd (independent of window start, service, or attribute filters),
+    // matching BuildDetail's rule that Claude Code log sessions ignore their GenAI spans and naming their source.
+    internal const string SessionsClaudeCodeIdsSql =
+        "SELECT DISTINCT l.session_id " +
+        "FROM logs_at($1, $4) l " +
+        "WHERE l.session_id IN (SELECT unnest(from_json($2, '[\"VARCHAR\"]'))) " +
+        "AND coalesce(nullif(l.time_unix_nano, 0), nullif(l.observed_time_unix_nano, 0), l.received_time_unix_nano, 0) < $3 " +
+        "AND (l.event_name IN ('api_request', 'tool_result') " +
+        "OR CASE WHEN l.body IN ('\"claude_code.api_request\"', '\"claude_code.tool_result\"') THEN TRUE " +
+        "WHEN l.body IS NOT NULL AND json_valid(l.body) AND json_type(l.body) = 'VARCHAR' " +
+        "THEN coalesce(json_extract_string(l.body, '$') IN ('claude_code.api_request', 'claude_code.tool_result'), FALSE) " +
+        "ELSE FALSE END " +
+        "OR CASE WHEN l.event_name IS NULL AND l.attributes_json IS NOT NULL " +
+        "AND strpos(l.attributes_json, '\"event.name\"') > 0 " +
+        "THEN coalesce(json_type(json_extract(l.attributes_json, '$.\"event.name\"')) = 'VARCHAR' " +
+        "AND json_extract_string(l.attributes_json, '$.\"event.name\"') IN ('api_request', 'tool_result'), FALSE) " +
+        "ELSE FALSE END)";
+
+    private const string SessionSpanGenAiPredicate =
+        "(nullif(s.gen_ai_operation_name, '') IS NOT NULL " +
+        "OR s.gen_ai_input_tokens IS NOT NULL " +
+        "OR s.gen_ai_output_tokens IS NOT NULL " +
+        "OR s.gen_ai_cache_read_input_tokens IS NOT NULL " +
+        "OR s.gen_ai_cache_write_input_tokens IS NOT NULL)";
+
+    // Prefer span.session_id over gen_ai.conversation.id so Claude Code subagent spans (which carry the parent's
+    // session.id alongside a distinct subagent gen_ai.conversation.id) roll into their parent session, while
+    // standard GenAI spans without session.id (such as agy and Microsoft.Extensions.AI) resolve via conversation ID.
+    private const string SessionSpanResolvedIdExpr =
+        "CASE WHEN nullif(s.session_id, '') IS NOT NULL THEN s.session_id " +
+        "WHEN s.attributes_json IS NOT NULL AND strpos(s.attributes_json, '\"gen_ai.conversation.id\"') > 0 " +
+        "THEN CASE WHEN json_type(json_extract(s.attributes_json, '$.\"gen_ai.conversation.id\"')) = 'VARCHAR' " +
+        "THEN nullif(json_extract_string(s.attributes_json, '$.\"gen_ai.conversation.id\"'), '') " +
+        "ELSE NULL END " +
+        "ELSE NULL END";
+
+    // Identifies which candidate session_ids have at least one GenAI span visible up to tracesEnd (independent of
+    // window start, service, or attribute filters), so a session read whole by sessions_get and one listed by
+    // sessions_search name the same telemetry_source.
+    internal const string SessionsGenAiIdsSql =
+        "SELECT DISTINCT " + SessionSpanResolvedIdExpr + " AS session_id " +
+        "FROM spans_at($1, $4) s " +
+        "WHERE s.start_time_unix_nano < $3 " +
+        "AND " + SessionSpanGenAiPredicate + " " +
+        "AND " + SessionSpanResolvedIdExpr + " IN (SELECT unnest(from_json($2, '[\"VARCHAR\"]')))";
+
+    private const string SessionSpanCteColumns =
+        "SELECT s.span_id, s.trace_id, " +
+        SessionSpanResolvedIdExpr + " AS session_id, " +
+        "s.start_time_unix_nano, s.end_time_unix_nano, s.duration_ns, s.status_code, s.status_message, " +
+        "s.name, s.service_name, s.gen_ai_operation_name, s.gen_ai_request_model, s.gen_ai_response_model, " +
+        "s.gen_ai_input_tokens, s.gen_ai_output_tokens, s.gen_ai_cache_read_input_tokens, " +
+        "s.gen_ai_cache_write_input_tokens, s.attributes_json, s.resource_json ";
+
+    private const string SessionSpanOuterColumns =
+        "SELECT span_id, trace_id, session_id, start_time_unix_nano, end_time_unix_nano, duration_ns, " +
+        "status_code, status_message, name, service_name, gen_ai_operation_name, gen_ai_request_model, " +
+        "gen_ai_response_model, gen_ai_input_tokens, gen_ai_output_tokens, gen_ai_cache_read_input_tokens, " +
+        "gen_ai_cache_write_input_tokens, attributes_json, resource_json ";
+
+    private const string SessionSpanSearchTail =
+        "WHERE ($2 IS NULL OR s.service_name = $2) " +
+        "AND s.start_time_unix_nano >= $3 " +
+        "AND s.start_time_unix_nano < $4 " +
+        "AND " + SessionSpanGenAiPredicate +
+        ") " +
+        SessionSpanOuterColumns +
+        "FROM session_spans " +
+        "WHERE session_id IS NOT NULL";
+
+    internal const string SessionsSearchSpansUnfilteredSql =
+        "WITH session_spans AS (" + SessionSpanCteColumns + "FROM spans_at($1, $5) s " + SessionSpanSearchTail;
+
+    internal const string SessionsSearchSpansFilteredSql =
+        "WITH session_spans AS (" + SessionSpanCteColumns + "FROM spans_at($1, $6) s " + SessionSpanSearchTail +
+        " AND " + RecordMaybeP5;
+
+    internal const string SessionsGetSpansSql =
+        "WITH session_spans AS (" +
+        SessionSpanCteColumns +
+        "FROM spans_at($1, $4) s " +
+        "WHERE s.start_time_unix_nano < $3 " +
+        "AND " + SessionSpanGenAiPredicate +
+        ") " +
+        SessionSpanOuterColumns +
+        "FROM session_spans " +
+        "WHERE session_id = $2";
+
+    internal static string? SerializeCandidateSessionIdsJson(
+        IReadOnlyList<SessionLogCandidate> logs,
+        IReadOnlyList<SessionSpanCandidate> spans)
+    {
+        if (logs.Count == 0 && spans.Count == 0)
+            return null;
+
+        var candidateIds = new HashSet<string>(StringComparer.Ordinal);
+        for (var i = 0; i < logs.Count; i++)
+            candidateIds.Add(logs[i].SessionId);
+        for (var i = 0; i < spans.Count; i++)
+            candidateIds.Add(spans[i].SessionId);
+
+        return candidateIds.Count == 0 ? null : SerializeSessionIdsJson(candidateIds);
+    }
+
+    internal static string SerializeSessionIdsJson(HashSet<string> sessionIds)
+    {
+        var buffer = new ArrayBufferWriter<byte>(256);
+        using (var writer = new Utf8JsonWriter(buffer))
+        {
+            writer.WriteStartArray();
+            foreach (var sessionId in sessionIds)
+                writer.WriteStringValue(sessionId);
+            writer.WriteEndArray();
+        }
+
+        return Encoding.UTF8.GetString(buffer.WrittenSpan);
+    }
+}
