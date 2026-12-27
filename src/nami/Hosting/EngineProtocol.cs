@@ -149,17 +149,19 @@ internal sealed class EngineProtocol(
             return;
         }
 
-        switch (parsed)
+        var cancel = parsed switch
         {
-            case EngineCancel cancel:
-                if (cancel.Revision != ContractRevision.Value)
-                    Drop("a cancel frame for another contract revision");
-                else if (_pending.TryGetValue(cancel.Id, out var active) &&
-                         _pending.TryRemove(KeyValuePair.Create(cancel.Id, active)))
-                    active.Cancel();
-                return;
-            case EngineCall or EngineHealth or EngineCreateProject or EngineFindProject or EngineDeleteProject or null:
-                break;
+            EngineCancel value => value,
+            EngineCall or EngineHealth or EngineCreateProject or EngineFindProject or EngineDeleteProject or null => null
+        };
+        if (cancel is not null)
+        {
+            if (cancel.Revision != ContractRevision.Value)
+                Drop("a cancel frame for another contract revision");
+            else if (_pending.TryGetValue(cancel.Id, out var active) &&
+                     _pending.TryRemove(KeyValuePair.Create(cancel.Id, active)))
+                active.Cancel();
+            return;
         }
 
         var (id, revision) = parsed switch
