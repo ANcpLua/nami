@@ -68,7 +68,12 @@ internal static partial class InstrumentationStatusTool
             var status = SourcesStatusTool.BuildSignalStatus(signal, LastSeenFor(signal), window);
             signalStatuses.Add(status);
 
-            if (status is SilentSignalStatus silent)
+            var silent = status switch
+            {
+                SilentSignalStatus value => value,
+                ActiveSignalStatus or null => null
+            };
+            if (silent is not null)
             {
                 if (silent.LastSeen is not null)
                 {
