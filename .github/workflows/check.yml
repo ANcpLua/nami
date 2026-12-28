@@ -174,7 +174,7 @@ jobs:
       # What Claude Code installs from this repository. These commands need no sign-in.
       - name: The marketplace manifest and the mod nami-wave
         env:
-          CLAUDE_CODE_VERSION: 2.1.356
+          CLAUDE_CODE_VERSION: 2.1.358
         run: |
           claude() { bunx --bun "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" "$@"; }
           claude plugin validate .
