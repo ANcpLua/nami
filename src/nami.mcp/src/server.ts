@@ -472,7 +472,11 @@ function interfacesHeadline(result: Record<string, unknown>): string {
   });
   const never = signalNames(result.never_seen);
   const elsewhere = (Array.isArray(result.seen_elsewhere) ? result.seen_elsewhere : []).filter(isRecord)
-    .map((one) => `${quoted(one.name)} names no interface but stands in ${signalNames(one.keys).join(", ")}, which split_by takes`);
+    .map((one) => {
+      // The name of a span is no attribute key, so split_by does not take it.
+      const keys = signalNames(one.keys).filter((key) => key !== "span.name");
+      return `${quoted(one.name)} names no interface but stands in ${keys.length > 0 ? `${keys.join(", ")}, which split_by takes` : "the name of a span"}`;
+    });
   const next = result.next_cursor ? "Repeat interfaces_status with next_cursor as cursor."
     : rows.length === 0 ? "Next: drop names or filters, or sources_status for the services and signals that arrived."
     : urgent.length > 0 ? "Next: traces_get for an example_trace_id." : "Next: sources_status for a service or signal that is missing.";

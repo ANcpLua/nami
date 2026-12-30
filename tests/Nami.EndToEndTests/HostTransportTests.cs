@@ -1563,14 +1563,22 @@ public sealed class HostTransportTests(TestContext context)
             Assert.AreEqual(HttpStatusCode.OK, sent.StatusCode);
         }
 
-        var answer = await host.CallAsync("interfaces_status", """{"names":["erp.example.com","payments.example.com","express"]}""", context.CancellationToken);
+        // A step inside a job is no interface, and its name is no key to split by.
+        var step = JsonNode.Parse(OtlpData.Traces(TestData.Nanos(now.AddMinutes(-70)), offset: 70, operation: "read the price list"))!;
+        var stepSpan = step["resourceSpans"]![0]!["scopeSpans"]![0]!["spans"]![0]!;
+        stepSpan["kind"] = 1;
+        stepSpan["parentSpanId"] = "00f067aa0ba902b7";
+        using (var sent = await host.SendJsonAsync("traces", step.ToJsonString(), context.CancellationToken))
+            Assert.AreEqual(HttpStatusCode.OK, sent.StatusCode);
+
+        var answer = await host.CallAsync("interfaces_status", """{"names":["erp.example.com","payments.example.com","express","price list"]}""", context.CancellationToken);
 
         var row = Assert.ContainsSingle(Content(answer).GetProperty("interfaces").EnumerateArray().ToArray());
         Assert.AreEqual("failing", row.GetProperty("state").GetString());
         Assert.AreEqual(2, row.GetProperty("failures_in_a_row").GetInt32());
         var headline = Assert.IsExactInstanceOfType<TextContentBlock>(answer.Content[0]).Text;
         Assert.Contains($"1 interface (1 failing); failing since {row.GetProperty("failing_since").GetString()}: \"checkout\" caller \"POST\" \"erp.example.com\"; never seen since ", headline);
-        Assert.Contains(": \"payments.example.com\"; \"express\" names no interface but stands in order.kind, which split_by takes; ", headline);
+        Assert.Contains(": \"payments.example.com\"; \"express\" names no interface but stands in order.kind, which split_by takes; \"price list\" names no interface but stands in the name of a span; ", headline);
         Assert.EndsWith("Next: traces_get for an example_trace_id.", headline);
     }
 
