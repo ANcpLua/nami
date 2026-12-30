@@ -9,7 +9,7 @@ are made up.
 | `orders-api` | `office.cs api`: a REST API with controllers and raw SQL, which calls an ERP and a payment provider | .NET 10.0.15, OpenTelemetry 1.22.0, Npgsql 10.0.4 |
 | `backoffice-web` | `office.cs web`: Blazor pages that call the API | the same |
 | `import-worker` | `office.cs import`: a job of Quartz and a loop with a span of its own | the same, Quartz 4.10.2 |
-| `field-app` | `sync.main.kts`: a phone that synchronizes | Kotlin 2.5.0, OkHttp 5.5.1, OpenTelemetry SDK 1.68.0, instrumentation 2.34.0 |
+| `field-app` | `sync.main.kts`: a phone that synchronizes | Kotlin 2.5.0, OkHttp 5.5.1, OpenTelemetry SDK 1.68.0, instrumentation 2.34.0-alpha |
 
 `partners.py` stands for the database, where one table is locked, and for the ERP, which answers 500. Nobody listens at the payment provider.
 Recorded 2026-12-30 00:55 UTC. `office.json` holds the traces, and of the logs the records at WARN and above, each as one OTLP/JSON request.
