@@ -19,13 +19,14 @@ Four things in here that nobody has to look up again:
 
 - The span of a client has the method for a name, `POST`, whoever is called. Npgsql calls every statement `postgresql`.
 - When the phone gives up, the API writes status 499 and no error. OkHttp reports its own timeout as `java.net.SocketException`.
-- The payment that was not taken and the stock list that was not there are in log records only: their spans have no error.
+- The payment that was not taken and the stock list that was not there are in log records only: the spans of the request and of the job have no error. The call to the payment provider
+  inside that request does.
 - Quartz 4 reports on its own source `Quartz` (`OpenTelemetry.Instrumentation.Quartz` 1.22.0-beta.1 hears nothing of it), and every job's span is
   `Quartz.Job.Execute`.
 
 ## Recording again
 
-Copy the folder out of the repository, whose build settings would apply to `office.cs`. It needs the .NET 10 runtime, Kotlin and uv:
+Copy the folder out of the repository, whose build settings would apply to `office.cs`. It needs the .NET 10 SDK, Kotlin, uv and `python3`:
 
 ```bash
 dotnet build office.cs -c Release -o out

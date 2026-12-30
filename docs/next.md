@@ -321,7 +321,7 @@ Alexander prefers a plain list of what works, what does not and what nobody has 
 - `interfaces_status`, the 11th read-only tool, answers "which of our interfaces is broken right now, since when, and is it us or the other side?" (2026-12-30,
   goals 2 and 3, [specs/agent-tools.md](specs/agent-tools.md#which-interface-is-broken)) for applications that send plain OpenTelemetry, .NET 8 or 10, Kotlin or anything else. Before,
   no answer named the partner of a call, because client spans are named `POST`; an import that failed for two nights in a log line only was in no answer with the default window, and that
-  one had not run last night no answer said. One row for each call and job says failing, silent, slow, some failed or no failure seen, the last success, the last error, and what the
+  one had not run last night no answer said. One row for each call and job says failing, silent, slow, nothing in the window, some failed or no failure seen, the last success, the last error, and what the
   other side recorded of the same calls. The names come from the conventions through the registry. `InterfacesStatusTests` holds it on what .NET 10, Npgsql, Quartz and OkHttp really send,
   against a second count in loops. Nothing is written into the store for it: no new column, no migration. Asked the question on two weeks of such
   telemetry, Claude Sonnet 5.6 found everything with the ten tools as well, in 19 and 25 turns instead of 17 and 13; Haiku 5.5 did not.

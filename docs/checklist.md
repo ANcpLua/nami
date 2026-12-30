@@ -37,7 +37,7 @@ the two must agree. The baseline's `measured` block records the last gate measur
 
 ## 2. Contract generation — `contracts/`, `internal/nami.contracts/`
 
-- [x] Generate the ten tool input/result associations, shared values, errors, field selections,
+- [x] Generate the eleven tool input/result associations, shared values, errors, field selections,
       TypeScript code/JSON forms and C# forms from TypeSpec.
 - [x] Generate ingestion values/provenance, stored JSON, DuckDB row structures, structural mappings,
       options/defaults/environment names and their actual consumer outputs.
@@ -140,7 +140,7 @@ the order of work in [decision 0001](decisions/0001-remote-connector-and-who-pay
       and "Unverified assumptions and open limits", item 5).
 - [x] Titles, descriptions, result sizes and errors of the tools as the directory asks, run through MCP Inspector
       ([directory-submission.md](directory-submission.md), 2026-12-22).
-- [ ] Prove ten-tool schemas, errors, freshness, bounds and annotations from those Claude
+- [ ] Prove eleven-tool schemas, errors, freshness, bounds and annotations from those Claude
       clients (D1). Local MCP fixtures are existing evidence, not hosted acceptance.
 - [ ] Record unavailable credentials, deployment and host review as remaining external proof.
 
