@@ -116,15 +116,25 @@ internal sealed partial class DuckDbStore
                 ? new InterfaceFailure(trace, reader.GetBoolean(25), DuckDbValueReader.ReadString(reader, 26), reader.GetString(27),
                     reader.GetString(28), DuckDbValueReader.ReadString(reader, 29), DuckDbValueReader.ReadString(reader, 30))
                 : null,
-            OtherEnds: DuckDbValueReader.ReadString(reader, 31) is { } sides
-                ? JsonSerializer.Deserialize(sides, StorageJsonSerializerContext.Default.InterfaceOtherEnds) ?? []
-                : [],
+            OtherEnds: OtherEnds(DuckDbValueReader.ReadString(reader, 31)),
             LatestTraceId: reader.GetString(32),
             VariesBy: DuckDbValueReader.ReadString(reader, 33) is { } keys
                 ? JsonSerializer.Deserialize(keys, StorageJsonSerializerContext.Default.IReadOnlyListString) ?? []
                 : []);
 
         ulong Time(int column) => DuckDbValueReader.Read<ulong>(reader, column, 0);
+
+        static IReadOnlyList<InterfaceOtherEnd> OtherEnds(string? json)
+        {
+            if (json is null) return [];
+            using var sides = JsonDocument.Parse(json);
+            return
+            [
+                .. sides.RootElement.EnumerateArray().Select(static side => new InterfaceOtherEnd(side.GetProperty("service").GetString() ?? "unknown",
+                    side.GetProperty("operations").GetInt64(), side.GetProperty("failed").GetInt64(), side.GetProperty("failedHere").GetInt64(),
+                    side.GetProperty("medianNano") is { ValueKind: JsonValueKind.Number } median ? median.GetUInt64() : null))
+            ];
+        }
 
         // Lists come as JSON: DuckDB.NET's reader of a list fails under NativeAOT.
         IReadOnlyList<string?> Texts(int column) =>
