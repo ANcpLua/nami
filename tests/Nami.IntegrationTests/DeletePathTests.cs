@@ -117,7 +117,7 @@ public sealed partial class DeletePathTests(TestContext context)
         await using (var store = new DuckDbStore(path, timeProvider: clock))
         {
             var tools = new NamiToolService(store);
-            Assert.HasCount(10, ToolDispatcher.Names);
+            Assert.HasCount(11, ToolDispatcher.Names);
             foreach (var tool in ToolDispatcher.Names)
             {
                 var arguments = tool switch

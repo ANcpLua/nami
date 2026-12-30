@@ -24,11 +24,11 @@ public sealed class InstrumentationStatusEndToEndTests(TestContext context)
             context.TestTempDirectory ?? throw new InvalidOperationException("Missing test temp directory"),
             context.CancellationToken);
 
-        // Verify MCP instructions cover all 10 tools and qualify the build diagnostics to .NET applications.
+        // Verify MCP instructions cover all 11 tools and qualify the build diagnostics to .NET applications.
         var instructions = host.Client.ServerInstructions ?? "";
         foreach (var expectedTerm in new[]
                  {
-                     "sources_status", "instrumentation_status", "errors_recent", "traces_slowest", "traces_get",
+                     "sources_status", "instrumentation_status", "interfaces_status", "errors_recent", "traces_slowest", "traces_get",
                      "logs_search", "changes_recent", "sessions_search", "sessions_get", "conventions_check",
                      "service=\"claude-code\"", ".NET", "NAMI001, NAMI002 and NAMI005"
                  })

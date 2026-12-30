@@ -222,6 +222,15 @@ internal static class ToolDispatcher
         return list;
     }
 
+    /// <summary>The texts of <c>names</c> or the keys of <c>split_by</c>, each once; null when the call has none.</summary>
+    internal static IReadOnlyList<string>? ReadTexts(JsonElement input, string field)
+    {
+        if (!input.TryGetProperty(field, out var array)) return null;
+        string[] texts = [.. array.EnumerateArray().Select(static text => text.GetString() ?? "").Distinct(StringComparer.Ordinal)];
+        foreach (var text in texts) RefuseACredential(field, field == "split_by" ? text : "", text);
+        return texts;
+    }
+
     // An answer shows a credential redacted (ToolAnswerRedactor.Project), but a filter is compared with the stored
     // value, which a row stored before the credential stage holds as sent: matched would tell whether a guessed secret
     // is stored there. A filter whose key names a credential or whose value holds one is refused, by the request alone.
@@ -525,6 +534,8 @@ internal sealed class NamiToolService(INamiStore store)
                 "conventions_check" => new NamesSentQuery(windowSpec),
                 "instrumentation_status" => new InstrumentationStatusQuery(windowSpec,
                     ToolDispatcher.Text(input, "signal"), ToolDispatcher.Text(input, "scope_prefix")),
+                "interfaces_status" => new InterfacesStatusQuery(windowSpec, ToolDispatcher.ReadTexts(input, "names"),
+                    ToolDispatcher.ReadTexts(input, "split_by") ?? []),
                 _ => throw new InvalidOperationException(
                     $"Tool '{name}' is in Tools but has no case in NamiToolService.InvokeAsync.")
             };
@@ -575,6 +586,8 @@ internal sealed class NamiToolService(INamiStore store)
                         window => ConventionsCheckTool.RunFromQuery(sent, window, ConventionsCheckTool.RequestedNames(input))),
                     InstrumentationStatusQueryResult coverage => PageWithWindow(coverage.Snapshot,
                         window => InstrumentationStatusTool.RunFromQuery(coverage, window)),
+                    InterfacesStatusQueryResult interfaces => PageWithWindow(interfaces.Snapshot,
+                        window => InterfacesStatusTool.RunFromQuery(interfaces, window)),
                     null => throw new InvalidOperationException("Unexpected empty analytical result.")
                 };
             }

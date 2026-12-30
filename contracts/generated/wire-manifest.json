@@ -73,6 +73,8 @@
     "Tools.ErrorsRecentResult",
     "Tools.InstrumentationStatusInput",
     "Tools.InstrumentationStatusResult",
+    "Tools.InterfacesStatusInput",
+    "Tools.InterfacesStatusResult",
     "Tools.LogsSearchInput",
     "Tools.LogsSearchResult",
     "Tools.SessionsGetInput",
@@ -109,6 +111,12 @@
       "name": "instrumentation_status",
       "input": "Tools.InstrumentationStatusInput",
       "output": "Tools.InstrumentationStatusResult",
+      "error": "Common.ToolError"
+    },
+    {
+      "name": "interfaces_status",
+      "input": "Tools.InterfacesStatusInput",
+      "output": "Tools.InterfacesStatusResult",
       "error": "Common.ToolError"
     },
     {

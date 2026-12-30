@@ -222,7 +222,7 @@ public sealed partial class HostedTests(TestContext context)
             foreach (var (tool, arguments) in ((string, string)[])[
                          ("sources_status", "{}"), ("errors_recent", """{"since":"-24h","fields":["count"]}"""), ("traces_slowest", """{"since":"-24h","fields":["duration_ms"]}"""),
                          ("traces_get", $$"""{"trace_id":"{{trace}}","fields":["span_count"]}"""), ("logs_search", """{"query":"nobody wrote this"}"""), ("changes_recent", """{"fields":["to"]}"""),
-                         ("conventions_check", """{"names":["http.method"]}"""), ("instrumentation_status", """{"service":"sample-shop-web","fields":["scope_count"]}"""),
+                         ("conventions_check", """{"names":["http.method"]}"""), ("instrumentation_status", """{"service":"sample-shop-web","fields":["scope_count"]}"""), ("interfaces_status", """{"fields":["state"]}"""),
                          ("sessions_search", """{"since":"-30s"}"""), ("sessions_get", $$"""{"session_id":"{{sessions.GetProperty("sessions")[0].GetProperty("session_id").GetString()}}","fields":["duration_ms"]}"""),
                          ("errors_recent", """{"service":"my-shop"}"""), ("errors_recent", """{"sinse":"-24h"}""")])
                 Assert.StartsWith("Made-up data: nami's sample project", First(await ToolAsync(steps, access, null, tool, arguments), "sample"), $"{tool} {arguments}");
@@ -479,7 +479,7 @@ public sealed partial class HostedTests(TestContext context)
         foreach (var (tool, arguments) in ((string, string)[])[
                      ("sources_status", ""), ("errors_recent", ""), ("traces_slowest", ""), ("changes_recent", ""), ("conventions_check", ""), ("sessions_search", ""),
                      ("logs_search", "\"query\":\"only\""), ("sessions_get", "\"session_id\":\"shared-session\""), ("traces_get", $"\"trace_id\":\"{trace}\""),
-                     ("instrumentation_status", "\"service\":\"claude-code\""), ("sources_status", $"\"service\":\"{Mark}\""),
+                     ("instrumentation_status", "\"service\":\"claude-code\""), ("interfaces_status", ""), ("sources_status", $"\"service\":\"{Mark}\""),
                      ("sources_status", "\"attributes\":[{\"key\":\"session.id\",\"value\":\"shared-session\"}]")])
         {
             foreach (var more in (string[])["", $"\"snapshot_id\":\"{snapshot}\""])

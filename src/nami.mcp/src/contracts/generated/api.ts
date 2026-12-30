@@ -63,6 +63,16 @@ export const SessionUnobservedFieldValues = {
 } as const;
 export type SessionUnobservedField = typeof SessionUnobservedFieldValues[keyof typeof SessionUnobservedFieldValues];
 
+export const InterfaceStateValues = {
+  "failing": "failing",
+  "silent": "silent",
+  "slow": "slow",
+  "someFailed": "some_failed",
+  "noFailureSeen": "no_failure_seen",
+  "nothingInWindow": "nothing_in_window",
+} as const;
+export type InterfaceState = typeof InterfaceStateValues[keyof typeof InterfaceStateValues];
+
 export type AttributeDouble = number | "NaN" | "Infinity" | "-Infinity";
 
 export type AttributeValue = null | string | boolean | AttributeValue[] | AttributeObjectValue;
@@ -820,6 +830,97 @@ export interface SessionDetail extends SessionSummary {
   "commits": SessionCommit[];
   "testClaims": TestClaim[];
   "testClaimsNote"?: string;
+}
+
+export interface InterfacesStatusInput extends ToolReadInput {
+  "names"?: string[];
+  "splitBy"?: string[];
+}
+
+export interface InterfacesStatusResult extends ToolResult {
+  "keptSince": string | null;
+  "neverSeen"?: string[];
+  "seenElsewhere"?: InterfaceTextElsewhere[];
+  "interfaces": ProjectedInterfaceStatus[];
+}
+
+export interface InterfaceTextElsewhere {
+  "name": string;
+  "keys": string[];
+}
+
+export interface ProjectedInterfaceStatus {
+  "service"?: string;
+  "side"?: "caller" | "called" | "own_work";
+  "operation"?: string;
+  "attributes"?: Record<string, string>;
+  "state"?: InterfaceState;
+  "failingSince"?: string;
+  "failuresInARow"?: number;
+  "lastSuccess"?: string;
+  "lastFailure"?: string;
+  "error"?: InterfaceError;
+  "silence"?: InterfaceSilence;
+  "recent"?: InterfaceOperations;
+  "earlier"?: InterfaceOperations;
+  "otherSide"?: InterfaceOtherSide[];
+  "variesBy"?: string[];
+  "exampleTraceId"?: string;
+}
+
+export interface InterfaceError {
+  "type": string;
+  "message"?: string;
+  "responseStatusCode"?: string;
+  "recordedIn": "span" | "log";
+}
+
+export interface InterfaceSilence {
+  "silentFor": string;
+  "longestPauseBefore"?: string;
+  "operationsAWeekBefore": number;
+  "serviceLastSeen"?: string;
+}
+
+export interface InterfaceOperations {
+  "since": string;
+  "operations": number;
+  "failed": number;
+  "durationMs"?: InterfaceDurations;
+}
+
+export interface InterfaceDurations {
+  "p25": number;
+  "median": number;
+  "p75": number;
+  "max": number;
+}
+
+export interface InterfaceOtherSide {
+  "service": string;
+  "recorded": number;
+  "failedThere": number;
+  "failedHere": number;
+  "medianMs"?: number;
+}
+
+export interface InterfaceStatus {
+  "service": string;
+  "side": "caller" | "called" | "own_work";
+  "operation": string;
+  "attributes"?: Record<string, string>;
+  "state": InterfaceState;
+  "failingSince"?: string;
+  "failuresInARow"?: number;
+  "lastSuccess"?: string;
+  "lastFailure"?: string;
+  "error"?: InterfaceError;
+  "silence"?: InterfaceSilence;
+  "recent": InterfaceOperations;
+  "earlier"?: InterfaceOperations;
+  "otherSide"?: InterfaceOtherSide[];
+  "variesBy"?: string[];
+  "exampleTraceId": string;
 }
 
 export interface EngineResponse {

@@ -283,5 +283,5 @@ internal static class AttributeFilterMatcher
         return true;
     }
 
-    private static string ToDuckDbJsonPath(string key) => "$.\"" + key + "\"";
+    internal static string ToDuckDbJsonPath(string key) => "$.\"" + key + "\"";
 }

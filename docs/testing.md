@@ -548,8 +548,8 @@ python3 eng/scripts/ingest_bounds_rss.py --engine artifacts/bin/nami/release/nam
 ```
 
 [`tool_latency.py`](../eng/scripts/tool_latency.py) measures wall time instead of memory: what an export and
-a tool call cost a published nami as the stored spans grow. It times seven of the eight tools that read
-any sender's telemetry (`sources_status`, `errors_recent`, `traces_slowest`, `changes_recent`,
+a tool call cost a published nami as the stored spans grow. It times eight of the nine tools that read
+any sender's telemetry (`sources_status`, `errors_recent`, `traces_slowest`, `changes_recent`, `interfaces_status` since 2026-12-30,
 `conventions_check` timed twice, `traces_get`, and `logs_search`); `instrumentation_status` is not yet in
 it, and `sessions_search` and `sessions_get` need session telemetry (Claude Code or OpenTelemetry GenAI conversation sessions) and are not in it.
 It starts the published host and engine

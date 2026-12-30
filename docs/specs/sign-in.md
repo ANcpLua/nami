@@ -105,7 +105,7 @@ noticed. A token ends in the store's seal, so an id read in a browser's history 
 only (mode 0600), so the volume that keeps the telemetry keeps them too. The engine's lock on the store makes sure that one
 nami writes it. Opened under another address, a cloned volume for example, none of its sign-ins works.
 
-**One scope, `read`.** All ten tools read, and a token covers one project; there is nothing smaller to ask for.
+**One scope, `read`.** All eleven tools read, and a token covers one project; there is nothing smaller to ask for.
 
 ## How long things last
 

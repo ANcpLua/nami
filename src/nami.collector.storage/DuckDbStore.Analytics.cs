@@ -120,6 +120,8 @@ internal sealed partial class DuckDbStore
             InstrumentationStatusQuery q => RunInstrumentationStatusSql(connection, tx, handle,
                 windowSpec.Service ?? throw new InvalidOperationException("instrumentation_status requires service."),
                 q.Signal, q.ScopePrefix, filters, startNano, tracesEnd, logsEnd, endNano, ct),
+            InterfacesStatusQuery q => RunInterfacesStatusSql(connection, tx, handle, windowSpec.Service, filters,
+                q, startNano, tracesEnd, endNano, ct),
             null => throw new UnreachableException()
         };
 

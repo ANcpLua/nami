@@ -1,7 +1,7 @@
 # Nami integration
 
 Nami uses a TypeScript/Bun MCP server and a C#/.NET 11 NativeAOT engine.
-The engine owns OTLP ingestion, DuckDB persistence and the ten read-only analysis
+The engine owns OTLP ingestion, DuckDB persistence and the eleven read-only analysis
 tools. TypeSpec owns application contracts; Weaver owns semantic conventions.
 
 ## Maintained documentation

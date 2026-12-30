@@ -46,6 +46,7 @@ public sealed class ToolEdgeTests(TestContext context)
     [DataRow("changes_recent", "{}", ArgumentsDisplayName = "changes_recent")]
     [DataRow("conventions_check", "{}", ArgumentsDisplayName = "conventions_check")]
     [DataRow("instrumentation_status", "{}", ArgumentsDisplayName = "instrumentation_status")]
+    [DataRow("interfaces_status", "{}", ArgumentsDisplayName = "interfaces_status")]
     [DataRow("traces_get", "{\"trace_id\":\"00000000000000000000000000000001\"}", ArgumentsDisplayName = "traces_get")]
     public async Task Service_ThatSentNothing_RefusedWithTheServicesThatExist(string tool, string arguments)
     {
@@ -247,6 +248,10 @@ public sealed class ToolEdgeTests(TestContext context)
     [DataRow("instrumentation_status", "{}", "service", ArgumentsDisplayName = "Missing required service")]
     [DataRow("instrumentation_status", "{\"service\":\"checkout\",\"signal\":\"profiles\"}", "signal", ArgumentsDisplayName = "Invalid signal enum")]
     [DataRow("instrumentation_status", "{\"service\":\"checkout\",\"scope_prefix\":\"\"}", "scope_prefix", ArgumentsDisplayName = "Empty scope_prefix")]
+    [DataRow("interfaces_status", "{\"names\":[]}", "names", ArgumentsDisplayName = "No name to look for")]
+    [DataRow("interfaces_status", "{\"names\":[\"Bearer abcdefghijklmnopqrstuvwxyz012345\"]}", "names", ArgumentsDisplayName = "A credential to look for")]
+    [DataRow("interfaces_status", "{\"split_by\":[\"a\\\"b\"]}", "split_by[0]", ArgumentsDisplayName = "A key no path can name")]
+    [DataRow("interfaces_status", "{\"split_by\":[\"db.password\"]}", "split_by", ArgumentsDisplayName = "A key of a credential")]
     public async Task InvalidInputs_IdentifyRepairableField(string tool, string input, string field)
     {
         await using var store = new DuckDbStore(":memory:", timeProvider: new FakeTimeProvider(TestData.s_now));

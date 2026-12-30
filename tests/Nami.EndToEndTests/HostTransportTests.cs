@@ -26,7 +26,7 @@ namespace Nami.EndToEndTests;
 public sealed class HostTransportTests(TestContext context)
 {
     private static readonly string[] s_toolNames =
-        ["changes_recent", "conventions_check", "errors_recent", "instrumentation_status", "logs_search", "sessions_get", "sessions_search", "sources_status", "traces_get", "traces_slowest"];
+        ["changes_recent", "conventions_check", "errors_recent", "instrumentation_status", "interfaces_status", "logs_search", "sessions_get", "sessions_search", "sources_status", "traces_get", "traces_slowest"];
 
     [TestMethod]
     [Timeout(30000, CooperativeCancellation = true)]
@@ -1536,6 +1536,37 @@ public sealed class HostTransportTests(TestContext context)
         var record = Assert.ContainsSingle((await AskAsync("logs_search", """{"min_severity":"ERROR"}""")).Answer.GetProperty("records").EnumerateArray().ToArray());
         Assert.AreEqual("the order could not be sent", record.GetProperty("body").GetString());
         Assert.Contains("service=\"checkout\", error_records: logs 1 ", (await AskAsync("sources_status", "{}")).Headline);
+    }
+
+    /// <summary>
+    ///     A client that shows the texts alone reads what is broken, since when and with whom; a name that nothing holds; and a name that
+    ///     stands elsewhere, with the key to split by. The whole path is the real one: OTLP, the native engine, MCP.
+    /// </summary>
+    [TestMethod]
+    [Timeout(90000, CooperativeCancellation = true)]
+    public async Task Headline_OfTheInterfaces_SaysWhatIsBrokenSinceWhenAndWhatWasNeverSeen()
+    {
+        await using var host = await McpHarness.StartAsync(TestData.HostBinary, false,
+            context.TestTempDirectory ?? throw new InvalidOperationException("Missing test temp directory"), context.CancellationToken);
+        var now = TimeProvider.System.GetUtcNow();
+        foreach (var (minutes, failed) in ((int, bool)[])[(-90, false), (-80, true), (-20, true)])
+        {
+            var call = JsonNode.Parse(OtlpData.Traces(TestData.Nanos(now.AddMinutes(minutes)), offset: -minutes, error: failed, operation: "POST", attributes: new JsonArray(
+                OtlpData.Attribute("http.request.method", "POST"), OtlpData.Attribute("server.address", "erp.example.com"), OtlpData.Attribute("order.kind", "express"))))!;
+            call["resourceSpans"]![0]!["scopeSpans"]![0]!["spans"]![0]!["kind"] = 3;
+            using var sent = await host.SendJsonAsync("traces", call.ToJsonString(), context.CancellationToken);
+            Assert.AreEqual(HttpStatusCode.OK, sent.StatusCode);
+        }
+
+        var answer = await host.CallAsync("interfaces_status", """{"names":["erp.example.com","payments.example.com","express"]}""", context.CancellationToken);
+
+        var row = Assert.ContainsSingle(Content(answer).GetProperty("interfaces").EnumerateArray().ToArray());
+        Assert.AreEqual("failing", row.GetProperty("state").GetString());
+        Assert.AreEqual(2, row.GetProperty("failures_in_a_row").GetInt32());
+        var headline = Assert.IsExactInstanceOfType<TextContentBlock>(answer.Content[0]).Text;
+        Assert.Contains($"1 interface (1 failing); failing since {row.GetProperty("failing_since").GetString()}: \"checkout\" caller \"POST\" \"erp.example.com\"; never seen since ", headline);
+        Assert.Contains(": \"payments.example.com\"; \"express\" names no interface but stands in order.kind, which split_by takes; ", headline);
+        Assert.EndsWith("Next: traces_get for an example_trace_id.", headline);
     }
 
     [TestMethod]

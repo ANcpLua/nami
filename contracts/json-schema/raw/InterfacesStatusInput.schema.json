@@ -1,0 +1,149 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "InterfacesStatusInput.schema.json",
+    "type": "object",
+    "properties": {
+        "names": {
+            "type": "array",
+            "items": {
+                "$ref": "#/$defs/InterfaceText"
+            },
+            "minItems": 1,
+            "maxItems": 64,
+            "description": "Texts to look for, 1 to 64, in the service, operation, attributes and other_side of the interfaces, ignoring case: the host name of a partner from a configuration, a route, the name of a job. The answer then has only the interfaces that hold one of them; seen_elsewhere and never_seen account for the texts that none holds. Default: every interface."
+        },
+        "splitBy": {
+            "type": "array",
+            "items": {
+                "$ref": "#/$defs/SplitKey"
+            },
+            "minItems": 1,
+            "maxItems": 4,
+            "description": "Attribute keys, 1 to 4, of the span or its resource whose values tell interfaces further apart, for example deployment.environment.name, url.path, or quartz.job.name where a scheduler gives all of its jobs one span name. The values stand in attributes. Default: none."
+        }
+    },
+    "allOf": [
+        {
+            "$ref": "#/$defs/ToolReadInput"
+        }
+    ],
+    "unevaluatedProperties": {
+        "not": {}
+    },
+    "description": "Lists the interfaces of the observed programs: the calls each program makes or answers over HTTP, gRPC, a database or a queue, and the jobs it starts itself. For the questions which interface is broken right now, since when, with which error, and on which side the failure was recorded. One row is what one program recorded of one interface, so a call between two programs that both send telemetry has a row for each side. The most urgent state comes first: failing (the last operations failed, and none has succeeded since failing_since), silent (it came regularly, and now nothing comes), slow (against its own past), some_failed, no_failure_seen, nothing_in_window. recent counts the operations of the window (since, default the last hour); it reaches further back to where the present failure began, or to the last operation when the window holds none. earlier counts everything older that nami keeps. An operation failed when its span has status error or when a log record at ERROR or FATAL was written inside that span. The conventions of OpenTelemetry say by which attributes the interfaces are told apart. This is what programs sent and no more: no_failure_seen is no proof of health, silent is no proof of a fault, a program that samples sends only a part of its operations, and no row names a cause.",
+    "title": "Check calls and jobs",
+    "$defs": {
+        "InterfaceText": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "description": "A text of an interface."
+        },
+        "SplitKey": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "pattern": "^[ !#-\\[\\]-~]+$",
+            "description": "An exact, case-sensitive attribute key: printable ASCII without quotation marks and backslashes."
+        },
+        "ToolReadInput": {
+            "type": "object",
+            "properties": {
+                "service": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256,
+                    "description": "Only telemetry from the service with exactly this service.name (case-sensitive). An unknown name is refused, with the known names when there are at most 20."
+                },
+                "sessionId": {
+                    "$ref": "#/$defs/SessionId",
+                    "description": "Only telemetry carrying this session.id or gen_ai.conversation.id on the record or its resource, so one session ID selects its traces, errors, logs and coverage. Combined with attributes when both are passed."
+                },
+                "attributes": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/AttributeFilter"
+                    },
+                    "maxItems": 32,
+                    "description": "Only telemetry whose record or resource attributes match every key-value pair (exact, case-sensitive AND; at most 32 pairs). Spans, logs and metrics are matched on record and resource attributes, deploy-like changes on resource attributes alone."
+                },
+                "since": {
+                    "$ref": "#/$defs/TimeSpec",
+                    "default": "-60m",
+                    "description": "Start of the window: a negative duration relative to now (-30s, -15m, -2h, -7d) or a past RFC 3339 time (2026-11-22T13:00:00Z). The window ends now (when the snapshot was taken). Default -60m. A single trace or session is read whole whatever since says."
+                },
+                "fields": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "maxItems": 128,
+                    "description": "Return only these members of each result row, or of the one trace, session or service a tool returns. Default: all members. Unknown fields are refused with the allowed field names."
+                },
+                "maxBytes": {
+                    "type": "integer",
+                    "minimum": 1024,
+                    "maximum": 49152,
+                    "default": 32768,
+                    "description": "Size budget for one page, in UTF-8 bytes of JSON, 1024 to 49152, default 32768. Rows that do not fit follow on the next page (next_cursor). A row too large for a page of its own is shortened and says so."
+                },
+                "snapshotId": {
+                    "$ref": "#/$defs/SnapshotId",
+                    "description": "ID of the frozen view of the data that an earlier answer returned. The same call on one snapshot gives the same bytes, and every tool on it reads the same data. Expires 30 minutes after it was taken. Default: a new snapshot, or the one a cursor carries."
+                },
+                "cursor": {
+                    "$ref": "#/$defs/Cursor",
+                    "description": "Opaque next_cursor from the preceding page. It is valid with the same arguments as that page; only max_bytes may differ."
+                }
+            },
+            "description": "Arguments shared by every read-only tool."
+        },
+        "SessionId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9._~-]*[A-Za-z0-9_~-][A-Za-z0-9._~-]*$",
+            "description": "Unique session identifier: URL-safe characters, at least one, at most 128, not only dots. The same rule the SDK enforces on the baggage header."
+        },
+        "AttributeFilter": {
+            "type": "object",
+            "properties": {
+                "key": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256,
+                    "description": "Exact, case-sensitive attribute key, for example session.id, gen_ai.agent.name, or http.request.method."
+                },
+                "value": {
+                    "type": "string",
+                    "maxLength": 4096,
+                    "description": "Exact, case-sensitive attribute value matched against the attribute's text form (plain text for strings, booleans and numbers; canonical JSON for arrays, maps and bytes)."
+                }
+            },
+            "required": [
+                "key",
+                "value"
+            ],
+            "unevaluatedProperties": {
+                "not": {}
+            },
+            "description": "Exact, case-sensitive key-value predicate matched against record or resource attributes."
+        },
+        "TimeSpec": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "description": "Absolute RFC 3339 instant or a negative relative duration such as -15m, -2h, -7d or -30s."
+        },
+        "SnapshotId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "description": "Opaque, project-scoped identity of an immutable telemetry snapshot."
+        },
+        "Cursor": {
+            "type": "string",
+            "description": "Opaque pagination cursor: the next_cursor of one page selects the next page of the same query. Its content is not part of the contract."
+        }
+    }
+}

@@ -2568,6 +2568,378 @@
         ],
         "description": "Observed OTLP instrumentation coverage for one service and evidence completeness."
       },
+      "Tools.InterfaceDurations": {
+        "type": "object",
+        "required": [
+          "p25",
+          "median",
+          "p75",
+          "max"
+        ],
+        "properties": {
+          "p25": {
+            "$ref": "#/components/schemas/Common.DurationMs"
+          },
+          "median": {
+            "$ref": "#/components/schemas/Common.DurationMs"
+          },
+          "p75": {
+            "$ref": "#/components/schemas/Common.DurationMs"
+          },
+          "max": {
+            "$ref": "#/components/schemas/Common.DurationMs"
+          }
+        },
+        "unevaluatedProperties": {
+          "not": {}
+        },
+        "description": "Durations in milliseconds: a quarter took p25 or less, half the median or less, three quarters p75 or less, the longest max."
+      },
+      "Tools.InterfaceError": {
+        "type": "object",
+        "required": [
+          "type",
+          "recorded_in"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "description": "error.type of the span; without it the class of the exception on the span or in the log record; without both the word error."
+          },
+          "message": {
+            "type": "string",
+            "description": "The message of the exception, the status message of the span or the text of the log record. Absent when there is none."
+          },
+          "response_status_code": {
+            "type": "string",
+            "description": "The HTTP, gRPC or database status code on the span. For a caller it shows that the other side answered; without one no answer was recorded."
+          },
+          "recorded_in": {
+            "type": "string",
+            "enum": [
+              "span",
+              "log"
+            ],
+            "description": "span: the span has status error. log: only a log record inside the span tells of the failure, and the span itself does not."
+          }
+        },
+        "unevaluatedProperties": {
+          "not": {}
+        },
+        "description": "The latest failure of an interface, as this side recorded it. It says what the program saw, not whose fault it was."
+      },
+      "Tools.InterfaceOperations": {
+        "type": "object",
+        "required": [
+          "since",
+          "operations",
+          "failed"
+        ],
+        "properties": {
+          "since": {
+            "$ref": "#/components/schemas/Common.Timestamp",
+            "description": "Start of the stretch. recent: the start of the window, or the start of the operation before it that recent reaches back to. earlier: the first operation nami keeps; that stretch ends where recent begins."
+          },
+          "operations": {
+            "$ref": "#/components/schemas/Common.Count"
+          },
+          "failed": {
+            "$ref": "#/components/schemas/Common.Count",
+            "description": "How many of them failed."
+          },
+          "duration_ms": {
+            "$ref": "#/components/schemas/Tools.InterfaceDurations",
+            "description": "How long those took that did not fail. Absent when all failed."
+          }
+        },
+        "unevaluatedProperties": {
+          "not": {}
+        },
+        "description": "Operations of an interface over a stretch of time."
+      },
+      "Tools.InterfaceOtherSide": {
+        "type": "object",
+        "required": [
+          "service",
+          "recorded",
+          "failed_there",
+          "failed_here"
+        ],
+        "properties": {
+          "service": {
+            "type": "string"
+          },
+          "recorded": {
+            "$ref": "#/components/schemas/Common.Count",
+            "description": "How many of the recent operations it recorded as well. 0: it recorded earlier ones, and none of the recent ones."
+          },
+          "failed_there": {
+            "$ref": "#/components/schemas/Common.Count",
+            "description": "How many of these failed there: what this program at the other end recorded."
+          },
+          "failed_here": {
+            "$ref": "#/components/schemas/Common.Count",
+            "description": "How many of these failed here: what the program of this row recorded."
+          },
+          "median_ms": {
+            "$ref": "#/components/schemas/Common.DurationMs",
+            "description": "The median duration it recorded for them. Absent when there are none."
+          }
+        },
+        "unevaluatedProperties": {
+          "not": {}
+        },
+        "description": "What one program at the other end of an interface recorded of its recent operations."
+      },
+      "Tools.InterfaceSilence": {
+        "type": "object",
+        "required": [
+          "silent_for",
+          "operations_a_week_before"
+        ],
+        "properties": {
+          "silent_for": {
+            "$ref": "#/components/schemas/Common.IsoDuration",
+            "description": "How long ago the latest operation ended."
+          },
+          "longest_pause_before": {
+            "$ref": "#/components/schemas/Common.IsoDuration",
+            "description": "The longest time between the starts of two operations before that. Absent when nami keeps fewer than two."
+          },
+          "operations_a_week_before": {
+            "$ref": "#/components/schemas/Common.Count",
+            "description": "How many operations started in the same stretch of time seven days earlier."
+          },
+          "service_last_seen": {
+            "$ref": "#/components/schemas/Common.Timestamp",
+            "description": "When nami last received anything from this service. When that is no later than the latest operation, the whole service is quiet: whether it stands still or only its telemetry does not arrive, nami cannot tell."
+          }
+        },
+        "unevaluatedProperties": {
+          "not": {}
+        },
+        "description": "A pause that is longer than usual for an interface, and what it was compared with. It takes three pauses of similar length over a day or more, or operations in at least three different hours of the same stretch of time a week before."
+      },
+      "Tools.InterfaceState": {
+        "type": "string",
+        "enum": [
+          "failing",
+          "silent",
+          "slow",
+          "some_failed",
+          "no_failure_seen",
+          "nothing_in_window"
+        ],
+        "description": "The first that holds. failing: the latest operation failed, and either no operation of the window succeeded or the last three or more failed in a row. silent: silence says why. slow: of the operations that did not fail, three quarters of the recent ones took longer than three quarters of those before (longer than all of them when fewer than three are recent), and the median at least twice as long; five or more have to be known from before. some_failed: operations of the window failed and others did not. no_failure_seen: none of the window failed. nothing_in_window: none started in the window, the last one did not fail, and nothing says that this is unusual."
+      },
+      "Tools.InterfaceStatus": {
+        "type": "object",
+        "required": [
+          "service",
+          "side",
+          "operation",
+          "state",
+          "recent",
+          "example_trace_id"
+        ],
+        "properties": {
+          "service": {
+            "type": "string",
+            "description": "The service.name of the program that recorded these operations, or unknown when it sent none."
+          },
+          "side": {
+            "type": "string",
+            "enum": [
+              "caller",
+              "called",
+              "own_work"
+            ],
+            "description": "On which side of the interface that program stands. caller: it makes the call or sends the message (span kind CLIENT or PRODUCER). called: it answers the call or handles the message (SERVER or CONSUMER). own_work: it started the work itself (a span of kind INTERNAL without a parent), as a scheduled job does, and also an app that somebody opens; telemetry does not say which."
+          },
+          "operation": {
+            "type": "string",
+            "description": "Span name of the latest operation."
+          },
+          "attributes": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "What tells this interface from the others of the program, by the attribute keys of the OpenTelemetry conventions, older keys under their present name, and the values of split_by. Each value is the text an attribute filter takes. server.address and server.port name the other side of a caller. Absent when the operation alone names the interface."
+          },
+          "state": {
+            "$ref": "#/components/schemas/Tools.InterfaceState"
+          },
+          "failing_since": {
+            "$ref": "#/components/schemas/Common.Timestamp",
+            "description": "Start of the first of the failures since the last success, or since kept_since when none succeeded. Absent when the latest operation did not fail."
+          },
+          "failures_in_a_row": {
+            "$ref": "#/components/schemas/Common.Count",
+            "description": "How many operations have failed since then, with no success in between. Absent when the latest operation did not fail."
+          },
+          "last_success": {
+            "$ref": "#/components/schemas/Common.Timestamp",
+            "description": "Start of the latest operation that did not fail. Absent when nami keeps none."
+          },
+          "last_failure": {
+            "$ref": "#/components/schemas/Common.Timestamp",
+            "description": "Start of the latest operation that failed. Absent when nami keeps none."
+          },
+          "error": {
+            "$ref": "#/components/schemas/Tools.InterfaceError",
+            "description": "What the latest failure was. Absent when nami keeps none."
+          },
+          "silence": {
+            "$ref": "#/components/schemas/Tools.InterfaceSilence",
+            "description": "Why the silence of the interface is unusual. Absent when it is not, or when nami has seen too little to say."
+          },
+          "recent": {
+            "$ref": "#/components/schemas/Tools.InterfaceOperations"
+          },
+          "earlier": {
+            "$ref": "#/components/schemas/Tools.InterfaceOperations",
+            "description": "The same for the operations before recent, from the first one nami keeps. Absent when it keeps none."
+          },
+          "other_side": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Tools.InterfaceOtherSide"
+            },
+            "maxItems": 5,
+            "description": "What the programs at the other end recorded of the recent operations, at most the 5 with the most operations, told by the trace that both sides share. Absent when nami keeps no span of another end: it sends no telemetry here, does not pass the trace on, or was never reached."
+          },
+          "varies_by": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 5,
+            "description": "Attribute keys, at most 5, by which the operations of own work differ while each value comes again: several jobs may stand behind one span name, and split_by with such a key makes a row of each. Absent when there are none, and for calls."
+          },
+          "example_trace_id": {
+            "$ref": "#/components/schemas/Common.TraceId",
+            "description": "Trace of the latest failure in the states failing and some_failed, otherwise of the latest operation."
+          }
+        },
+        "unevaluatedProperties": {
+          "not": {}
+        },
+        "description": "What one program recorded of one interface."
+      },
+      "Tools.InterfaceText": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 256,
+        "description": "A text of an interface."
+      },
+      "Tools.InterfaceTextElsewhere": {
+        "type": "object",
+        "required": [
+          "name",
+          "keys"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "keys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 5,
+            "description": "The keys of the span or its resource whose values hold the text, the most frequent first, at most 5; span.name stands for the name of the span, which split_by does not take."
+          }
+        },
+        "unevaluatedProperties": {
+          "not": {}
+        },
+        "description": "A text that stands in spans but not in what names an interface."
+      },
+      "Tools.InterfacesStatusInput": {
+        "type": "object",
+        "properties": {
+          "names": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Tools.InterfaceText"
+            },
+            "minItems": 1,
+            "maxItems": 64,
+            "description": "Texts to look for, 1 to 64, in the service, operation, attributes and other_side of the interfaces, ignoring case: the host name of a partner from a configuration, a route, the name of a job. The answer then has only the interfaces that hold one of them; seen_elsewhere and never_seen account for the texts that none holds. Default: every interface."
+          },
+          "split_by": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Tools.SplitKey"
+            },
+            "minItems": 1,
+            "maxItems": 4,
+            "description": "Attribute keys, 1 to 4, of the span or its resource whose values tell interfaces further apart, for example deployment.environment.name, url.path, or quartz.job.name where a scheduler gives all of its jobs one span name. The values stand in attributes. Default: none."
+          }
+        },
+        "unevaluatedProperties": {
+          "not": {}
+        },
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Common.ToolReadInput"
+          }
+        ],
+        "description": "Lists the interfaces of the observed programs: the calls each program makes or answers over HTTP, gRPC, a database or a queue, and the jobs it starts itself. For the questions which interface is broken right now, since when, with which error, and on which side the failure was recorded. One row is what one program recorded of one interface, so a call between two programs that both send telemetry has a row for each side. The most urgent state comes first: failing (the last operations failed, and none has succeeded since failing_since), silent (it came regularly, and now nothing comes), slow (against its own past), some_failed, no_failure_seen, nothing_in_window. recent counts the operations of the window (since, default the last hour); it reaches further back to where the present failure began, or to the last operation when the window holds none. earlier counts everything older that nami keeps. An operation failed when its span has status error or when a log record at ERROR or FATAL was written inside that span. The conventions of OpenTelemetry say by which attributes the interfaces are told apart. This is what programs sent and no more: no_failure_seen is no proof of health, silent is no proof of a fault, a program that samples sends only a part of its operations, and no row names a cause.",
+        "title": "Check calls and jobs"
+      },
+      "Tools.InterfacesStatusResult": {
+        "type": "object",
+        "required": [
+          "kept_since",
+          "interfaces"
+        ],
+        "properties": {
+          "kept_since": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Common.Timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Start of the oldest span nami keeps of the service, or of all services when none was asked for: nothing can be said about the time before. null when it keeps none."
+          },
+          "never_seen": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The texts of names that no span nami keeps holds, neither in its name nor in its attributes or resource: nothing of it has arrived as a span since kept_since, which is not the same as that nothing happened. Log records are not searched. Absent without names."
+          },
+          "seen_elsewhere": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Tools.InterfaceTextElsewhere"
+            },
+            "minItems": 1,
+            "description": "The texts of names by which no interface is told apart although spans hold them, with the attribute keys that do: split_by with such a key makes an interface of each of its values. Absent when there are none."
+          },
+          "interfaces": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Tools.ProjectedInterfaceStatus"
+            }
+          }
+        },
+        "unevaluatedProperties": {
+          "not": {}
+        },
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Common.ToolResult"
+          }
+        ],
+        "description": "The interfaces, the most urgent first, and what nothing is known about."
+      },
       "Tools.LogHit": {
         "type": "object",
         "required": [
@@ -2967,6 +3339,93 @@
           "not": {}
         },
         "description": "A field projection of ErrorGroup; omitted members were not requested."
+      },
+      "Tools.ProjectedInterfaceStatus": {
+        "type": "object",
+        "properties": {
+          "service": {
+            "type": "string",
+            "description": "The service.name of the program that recorded these operations, or unknown when it sent none."
+          },
+          "side": {
+            "type": "string",
+            "enum": [
+              "caller",
+              "called",
+              "own_work"
+            ],
+            "description": "On which side of the interface that program stands. caller: it makes the call or sends the message (span kind CLIENT or PRODUCER). called: it answers the call or handles the message (SERVER or CONSUMER). own_work: it started the work itself (a span of kind INTERNAL without a parent), as a scheduled job does, and also an app that somebody opens; telemetry does not say which."
+          },
+          "operation": {
+            "type": "string",
+            "description": "Span name of the latest operation."
+          },
+          "attributes": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "What tells this interface from the others of the program, by the attribute keys of the OpenTelemetry conventions, older keys under their present name, and the values of split_by. Each value is the text an attribute filter takes. server.address and server.port name the other side of a caller. Absent when the operation alone names the interface."
+          },
+          "state": {
+            "$ref": "#/components/schemas/Tools.InterfaceState"
+          },
+          "failing_since": {
+            "$ref": "#/components/schemas/Common.Timestamp",
+            "description": "Start of the first of the failures since the last success, or since kept_since when none succeeded. Absent when the latest operation did not fail."
+          },
+          "failures_in_a_row": {
+            "$ref": "#/components/schemas/Common.Count",
+            "description": "How many operations have failed since then, with no success in between. Absent when the latest operation did not fail."
+          },
+          "last_success": {
+            "$ref": "#/components/schemas/Common.Timestamp",
+            "description": "Start of the latest operation that did not fail. Absent when nami keeps none."
+          },
+          "last_failure": {
+            "$ref": "#/components/schemas/Common.Timestamp",
+            "description": "Start of the latest operation that failed. Absent when nami keeps none."
+          },
+          "error": {
+            "$ref": "#/components/schemas/Tools.InterfaceError",
+            "description": "What the latest failure was. Absent when nami keeps none."
+          },
+          "silence": {
+            "$ref": "#/components/schemas/Tools.InterfaceSilence",
+            "description": "Why the silence of the interface is unusual. Absent when it is not, or when nami has seen too little to say."
+          },
+          "recent": {
+            "$ref": "#/components/schemas/Tools.InterfaceOperations"
+          },
+          "earlier": {
+            "$ref": "#/components/schemas/Tools.InterfaceOperations",
+            "description": "The same for the operations before recent, from the first one nami keeps. Absent when it keeps none."
+          },
+          "other_side": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Tools.InterfaceOtherSide"
+            },
+            "maxItems": 5,
+            "description": "What the programs at the other end recorded of the recent operations, at most the 5 with the most operations, told by the trace that both sides share. Absent when nami keeps no span of another end: it sends no telemetry here, does not pass the trace on, or was never reached."
+          },
+          "varies_by": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 5,
+            "description": "Attribute keys, at most 5, by which the operations of own work differ while each value comes again: several jobs may stand behind one span name, and split_by with such a key makes a row of each. Absent when there are none, and for calls."
+          },
+          "example_trace_id": {
+            "$ref": "#/components/schemas/Common.TraceId",
+            "description": "Trace of the latest failure in the states failing and some_failed, otherwise of the latest operation."
+          }
+        },
+        "unevaluatedProperties": {
+          "not": {}
+        },
+        "description": "A field projection of InterfaceStatus; omitted members were not requested."
       },
       "Tools.ProjectedLogHit": {
         "type": "object",
@@ -4060,6 +4519,13 @@
           "not": {}
         },
         "description": "One set of conventions at the state this nami was built with."
+      },
+      "Tools.SplitKey": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 256,
+        "pattern": "^[ !#-\\[\\]-~]+$",
+        "description": "An exact, case-sensitive attribute key: printable ASCII without quotation marks and backslashes."
       },
       "Tools.TestClaim": {
         "type": "object",

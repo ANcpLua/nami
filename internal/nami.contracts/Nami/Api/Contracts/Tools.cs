@@ -1601,6 +1601,273 @@ public sealed class SessionDetail
     public string? TestClaimsNote { get; init; }
 }
 
+public sealed class InterfacesStatusInput
+{
+    public const string SinceDefault = "-60m";
+    public const int MaxBytesDefault = 32768;
+    public const int MaxBytesMinimum = 1024;
+    public const int MaxBytesMaximum = 49152;
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("service")]
+    public string? Service { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("session_id")]
+    public string? SessionId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("attributes")]
+    public IReadOnlyList<Nami.Api.Contracts.Common.AttributeFilter>? Attributes { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("since")]
+    public string? Since { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("fields")]
+    public IReadOnlyList<string>? Fields { get; init; }
+    [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<int>))]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("max_bytes")]
+    public int? MaxBytes { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("snapshot_id")]
+    public string? SnapshotId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("cursor")]
+    public string? Cursor { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("names")]
+    public IReadOnlyList<string>? Names { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("split_by")]
+    public IReadOnlyList<string>? SplitBy { get; init; }
+}
+
+public sealed class InterfacesStatusResult
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("sample")]
+    public string? Sample { get; init; }
+    [JsonPropertyName("freshness")]
+    public required Nami.Api.Contracts.Common.Freshness Freshness { get; init; }
+    [JsonPropertyName("snapshot_id")]
+    public required string SnapshotId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("next_cursor")]
+    public string? NextCursor { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
+    [JsonPropertyName("kept_since")]
+    public required string? KeptSince { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("never_seen")]
+    public IReadOnlyList<string>? NeverSeen { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("seen_elsewhere")]
+    public IReadOnlyList<Nami.Api.Contracts.Tools.InterfaceTextElsewhere>? SeenElsewhere { get; init; }
+    [JsonPropertyName("interfaces")]
+    public required IReadOnlyList<Nami.Api.Contracts.Tools.ProjectedInterfaceStatus> Interfaces { get; init; }
+}
+
+public sealed class InterfaceTextElsewhere
+{
+    [JsonPropertyName("name")]
+    public required string Name { get; init; }
+    [JsonPropertyName("keys")]
+    public required IReadOnlyList<string> Keys { get; init; }
+}
+
+public sealed class ProjectedInterfaceStatus
+{
+    public const long FailuresInARowMinimum = 0;
+    public const long FailuresInARowMaximum = 9007199254740991;
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("service")]
+    public string? Service { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("side")]
+    public string? Side { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("operation")]
+    public string? Operation { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("attributes")]
+    public IReadOnlyDictionary<string, string>? Attributes { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("state")]
+    public Nami.Api.Contracts.Tools.InterfaceState? State { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("failing_since")]
+    public string? FailingSince { get; init; }
+    [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<long>))]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("failures_in_a_row")]
+    public long? FailuresInARow { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("last_success")]
+    public string? LastSuccess { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("last_failure")]
+    public string? LastFailure { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("error")]
+    public Nami.Api.Contracts.Tools.InterfaceError? Error { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("silence")]
+    public Nami.Api.Contracts.Tools.InterfaceSilence? Silence { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("recent")]
+    public Nami.Api.Contracts.Tools.InterfaceOperations? Recent { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("earlier")]
+    public Nami.Api.Contracts.Tools.InterfaceOperations? Earlier { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("other_side")]
+    public IReadOnlyList<Nami.Api.Contracts.Tools.InterfaceOtherSide>? OtherSide { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("varies_by")]
+    public IReadOnlyList<string>? VariesBy { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("example_trace_id")]
+    public string? ExampleTraceId { get; init; }
+}
+
+public sealed class InterfaceError
+{
+    [JsonPropertyName("type")]
+    public required string Type { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("message")]
+    public string? Message { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("response_status_code")]
+    public string? ResponseStatusCode { get; init; }
+    [JsonPropertyName("recorded_in")]
+    public required string RecordedIn { get; init; }
+}
+
+public sealed class InterfaceSilence
+{
+    public const long OperationsAWeekBeforeMinimum = 0;
+    public const long OperationsAWeekBeforeMaximum = 9007199254740991;
+    [JsonPropertyName("silent_for")]
+    public required string SilentFor { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("longest_pause_before")]
+    public string? LongestPauseBefore { get; init; }
+    [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<long>))]
+    [JsonPropertyName("operations_a_week_before")]
+    public required long OperationsAWeekBefore { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("service_last_seen")]
+    public string? ServiceLastSeen { get; init; }
+}
+
+public sealed class InterfaceOperations
+{
+    public const long OperationsMinimum = 0;
+    public const long OperationsMaximum = 9007199254740991;
+    public const long FailedMinimum = 0;
+    public const long FailedMaximum = 9007199254740991;
+    [JsonPropertyName("since")]
+    public required string Since { get; init; }
+    [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<long>))]
+    [JsonPropertyName("operations")]
+    public required long Operations { get; init; }
+    [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<long>))]
+    [JsonPropertyName("failed")]
+    public required long Failed { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("duration_ms")]
+    public Nami.Api.Contracts.Tools.InterfaceDurations? DurationMs { get; init; }
+}
+
+public sealed class InterfaceDurations
+{
+    public const double P25Minimum = 0;
+    public const double MedianMinimum = 0;
+    public const double P75Minimum = 0;
+    public const double MaxMinimum = 0;
+    [JsonPropertyName("p25")]
+    public required double P25 { get; init; }
+    [JsonPropertyName("median")]
+    public required double Median { get; init; }
+    [JsonPropertyName("p75")]
+    public required double P75 { get; init; }
+    [JsonPropertyName("max")]
+    public required double Max { get; init; }
+}
+
+public sealed class InterfaceOtherSide
+{
+    public const long RecordedMinimum = 0;
+    public const long RecordedMaximum = 9007199254740991;
+    public const long FailedThereMinimum = 0;
+    public const long FailedThereMaximum = 9007199254740991;
+    public const long FailedHereMinimum = 0;
+    public const long FailedHereMaximum = 9007199254740991;
+    public const double MedianMsMinimum = 0;
+    [JsonPropertyName("service")]
+    public required string Service { get; init; }
+    [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<long>))]
+    [JsonPropertyName("recorded")]
+    public required long Recorded { get; init; }
+    [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<long>))]
+    [JsonPropertyName("failed_there")]
+    public required long FailedThere { get; init; }
+    [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<long>))]
+    [JsonPropertyName("failed_here")]
+    public required long FailedHere { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("median_ms")]
+    public double? MedianMs { get; init; }
+}
+
+public sealed class InterfaceStatus
+{
+    public const long FailuresInARowMinimum = 0;
+    public const long FailuresInARowMaximum = 9007199254740991;
+    [JsonPropertyName("service")]
+    public required string Service { get; init; }
+    [JsonPropertyName("side")]
+    public required string Side { get; init; }
+    [JsonPropertyName("operation")]
+    public required string Operation { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("attributes")]
+    public IReadOnlyDictionary<string, string>? Attributes { get; init; }
+    [JsonPropertyName("state")]
+    public required Nami.Api.Contracts.Tools.InterfaceState State { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("failing_since")]
+    public string? FailingSince { get; init; }
+    [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<long>))]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("failures_in_a_row")]
+    public long? FailuresInARow { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("last_success")]
+    public string? LastSuccess { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("last_failure")]
+    public string? LastFailure { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("error")]
+    public Nami.Api.Contracts.Tools.InterfaceError? Error { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("silence")]
+    public Nami.Api.Contracts.Tools.InterfaceSilence? Silence { get; init; }
+    [JsonPropertyName("recent")]
+    public required Nami.Api.Contracts.Tools.InterfaceOperations Recent { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("earlier")]
+    public Nami.Api.Contracts.Tools.InterfaceOperations? Earlier { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("other_side")]
+    public IReadOnlyList<Nami.Api.Contracts.Tools.InterfaceOtherSide>? OtherSide { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("varies_by")]
+    public IReadOnlyList<string>? VariesBy { get; init; }
+    [JsonPropertyName("example_trace_id")]
+    public required string ExampleTraceId { get; init; }
+}
+
 [JsonConverter(typeof(global::Nami.Api.Contracts.StringEnumConverter<CoverageLimitKind>))]
 public enum CoverageLimitKind
 {
@@ -1704,4 +1971,31 @@ public static class SessionUnobservedFieldValues
     public const string Command = "command";
     public const string Commits = "commits";
     public const string TestClaims = "test_claims";
+}
+
+[JsonConverter(typeof(global::Nami.Api.Contracts.StringEnumConverter<InterfaceState>))]
+public enum InterfaceState
+{
+    [JsonStringEnumMemberName("failing")]
+    Failing,
+    [JsonStringEnumMemberName("silent")]
+    Silent,
+    [JsonStringEnumMemberName("slow")]
+    Slow,
+    [JsonStringEnumMemberName("some_failed")]
+    SomeFailed,
+    [JsonStringEnumMemberName("no_failure_seen")]
+    NoFailureSeen,
+    [JsonStringEnumMemberName("nothing_in_window")]
+    NothingInWindow
+}
+
+public static class InterfaceStateValues
+{
+    public const string Failing = "failing";
+    public const string Silent = "silent";
+    public const string Slow = "slow";
+    public const string SomeFailed = "some_failed";
+    public const string NoFailureSeen = "no_failure_seen";
+    public const string NothingInWindow = "nothing_in_window";
 }

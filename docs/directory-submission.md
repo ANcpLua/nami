@@ -417,7 +417,7 @@ The other nine tools the same day:
 
 Two texts came on 23 December 2026. The sentence on [text of strangers](#text-of-strangers) costs an answer nothing: nine tools gave as many bytes as before for the
 same telemetry (all but `sessions_get`, for want of a session in it). It adds 77 bytes to a description, 7 to those of the two session tools, where it took the place of another sentence, and 186
-tokens to a conversation that loads all ten tools (`claude -p`, input tokens of the first request, Sonnet and Haiku alike). The note of the sample project adds 184 bytes to each answer from it and to no other.
+tokens to a conversation that loads the ten tools of that day (`claude -p`, input tokens of the first request, Sonnet and Haiku alike). The note of the sample project adds 184 bytes to each answer from it and to no other.
 
 Whether an agent still understands the answer was tried on 22 December: `claude -p` with Claude Haiku 5.5, no explanation, was
 asked on which Kubernetes node and in which version the process ran that recorded a failed span. It followed `resource_id` and
@@ -467,7 +467,7 @@ If a plugin bundle is submitted from nami's repository: the plugin path names it
 | Portal field | nami on 22 December 2026 | Whose |
 | --- | --- | --- |
 | Server URL | Missing. No hosted address exists. The mode for it is built (`NAMI_HOSTED=on`, [specs/hosted.md](specs/hosted.md)); the address will be `https://nami.otel.cc` (decided 22 December 2026), on Fly.io (decided 23 December 2026; the steps are in [deploy-fly.md](deploy-fly.md)). "The MCP server domain should match your service": an address under `otel.cc`, the proven domain, would. | Alexander pays, agents build |
-| Captured tool list | Ready. Ten tools, each with a `title` (also in its annotations), `readOnlyHint: true`, `idempotentHint: true`, `destructiveHint: false` and `openWorldHint: false`, generated from `contracts/models/tools.tsp` and `sessions.tsp`. | fact |
+| Captured tool list | Ready. Eleven tools since 30 December 2026 (`interfaces_status`), each with a `title` (also in its annotations), `readOnlyHint: true`, `idempotentHint: true`, `destructiveHint: false` and `openWorldHint: false`, generated from `contracts/models/tools.tsp`, `sessions.tsp` and `interfaces.tsp`. | fact |
 | Authentication | Built, off by default (`NAMI_SIGN_IN=on`, [specs/sign-in.md](specs/sign-in.md)). For the form: "Always required", method OAuth sign-in with "Client ID Metadata Document"; dynamic registration works as well. The checkable parts of section 7 are covered by `SignInTests` and one sign-in from Claude Code 2.1.354; Claude on the web and in the desktop app have not been tried, because no copy has a public address. On a hosted copy (`NAMI_HOSTED=on`, deployed nowhere yet) the consent page also has "Try it with sample data" and "Create a project", for a stranger from the directory who holds no key. The key in `x-otlp-api-key` is for self-run copies and stays out of the form. | agents |
 | Name, Slug | `nami` and `nami`, decided on 22 December 2026. The slug is locked while in review and once approved (section 3). | Alexander |
 | One-liner, Description | Written ([section 9](#9-the-texts-for-the-connector-form)). | Alexander approves |
@@ -480,7 +480,7 @@ If a plugin bundle is submitted from nami's repository: the plugin path names it
 | Use cases | Written and tried: three, each with a prompt that the sample project answers (section 9). | agents |
 | Prerequisites | Written (section 9): nothing for the sample; a program that sends OpenTelemetry data for a project of one's own. | agents |
 | Read/write capabilities | Read only. | fact |
-| Self-tested | All ten tools ran through MCP Inspector on 22 December 2026 (below). As a custom connector in Claude: not yet, for want of a public address. | agents run, Alexander confirms |
+| Self-tested | The ten tools of that day ran through MCP Inspector on 22 December 2026 (below), `interfaces_status` on 30 December. As a custom connector in Claude: not yet, for want of a public address. | agents run, Alexander confirms |
 | API ownership | We own the API. | fact |
 | Personal health data | nami stores whatever telemetry a user's application sends and is not built for health data; its privacy page asks people not to send any. "No" is prepared in section 9; "Other / depends on configuration" is the other honest answer. | Alexander |
 | Sponsored or promoted content | No. | fact |
@@ -576,7 +576,7 @@ Connect nami and choose on its page:
 • "Create a project": nami shows two keys, once. One lets Claude read, one lets your programs send. The settings for Claude Code are ready to copy, and any other program with OpenTelemetry can send too (OTLP over HTTP).
 
 Good to know
-• All ten tools only read. Claude cannot change, delete or send anything with them.
+• All eleven tools only read. Claude cannot change, delete or send anything with them.
 • Free, without an account or an email address. A project takes up to 40,000 records or 100 MB a month; above that nami refuses new records and its answers say so. There is no paid plan.
 • Telemetry is stored in the EU and deleted after 14 days. You can delete your project with everything in it at any time.
 • nami sees only what your programs send. It replaces the passwords and tokens it recognizes before it stores anything, but it does not recognize all of them.
@@ -614,7 +614,7 @@ How to test without credentials: connect, press "Try it with sample data" on nam
 
 The sample is a made-up web shop. nami writes its telemetry itself every 15 minutes, so the last 24 hours always hold a slow release, its repair, a payment outage and one Claude Code session. Everybody who tries nami shares it, and it answers a limited number of questions an hour; if it says so, create a project or wait as long as it says.
 
-All ten tools are read-only. Creating and deleting a project happens on nami's web page, never through a tool. nami stores the telemetry its users send for 14 days, and neither the arguments of a tool call nor its answer.
+All eleven tools are read-only. Creating and deleting a project happens on nami's web page, never through a tool. nami stores the telemetry its users send for 14 days, and neither the arguments of a tool call nor its answer.
 ```
 
 ### The three prompts, tried
@@ -628,7 +628,7 @@ On 22 December 2026 against the published native binary in hosted mode on loopba
 | Find out why something is slow | 14 | 33 s | 12 queries of 190 to 310 ms, 99 % of 3.3 s, against one of 33 ms; the switch to release `2026.12.21-1` between 06:49:52 and 07:02:14, the end with `-2`, whose commit it matched to the Claude Code session that made it. |
 | Look back at a Claude Code session | 2 | 9 s | 14 tool calls in 4 min 41 s, the full `dotnet test` that passed before the commit, 0.0112 USD with the tokens, and both failed commands with what followed each. It said that the output of the commands is not recorded. This row is from a second try the same day, after the session got its run of every test. |
 
-Claude Haiku 5.5 answered all three rightly too, on an earlier state of the sample. All ten tools return something without a
+Claude Haiku 5.5 answered all three rightly too, on an earlier state of the sample. The ten tools of that day return something without a
 time being named except `sessions_search`, whose last hour is empty for most of the day; Claude asks it for days by itself.
 
 Asked whether the tests were green for what that session committed, it answered yes, named the `dotnet test` six seconds before the commit and

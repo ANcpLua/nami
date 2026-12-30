@@ -1,5 +1,4 @@
 using System.Collections;
-using System.Collections.Frozen;
 using System.Diagnostics;
 using System.Text.Json.Nodes;
 using System.Xml;
@@ -486,35 +485,23 @@ internal static class ToolValues
         return JsonSerializer.SerializeToNode(value, ContractTypes.TypeInfo<T>())!.AsObject();
     }
 
-    // Derived at read time: telemetry is stored as it was sent, so a tool that needs one name reads the keys a sender
-    // may have used for it. The registry's successor table says which deprecated keys mean the same as a key.
-    private static readonly FrozenDictionary<string, string[]> s_deprecatedKeysOf = AttributeCatalog.All
-        .Where(static definition => definition.Successor is not null &&
-                                    !definition.Type.StartsWith("template[", StringComparison.Ordinal))
-        .GroupBy(static definition => definition.Successor!, StringComparer.Ordinal)
-        .ToFrozenDictionary(static group => group.Key,
-            static group => group.Select(static definition => definition.Key).Order(StringComparer.Ordinal).ToArray(),
-            StringComparer.Ordinal);
-
     /// <summary>
     ///     The text of the attribute stored under <paramref name="key" />, or, when the record has none, under a
-    ///     deprecated key whose successor is <paramref name="key" />.
+    ///     deprecated key whose successor is <paramref name="key" />. Derived at read time: telemetry is stored as it was
+    ///     sent, and the registry's successor table says which deprecated keys mean the same as a key.
     /// </summary>
     internal static string? Attribute(string? json, string key)
     {
         if (Text(StoredAttributeJson.Attribute(json, key)) is { } value) return value;
-        if (json is null || !s_deprecatedKeysOf.TryGetValue(key, out var deprecated)) return null;
-        return deprecated.Where(name => json.Contains(name, StringComparison.Ordinal))
+        if (json is null) return null;
+        return Conventions.OlderKeysOf(key).Where(name => json.Contains(name, StringComparison.Ordinal))
             .Select(name => Text(StoredAttributeJson.Attribute(json, name))).FirstOrDefault(static text => text is not null);
     }
 
     /// <summary>The key a record stores <paramref name="key" /> under: the key itself or a deprecated key that means it.</summary>
     internal static string? StoredKey(Dictionary<string, AttributeValue?> attributes, string key)
     {
-        if (attributes.ContainsKey(key)) return key;
-        return s_deprecatedKeysOf.TryGetValue(key, out var deprecated)
-            ? deprecated.FirstOrDefault(attributes.ContainsKey)
-            : null;
+        return attributes.ContainsKey(key) ? key : Conventions.OlderKeysOf(key).FirstOrDefault(attributes.ContainsKey);
     }
 
     /// <summary>
