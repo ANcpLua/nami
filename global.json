@@ -6,7 +6,7 @@
   },
   "msbuild-sdks": {
     "ANcpLua.NET.Sdk": "7.0.10",
-    "Microsoft.VisualStudio.JavaScript.Sdk": "1.0.7871501",
+    "Microsoft.VisualStudio.JavaScript.Sdk": "1.0.7882109",
     "MSTest.Sdk": "4.5.3"
   },
   "test": {
