@@ -293,6 +293,7 @@ public sealed class HostTransportTests(TestContext context)
                 "logs_search" => "records",
                 "sessions_search" => "sessions",
                 "conventions_check" => "names",
+                "interfaces_status" => "interfaces",
                 _ => "changes"
             };
             Assert.AreEqual(1, value.GetProperty(member).GetArrayLength());
@@ -311,6 +312,10 @@ public sealed class HostTransportTests(TestContext context)
                 case "sessions_search": Assert.AreEqual("session-e2e-1", value.GetProperty("sessions")[0].GetProperty("session_id").GetString()); break;
                 case "conventions_check": Assert.AreEqual("gen_ai.provider.name", value.GetProperty("names")[0].GetProperty("replaced_by").GetString()); break;
                 case "changes_recent": Assert.AreEqual("1.0.0", value.GetProperty("changes")[0].GetProperty("to").GetString()); break;
+                case "interfaces_status":
+                    var called = value.GetProperty("interfaces")[0];
+                    Assert.AreEqual("failing: OrderFailure", called.GetProperty("state").GetString() + ": " + called.GetProperty("error").GetProperty("type").GetString());
+                    break;
             }
         }
     }
