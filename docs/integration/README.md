@@ -17,7 +17,7 @@ tools. TypeSpec owns application contracts; Weaver owns semantic conventions.
 | Generated contracts and model changes | [Contracts](../../contracts/README.md) |
 | Registry generation and semantic APIs | [Registry](../../registry/README.md) and [semantic-convention library](../../internal/nami.semconv/README.md) |
 | Compiler facts the instrumentation generator rests on | [Instrumentation marker](instrumentation-marker.md) |
-| Test fixtures and process ownership | [Fixture lifecycle](../testing.md#per-invocation-consumer-projects) |
+| Test fixtures and process ownership | [Fixture lifecycle](../testing.md#projects-a-test-builds) |
 
 Application instrumentation, explicit observation lifetimes and hosted agent
 distribution remain unfinished product work. The requirement evidence identifies
