@@ -12,7 +12,7 @@ only its stated scope is implemented and evidenced; it does not complete a broad
 
 ## Current implementation versus target
 
-The two-process MCP/engine stack, own OTLP Collector, DuckDB persistence and ten read-only tools
+The two-process MCP/engine stack, own OTLP Collector, DuckDB persistence and eleven read-only tools
 exist. TypeSpec generates application structures, structural mappings, configuration metadata,
 wire schemas and C#/TypeScript consumers. TypeSpec-generated C# rows feed the existing Roslyn
 generator for DuckDB DDL, binders, readers and persistence metadata. Identity algorithms, query
@@ -28,7 +28,7 @@ the two must agree. The baseline's `measured` block records the last gate measur
 
 ## 1. Product and architecture documentation
 
-- [x] Document agent-operated debugging with ten read-only tools and no analysis dashboard.
+- [x] Document agent-operated debugging with eleven read-only tools and no analysis dashboard.
 - [x] Keep the own Collector, TypeScript MCP, native engine and TypeSpec/Weaver ownership explicit.
 - [x] Retain all I1–I18 and D1–D6, including their limits and separate self/application scopes.
 - [x] Map each requirement to actual implementation, existing evidence and remaining work;
@@ -58,7 +58,7 @@ them. Its count is no claim of full instrumentation coverage.
 
 ## 3. TypeScript MCP and engine — `src/nami.mcp/`, `src/nami/`
 
-- [x] Use the official v2 SDK, generated schemas, bounded results and ten read-only tools;
+- [x] Use the official v2 SDK, generated schemas, bounded results and eleven read-only tools;
       C# owns ingestion, storage and analysis.
 - [x] Exercise HTTP/stdio tool discovery, structured result parity, real OTLP/DuckDB and snapshot
       replay/restart against the published native engine and TypeScript adapter.
@@ -111,7 +111,7 @@ prove Rider's live indexing state.
       shutdown drain (I14/I15/I17/I18).
 
 Snapshots, retention, capture-fixture lifetimes and request timeouts do not substitute for an
-observation lifetime. The ten read-only tools gain no hidden start/stop/write operations.
+observation lifetime. The eleven read-only tools gain no hidden start/stop/write operations.
 
 ## 5. Agent distribution — Claude connector
 
@@ -138,7 +138,7 @@ the order of work in [decision 0001](decisions/0001-remote-connector-and-who-pay
       `nami-debug` as an MCP skill to clients that read MCP skills; which Claude clients do is
       measured only for Claude Code ([agent-tools.md](specs/agent-tools.md), "Playbook / skills"
       and "Unverified assumptions and open limits", item 5).
-- [x] Titles, descriptions, result sizes and errors of the ten tools as the directory asks, run through MCP Inspector
+- [x] Titles, descriptions, result sizes and errors of the tools as the directory asks, run through MCP Inspector
       ([directory-submission.md](directory-submission.md), 2026-12-22).
 - [ ] Prove ten-tool schemas, errors, freshness, bounds and annotations from those Claude
       clients (D1). Local MCP fixtures are existing evidence, not hosted acceptance.

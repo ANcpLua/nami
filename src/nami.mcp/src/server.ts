@@ -146,6 +146,7 @@ export function createServer(engine: Engine, credential: Credential = null): Mcp
     instructions: (note === undefined ? "" : `${note} Say so at the start of an answer. `)
       + "nami answers questions about running applications and coding agents from the OpenTelemetry data they send: errors, slow requests, logs, recent deploys, missing telemetry, Claude Code and GenAI sessions, and outdated OpenTelemetry names. Every tool only reads. "
       + "Start with sources_status and keep its snapshot_id and exact service name; when a signal is silent or an expected library is missing, instrumentation_status shows whether it reports at all: nothing arrived is not the same as nothing happened. "
+      + "interfaces_status says which calls between programs and which jobs are broken, silent or slower than they were, since when, and on which side that was recorded. "
       + "On the same snapshot_id, errors_recent, traces_slowest, traces_get, logs_search and changes_recent investigate active signals. errors_recent counts exceptions and failed spans; logs_search shows the messages behind a group (its error_type as query) and, with min_severity ERROR, the error lines that carry no exception. sessions_search (narrowed by service, for example service=\"claude-code\") and sessions_get show Claude Code and OTel GenAI sessions. "
       + "conventions_check says whether OpenTelemetry names are still valid, and how old that answer is. "
       + "For .NET applications using Nami.Instrumentation, instrumentation_status lists the diagnostics of the application's own build (NAMI001, NAMI002 and NAMI005) in build_diagnostics when the service's resource carries them, and names the projects nothing is known about. "
@@ -451,6 +452,34 @@ function instrumentationHeadline(result: Record<string, unknown>, requestedSigna
   return `${header}: ${body}. ${next}`;
 }
 
+/** Text of telemetry in a headline: quoted, and cut by code points, because a cut inside a surrogate pair is no valid Unicode. */
+function quoted(value: unknown): string { return [...JSON.stringify(value)].slice(0, 96).join(""); }
+
+/** What is broken, since when and who recorded it; the states of the page are counted, and what was asked for and is not there is named. */
+function interfacesHeadline(result: Record<string, unknown>): string {
+  const freshness = isRecord(result.freshness) ? result.freshness : {};
+  const rows = (Array.isArray(result.interfaces) ? result.interfaces : []).filter(isRecord);
+  const states = new Map<string, number>();
+  for (const { state } of rows) if (typeof state === "string") states.set(state, (states.get(state) ?? 0) + 1);
+  const total = typeof freshness.matched === "number" ? freshness.matched : rows.length;
+  const summary = `${rows.length < total ? `${rows.length} of ${total}` : total} ${total === 1 ? "interface" : "interfaces"}`
+    + (states.size > 0 ? ` (${[...states].map(([state, count]) => `${count} ${state}`).join(", ")})` : "");
+  const urgent = rows.filter(({ state }) => state === "failing" || state === "silent" || state === "slow").slice(0, 3).map((row) => {
+    const attributes = isRecord(row.attributes) ? row.attributes : {};
+    const partner = row.side === "caller" ? attributes["server.address"] ?? attributes["messaging.destination.name"] : undefined;
+    return `${row.state}${row.failing_since ? ` since ${row.failing_since}` : ""}: ${[row.service, row.side, row.operation, partner]
+      .filter((part) => part !== undefined).map((part) => part === row.side ? part : quoted(part)).join(" ")}`;
+  });
+  const never = signalNames(result.never_seen);
+  const elsewhere = (Array.isArray(result.seen_elsewhere) ? result.seen_elsewhere : []).filter(isRecord)
+    .map((one) => `${quoted(one.name)} names no interface but stands in ${signalNames(one.keys).join(", ")}, which split_by takes`);
+  const next = result.next_cursor ? "Repeat interfaces_status with next_cursor as cursor."
+    : rows.length === 0 ? "Next: drop names or filters, or sources_status for the services and signals that arrived."
+    : urgent.length > 0 ? "Next: traces_get for an example_trace_id." : "Next: sources_status for a service or signal that is missing.";
+  return [`interfaces_status: ${[summary, ...urgent, never.length > 0 ? `never seen${typeof result.kept_since === "string" ? ` since ${result.kept_since}` : ""}: ${never.map(quoted).join(", ")}` : "",
+    ...elsewhere, windowStatus(freshness)].filter(Boolean).join("; ")}.`, next].join(" ");
+}
+
 const SESSION_TOOL_DETAIL_FIELDS = ["commits", "test_claims"] as const;
 /** The lists of a session in the order in which its pages carry them (SessionsTools.cs). */
 const SESSION_PAGED_LISTS = ["commits", "test_claims", "tool_calls"] as const;
@@ -524,6 +553,7 @@ function headline(
   if (error) return typeof result.message === "string" ? result.message : "Tool failed.";
   if (name === "conventions_check") return conventionsHeadline(result);
   if (name === "instrumentation_status") return instrumentationHeadline(result, requestedSignal);
+  if (name === "interfaces_status") return interfacesHeadline(result);
   const freshness = isRecord(result.freshness) ? result.freshness : {};
   const allRows = Object.entries(result).flatMap(([key, value]) =>
     key === "trace" || key === "session" ? [value] : Array.isArray(value) ? value : []);
@@ -539,8 +569,7 @@ function headline(
     return [...Object.entries(row)
       .filter(([key]) => keys.includes(key))
       .slice(0, isSession ? 6 : 5)
-      // Cut by code points: a cut inside a surrogate pair would leave text that is not valid Unicode.
-      .map(([key, value]) => `${key}=${unobserved.has(key) ? "unobserved" : [...JSON.stringify(value)].slice(0, 96).join("")}`),
+      .map(([key, value]) => `${key}=${unobserved.has(key) ? "unobserved" : quoted(value)}`),
       ...(errors ? [`error_records: ${errors}`] : [])].join(", ");
   }).filter(Boolean);
   // Without unobserved_fields, a zero or empty projected value anywhere on the page may mean unobserved.

@@ -38,7 +38,7 @@ SHOP_TRACE = "5a0f" * 8
 LONG_SESSION = "5a0f0000-0000-4000-8000-000000000001"
 WINDOW = "-3650d"
 LISTS = {"sources_status": "services", "errors_recent": "groups", "traces_slowest": "traces", "logs_search": "records",
-         "changes_recent": "changes", "conventions_check": "names", "sessions_search": "sessions"}
+         "changes_recent": "changes", "conventions_check": "names", "sessions_search": "sessions", "interfaces_status": "interfaces"}
 
 
 def post(url, body, headers):
@@ -232,7 +232,7 @@ def measure(command, tokens, save):
                  ("", "traces_slowest", {"since": WINDOW}), ("25 records a service", "logs_search", {"since": WINDOW, "query": "reserved"}),
                  ("", "changes_recent", {"since": WINDOW}), ("what was sent", "conventions_check", {"since": WINDOW}),
                  ("shop-web", "instrumentation_status", {"since": WINDOW, "service": "shop-web"}),
-                 ("claude-code", "instrumentation_status", {"since": WINDOW, "service": "claude-code"}),
+                 ("claude-code", "instrumentation_status", {"since": WINDOW, "service": "claude-code"}), ("", "interfaces_status", {"since": WINDOW}),
                  ("", "sessions_search", {"since": WINDOW}), ("captured session", "sessions_get", {"session_id": session["session_id"]}),
                  ("120 Bash commands", "sessions_get", {"session_id": LONG_SESSION})]
         print(f"{'tool':24}{'about':26}{'pages':>6}{'rows':>6}{'page 1':>8}{'bytes':>9}{'tokens':>8}{'a row':>8}")

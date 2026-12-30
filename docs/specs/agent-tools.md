@@ -73,6 +73,54 @@ What `errors_recent` counts, since 2026-12-23 ([`RecordedErrors.cs`](../../src/n
 
 Asked "Did my last run go well?" on 2026-12-23, Claude Sonnet 5.6 and Haiku 5.5 told the three states apart: nothing arrived, so it can't be said; 8 orders were lost although every request returned 200; it went well as far as the telemetry shows.
 
+#### Which interface is broken
+
+What `interfaces_status` answers, since 2026-12-30 ([`InterfacesStatusTool.cs`](../../src/nami/Tools/InterfacesStatusTool.cs), [`InterfacesSql.cs`](../../src/nami.collector.storage/InterfacesSql.cs), [`InterfaceNames.cs`](../../src/nami.collector.storage/InterfaceNames.cs)). Think of an ordinary business application: a REST API with controllers and raw SQL, a web front end, an app on phones that synchronizes, an import every night, calls to an ERP and to a payment provider. It sends plain OpenTelemetry and knows no nami. When one of these interfaces fails, somebody notices days later, by what is missing.
+
+**The gap, measured on 2026-12-30** at `c68f8699`: such an application was built and run (.NET 10 with OpenTelemetry 1.22.0, Npgsql 10.0.4 and Quartz 4.10.2, and a Kotlin program with OkHttp and OpenTelemetry's instrumentation 2.34.0), and two weeks of history in the shapes it sent, 15,398 spans and 282 log records, went over OTLP to a running nami. What was true at the end, and what the ten tools said:
+
+| Interface | True | The ten tools |
+| --- | --- | --- |
+| API to the ERP | every call answered 500 for 31 hours | `errors_recent` over 14 days: 248 times `500` in `POST`, first seen 30.8 hours ago. Not said: which partner, and that no call succeeded in between |
+| API to the payment provider | 3 in 100 fail, as ever | 32 times `HttpRequestException` in `POST`, first seen 325 hours ago: it reads as broken for the longest time |
+| Phone to the API | gives up after 10 s, for 5 hours; the API wrote status 499 and no error | 40 times `SocketException` in `POST` of the phone. Not said: that the API got every one of these calls |
+| Import of the stock list, at night | failed in the last two nights, said in a log line only | nothing with the default window; over 14 days 2 errors |
+| Import of the price list, at night | did not run last night | no answer says so; whoever lists the runs of two weeks can work it out |
+| Web page, 900 ms instead of 40 for 3 hours | slow | `traces_slowest` lists it behind the phone's calls, without what it took before |
+| A partner that was never called | no span | an attribute filter with the exact host name finds `examined: 0` |
+
+A client span is named after its method: .NET, Npgsql and OkHttp call it `POST` or `postgresql`, whoever is at the other end. So the groups of `errors_recent` cannot tell two partners apart, and an answer about errors has no row for what succeeded, slowed down or stopped. That is a row for each interface and not a field more on an error, which is why this is a tool of its own.
+
+- **An interface** is what one program recorded of its calls to one partner, of one of its own routes, methods or queues, of its database, or of one job. `side` says where the program stands: `caller` (span kind CLIENT or PRODUCER), `called` (SERVER or CONSUMER), or `own_work` (INTERNAL or no kind, without a parent). The conventions have no name for a scheduled job outside of FaaS, so own work is also what an app does when somebody opens it, and Blazor's `Route …` spans.
+- **What tells interfaces apart comes from the registry.** For HTTP, RPC, messaging and databases these are attributes the conventions put on the duration metric of the operation, which have few values by design; `InterfacesStatusTests` holds each against `registry/resolved.json`. Older keys read as their successors. The span's name is no part of it, because a new version of an instrumentation may name its spans otherwise. A database is one interface whatever is asked of it: the statement that fails makes the request or job fail that sent it, and that is a row of its own. Where no protocol fits, the span's name counts, with `server.service.name` (once `peer.service`), `server.address` and `server.port`. `split_by` adds attribute keys: Quartz 4 calls the span of every job `Quartz.Job.Execute`, and its `quartz.job.name` is in no convention. So that one job does not hide another that fails, `varies_by` names the attribute keys by which the operations of own work differ while each value comes again.
+- **An operation failed** when its span has status error or when a log record at ERROR or FATAL was written inside it. The second half is the import above: a program that catches its exception and writes a line has a clean span. `recorded_in` says which of the two it was. A 4xx is no failure for a server and one for its client, as the conventions have it.
+- **`recent` and `earlier`.** `recent` is the window, reaching back to where the present failure began, or to the last operation when the window holds none. So the default window of an hour also answers for a job of the night, and `failing_since` does not depend on `since`.
+- **`failing`**: the latest operation failed, and none of the window succeeded or three failed in a row. An interface that fails 3 times in 100 has its latest operation failed 3 times in 100 questions; three in a row it has once in 37,000.
+- **`slow`**: three quarters of the recent successes took longer than three quarters of those before, and the median at least twice as long. With fewer than three recent ones they have to beat every one before, and fewer than five before say nothing. Quartiles and not a 95th percentile, because what has been slow for a while is part of the past itself: a percentile takes it for the usual after a twentieth of the past, a quartile after a quarter.
+- **`silent`** needs a rhythm that stopped: either three pauses of similar length over a day or more, and now one a tenth and a minute longer than ever; or operations in three different hours of the same stretch of time a week ago. The first is a job, the second what people use on working days. Without either nami makes no claim. A holiday reads as silent; `silence` has the numbers. `service_last_seen` tells an interface that stopped from a service of which nothing arrives any more.
+- **The other side.** Where both programs send telemetry and pass the trace on, `other_side` says how many of the recent operations the other one recorded, how many of them failed there, and how many here. 40 recorded, 0 failed there, 40 failed here: the calls arrived, and the caller did not get its answer in time. 0 recorded: it recorded earlier ones and none of these. nami says who recorded what and names no cause.
+- **`never_seen`** is said only of a text asked for in `names` that no span nami keeps holds, in its name, attributes or resource. One that stands elsewhere than in what names an interface is in `seen_elsewhere` with its key: before that was added, the same day, a job that ran every night read as one that never came. `kept_since` says how far back nami can see. Log records are not searched.
+- **What it cannot see:** what a sampler left out; an operation whose span has not ended or never came; metrics; a call whose message is linked and not a child (`links`); a job without a span of its own, which shows only as the calls it makes; and a failure a program neither logs at ERROR nor puts on the span.
+
+**What a reader makes of it**, tried the same day: `claude -p` was asked on this history which interface is broken, since when, whether it is us or the other side, and what else is unusual, twice for each cell.
+
+| | Ten tools | With `interfaces_status` |
+| --- | --- | --- |
+| Claude Sonnet 5.6 | right on every point, in 19 and 25 turns | right on every point, in 17 and 13 turns |
+| Claude Haiku 5.5 | 11 and 10 turns; both answers named the payment provider as broken and neither the import that did not run nor the slow page | 6 and 3 turns; neither named the payment provider as broken; one named the missing run and the slow page, the other mixed the two imports up |
+
+So a strong model finds it without the tool, with more calls; what the tool adds is that the answer no longer depends on who asks. Two misreadings led to names of today: Haiku took `failed: 0` of the other side for "recorded none of these" (now `recorded`, `failed_there`, `failed_here`), and `before` with its `since` for the time before that day (now `earlier`).
+
+**Cost.** The tool reads every span nami keeps and not only the window. The statement alone took 0.03 s for 15,398 spans, 0.12 s for 123,184 and 0.2 s for 508,134 (DuckDB 2.0.1, before `varies_by` was added). A call over MCP took 0.27 s at 124,080 spans, beside 0.06 s for `errors_recent`, and 1.4 s with an attribute filter (engine under the JIT, macOS arm64, in the background class, where everything is slower). 40,600 interfaces at once took 1.1 s there and 400 MB. All measured 2026-12-30. A row is about 700 bytes.
+
+**A page for people** is not built. It would get its data like this:
+
+1. It calls `interfaces_status` once a minute as any MCP client does, with a read key of the project, and follows `next_cursor`; the pages of one `snapshot_id` belong together.
+2. A row is a line of the page: `state` its colour, `service`, `side`, `operation` and `attributes` its name, `failing_since`, `last_success` and `error` its text.
+3. The partners and jobs it expects stand in its own configuration and go into `names`, so that `never_seen` becomes a line too.
+4. `freshness` and `kept_since` stand on the page: without them "no failure seen" would read as "all is well".
+5. A click opens `traces_get` with `example_trace_id`; a history over days would be further calls with `since`, or a field that does not exist yet.
+
 ### Shared filter vocabulary today
 
 Verified on 2026-12-16 in [`contracts/common/telemetry-query.tsp`](../../contracts/common/telemetry-query.tsp) (`ToolReadInput` and `ToolResult`), [`src/nami/Tools/ToolDispatcher.cs`](../../src/nami/Tools/ToolDispatcher.cs), [`src/nami.collector.storage/DuckDbStore.Analytics.cs`](../../src/nami.collector.storage/DuckDbStore.Analytics.cs), and [`tests/Nami.IntegrationTests/ToolOracle.cs`](../../tests/Nami.IntegrationTests/ToolOracle.cs):
@@ -136,11 +184,11 @@ Conclusion: the agent that wrote this specification drew five design constraints
 
 - **From the text:** Group tools into task-scoped toolsets so the model sees a small menu, and bundle written investigation playbooks (skills) telling Claude *how* to investigate — not just what each tool is.
 - **How nami applies it:**
-  - **Toolset roadmap:** At 10 tools with Slice 1 shipped, one flat `tools/list` menu is small enough that splitting it now adds friction without meaningful context savings (`tests/Nami.EndToEndTests/HostTransportTests.cs` currently asserts one identical `tools/list` golden across stdio and Streamable HTTP). As nami grows past ~12 tools (for example when metric-value queries or further instrumentation/session tools land), the natural toolset boundaries are already visible:
+  - **Toolset roadmap:** At 10 tools with Slice 1 shipped (11 since 2026-12-30, with [`interfaces_status`](#which-interface-is-broken)), one flat `tools/list` menu is small enough that splitting it now adds friction without meaningful context savings (`tests/Nami.EndToEndTests/HostTransportTests.cs` currently asserts one identical `tools/list` golden across stdio and Streamable HTTP). As nami grows past ~12 tools (for example when metric-value queries or further instrumentation/session tools land), the natural toolset boundaries are already visible:
 
     | Proposed toolset | Purpose | Tools |
     | --- | --- | --- |
-    | `core` (default) | Application debugging and triage | `sources_status`, `errors_recent`, `traces_slowest`, `traces_get`, `logs_search`, `changes_recent` |
+    | `core` (default) | Application debugging and triage | `sources_status`, `interfaces_status`, `errors_recent`, `traces_slowest`, `traces_get`, `logs_search`, `changes_recent` |
     | `instrumentation` (default in Slice 1, switchable once catalog grows) | Observing coverage and validating semantic conventions | `instrumentation_status`, `conventions_check` |
     | `sessions` (switchable) | Agent session self-observation: Claude Code logs and OTel GenAI spans (Goal 4) | `sessions_search`, `sessions_get` |
 

@@ -12,6 +12,7 @@ import "./models/metric-points.tsp";
 import "./models/health.tsp";
 import "./models/tools.tsp";
 import "./models/sessions.tsp";
+import "./models/interfaces.tsp";
 import "./models/engine.tsp";
 import "./api/routes.tsp";
 import "./emit-config.tsp";

@@ -538,6 +538,56 @@ export const SessionDetailJson = {
   toJson: (value: Model.SessionDetail): Json.SessionDetail => convert(value, SessionDetailShape, true) as Json.SessionDetail,
   fromJson: (value: Json.SessionDetail): Model.SessionDetail => convert(value, SessionDetailShape, false) as Model.SessionDetail,
 };
+const InterfacesStatusInputShape: Shape = { fields: [["names", "names", { array: "string" }], ["splitBy", "split_by", { array: "string" }], ["service", "service", "string"], ["sessionId", "session_id", "string"], ["attributes", "attributes", { array: () => AttributeFilterShape }], ["since", "since", "string"], ["fields", "fields", { array: "string" }], ["maxBytes", "max_bytes", "number"], ["snapshotId", "snapshot_id", "string"], ["cursor", "cursor", "string"]] };
+export const InterfacesStatusInputJson = {
+  toJson: (value: Model.InterfacesStatusInput): Json.InterfacesStatusInput => convert(value, InterfacesStatusInputShape, true) as Json.InterfacesStatusInput,
+  fromJson: (value: Json.InterfacesStatusInput): Model.InterfacesStatusInput => convert(value, InterfacesStatusInputShape, false) as Model.InterfacesStatusInput,
+};
+const InterfacesStatusResultShape: Shape = { fields: [["keptSince", "kept_since", { union: ["string", { literal: null }] }], ["neverSeen", "never_seen", { array: "string" }], ["seenElsewhere", "seen_elsewhere", { array: () => InterfaceTextElsewhereShape }], ["interfaces", "interfaces", { array: () => ProjectedInterfaceStatusShape }], ["sample", "sample", "string"], ["freshness", "freshness", () => FreshnessShape], ["snapshotId", "snapshot_id", "string"], ["nextCursor", "next_cursor", "string"]] };
+export const InterfacesStatusResultJson = {
+  toJson: (value: Model.InterfacesStatusResult): Json.InterfacesStatusResult => convert(value, InterfacesStatusResultShape, true) as Json.InterfacesStatusResult,
+  fromJson: (value: Json.InterfacesStatusResult): Model.InterfacesStatusResult => convert(value, InterfacesStatusResultShape, false) as Model.InterfacesStatusResult,
+};
+const InterfaceTextElsewhereShape: Shape = { fields: [["name", "name", "string"], ["keys", "keys", { array: "string" }]] };
+export const InterfaceTextElsewhereJson = {
+  toJson: (value: Model.InterfaceTextElsewhere): Json.InterfaceTextElsewhere => convert(value, InterfaceTextElsewhereShape, true) as Json.InterfaceTextElsewhere,
+  fromJson: (value: Json.InterfaceTextElsewhere): Model.InterfaceTextElsewhere => convert(value, InterfaceTextElsewhereShape, false) as Model.InterfaceTextElsewhere,
+};
+const ProjectedInterfaceStatusShape: Shape = { fields: [["service", "service", "string"], ["side", "side", { union: [{ literal: "caller" }, { literal: "called" }, { literal: "own_work" }] }], ["operation", "operation", "string"], ["attributes", "attributes", { record: "string" }], ["state", "state", "unknown"], ["failingSince", "failing_since", "string"], ["failuresInARow", "failures_in_a_row", "number"], ["lastSuccess", "last_success", "string"], ["lastFailure", "last_failure", "string"], ["error", "error", () => InterfaceErrorShape], ["silence", "silence", () => InterfaceSilenceShape], ["recent", "recent", () => InterfaceOperationsShape], ["earlier", "earlier", () => InterfaceOperationsShape], ["otherSide", "other_side", { array: () => InterfaceOtherSideShape }], ["variesBy", "varies_by", { array: "string" }], ["exampleTraceId", "example_trace_id", "string"]] };
+export const ProjectedInterfaceStatusJson = {
+  toJson: (value: Model.ProjectedInterfaceStatus): Json.ProjectedInterfaceStatus => convert(value, ProjectedInterfaceStatusShape, true) as Json.ProjectedInterfaceStatus,
+  fromJson: (value: Json.ProjectedInterfaceStatus): Model.ProjectedInterfaceStatus => convert(value, ProjectedInterfaceStatusShape, false) as Model.ProjectedInterfaceStatus,
+};
+const InterfaceErrorShape: Shape = { fields: [["type", "type", "string"], ["message", "message", "string"], ["responseStatusCode", "response_status_code", "string"], ["recordedIn", "recorded_in", { union: [{ literal: "span" }, { literal: "log" }] }]] };
+export const InterfaceErrorJson = {
+  toJson: (value: Model.InterfaceError): Json.InterfaceError => convert(value, InterfaceErrorShape, true) as Json.InterfaceError,
+  fromJson: (value: Json.InterfaceError): Model.InterfaceError => convert(value, InterfaceErrorShape, false) as Model.InterfaceError,
+};
+const InterfaceSilenceShape: Shape = { fields: [["silentFor", "silent_for", "string"], ["longestPauseBefore", "longest_pause_before", "string"], ["operationsAWeekBefore", "operations_a_week_before", "number"], ["serviceLastSeen", "service_last_seen", "string"]] };
+export const InterfaceSilenceJson = {
+  toJson: (value: Model.InterfaceSilence): Json.InterfaceSilence => convert(value, InterfaceSilenceShape, true) as Json.InterfaceSilence,
+  fromJson: (value: Json.InterfaceSilence): Model.InterfaceSilence => convert(value, InterfaceSilenceShape, false) as Model.InterfaceSilence,
+};
+const InterfaceOperationsShape: Shape = { fields: [["since", "since", "string"], ["operations", "operations", "number"], ["failed", "failed", "number"], ["durationMs", "duration_ms", () => InterfaceDurationsShape]] };
+export const InterfaceOperationsJson = {
+  toJson: (value: Model.InterfaceOperations): Json.InterfaceOperations => convert(value, InterfaceOperationsShape, true) as Json.InterfaceOperations,
+  fromJson: (value: Json.InterfaceOperations): Model.InterfaceOperations => convert(value, InterfaceOperationsShape, false) as Model.InterfaceOperations,
+};
+const InterfaceDurationsShape: Shape = { fields: [["p25", "p25", "number"], ["median", "median", "number"], ["p75", "p75", "number"], ["max", "max", "number"]] };
+export const InterfaceDurationsJson = {
+  toJson: (value: Model.InterfaceDurations): Json.InterfaceDurations => convert(value, InterfaceDurationsShape, true) as Json.InterfaceDurations,
+  fromJson: (value: Json.InterfaceDurations): Model.InterfaceDurations => convert(value, InterfaceDurationsShape, false) as Model.InterfaceDurations,
+};
+const InterfaceOtherSideShape: Shape = { fields: [["service", "service", "string"], ["recorded", "recorded", "number"], ["failedThere", "failed_there", "number"], ["failedHere", "failed_here", "number"], ["medianMs", "median_ms", "number"]] };
+export const InterfaceOtherSideJson = {
+  toJson: (value: Model.InterfaceOtherSide): Json.InterfaceOtherSide => convert(value, InterfaceOtherSideShape, true) as Json.InterfaceOtherSide,
+  fromJson: (value: Json.InterfaceOtherSide): Model.InterfaceOtherSide => convert(value, InterfaceOtherSideShape, false) as Model.InterfaceOtherSide,
+};
+const InterfaceStatusShape: Shape = { fields: [["service", "service", "string"], ["side", "side", { union: [{ literal: "caller" }, { literal: "called" }, { literal: "own_work" }] }], ["operation", "operation", "string"], ["attributes", "attributes", { record: "string" }], ["state", "state", "unknown"], ["failingSince", "failing_since", "string"], ["failuresInARow", "failures_in_a_row", "number"], ["lastSuccess", "last_success", "string"], ["lastFailure", "last_failure", "string"], ["error", "error", () => InterfaceErrorShape], ["silence", "silence", () => InterfaceSilenceShape], ["recent", "recent", () => InterfaceOperationsShape], ["earlier", "earlier", () => InterfaceOperationsShape], ["otherSide", "other_side", { array: () => InterfaceOtherSideShape }], ["variesBy", "varies_by", { array: "string" }], ["exampleTraceId", "example_trace_id", "string"]] };
+export const InterfaceStatusJson = {
+  toJson: (value: Model.InterfaceStatus): Json.InterfaceStatus => convert(value, InterfaceStatusShape, true) as Json.InterfaceStatus,
+  fromJson: (value: Json.InterfaceStatus): Model.InterfaceStatus => convert(value, InterfaceStatusShape, false) as Model.InterfaceStatus,
+};
 const EngineResponseShape: Shape = { fields: [["id", "id", "string"], ["revision", "revision", "string"], ["result", "result", "unknown"], ["isError", "is_error", "boolean"]] };
 export const EngineResponseJson = {
   toJson: (value: Model.EngineResponse): Json.EngineResponse => convert(value, EngineResponseShape, true) as Json.EngineResponse,

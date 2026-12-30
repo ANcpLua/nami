@@ -87,6 +87,8 @@ internal static class ToolOracle
                     ToolDispatcher.RequiredText(input, "service"),
                     ToolDispatcher.Text(input, "signal"),
                     ToolDispatcher.Text(input, "scope_prefix")),
+                "interfaces_status" => InterfaceOracle.Answer(snapshot, window, ToolDispatcher.ReadTexts(input, "names"),
+                    ToolDispatcher.ReadTexts(input, "split_by") ?? []),
                 _ => throw new InvalidOperationException($"Tool '{name}' is in Tools but has no case in ToolOracle.Run.")
             };
             return ToolPaginator.Page(name, outputSchema, snapshot.Id, snapshot.Signals, input, result, fields,
@@ -245,7 +247,7 @@ internal static class ToolOracle
     }
 
     /// <summary>How bad a log record is: by its number, or, where the sender gave none, by the name its text holds.</summary>
-    private static byte Severity(LogStorageRow log) => log.SeverityNumber > 0 ? log.SeverityNumber : (byte)(log.SeverityText?.ToUpperInvariant() switch
+    internal static byte Severity(LogStorageRow log) => log.SeverityNumber > 0 ? log.SeverityNumber : (byte)(log.SeverityText?.ToUpperInvariant() switch
     {
         "TRACE" or "FINEST" => 1,
         "DEBUG" or "VERBOSE" or "FINER" or "FINE" or "CONFIG" => 5,

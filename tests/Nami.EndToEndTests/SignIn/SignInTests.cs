@@ -167,7 +167,7 @@ public sealed class SignInTests(TestContext context)
         });
         await using var client = await McpClient.CreateAsync(transport, new McpClientOptions { ProtocolVersion = "2026-07-28" },
             cancellationToken: context.CancellationToken);
-        Assert.HasCount(10, await client.ListToolsAsync(cancellationToken: context.CancellationToken));
+        Assert.HasCount(11, await client.ListToolsAsync(cancellationToken: context.CancellationToken));
         var status = ToolAnswers.Content(await client.CallToolAsync("sources_status", cancellationToken: context.CancellationToken)).GetRawText();
         Assert.Contains("service-beta", status);
         Assert.DoesNotContain("service-alpha", status, "The token reads the project whose key was typed and no other.");

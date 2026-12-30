@@ -175,6 +175,7 @@ def measure(publish, label, which, sizes, emit):
                 # 2.0.1: 107 -> 129 ms at 120,000 spans): reading the JSON keys is the cost, not the grouping.
                 calls = {"sources_status": ("sources_status", {}), "errors_recent": ("errors_recent", {}),
                          "traces_slowest": ("traces_slowest", {"limit": 5}), "changes_recent": ("changes_recent", {}),
+                         "interfaces_status": ("interfaces_status", {}),
                          "conventions_check": ("conventions_check", {}),
                          "conventions_check_names": ("conventions_check", {"names": ["http.method", "gen_ai.system", "service.name"]}),
                          "traces_get": ("traces_get", {"trace_id": trace}), "logs_search": ("logs_search", {"query": "payment"})}

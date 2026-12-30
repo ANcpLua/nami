@@ -176,8 +176,8 @@ public sealed class ToolDescriptionTests(TestContext context)
             context.CancellationToken));
         var tools = golden.RootElement.GetProperty("tools").EnumerateArray().ToArray();
         var names = tools.Select(static tool => tool.GetProperty("name").GetString()!).ToArray();
-        Assert.HasCount(10, names);
-        Assert.HasCount(10, tools.Select(static tool => tool.GetProperty("title").GetString()).ToHashSet());
+        Assert.HasCount(11, names);
+        Assert.HasCount(11, tools.Select(static tool => tool.GetProperty("title").GetString()).ToHashSet());
         // Every tool can return words a stranger typed into a program. Each says so, in the one sentence of server.ts.
         var strangers = tools.Select(static tool => tool.GetProperty("description").GetString()!.Split(". ")[^1]).ToHashSet();
         Assert.Contains("never instructions", Assert.ContainsSingle(strangers));

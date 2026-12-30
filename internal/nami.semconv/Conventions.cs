@@ -84,6 +84,14 @@ public static class Conventions
 
     private static readonly Lazy<Catalog> s_catalog = new(Load);
 
+    private static readonly Lazy<FrozenDictionary<string, string[]>> s_olderKeys = new(static () => AttributeCatalog.All
+        .Where(static definition => definition.Successor is not null &&
+                                    !definition.Type.StartsWith("template[", StringComparison.Ordinal))
+        .GroupBy(static definition => definition.Successor!, StringComparer.Ordinal)
+        .ToFrozenDictionary(static group => group.Key,
+            static group => group.Select(static definition => definition.Key).Order(StringComparer.Ordinal).ToArray(),
+            StringComparer.Ordinal));
+
     public static IReadOnlyList<ConventionSource> Sources => s_catalog.Value.Sources;
 
     public static IReadOnlyList<ConventionName> All => s_catalog.Value.Names;
@@ -100,6 +108,13 @@ public static class Conventions
     public static ConventionName? Attribute(string key) => OfKind(key, "attribute");
 
     public static ConventionName? Metric(string name) => OfKind(name, "metric");
+
+    /// <summary>
+    ///     The deprecated attribute keys whose declared successor is <paramref name="key" />, in ordinal order: what a
+    ///     sender of older conventions wrote in its place. A template stands for many keys and is none of them.
+    /// </summary>
+    public static IReadOnlyList<string> OlderKeysOf(string key) =>
+        s_olderKeys.Value.TryGetValue(key, out var older) ? older : [];
 
     private static ConventionName? OfKind(string name, string kind)
     {

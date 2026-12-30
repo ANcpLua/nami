@@ -72,6 +72,11 @@ internal sealed record NamesSentQuery(WindowSpec Window);
 /// <summary>Observed OTLP instrumentation scopes, telemetry SDKs, and signal activity for one service.</summary>
 internal sealed record InstrumentationStatusQuery(WindowSpec Window, string? Signal, string? ScopePrefix);
 
+/// <summary>The interfaces of the observed programs, over everything nami keeps.</summary>
+/// <param name="Names">The texts the question asks for, or null for every interface.</param>
+/// <param name="SplitBy">Attribute keys whose values tell interfaces further apart; none holds a quote or a backslash.</param>
+internal sealed record InterfacesStatusQuery(WindowSpec Window, IReadOnlyList<string>? Names, IReadOnlyList<string> SplitBy);
+
 /// <summary>C# 15 union describing the analytical query of one read tool executed on DuckDB.</summary>
 internal readonly union AnalyticalQuery(
     SourcesStatusQuery,
@@ -83,7 +88,8 @@ internal readonly union AnalyticalQuery(
     SessionsSearchQuery,
     SessionsGetQuery,
     NamesSentQuery,
-    InstrumentationStatusQuery);
+    InstrumentationStatusQuery,
+    InterfacesStatusQuery);
 
 internal sealed record SignalActivity(
     string ServiceName,
@@ -308,6 +314,80 @@ internal sealed record BuildReportCandidate(
     long? ProjectCount,
     IReadOnlyList<string> Projects);
 
+/// <summary>
+///     What one program recorded of one interface, counted. A time is the start of an operation unless its name says otherwise, and
+///     what counts as recent begins at <paramref name="RecentFrom" />: the start of the window, or further back where the present failure
+///     began or where only the last operation is left.
+/// </summary>
+/// <param name="Protocol">The place in <see cref="InterfaceNames.Protocols" />, from 1; 0 for none of them.</param>
+/// <param name="Names">What names the interface: the values of the protocol's names, or the span's name and <see cref="InterfaceNames.OtherEnd" />.</param>
+/// <param name="Split">The values of <see cref="InterfacesStatusQuery.SplitBy" />, each in its stored form.</param>
+/// <param name="WindowSuccesses">How many operations of the window did not fail.</param>
+/// <param name="RecentDurations">Of the recent ones that did not fail: the quartiles and the longest, in nanoseconds; null without any.</param>
+/// <param name="LongestPauses">The longest times between the starts of two operations, at most three, the longest first.</param>
+/// <param name="WeekBefore">How many operations started in the stretch from the latest one to the question, seven days earlier.</param>
+/// <param name="WeekBeforeHours">In how many hours of the clock those started.</param>
+/// <param name="VariesBy">Of own work, the attribute keys with several values that each come again.</param>
+internal sealed record InterfaceCandidate(
+    string Service,
+    byte Kind,
+    int Protocol,
+    IReadOnlyList<string?> Names,
+    IReadOnlyList<string?> Split,
+    string Operation,
+    ulong RecentFrom,
+    ulong First,
+    ulong Latest,
+    ulong LatestEnd,
+    long Recent,
+    long RecentFailed,
+    long Operations,
+    long Failed,
+    long WindowSuccesses,
+    ulong? LastSuccess,
+    ulong? LastFailure,
+    ulong? FailingSince,
+    long FailuresInARow,
+    IReadOnlyList<ulong>? RecentDurations,
+    IReadOnlyList<ulong>? DurationsBefore,
+    IReadOnlyList<ulong> LongestPauses,
+    long WeekBefore,
+    long WeekBeforeHours,
+    InterfaceFailure? LatestFailure,
+    IReadOnlyList<InterfaceOtherEnd> OtherEnds,
+    string LatestTraceId,
+    IReadOnlyList<string> VariesBy);
+
+/// <summary>The latest failed operation of an interface: what its span says of the error, and what the log records in it say.</summary>
+/// <param name="SpanFailed">Whether the span has status error; otherwise only a log record tells of the failure.</param>
+/// <param name="AttributesJson">The error type and status codes of the span.</param>
+/// <param name="ExceptionJson">The class and message of the last exception event of the span.</param>
+/// <param name="LogJson">The class and message of the exception in the latest log record at ERROR or above; null without such a record.</param>
+/// <param name="LogBody">The text of that record.</param>
+internal sealed record InterfaceFailure(
+    string TraceId,
+    bool SpanFailed,
+    string? StatusMessage,
+    string AttributesJson,
+    string ExceptionJson,
+    string? LogJson,
+    string? LogBody);
+
+/// <summary>What one program at the other end recorded of the recent operations of an interface.</summary>
+internal sealed record InterfaceOtherEnd(string Service, long Operations, long Failed, long FailedHere, ulong? MedianNano);
+
+/// <param name="KeptSinceUnixNano">Start of the oldest span nami keeps of the service, or of all; null when it keeps none.</param>
+/// <param name="KeysOfNames">
+///     For each text of <see cref="InterfacesStatusQuery.Names" /> that any span holds, the keys whose values hold it, the most
+///     frequent first; <see cref="InterfacesSql.SpanName" /> stands for the name of the span.
+/// </param>
+internal sealed record InterfacesStatusQueryResult(
+    SnapshotHandle Snapshot,
+    IReadOnlyList<InterfaceCandidate> Interfaces,
+    InterfacesStatusQuery Query,
+    ulong? KeptSinceUnixNano,
+    IReadOnlyDictionary<string, IReadOnlyList<string>> KeysOfNames);
+
 internal sealed record UnknownServiceResult(string Service, IReadOnlyList<string> KnownServices);
 
 internal sealed record InvalidSinceResult(string Message);
@@ -324,5 +404,6 @@ internal readonly union AnalyticalResult(
     SessionsGetQueryResult,
     NamesSentQueryResult,
     InstrumentationStatusQueryResult,
+    InterfacesStatusQueryResult,
     UnknownServiceResult,
     InvalidSinceResult);

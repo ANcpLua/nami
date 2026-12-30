@@ -119,6 +119,7 @@ public sealed class ToolContractTests(TestContext context)
     [DataRow("changes_recent")]
     [DataRow("conventions_check")]
     [DataRow("instrumentation_status")]
+    [DataRow("interfaces_status")]
     public async Task AnyTool_SameSnapshot_ByteIdentical(string name)
     {
         var clock = new FakeTimeProvider(TestData.s_now);
@@ -146,6 +147,7 @@ public sealed class ToolContractTests(TestContext context)
     [DataRow("changes_recent")]
     [DataRow("conventions_check")]
     [DataRow("instrumentation_status")]
+    [DataRow("interfaces_status")]
     public async Task AnyTool_AfterRestart_SameAnswer(string name)
     {
         var path = Path.Combine(

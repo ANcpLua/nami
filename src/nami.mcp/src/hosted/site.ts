@@ -168,8 +168,8 @@ say what is missing. There is no paid plan.</li>
 <ul>
 <li>Address: ${escaped(address)}, a remote MCP server (Streamable HTTP over HTTPS).</li>
 <li>Sign-in: OAuth with PKCE, on nami’s own page. Claude names itself by its client ID metadata document; dynamic client registration works too. There is one scope, <code>read</code>.</li>
-<li>Access: ten tools, all of them read-only, each limited to the one project the person chose: <code>sources_status</code>, <code>errors_recent</code>, <code>traces_slowest</code>, <code>traces_get</code>, <code>logs_search</code>,
-<code>changes_recent</code>, <code>conventions_check</code>, <code>instrumentation_status</code>, <code>sessions_search</code> and <code>sessions_get</code>. A connection ends after 30 days without use.</li>
+<li>Access: eleven tools, all of them read-only, each limited to the one project the person chose: <code>sources_status</code>, <code>errors_recent</code>, <code>traces_slowest</code>, <code>traces_get</code>, <code>logs_search</code>,
+<code>changes_recent</code>, <code>conventions_check</code>, <code>instrumentation_status</code>, <code>interfaces_status</code>, <code>sessions_search</code> and <code>sessions_get</code>. A connection ends after 30 days without use.</li>
 <li>Text from outside: a log line can hold words a stranger typed into your program. Claude reads them with the rest, so treat an answer like one about any other text from outside.</li>
 <li>Not offered here: a list of users, single sign-on, a log of who read what, a new key for an old project, encryption of the storage by nami itself, a data processing agreement, or a promise about availability. Whoever has the read key
 has the project. With your own copy you choose the server, the keys and who gets them.</li>

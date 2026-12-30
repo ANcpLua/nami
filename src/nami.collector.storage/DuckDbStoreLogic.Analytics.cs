@@ -123,7 +123,7 @@ internal static partial class DuckDbStoreLogic
     private const string ResourceMaybeP4 = "coalesce(list_bool_and(list_transform(from_json($4, " + FilterSchemaSql + "), lambda f: " + ResourceMaybeMatchBody + ")), FALSE)";
     private const string LogAliasDefiniteP5 = "coalesce(list_bool_and(list_transform(from_json($5, " + FilterSchemaSql + "), lambda f: " + LogAliasDefiniteMatchBody + ")), FALSE)";
     private const string LogAliasMaybeP5 = "coalesce(list_bool_and(list_transform(from_json($5, " + FilterSchemaSql + "), lambda f: " + LogAliasMaybeMatchBody + ")), FALSE)";
-    private const string RecordDefiniteP5 = "coalesce(list_bool_and(list_transform(from_json($5, " + FilterSchemaSql + "), lambda f: " + RecordDefiniteMatchBody + ")), FALSE)";
+    internal const string RecordDefiniteP5 = "coalesce(list_bool_and(list_transform(from_json($5, " + FilterSchemaSql + "), lambda f: " + RecordDefiniteMatchBody + ")), FALSE)";
     internal const string RecordMaybeP5 = "coalesce(list_bool_and(list_transform(from_json($5, " + FilterSchemaSql + "), lambda f: " + RecordMaybeMatchBody + ")), FALSE)";
     private const string RecordDefiniteP7 = "coalesce(list_bool_and(list_transform(from_json($7, " + FilterSchemaSql + "), lambda f: " + RecordDefiniteMatchBody + ")), FALSE)";
     private const string RecordDefiniteP9 = "coalesce(list_bool_and(list_transform(from_json($9, " + FilterSchemaSql + "), lambda f: " + RecordDefiniteMatchBody + ")), FALSE)";
@@ -187,7 +187,7 @@ internal static partial class DuckDbStoreLogic
     // How bad a record is: its severity number, or, where the sender gave none, what its severity text says. The names are
     // those of the OpenTelemetry logs data model and of its example mappings, and syslog's short forms; any other says nothing
     // (docs/specs/agent-tools.md, "What counts as an error"). The store keeps both columns as they were sent.
-    private const string LogSeveritySql =
+    internal const string LogSeveritySql =
         "(CASE WHEN l.severity_number > 0 THEN l.severity_number ELSE CASE upper(l.severity_text) " +
         "WHEN 'TRACE' THEN 1 WHEN 'FINEST' THEN 1 " +
         "WHEN 'DEBUG' THEN 5 WHEN 'VERBOSE' THEN 5 WHEN 'FINER' THEN 5 WHEN 'FINE' THEN 5 WHEN 'CONFIG' THEN 5 " +
@@ -563,6 +563,7 @@ internal static partial class DuckDbStoreLogic
         SessionsGetQuery q => q.Window,
         NamesSentQuery q => q.Window,
         InstrumentationStatusQuery q => q.Window,
+        InterfacesStatusQuery q => q.Window,
         null => throw new UnreachableException()
     };
 
