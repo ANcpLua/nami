@@ -417,11 +417,9 @@ internal static class ToolOracle
 
     private static ToolRows TracesGet(StorageSnapshot snapshot, ToolWindow window, string traceId)
     {
-        // The trace id is the filter. A trace is read whole, whenever its spans started: cut to the window, an id
-        // from an older answer was not found, and a trace across the window's start lost its first spans unsaid.
-        // The window's end still holds, so the answer reads nothing past the snapshot and its watermark.
-        var whole = window with { Start = DateTimeOffset.UnixEpoch };
-        var spans = snapshot.Spans.Where(s => s.TraceId == traceId && whole.Contains(s.StartTimeUnixNano, "traces"))
+        // The trace id is the filter. A trace is read whole, whenever its spans started: cut to the window, an id from an older
+        // answer was not found, and a span whose clock runs ahead of nami's was left out unsaid.
+        var spans = snapshot.Spans.Where(s => s.TraceId == traceId)
             .OrderBy(static s => s.StartTimeUnixNano).ThenBy(static s => s.SpanId, StringComparer.Ordinal).ToArray();
         return TracesGetTool.BuildTrace(spans, window, traceId);
     }
