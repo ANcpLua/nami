@@ -51,13 +51,22 @@ function ago(milliseconds: number): string {
   return seconds >= 3600 ? `${some(Math.floor(seconds / 3600), "hour")} ago` : seconds >= 60 ? `${some(Math.floor(seconds / 60), "minute")} ago` : `${some(seconds, "second")} ago`;
 }
 
-/** The session's own connection to nami, known by two of its tools: people name their servers as they like. */
-async function connected($: EngineInterface): Promise<string | undefined> {
+/** The session's own connections to a nami, known by two of its tools: people name their servers as they like. */
+async function namis($: EngineInterface): Promise<readonly string[] | undefined> {
   const listed = await $.tool.list().catch(() => undefined);
   if (!listed) return undefined;
   const names = new Set(listed.map(tool => tool.name));
-  const servers = [...names].flatMap(name => /^mcp__(.+)__errors_recent$/.exec(name)?.[1] ?? []).filter(server => names.has(`mcp__${server}__sources_status`));
-  return servers.length === 1 ? servers[0] : servers.find(server => server === "nami");
+  return [...names].flatMap(name => /^mcp__(.+)__errors_recent$/.exec(name)?.[1] ?? []).filter(server => names.has(`mcp__${server}__sources_status`));
+}
+
+/** The one to ask: the only one, or of several the one called nami. */
+const chosen = (servers: readonly string[] | undefined): string | undefined =>
+  servers?.length === 1 ? servers[0] : servers?.find(server => server === "nami");
+
+/** The service whose errors are counted, and where its name was found. */
+async function named($: EngineInterface, options: PluginOptions): Promise<{ readonly service: string; readonly from: string }> {
+  const service = await $.env.get("NAMI_SERVICE");
+  return service ? { service, from: "NAMI_SERVICE" } : { service: String(options.service ?? ""), from: "the plugin's setting" };
 }
 
 /**
@@ -140,7 +149,7 @@ async function count($: EngineInterface, server: string, service: string, since:
 let questions = 0;
 
 async function ask($: EngineInterface, told: Told, signal: AbortSignal): Promise<Answer | "unknown service" | "bad" | undefined> {
-  const server = await connected($);
+  const server = chosen(await namis($));
   if (server === undefined || signal.aborted) return undefined;
   const now = await $.clock.now(), asked = now + (++questions % 1000) / 1000, from = Math.max(told.since, now - FURTHEST_MS);
   // A window that only grows gets slow: over two days nami needed half a second (2026-12-23). So a story older than two hours
@@ -172,6 +181,8 @@ async function inTime<T>($: EngineInterface, interrupted: AbortSignal, start: (s
 
 /** Until when nobody asks, because nami did not answer the last question. */
 let pausedUntil = 0;
+/** What `/wave` tells a person: the last question with what came of it, and the last line Claude was given. */
+let lastAsked: { readonly at: number; readonly answer: string } | undefined, lastTold: { readonly at: number; readonly line: string } | undefined;
 /** Pending end-of-turn look (an object token so each mutating command owns its own identity even in the same ms). */
 let owed: { readonly at: number } | undefined;
 
@@ -185,7 +196,7 @@ const sameTold = (a: Told, b: Told): boolean =>
 
 /** What nami recorded that this reader has not been told, and from here on has. */
 async function news($: EngineInterface, options: PluginOptions, reader: string, since: number, interrupted: AbortSignal): Promise<News | undefined> {
-  const service = await $.env.get("NAMI_SERVICE") || String(options.service ?? "");
+  const { service } = await named($, options);
   if (service === "") return undefined;
   // The name stands in the line, so it is a name and nothing else.
   if (!SERVICE_NAME.test(service)) throw new Error("the service's name holds a character that no name has");
@@ -199,7 +210,12 @@ async function news($: EngineInterface, options: PluginOptions, reader: string, 
 
   const before = own(session), answer = await inTime($, interrupted, signal => ask($, before, signal));
   if (interrupted.aborted) return undefined;
-  pausedUntil = answer === "late" || answer === "bad" ? await $.clock.now() + PAUSE_MS : 0;
+  const at = await $.clock.now();
+  pausedUntil = answer === "late" || answer === "bad" ? at + PAUSE_MS : 0;
+  lastAsked = {
+    at, answer: answer === "unknown service" ? `it has no telemetry from ${service}`
+      : typeof answer === "object" ? `${some(answer.all.errors, "error")} and ${some(answer.all.logs, "error log")} from ${service}` : "no answer",
+  };
   // Claude is told nothing of it, because it could do nothing about it. The person sees it under the prompt until nami answers.
   $.ui.status(answer === "late" || answer === "bad" || answer === undefined ? "no answer from nami: errors can go unseen"
     : answer === "unknown service" ? `nami has no telemetry from ${service}` : undefined);
@@ -329,6 +345,23 @@ async function news($: EngineInterface, options: PluginOptions, reader: string, 
   };
 }
 
+/** Whether the wave can work here at all, for a person who has just switched it on: in the middle of work it only keeps quiet. */
+async function state($: EngineInterface, options: PluginOptions, interrupted: AbortSignal): Promise<string> {
+  const servers = await inTime($, interrupted, () => namis($)), server = servers === "late" ? undefined : chosen(servers);
+  const { service, from } = await named($, options), now = await $.clock.now();
+  return [
+    server !== undefined ? `nami: connected as ${server}`
+      : servers === "late" || servers === undefined ? "nami: unknown, Claude Code did not list its tools"
+        : servers.length > 1 ? `nami: ${servers.join(" and ")} are connected; call the one to ask nami`
+          : "nami: not connected. To connect one on this machine:\n  claude mcp add --transport http nami http://127.0.0.1:5100/mcp",
+    service === "" ? "service: none is named. In the project's .claude/settings.json:\n  { \"env\": { \"NAMI_SERVICE\": \"<service.name of your program>\" } }"
+      : SERVICE_NAME.test(service) ? `service: ${service}, from ${from}` : `service: ${from} holds a character that no name has`,
+    lastAsked ? `last asked: ${ago(now - lastAsked.at)}, ${lastAsked.answer}${now < pausedUntil ? `; not again for ${some(Math.ceil((pausedUntil - now) / 1000), "second")}` : ""}`
+      : "last asked: not yet in this session",
+    lastTold ? `last told: ${ago(now - lastTold.at)}, ${lastTold.line}` : "last told: nothing yet in this session",
+  ].join("\n");
+}
+
 /**
  * nami waves at Claude (docs/specs/wave.md). The mod adds a line and does nothing else: what it gets from `next` it gives
  * back whole. A hook that throws is skipped by Claude Code, which names the reason in its debug log, and the command or
@@ -338,6 +371,13 @@ async function news($: EngineInterface, options: PluginOptions, reader: string, 
  * the look at the end of a turn, for which nothing else exists, stays away as well.
  */
 export const register: Register = (on, options) => {
+  on("session.start", async ($, e, next) => {
+    const started = await next(e);
+    await $.command.register({ name: "wave", description: "Is nami connected, which service does it watch, and what did it say last?", immediate: true }).catch(() => undefined);
+    return started;
+  });
+  on("command.run", { command: "wave" }, async ($, _, next) => ({ text: await state($, options, next.signal), isTextDisplayOnly: true }));
+
   // On Windows it is PowerShell. The types are those of the machine that wrote them, and there is none on a Mac.
   on("tool.call", { tool: ["Bash", "PowerShell" as "Bash", "Agent"] }, async ($, e, next) => {
     // Beside a subagent's report the line stands as well, for a report can say PASS and leave out what the subagent had read.
@@ -348,6 +388,7 @@ export const register: Register = (on, options) => {
     if (ran.deny !== undefined) return ran;
     const ended = await $.clock.now(), reader = e.agentId ?? MAIN;
     const said = ended < pausedUntil ? undefined : await news($, options, reader, began - 500, next.signal);
+    if (said) lastTold = { at: ended, line: said.line };
     // Claude Code says of every result whether the command only read, as `ls` and `git status` do. That sets nothing off.
     // After a line the end of the turn looks at once. Claude mends by editing, and an edit is no event here, so what the mended
     // program throws would go unsaid while Claude says it is mended.
@@ -377,6 +418,7 @@ export const register: Register = (on, options) => {
     const after = await $.clock.now();
     if (after < pausedUntil) return ended;
     const said = await news($, options, MAIN, after - FURTHEST_MS, next.signal);
+    if (said) lastTold = { at: after, line: said.line };
     return said ? { ...ended, additionalContext: [...(ended.additionalContext ?? []), said.line] } : ended;
   });
 
@@ -387,6 +429,7 @@ export const register: Register = (on, options) => {
     // Stopped by somebody else: Claude did not read the line, so it does not count as told.
     if (entered.drop !== undefined)
       await update($, heard, all => all?.[MAIN] ? { ...all, [MAIN]: said.forget(all[MAIN]) } : all, { lasts: "transcript" });
+    else lastTold = { at: now, line: said.line };
     return entered;
   });
 };
