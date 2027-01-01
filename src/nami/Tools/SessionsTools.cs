@@ -35,9 +35,9 @@ internal static class SessionsSearchTool
         var hasTraces = window.Watermarks?.ContainsKey("traces") == true;
         return (hasLogs, hasTraces) switch
         {
-            (true, true) => s_logsAndTraces,
+            (true, false) => s_logsOnly,
             (false, true) => s_tracesOnly,
-            _ => s_logsOnly
+            _ => s_logsAndTraces
         };
     }
 }
