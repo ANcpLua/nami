@@ -78,8 +78,6 @@ public sealed class StoredAsSentTests
             Assert.AreEqual("staging", stored["deployment.environment"], carrier);
             Assert.IsFalse(stored.ContainsKey("http.request.method"), carrier + ": no successor is written");
         }
-
-        Assert.IsEmpty(row.AttributeRenames, "ingest renames nothing, so it records no rename");
     }
 
     /// <summary>

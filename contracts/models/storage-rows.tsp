@@ -1,5 +1,4 @@
 import "../common/values.tsp";
-import "./ingestion.tsp";
 import "../emitters/csharp";
 using Nami.Api.Schema.Emit.CSharp;
 namespace Nami.Models.Storage.Rows;
@@ -23,9 +22,6 @@ model SchemaMetadataRow {
   conflict: "update",
 })
 model SpanStorageRow {
-  @csharpInternal attributeRenames: Nami.Models.Ingestion.AttributeRename[] = #[
-  ];
-
   @duckDbColumn(#{ order: 0, primaryKeyOrdinal: 0, sqlType: "VARCHAR(128)" })
   projectId: Nami.Models.Values.ProjectId;
 
@@ -180,9 +176,6 @@ model SpanHistoryRow {
   conflict: "update",
 })
 model LogStorageRow {
-  @csharpInternal attributeRenames: Nami.Models.Ingestion.AttributeRename[] = #[
-  ];
-
   @duckDbColumn(#{ order: 0, primaryKeyOrdinal: 0, sqlType: "VARCHAR(128)" })
   projectId: Nami.Models.Values.ProjectId;
 
@@ -405,9 +398,6 @@ model AttributeDiscoveryRow {
   conflict: "update",
 })
 model MetricSeriesRow {
-  @csharpInternal attributeRenames: Nami.Models.Ingestion.AttributeRename[] = #[
-  ];
-
   @duckDbColumn(#{ order: 0, primaryKeyOrdinal: 0, sqlType: "VARCHAR(128)" })
   projectId: Nami.Models.Values.ProjectId;
 

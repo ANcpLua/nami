@@ -9,7 +9,6 @@ namespace Nami.Collector.Storage;
 
 internal sealed partial record SpanStorageValues
 {
-    public required IReadOnlyList<Nami.Collector.Ingestion.AttributeRename> AttributeRenames { get; init; }
     public required string ProjectId { get; init; }
     public required string? ParentSpanId { get; init; }
     public required string? SessionId { get; init; }
@@ -40,7 +39,6 @@ internal sealed partial record SpanHotAttributeProjection
 
 internal sealed partial record LogStorageValues
 {
-    public required IReadOnlyList<Nami.Collector.Ingestion.AttributeRename> AttributeRenames { get; init; }
     public required string ProjectId { get; init; }
     public required string LogId { get; init; }
     public required string? SessionId { get; init; }
@@ -58,7 +56,6 @@ internal sealed partial record LogStorageValues
 
 internal sealed partial record MetricSeriesValues
 {
-    public required IReadOnlyList<Nami.Collector.Ingestion.AttributeRename> AttributeRenames { get; init; }
     public required string ProjectId { get; init; }
     public required string SeriesId { get; init; }
     public required string InstrumentId { get; init; }

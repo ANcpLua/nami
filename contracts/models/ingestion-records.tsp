@@ -121,12 +121,8 @@ model MetricPointIngestionRecord {
   timeUnixNano: Nami.Models.Values.UnixNanos;
   startTimeUnixNano?: Nami.Models.Values.UnixNanos;
   flags: uint32 = 0;
-  exemplars: Nami.Models.Ingestion.NormalizedMetricExemplars = #{
-    values: #[],
-    renames: #[],
-  };
+  exemplars: Nami.Models.Ingestion.NormalizedMetricExemplars = #{ values: #[] };
   instrumentMetadata: Nami.Models.Ingestion.NormalizedContractAttributes = #{
     values: #[],
-    renames: #[],
   };
 }

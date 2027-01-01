@@ -15,7 +15,7 @@ internal sealed partial record SpanIngestionRecord
     public uint ResourceDroppedAttributesCount { get; init; } = 0;
     public IReadOnlyList<Nami.Collector.Ingestion.ResourceEntityRefIngestionRecord> ResourceEntityRefs { get; init; } = [];
     public string? ResourceSchemaUrl { get; init; }
-    public Nami.Collector.Ingestion.NormalizedAttributes ScopeAttributes { get; init; } = new() { Values = new() {  }, Renames = [] };
+    public Nami.Collector.Ingestion.NormalizedAttributes ScopeAttributes { get; init; } = new() { Values = new() {  } };
     public uint ScopeDroppedAttributesCount { get; init; } = 0;
     public string? ScopeName { get; init; }
     public string? ScopeSchemaUrl { get; init; }
@@ -50,7 +50,7 @@ internal sealed partial record LogIngestionRecord
     public uint ResourceDroppedAttributesCount { get; init; } = 0;
     public IReadOnlyList<Nami.Collector.Ingestion.ResourceEntityRefIngestionRecord> ResourceEntityRefs { get; init; } = [];
     public string? ResourceSchemaUrl { get; init; }
-    public Nami.Collector.Ingestion.NormalizedAttributes ScopeAttributes { get; init; } = new() { Values = new() {  }, Renames = [] };
+    public Nami.Collector.Ingestion.NormalizedAttributes ScopeAttributes { get; init; } = new() { Values = new() {  } };
     public uint ScopeDroppedAttributesCount { get; init; } = 0;
     public string? ScopeName { get; init; }
     public string? ScopeSchemaUrl { get; init; }
@@ -75,7 +75,7 @@ internal sealed partial record MetricPointIngestionRecord
     public uint ResourceDroppedAttributesCount { get; init; } = 0;
     public IReadOnlyList<Nami.Collector.Ingestion.ResourceEntityRefIngestionRecord> ResourceEntityRefs { get; init; } = [];
     public string? ResourceSchemaUrl { get; init; }
-    public Nami.Collector.Ingestion.NormalizedAttributes ScopeAttributes { get; init; } = new() { Values = new() {  }, Renames = [] };
+    public Nami.Collector.Ingestion.NormalizedAttributes ScopeAttributes { get; init; } = new() { Values = new() {  } };
     public uint ScopeDroppedAttributesCount { get; init; } = 0;
     public string? ScopeName { get; init; }
     public string? ScopeSchemaUrl { get; init; }
@@ -93,8 +93,8 @@ internal sealed partial record MetricPointIngestionRecord
     public required ulong TimeUnixNano { get; init; }
     public ulong? StartTimeUnixNano { get; init; }
     public uint Flags { get; init; } = 0;
-    public Nami.Collector.Ingestion.NormalizedMetricExemplars Exemplars { get; init; } = new() { Values = [], Renames = [] };
-    public Nami.Collector.Ingestion.NormalizedContractAttributes InstrumentMetadata { get; init; } = new() { Values = [], Renames = [] };
+    public Nami.Collector.Ingestion.NormalizedMetricExemplars Exemplars { get; init; } = new() { Values = [] };
+    public Nami.Collector.Ingestion.NormalizedContractAttributes InstrumentMetadata { get; init; } = new() { Values = [] };
 }
 
 internal sealed record ResourceProjection(Nami.Collector.Ingestion.NormalizedAttributes Attributes, IReadOnlyList<Nami.Collector.Ingestion.ResourceEntityRefIngestionRecord> EntityRefs);

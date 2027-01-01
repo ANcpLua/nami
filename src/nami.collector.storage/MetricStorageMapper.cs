@@ -35,7 +35,6 @@ internal static class MetricStorageMapper
             var key = (projectId, seriesId);
             var row = ModelMappings.ToModel(record, new MetricSeriesValues
             {
-                AttributeRenames = CollectRenames(record),
                 ProjectId = projectId,
                 SeriesId = seriesId,
                 InstrumentId = instrumentId,
@@ -56,8 +55,7 @@ internal static class MetricStorageMapper
             var merged = hasExisting
                 ? row with
                 {
-                    AttributeRenames = MergeRenames(existing!.AttributeRenames, row.AttributeRenames),
-                    Description = LongerDescription(existing.Description, row.Description),
+                    Description = LongerDescription(existing!.Description, row.Description),
                     FirstSeenUnixNano = Math.Min(existing.FirstSeenUnixNano, record.TimeUnixNano),
                     LastSeenUnixNano = Math.Max(existing.LastSeenUnixNano, record.TimeUnixNano)
                 }
@@ -74,25 +72,6 @@ internal static class MetricStorageMapper
         }
 
         return new MetricWriteSet([.. series.Values], [.. observations.Values]);
-    }
-
-    private static IReadOnlyList<AttributeRename> CollectRenames(MetricPointIngestionRecord record) =>
-        record.Attributes.Renames.Count > 0 || record.ResourceAttributes.Renames.Count > 0 ||
-        record.ScopeAttributes.Renames.Count > 0 || record.InstrumentMetadata.Renames.Count > 0 ||
-        record.Exemplars.Renames.Count > 0
-            ? NormalizedAttributes
-                .Collect([record.Attributes, record.ResourceAttributes, record.ScopeAttributes])
-                .Concat(record.InstrumentMetadata.Renames)
-                .Concat(record.Exemplars.Renames)
-                .Distinct().ToArray()
-            : [];
-
-    private static IReadOnlyList<AttributeRename> MergeRenames(IReadOnlyList<AttributeRename> existing,
-        IReadOnlyList<AttributeRename> arriving)
-    {
-        if (arriving.Count is 0) return existing;
-        if (existing.Count is 0) return arriving;
-        return existing.Concat(arriving).Distinct().ToArray();
     }
 
     /// <summary>

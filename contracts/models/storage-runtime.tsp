@@ -28,7 +28,6 @@ model MetricWriteSet {
 }
 
 model SpanStorageValues {
-  attributeRenames: Nami.Models.Storage.Rows.SpanStorageRow.attributeRenames;
   projectId: Nami.Models.Storage.Rows.SpanStorageRow.projectId;
   parentSpanId: Nami.Models.Storage.Rows.SpanStorageRow.parentSpanId;
   sessionId: Nami.Models.Storage.Rows.SpanStorageRow.sessionId;
@@ -43,7 +42,6 @@ model SpanStorageValues {
   scopeAttributesJson: Nami.Models.Storage.Rows.SpanStorageRow.scopeAttributesJson;
 }
 model LogStorageValues {
-  attributeRenames: Nami.Models.Storage.Rows.LogStorageRow.attributeRenames;
   projectId: Nami.Models.Storage.Rows.LogStorageRow.projectId;
   logId: Nami.Models.Storage.Rows.LogStorageRow.logId;
   sessionId: Nami.Models.Storage.Rows.LogStorageRow.sessionId;
@@ -59,7 +57,6 @@ model LogStorageValues {
   receivedTimeUnixNano: Nami.Models.Storage.Rows.LogStorageRow.receivedTimeUnixNano;
 }
 model MetricSeriesValues {
-  attributeRenames: Nami.Models.Storage.Rows.MetricSeriesRow.attributeRenames;
   projectId: Nami.Models.Storage.Rows.MetricSeriesRow.projectId;
   seriesId: Nami.Models.Storage.Rows.MetricSeriesRow.seriesId;
   instrumentId: Nami.Models.Storage.Rows.MetricSeriesRow.instrumentId;
