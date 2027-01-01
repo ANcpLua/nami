@@ -218,11 +218,11 @@ front, cap its batch as described under [Send telemetry](#send-telemetry)
 (`send_batch_max_size: 512`).
 
 **Updating.** If you may want to go back, copy the store first, while nami is stopped (the file `NAMI_DATA_PATH`
-names, and the `.wal` beside it if there is one). Versions after f72ba4d7 (2027-01-01) drop the tables
-`metric_points` and `metric_exemplars`, which earlier ones rebuild before they are ready, and with many measurements
-that takes longer than the 30 seconds an engine has to start (two million took seven minutes at background
-priority): an earlier version then ends with "Native engine startup timed out." each time, a later one starts
-again, and nothing is lost.
+names, and the `.wal` beside it if there is one). Since pull request 226 (2027-01-01) nami drops the tables
+`metric_points` and `metric_exemplars`, which earlier versions rebuild before they are ready, and with many
+measurements that takes longer than the 30 seconds an engine has to start (two million took seven minutes at
+background priority): an earlier version then ends with "Native engine startup timed out." each time, a later one
+starts again, and nothing is lost.
 
 **Stopping.** `NAMI_STOP_BUDGET_SECONDS` (default 8, from 1 to 3600, in decimal digits only) is how
 long a stop may take.
