@@ -196,6 +196,19 @@ public sealed class CredentialReadSideTests(TestContext context)
         }
     }
 
+    /// <summary>Under svnr the number is one of a person whatever its day of birth, so a filter on it is refused and does not find nothing.</summary>
+    [TestMethod]
+    public async Task AFilterWhoseKeySaysThatItsNumberIsOneOfAPerson_IsRefused()
+    {
+        await using var store = new DuckDbStore(":memory:", timeProvider: new FakeTimeProvider(TestData.s_now));
+        using var question = JsonDocument.Parse("""{"attributes":[{"key":"employee.svnr","value":"1002013280"}]}""");
+
+        var answer = await new NamiToolService(store).InvokeAsync("sources_status", question.RootElement, ProjectScope.DefaultProjectId, context.CancellationToken);
+
+        Assert.IsTrue(answer.IsError, answer.Content.GetRawText());
+        Assert.AreEqual("attributes", answer.Content.GetProperty("field").GetString());
+    }
+
     private async Task<ToolRunResult> AskWithFilter(NamiToolService tools, string tool, JsonObject input, string snapshotId,
         string key, string value)
     {
