@@ -12,7 +12,7 @@ namespace Nami.Collector.Storage;
 internal static class PersonalNumbersSql
 {
     /// <summary>The places that are no attribute; each has a space or is a single word no attribute key of the conventions has.</summary>
-    internal const string Body = "log body", EventName = "log event name", SpanName = "span name", StatusMessage = "span status message";
+    internal const string Body = "log body", EventName = "log event name", SpanName = "span name", StatusMessage = "span status message", SpanEventName = "span event name";
 
     private const string Marked = "'" + PersonalNumbers.MarkerStart + "'";
 
@@ -46,10 +46,12 @@ internal static class PersonalNumbersSql
             WHERE ($2 IS NULL OR service_name = $2) AND start_time_unix_nano < $4 AND end_time_unix_nano >= $3
                 AND strpos(concat_ws(' ', name, status_message, attributes_json, resource_json, events_json), {{Marked}}) > 0
         ), events AS (
-            SELECT service, record, json_extract_string(unnest(json_extract(events_json, '$[*]')), '$.attributesJson') AS attributes_json FROM marked WHERE events_json IS NOT NULL
+            SELECT service, record, json_extract_string(event, '$.name') AS name, json_extract_string(event, '$.attributesJson') AS attributes_json
+            FROM (SELECT service, record, unnest(json_extract(events_json, '$[*]')) AS event FROM marked WHERE events_json IS NOT NULL)
         ), said AS (
             SELECT service, record, '{{SpanName}}' AS place, name AS said FROM marked
             UNION ALL SELECT service, record, '{{StatusMessage}}', status_message FROM marked
+            UNION ALL SELECT service, record, '{{SpanEventName}}', name FROM events
             UNION ALL SELECT service, record, j.key, CAST(j.value AS VARCHAR) FROM marked, json_each(marked.attributes_json) j
             UNION ALL SELECT service, record, j.key, CAST(j.value AS VARCHAR) FROM marked, json_each(marked.resource_json) j
             UNION ALL SELECT service, record, j.key, CAST(j.value AS VARCHAR) FROM events, json_each(events.attributes_json) j
