@@ -353,12 +353,17 @@ export const TracesSlowestResultJson = {
   toJson: (value: Model.TracesSlowestResult): Json.TracesSlowestResult => convert(value, TracesSlowestResultShape, true) as Json.TracesSlowestResult,
   fromJson: (value: Json.TracesSlowestResult): Model.TracesSlowestResult => convert(value, TracesSlowestResultShape, false) as Model.TracesSlowestResult,
 };
-const ProjectedSlowTraceShape: Shape = { fields: [["traceId", "trace_id", "string"], ["operation", "operation", "string"], ["durationMs", "duration_ms", "number"], ["startedAt", "started_at", "string"], ["status", "status", { union: [{ literal: "unset" }, { literal: "ok" }, { literal: "error" }] }], ["rootMissing", "root_missing", "boolean"], ["rootCount", "root_count", "number"]] };
+const ProjectedSlowTraceShape: Shape = { fields: [["traceId", "trace_id", "string"], ["operation", "operation", "string"], ["durationMs", "duration_ms", "number"], ["startedAt", "started_at", "string"], ["status", "status", { union: [{ literal: "unset" }, { literal: "ok" }, { literal: "error" }] }], ["rootMissing", "root_missing", "boolean"], ["rootCount", "root_count", "number"], ["repeatedCall", "repeated_call", () => RepeatedCallShape]] };
 export const ProjectedSlowTraceJson = {
   toJson: (value: Model.ProjectedSlowTrace): Json.ProjectedSlowTrace => convert(value, ProjectedSlowTraceShape, true) as Json.ProjectedSlowTrace,
   fromJson: (value: Json.ProjectedSlowTrace): Model.ProjectedSlowTrace => convert(value, ProjectedSlowTraceShape, false) as Model.ProjectedSlowTrace,
 };
-const SlowTraceShape: Shape = { fields: [["traceId", "trace_id", "string"], ["operation", "operation", "string"], ["durationMs", "duration_ms", "number"], ["startedAt", "started_at", "string"], ["status", "status", { union: [{ literal: "unset" }, { literal: "ok" }, { literal: "error" }] }], ["rootMissing", "root_missing", "boolean"], ["rootCount", "root_count", "number"]] };
+const RepeatedCallShape: Shape = { fields: [["service", "service", "string"], ["operation", "operation", "string"], ["server", "server", "string"], ["target", "target", "string"], ["count", "count", "number"], ["coveredMs", "covered_ms", "number"]] };
+export const RepeatedCallJson = {
+  toJson: (value: Model.RepeatedCall): Json.RepeatedCall => convert(value, RepeatedCallShape, true) as Json.RepeatedCall,
+  fromJson: (value: Json.RepeatedCall): Model.RepeatedCall => convert(value, RepeatedCallShape, false) as Model.RepeatedCall,
+};
+const SlowTraceShape: Shape = { fields: [["traceId", "trace_id", "string"], ["operation", "operation", "string"], ["durationMs", "duration_ms", "number"], ["startedAt", "started_at", "string"], ["status", "status", { union: [{ literal: "unset" }, { literal: "ok" }, { literal: "error" }] }], ["rootMissing", "root_missing", "boolean"], ["rootCount", "root_count", "number"], ["repeatedCall", "repeated_call", () => RepeatedCallShape]] };
 export const SlowTraceJson = {
   toJson: (value: Model.SlowTrace): Json.SlowTrace => convert(value, SlowTraceShape, true) as Json.SlowTrace,
   fromJson: (value: Json.SlowTrace): Model.SlowTrace => convert(value, SlowTraceShape, false) as Model.SlowTrace,

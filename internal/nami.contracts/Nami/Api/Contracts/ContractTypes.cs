@@ -126,6 +126,7 @@ public static class ContractTypes
         _ when type == typeof(global::Nami.Api.Contracts.Tools.ProjectedSlowTrace) => "Tools.ProjectedSlowTrace",
         _ when type == typeof(global::Nami.Api.Contracts.Tools.ProjectedSourceStatus) => "Tools.ProjectedSourceStatus",
         _ when type == typeof(global::Nami.Api.Contracts.Tools.ProjectedTrace) => "Tools.ProjectedTrace",
+        _ when type == typeof(global::Nami.Api.Contracts.Tools.RepeatedCall) => "Tools.RepeatedCall",
         _ when type == typeof(global::Nami.Api.Contracts.Tools.ServiceCoverage) => "Tools.ServiceCoverage",
         _ when type == typeof(global::Nami.Api.Contracts.Tools.SessionCommit) => "Tools.SessionCommit",
         _ when type == typeof(global::Nami.Api.Contracts.Tools.SessionDetail) => "Tools.SessionDetail",
@@ -254,6 +255,7 @@ public static class ContractTypes
         "Tools.ProjectedSlowTrace" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.ProjectedSlowTrace))!,
         "Tools.ProjectedSourceStatus" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.ProjectedSourceStatus))!,
         "Tools.ProjectedTrace" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.ProjectedTrace))!,
+        "Tools.RepeatedCall" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.RepeatedCall))!,
         "Tools.ServiceCoverage" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.ServiceCoverage))!,
         "Tools.SessionCommit" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.SessionCommit))!,
         "Tools.SessionDetail" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.SessionDetail))!,
@@ -384,6 +386,7 @@ public static class ContractTypes
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.ProjectedSlowTrace))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.ProjectedSourceStatus))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.ProjectedTrace))]
+[JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.RepeatedCall))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.ServiceCoverage))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.SessionCommit))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.SessionDetail))]

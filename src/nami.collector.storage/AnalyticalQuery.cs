@@ -148,6 +148,7 @@ internal sealed record ErrorSpanCandidate(
     string? SessionId = null,
     string? ResourceJson = null);
 
+/// <param name="Repeated">The call the trace made over and over; null when there is none.</param>
 internal sealed record SlowTraceCandidate(
     string TraceId,
     string Operation,
@@ -155,7 +156,12 @@ internal sealed record SlowTraceCandidate(
     ulong StartTimeUnixNano,
     string Status,
     bool RootMissing,
-    long RootCount = 0);
+    long RootCount = 0,
+    RepeatedCallCandidate? Repeated = null);
+
+/// <summary>Calls of one trace that differ in no more than the values in what they asked for (<see cref="RepeatedCallsSql" />).</summary>
+/// <param name="CoveredNs">How long at least one of them was running.</param>
+internal sealed record RepeatedCallCandidate(string Service, string Operation, string? Server, string? Target, long Count, ulong CoveredNs);
 
 /// <param name="ExceptionJson">The attributes an error is told by, in their stored form; null when the record carries no exception.</param>
 /// <param name="AttributesJson">The full stored attributes JSON when requested by <see cref="LogsSearchQuery.WithAttributes" />; null otherwise.</param>

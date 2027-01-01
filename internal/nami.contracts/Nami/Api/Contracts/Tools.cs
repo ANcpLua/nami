@@ -512,6 +512,31 @@ public sealed class ProjectedSlowTrace
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("root_count")]
     public long? RootCount { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("repeated_call")]
+    public Nami.Api.Contracts.Tools.RepeatedCall? RepeatedCall { get; init; }
+}
+
+public sealed class RepeatedCall
+{
+    public const long CountMinimum = 0;
+    public const long CountMaximum = 9007199254740991;
+    public const double CoveredMsMinimum = 0;
+    [JsonPropertyName("service")]
+    public required string Service { get; init; }
+    [JsonPropertyName("operation")]
+    public required string Operation { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("server")]
+    public string? Server { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("target")]
+    public string? Target { get; init; }
+    [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<long>))]
+    [JsonPropertyName("count")]
+    public required long Count { get; init; }
+    [JsonPropertyName("covered_ms")]
+    public required double CoveredMs { get; init; }
 }
 
 public sealed class SlowTrace
@@ -536,6 +561,9 @@ public sealed class SlowTrace
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("root_count")]
     public long? RootCount { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("repeated_call")]
+    public Nami.Api.Contracts.Tools.RepeatedCall? RepeatedCall { get; init; }
 }
 
 public sealed class LogsSearchInput

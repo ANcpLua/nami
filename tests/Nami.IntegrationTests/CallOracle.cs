@@ -96,7 +96,7 @@ internal static class CallOracle
         return ListsAsOne(parts.ToString());
     }
 
-    /// <summary>A list of values and parameters is one of them: ?, ?, ? and @a, @b.</summary>
+    /// <summary>A parameter is a value, and a list of values one of them: @a, and ?, ?, ?. Those with a colon are only told from a cast in a list.</summary>
     private static string ListsAsOne(string text)
     {
         var result = new StringBuilder();
@@ -114,12 +114,13 @@ internal static class CallOracle
             {
                 var next = SkipSpaces(text, last);
                 if (next >= text.Length || text[next] != ',') break;
-                var following = EndOfValue(text, SkipSpaces(text, next + 1));
-                if (following < 0) break;
+                var behind = SkipSpaces(text, next + 1);
+                var following = EndOfValue(text, behind);
+                if (following < 0 || (text[behind] == ':') != (text[i] == ':')) break;
                 (last, values) = (following, values + 1);
             }
 
-            if (values > 1) result.Append('?');
+            if (values > 1 || text[i] != ':') result.Append('?');
             else result.Append(text, i, end - i);
             i = last;
         }

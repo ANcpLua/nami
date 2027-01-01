@@ -494,6 +494,16 @@ export interface ProjectedSlowTrace {
   "status"?: "unset" | "ok" | "error";
   "root_missing"?: boolean;
   "root_count"?: number;
+  "repeated_call"?: RepeatedCall;
+}
+
+export interface RepeatedCall {
+  "service": string;
+  "operation": string;
+  "server"?: string;
+  "target"?: string;
+  "count": number;
+  "covered_ms": number;
 }
 
 export interface SlowTrace {
@@ -504,6 +514,7 @@ export interface SlowTrace {
   "status": "unset" | "ok" | "error";
   "root_missing"?: boolean;
   "root_count"?: number;
+  "repeated_call"?: RepeatedCall;
 }
 
 export interface LogsSearchInput extends ToolReadInput {
