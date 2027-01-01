@@ -149,11 +149,11 @@ internal static class CredentialRedaction
     private static readonly Regex s_xmlElements =
         Pattern("<(?:password|passwd|passphrase|secret|token|api[-_]?key)>");
 
-    // An AWS secret access key next to its key id, as credentials.csv and a pasted pair have it.
+    // An AWS secret access key next to its key id, as credentials.csv and a pasted pair have it. This and the three
+    // patterns below begin at a word or right behind a line end that is written out (\n), whose n belongs to no word.
     private static readonly Regex s_awsPairs =
-        Pattern("\\bA[KS]IA[0-9A-Z]{16}[\"']?[ \\t]*[,;|\\t][ \\t]*[\"']?[A-Za-z0-9/+=]{30,}", Linear);
+        Pattern("(?<keep>\\b|\\\\[nrt])A[KS]IA[0-9A-Z]{16}[\"']?[ \\t]*[,;|\\t][ \\t]*[\"']?[A-Za-z0-9/+=]{30,}", Linear);
 
-    // A scheme, and a token below, may stand right behind a line end that is written out (\n), whose n would else belong to its word.
     private static readonly Regex s_authorizationValues =
         Pattern("(?<scheme>(?:\\b|\\\\[nrt])(?:Bearer|Basic)[ \\t]+)(?<open>\\\\?[\"']|\\x60)?(?<value>[A-Za-z0-9._~+/=%-]+)");
 
@@ -332,7 +332,7 @@ internal static class CredentialRedaction
             if (tokens) redacted = s_jwtCandidates.Replace(redacted, RedactJwt);
             if (prefixes)
             {
-                redacted = s_awsPairs.Replace(redacted, Replacement);
+                redacted = s_awsPairs.Replace(redacted, KeepAndReplace);
                 redacted = s_knownApiTokens.Replace(redacted, KeepAndReplace);
             }
 
