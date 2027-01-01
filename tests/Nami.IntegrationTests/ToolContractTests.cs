@@ -102,6 +102,26 @@ public sealed class ToolContractTests(TestContext context)
             AssertSilentForTheWindow(signal);
     }
 
+    /// <summary>The clock of nami's machine was put back after an export: the signal arrived later than now and is not silent for that.</summary>
+    [TestMethod]
+    public async Task SourcesStatus_AfterTheClockWasPutBack_SaysThatTheSignalArrived()
+    {
+        var clock = new FakeTimeProvider(TestData.s_now);
+        await using var store = new DuckDbStore(":memory:", timeProvider: clock);
+        await StorageTestData.SeedTraces(store, OtlpData.Traces(TestData.Nanos(TestData.s_now.AddSeconds(-2))),
+            context.CancellationToken);
+        clock.AdjustTime(TestData.s_now.AddMinutes(-10));
+
+        var result = await RunAsync(store, "sources_status", await store.ReadSnapshotAsync("default", ct: context.CancellationToken));
+        Assert.IsFalse(result.IsError, result.Content.GetRawText());
+        var traces = result.Content.GetProperty("services")[0].GetProperty("signals").EnumerateArray()
+            .Single(static s => s.GetProperty("signal").GetString() == "traces");
+
+        Assert.AreEqual("active", traces.GetProperty("kind").GetString(), traces.GetRawText());
+        Assert.AreEqual(TestData.s_now,
+            DateTimeOffset.Parse(traces.GetProperty("last_seen").GetString()!, CultureInfo.InvariantCulture));
+    }
+
     /// <summary>A signal that was never received: silent, without a last receipt, for the whole default window.</summary>
     private static void AssertSilentForTheWindow(JsonElement signal)
     {
