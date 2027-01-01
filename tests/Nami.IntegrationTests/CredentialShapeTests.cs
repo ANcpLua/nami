@@ -113,6 +113,7 @@ public sealed partial class CredentialShapeTests(TestContext context)
     [DataRow("log:\\npwd=ZQM900X000ZZZZZZ end", "log:\\npwd=[REDACTED] end", ArgumentsDisplayName = "pwd= right behind a line end that is written out")]
     [DataRow("log:\\nBearer ZQM900X000ZZZZZZ end", "log:\\nBearer [REDACTED] end", ArgumentsDisplayName = "Bearer right behind a line end that is written out")]
     [DataRow("log:\\neyJhbGciOiJIUzI1NiJ9.e30.ZQM900X000ZZZZZZ end", "log:\\n[REDACTED] end", ArgumentsDisplayName = "JSON Web Token right behind a line end that is written out")]
+    [DataRow("log:\\nAK" + "IAZQM900X000ZZZZZZ,zqm900x000zzzzzz/Ab+ZQM900X000ZZZZZZCd end", "log:\\n[REDACTED] end", ArgumentsDisplayName = "AWS pair right behind a line end that is written out")]
     public void Stage_FurtherShapes_AreRedacted_AndTheRestStays(string text, string expected)
     {
         Assert.AreEqual(expected, CredentialShapes.Redact(text));
