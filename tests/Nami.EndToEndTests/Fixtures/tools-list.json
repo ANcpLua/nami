@@ -4205,7 +4205,7 @@
                       },
                       "place": {
                         "type": "string",
-                        "description": "The key of the attribute, on the record, its resource or an event of the span; or log body, log event name, span name or span status message."
+                        "description": "The key of the attribute, on the record, its resource or an event of the span; or log body, log event name, span name, span status message or span event name."
                       },
                       "records": {
                         "type": "integer",

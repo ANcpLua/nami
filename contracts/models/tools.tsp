@@ -27,7 +27,7 @@ model PersonalNumbersFound {
   kind: "at_social_security_number" | "iban" | "payment_card";
   signal: "traces" | "logs";
 
-  @doc("The key of the attribute, on the record, its resource or an event of the span; or log body, log event name, span name or span status message.")
+  @doc("The key of the attribute, on the record, its resource or an event of the span; or log body, log event name, span name, span status message or span event name.")
   place: string;
 
   @doc("How many records had at least one there.")

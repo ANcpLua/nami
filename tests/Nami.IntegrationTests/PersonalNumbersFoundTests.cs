@@ -147,7 +147,7 @@ public sealed class PersonalNumbersFoundTests(TestContext context)
         foreach (var number in new[] { Person, Account, Card, Undated }) Assert.DoesNotContain(number, stored);
 
         var places = (await AskAsync(store, "{}")).SelectMany(static service => service.TryGetProperty("personal_numbers", out var found) ? found.EnumerateArray().ToArray() : []).Select(static place => place.GetProperty("place").GetString()).ToHashSet();
-        foreach (var place in new[] { "log body", "log event name", "span name", "span status message", "host.owner", "log.json", "span.number", "event.map", "log.fraction" })
+        foreach (var place in new[] { "log body", "log event name", "span name", "span status message", "span event name", "host.owner", "log.json", "span.number", "event.map", "log.fraction" })
             Assert.Contains(place, places);
     }
 
