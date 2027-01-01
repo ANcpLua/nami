@@ -198,8 +198,8 @@ internal sealed class RecordedErrors(ToolWindow window)
     }
 
     /// <summary>
-    ///     Whether an error still comes after a change. An operation that failed with something else shows nothing about it and is left
-    ///     out on both sides: a program that now fails at its first line never comes to the error of its last.
+    ///     Whether an error still comes after a change. An operation that failed with something else shows nothing about it, so it is left
+    ///     out before the change and told apart after it: a program that now fails at its first line never comes to the error of its last.
     /// </summary>
     private SinceChange SinceChangeOf((string Service, string Operation) place, Error[] errors, ChangeInWindow change)
     {
@@ -214,7 +214,9 @@ internal sealed class RecordedErrors(ToolWindow window)
         // A caught error leaves its span without the error status, so it is among those that did not fail already; the larger number
         // is for a filter that a log record matches and its span does not.
         var ranBefore = Math.Max(failedBefore, ran.NotFailedBefore + before.Count(static one => one.Failed) + alone.Count(time => time < changedAt));
-        var ranAfter = Math.Max(failedAfter, ran.NotFailedAfter + operations.Count(one => one.Started >= changedAt && one.Failed) + alone.Count(time => time >= changedAt));
+        var failedAfterInSpan = operations.Count(one => one.Started >= changedAt && one.Failed);
+        var otherwise = Math.Max(0, ran.After - ran.NotFailedAfter - failedAfterInSpan);
+        var ranAfter = Math.Max(failedAfter, ran.NotFailedAfter + failedAfterInSpan + alone.Count(time => time >= changedAt)) + otherwise;
         var since = NamiTimeConversions.ToUnixNanoUnsigned(window.Start);
         var inARow = before.Where(one => one.Failed && one.Started > (ran.LastNotFailedBefore ?? 0)).ToArray();
         if (inARow.Length >= ChangeVerdict.FailuresThatAreNoChance)
@@ -224,12 +226,12 @@ internal sealed class RecordedErrors(ToolWindow window)
             ranBefore = inARow.Length;
         }
 
-        return ChangeVerdict.Of(Side(since, ranBefore, failedBefore), Side(changedAt, ranAfter, failedAfter),
-            ran.After - ran.NotFailedAfter - operations.Count(one => one.Started >= changedAt && one.Failed));
+        return ChangeVerdict.Of(Side(since, ranBefore, failedBefore), Side(changedAt, ranAfter, failedAfter, otherwise));
 
-        OperationsAroundChange Side(ulong from, long ranThere, long failed) => new()
+        OperationsAroundChange Side(ulong from, long ranThere, long failed, long failedOtherwise = 0) => new()
         {
-            Since = ToolDispatcher.Timestamp(from), Operations = operations.Length == 0 ? null : ranThere, Failed = failed
+            Since = ToolDispatcher.Timestamp(from), Operations = operations.Length == 0 ? null : ranThere, Failed = failed,
+            FailedOtherwise = failedOtherwise == 0 ? null : failedOtherwise
         };
     }
 

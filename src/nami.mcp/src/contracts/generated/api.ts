@@ -428,13 +428,13 @@ export interface SinceChange {
   "before": OperationsAroundChange;
   "after": OperationsAroundChange;
   "operationsNeeded"?: number;
-  "failedOtherwise"?: number;
 }
 
 export interface OperationsAroundChange {
   "since": string;
   "operations"?: number;
   "failed": number;
+  "failedOtherwise"?: number;
 }
 
 export interface ErrorGroup {
