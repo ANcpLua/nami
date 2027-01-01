@@ -270,12 +270,12 @@ function refusedNote(freshness: Record<string, unknown>): string {
 function windowStatus(freshness: Record<string, unknown>): string {
   if (freshness.complete === true) return "complete window";
   const refused = refusedNote(freshness);
-  if (refused) return refused;
   const unobserved = signalNames(freshness.unobserved_signals);
   const lagging = signalNames(freshness.lagging_signals);
   const parts: string[] = [];
   if (unobserved.length > 0) parts.push(`no ${unobserved.join(", ")} received yet (nothing arrived)`);
   if (lagging.length > 0) parts.push(`${lagging.join(", ")} behind window; ask again after ingestion catches up`);
+  if (refused) return parts.length > 0 ? `${refused} Also ${parts.join(", and ")}.` : refused;
   return parts.length > 0 ? `incomplete window: ${parts.join(", and ")}` : "incomplete window; ask again after ingestion catches up";
 }
 /** The age of the answer comes first: a name that is valid in an old state may not be valid today. */
@@ -290,17 +290,19 @@ function conventionsHeadline(result: Record<string, unknown>): string {
   // never taken for a current name.
   const all = rows(result.names);
   const judged = all.filter((row) => row.name !== undefined && row.status !== undefined);
-  const outdated = judged.filter((row) => row.status !== "current").slice(0, 5)
+  const outdatedAll = judged.filter((row) => row.status !== "current");
+  const outdated = outdatedAll.slice(0, 5)
     .map((row) => `${row.name} ${row.status}${row.replaced_by ? `, use ${row.replaced_by}` : ""}`);
+  const outdatedSuffix = outdatedAll.length > 5 ? ` (+${outdatedAll.length - 5} more)` : "";
   const unread = all.length - judged.length;
-  const verdict = all.length === 0 ? "no deprecated or removed name in the window"
-    : outdated.length > 0 ? outdated.join("; ")
+  const count = result.checked_count;
+  const verdict = all.length === 0 ? (count === 0 ? "nothing examined in the window" : "no deprecated or removed name in the window")
+    : outdated.length > 0 ? `${outdated.join("; ")}${outdatedSuffix}`
     : unread === 0 ? "every listed name is current" : "";
   const missing = unread === 0 ? ""
     : `${unread} of ${all.length} rows without name or status, which fields left out; ask with both to judge them`;
   const freshness = isRecord(result.freshness) ? result.freshness : {};
   const incomplete = freshness.complete === true ? "" : windowStatus(freshness);
-  const count = result.checked_count;
   const checked = typeof count === "number" ? `checked ${count} distinct ${count === 1 ? "name" : "names"}` : "";
   const next = result.next_cursor ? " Repeat conventions_check with next_cursor as cursor." : "";
   return `conventions_check: ${[checked, verdict, missing, incomplete].filter(Boolean).join("; ")}. Judged by ${states.join("; ")}.${next}`;
@@ -468,28 +470,33 @@ function repeated(call: unknown): string[] {
 }
 
 /** How many rows of the page still fail after the change the question named; each row says what its word rests on. */
-function verdicts(rows: readonly unknown[]): string {
+function verdicts(rows: readonly unknown[], paginated: boolean): string {
   const found = new Map<string, number>();
   for (const row of rows) {
     if (isRecord(row) && isRecord(row.since_change) && typeof row.since_change.verdict === "string")
       found.set(row.since_change.verdict, (found.get(row.since_change.verdict) ?? 0) + 1);
   }
-  return found.size > 0 ? `since the change ${[...found].map(([verdict, count]) => `${count} ${verdict}`).join(", ")}` : "";
+  return found.size > 0
+    ? `since the change ${[...found].map(([verdict, count]) => `${count} ${verdict}`).join(", ")}${paginated ? " on this page" : ""}`
+    : "";
 }
 
 /** What is broken, since when and who recorded it; the states of the page are counted, and what was asked for and is not there is named. */
 function interfacesHeadline(result: Record<string, unknown>): string {
   const freshness = isRecord(result.freshness) ? result.freshness : {};
   const rows = (Array.isArray(result.interfaces) ? result.interfaces : []).filter(isRecord);
+  const paginated = Boolean(result.next_cursor);
   const states = new Map<string, number>();
   for (const { state } of rows) if (typeof state === "string") states.set(state, (states.get(state) ?? 0) + 1);
   const total = typeof freshness.matched === "number" ? freshness.matched : rows.length;
+  const stateSuffix = paginated || rows.length < total ? " on this page" : "";
   const summary = `${rows.length < total ? `${rows.length} of ${total}` : total} ${total === 1 ? "interface" : "interfaces"}`
-    + (states.size > 0 ? ` (${[...states].map(([state, count]) => `${count} ${state}`).join(", ")})` : "");
+    + (states.size > 0 ? ` (${[...states].map(([state, count]) => `${count} ${state}`).join(", ")}${stateSuffix})` : "");
   const urgent = rows.filter(({ state }) => state === "failing" || state === "silent" || state === "slow").slice(0, 3).map((row) => {
     const attributes = isRecord(row.attributes) ? row.attributes : {};
     const partner = row.side === "caller" ? attributes["server.address"] ?? attributes["messaging.destination.name"] : undefined;
-    return `${row.state}${row.failing_since ? ` since ${row.failing_since}` : ""}: ${[row.service, row.side, row.operation, partner]
+    const streak = row.state === "failing" && row.failures_in_a_row === 1 ? " (1 failure only)" : "";
+    return `${row.state}${row.failing_since ? ` since ${row.failing_since}` : ""}${streak}: ${[row.service, row.side, row.operation, partner]
       .filter((part) => part !== undefined).map((part) => part === row.side ? part : quoted(part)).join(" ")}`;
   });
   const never = signalNames(result.never_seen);
@@ -502,7 +509,7 @@ function interfacesHeadline(result: Record<string, unknown>): string {
   const next = result.next_cursor ? "Repeat interfaces_status with next_cursor as cursor."
     : rows.length === 0 ? "Next: drop names or filters, or sources_status for the services and signals that arrived."
     : urgent.length > 0 ? "Next: traces_get for an example_trace_id." : "Next: sources_status for a service or signal that is missing.";
-  return [`interfaces_status: ${[summary, verdicts(rows), ...urgent, never.length > 0 ? `never seen${typeof result.kept_since === "string" ? ` since ${result.kept_since}` : ""}: ${never.map(quoted).join(", ")}` : "",
+  return [`interfaces_status: ${[summary, verdicts(rows, paginated), ...urgent, never.length > 0 ? `never seen${typeof result.kept_since === "string" ? ` since ${result.kept_since}` : ""}: ${never.map(quoted).join(", ")}` : "",
     ...elsewhere, windowStatus(freshness)].filter(Boolean).join("; ")}.`, next].join(" ");
 }
 
@@ -583,20 +590,30 @@ function headline(
   const freshness = isRecord(result.freshness) ? result.freshness : {};
   const allRows = Object.entries(result).flatMap(([key, value]) =>
     key === "trace" || key === "session" ? [value] : Array.isArray(value) ? value : []);
-  const rows = allRows.slice(0, 3);
+  const notableSource = (row: unknown): boolean => isRecord(row) && (
+    (Array.isArray(row.personal_numbers) && row.personal_numbers.length > 0)
+    || (Array.isArray(row.signals) && row.signals.some((signal) => isRecord(signal)
+      && ((typeof signal.error_records === "number" && signal.error_records > 0) || signal.kind === "silent")))
+  );
+  const rows = name === "sources_status"
+    ? [...allRows.slice(0, 3), ...allRows.slice(3).filter(notableSource).slice(0, 3)]
+    : allRows.slice(0, 3);
   const isSession = name === "sessions_search" || name === "sessions_get";
-  const keys = ["service", "trace_id", "example_trace_id", "error_type", "operation", ...(name === "traces_slowest" ? ["root_missing", "root_count"] : []), "kind", "count", "session_id", ...(isSession ? ["telemetry_source"] : []), "agent_name", "model", "cost_usd_micros", "tool_call_count"];
+  const keys = ["service", "trace_id", "example_trace_id", "error_type", "operation", ...(name === "traces_slowest" ? ["root_missing", "root_count"] : []), ...(name === "changes_recent" ? ["from", "to", "observed_at"] : []), "kind", "count", "session_id", ...(isSession ? ["telemetry_source"] : []), "agent_name", "model", "cost_usd_micros", "tool_call_count"];
   const details = rows.filter(isRecord).map((row) => {
     // A value nami does not observe for the session's source is named as such: a 0 there is not a measurement.
     const unobserved = new Set(signalNames(row.unobserved_fields));
+    const signals = (Array.isArray(row.signals) ? row.signals : []).filter(isRecord);
     // An active signal is not all well: a service whose spans are clean and whose logs are not reads differently from a clean one.
-    const errors = (Array.isArray(row.signals) ? row.signals : []).filter(isRecord).filter((signal) => typeof signal.error_records === "number")
+    const errors = signals.filter((signal) => typeof signal.error_records === "number")
       .map((signal) => `${signal.signal} ${signal.error_records}`).join(", ");
+    const silent = signals.filter((signal) => signal.kind === "silent" && typeof signal.signal === "string")
+      .map((signal) => signal.signal).join(", ");
     return [...Object.entries(row)
       .filter(([key]) => keys.includes(key))
       .slice(0, isSession ? 6 : 5)
       .map(([key, value]) => `${key}=${unobserved.has(key) ? "unobserved" : quoted(value)}`),
-      ...(errors ? [`error_records: ${errors}`] : []), ...personal(row.personal_numbers), ...repeated(row.repeated_call)].join(", ");
+      ...(errors ? [`error_records: ${errors}`] : []), ...(silent ? [`silent: ${silent}`] : []), ...personal(row.personal_numbers), ...repeated(row.repeated_call)].join(", ");
   }).filter(Boolean);
   // Without unobserved_fields, a zero or empty projected value anywhere on the page may mean unobserved.
   const unqualified = isSession && allRows.filter(isRecord).some((row) => rowHasUnqualifiedZero(name, row, requestedFields))
@@ -605,7 +622,8 @@ function headline(
   // "0 results" says no more than nami knows: which lines errors_recent did not count, and whether there was anything to look at.
   const lines = typeof result.error_logs_without_exception === "number" ? result.error_logs_without_exception : 0;
   const uncounted = lines > 0 ? `${lines} log ${lines === 1 ? "record at ERROR or above carries" : "records at ERROR or above carry"} no exception and ${lines === 1 ? "is" : "are"} in no group: logs_search with min_severity ERROR lists ${lines === 1 ? "it" : "them"}.`
-    : name === "errors_recent" && freshness.examined === 0 ? "No span or log record of the window matches, so this says nothing about errors." : "";
+    : name === "errors_recent" && freshness.examined === 0 ? "No span or log record of the window matches, so this says nothing about errors."
+    : name === "changes_recent" && freshness.examined === 0 ? "No resource observations recorded in scope, so this says nothing about changes." : "";
   const next = result.next_cursor ? `Repeat ${name} with next_cursor as cursor.`
     : empty ? name === "sources_status" ? signalNames(freshness.unobserved_signals).length === 3 ? "No service has sent telemetry to this project yet."
         : "Next: widen since or drop the session_id or attributes filter."
@@ -626,6 +644,6 @@ function headline(
         ? `${freshness.returned} of ${freshness.matched} results (truncated)`
         : `${freshness.returned} ${unit} (truncated)`)
     : `${freshness.returned} ${unit}`;
-  const sinceChange = verdicts(allRows);
+  const sinceChange = verdicts(allRows, Boolean(result.next_cursor));
   return [`${name}: ${countSummary}; ${sinceChange ? `${sinceChange}; ` : ""}${windowStatus(freshness)}.${rootMissing}${multipleRoots}`, details.join("; "), unqualified, uncounted, next].filter(Boolean).join(" ");
 }
