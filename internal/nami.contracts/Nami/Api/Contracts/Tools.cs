@@ -109,6 +109,9 @@ public sealed class ProjectedSourceStatus
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("signals")]
     public IReadOnlyList<Nami.Api.Contracts.Tools.SignalStatus>? Signals { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("personal_numbers")]
+    public IReadOnlyList<Nami.Api.Contracts.Tools.PersonalNumbersFound>? PersonalNumbers { get; init; }
 }
 
 public sealed class ActiveSignalStatus
@@ -140,12 +143,30 @@ public sealed class SilentSignalStatus
     public required string SilentFor { get; init; }
 }
 
+public sealed class PersonalNumbersFound
+{
+    public const long RecordsMinimum = 0;
+    public const long RecordsMaximum = 9007199254740991;
+    [JsonPropertyName("kind")]
+    public required string Kind { get; init; }
+    [JsonPropertyName("signal")]
+    public required string Signal { get; init; }
+    [JsonPropertyName("place")]
+    public required string Place { get; init; }
+    [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<long>))]
+    [JsonPropertyName("records")]
+    public required long Records { get; init; }
+}
+
 public sealed class SourceStatus
 {
     [JsonPropertyName("service")]
     public required string Service { get; init; }
     [JsonPropertyName("signals")]
     public required IReadOnlyList<Nami.Api.Contracts.Tools.SignalStatus> Signals { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("personal_numbers")]
+    public IReadOnlyList<Nami.Api.Contracts.Tools.PersonalNumbersFound>? PersonalNumbers { get; init; }
 }
 
 public sealed class ErrorsRecentInput

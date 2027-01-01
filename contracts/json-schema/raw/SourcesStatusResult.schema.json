@@ -34,6 +34,15 @@
                     "items": {
                         "$ref": "#/$defs/SignalStatus"
                     }
+                },
+                "personalNumbers": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/PersonalNumbersFound"
+                    },
+                    "minItems": 1,
+                    "maxItems": 20,
+                    "description": "Where the traces and logs of the window held numbers of people that can be checked by calculation: an Austrian social security number, an IBAN or the number of a payment card. nami keeps none of them: each was replaced on arrival by a text such as [REDACTED:iban], and searching the logs for [REDACTED: shows the lines. The program that wrote them still does, and may write them elsewhere too. The 20 places with the most records, those first. Absent when there are none, and with session_id or attributes."
                 }
             },
             "unevaluatedProperties": {
@@ -74,6 +83,57 @@
                 }
             ],
             "description": "The latest receipt time for one signal, or how long it has been silent."
+        },
+        "PersonalNumbersFound": {
+            "type": "object",
+            "properties": {
+                "kind": {
+                    "anyOf": [
+                        {
+                            "type": "string",
+                            "const": "at_social_security_number"
+                        },
+                        {
+                            "type": "string",
+                            "const": "iban"
+                        },
+                        {
+                            "type": "string",
+                            "const": "payment_card"
+                        }
+                    ]
+                },
+                "signal": {
+                    "anyOf": [
+                        {
+                            "type": "string",
+                            "const": "traces"
+                        },
+                        {
+                            "type": "string",
+                            "const": "logs"
+                        }
+                    ]
+                },
+                "place": {
+                    "type": "string",
+                    "description": "The key of the attribute, on the record, its resource or an event of the span; or log body, log event name, span name or span status message."
+                },
+                "records": {
+                    "$ref": "#/$defs/Count",
+                    "description": "How many records had at least one there."
+                }
+            },
+            "required": [
+                "kind",
+                "signal",
+                "place",
+                "records"
+            ],
+            "unevaluatedProperties": {
+                "not": {}
+            },
+            "description": "Numbers of people of one kind in one place."
         },
         "Freshness": {
             "type": "object",
@@ -283,6 +343,12 @@
                 "not": {}
             }
         },
+        "Count": {
+            "type": "string",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Generic non-negative counter"
+        },
         "Timestamp": {
             "type": "string",
             "pattern": "^(?:[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|02-(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)[Tt](?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]+)?(?:[Zz]|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$",
@@ -320,12 +386,6 @@
                 "not": {}
             },
             "description": "A stretch of time in which nami refused telemetry of the project because of one limit. When the same limit refuses again less than a day after a stretch ended, the stretch goes on, so nami may have taken some within it."
-        },
-        "Count": {
-            "type": "string",
-            "minimum": 0,
-            "maximum": 9007199254740991,
-            "description": "Generic non-negative counter"
         },
         "IsoDuration": {
             "type": "string",

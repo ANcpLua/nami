@@ -221,6 +221,50 @@
               ],
               "description": "The latest receipt time for one signal, or how long it has been silent."
             }
+          },
+          "personal_numbers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "kind",
+                "signal",
+                "place",
+                "records"
+              ],
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "at_social_security_number",
+                    "iban",
+                    "payment_card"
+                  ]
+                },
+                "signal": {
+                  "type": "string",
+                  "enum": [
+                    "traces",
+                    "logs"
+                  ]
+                },
+                "place": {
+                  "type": "string",
+                  "description": "The key of the attribute, on the record, its resource or an event of the span; or log body, log event name, span name or span status message."
+                },
+                "records": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991,
+                  "description": "How many records had at least one there."
+                }
+              },
+              "description": "Numbers of people of one kind in one place.",
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 20,
+            "description": "Where the traces and logs of the window held numbers of people that can be checked by calculation: an Austrian social security number, an IBAN or the number of a payment card. nami keeps none of them: each was replaced on arrival by a text such as [REDACTED:iban], and searching the logs for [REDACTED: shows the lines. The program that wrote them still does, and may write them elsewhere too. The 20 places with the most records, those first. Absent when there are none, and with session_id or attributes."
           }
         },
         "description": "A field projection of SourceStatus; omitted members were not requested.",

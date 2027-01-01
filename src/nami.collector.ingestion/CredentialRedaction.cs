@@ -5,7 +5,8 @@ using System.Text.RegularExpressions;
 namespace Nami.Collector.Ingestion;
 
 /// <summary>
-///     The one credential stage (observer's rule, 16 Nov 2026): no token or password is stored or shown by nami.
+///     The one stage that takes something out of what was sent: no token or password (observer's rule, 16 Nov 2026) and, since 1 Jan
+///     2027, no number of a person that can be checked (<see cref="PersonalNumbers" />) is stored or shown by nami.
 ///     Telemetry is stored as it was sent; this stage and the size bounds are the only two things ingest does to a
 ///     record. Every string nami keeps of an OTLP export passes <see cref="Redact(string, ref IngestCounts, string?)" /> before any bound, whatever
 ///     key or field carries it: attribute keys and values of every carrier, array items, map members, log bodies,
@@ -274,7 +275,12 @@ internal static class CredentialRedaction
         var members = json && (span.ContainsAny(s_credentialNameParts) || span.Contains("\\u", StringComparison.Ordinal) ||
                                span.Contains("\"-p\"", StringComparison.Ordinal) || span.Contains("\"-a\"", StringComparison.Ordinal));
         if (!(urls || encodedUrls || assignments || schemes || tokens || prefixes || flags || dashes || pem || logins ||
-              words || members || paths || pgpass || encoded || jwk)) return text;
+              words || members || paths || pgpass || encoded || jwk))
+        {
+            // In a JSON document a number has to become a text, so that one goes leaf by leaf as well.
+            var withoutNumbers = PersonalNumbers.Redact(text, attributeKey);
+            if (!json || ReferenceEquals(withoutNumbers, text)) return withoutNumbers;
+        }
 
         try
         {
@@ -324,6 +330,7 @@ internal static class CredentialRedaction
                     static match => match.ValueSpan[0] == '_' ? "_" + Replacement : Replacement);
             }
 
+            redacted = PersonalNumbers.Redact(redacted, attributeKey);
             // A candidate that was no credential (a dotted name, a URL without secrets) is copied by Replace.
             return string.Equals(redacted, text, StringComparison.Ordinal) ? text : redacted;
         }
@@ -876,7 +883,7 @@ internal static class CredentialRedaction
                        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping, MaxDepth = 64
                    }))
             {
-                WriteRedacted(document.RootElement, writer, false, nesting + 1, ref counts, ref changed);
+                WriteRedacted(document.RootElement, writer, null, false, nesting + 1, ref counts, ref changed);
             }
 
             if (changed) redacted = Encoding.UTF8.GetString(buffer.WrittenSpan);
@@ -889,7 +896,8 @@ internal static class CredentialRedaction
         }
     }
 
-    private static void WriteRedacted(JsonElement element, Utf8JsonWriter writer, bool credential, int nesting,
+    /// <param name="member">The name the value stands under, or that of the list it is in.</param>
+    private static void WriteRedacted(JsonElement element, Utf8JsonWriter writer, string? member, bool credential, int nesting,
         ref IngestCounts counts, ref bool changed)
     {
         switch (element.ValueKind)
@@ -898,14 +906,14 @@ internal static class CredentialRedaction
                 writer.WriteStartObject();
                 // A JSON Web Key names its type in kty; its private members have names of one or two letters.
                 var jwk = element.TryGetProperty("kty", out var keyType) && keyType.ValueKind is JsonValueKind.String;
-                foreach (var member in element.EnumerateObject())
+                foreach (var property in element.EnumerateObject())
                 {
-                    var sent = member.Name;
+                    var sent = property.Name;
                     var name = Redact(sent, null, nesting, ref counts);
                     changed |= !ReferenceEquals(name, sent);
                     writer.WritePropertyName(name);
                     // Under a credential name everything goes, however deep: an object, a list, a number.
-                    WriteRedacted(member.Value, writer,
+                    WriteRedacted(property.Value, writer, sent,
                         credential || NamesACredential(sent) || (jwk && s_jwkPrivateNames.Contains(sent)), nesting,
                         ref counts, ref changed);
                 }
@@ -919,20 +927,24 @@ internal static class CredentialRedaction
                 foreach (var item in element.EnumerateArray())
                 {
                     var argument = arguments.IsCredential(item.ValueKind is JsonValueKind.String ? item.GetString() : null);
-                    WriteRedacted(item, writer, credential || argument, nesting, ref counts, ref changed);
+                    WriteRedacted(item, writer, member, credential || argument, nesting, ref counts, ref changed);
                 }
 
                 writer.WriteEndArray();
                 break;
             case JsonValueKind.String:
                 var text = element.GetString()!;
-                var kept = credential && text.Length > 0 ? Replacement : Redact(text, null, nesting, ref counts);
+                var kept = credential && text.Length > 0 ? Replacement : Redact(text, member, nesting, ref counts);
                 changed |= !ReferenceEquals(kept, text);
                 writer.WriteStringValue(kept);
                 break;
             case JsonValueKind.Number when credential:
                 // A numeric password or PIN under a credential name is a credential too.
                 writer.WriteStringValue(Replacement);
+                changed = true;
+                break;
+            case JsonValueKind.Number when element.TryGetInt64(out var number) && PersonalNumbers.KindOf(number, member) is { } kind:
+                writer.WriteStringValue(PersonalNumbers.Marker(kind));
                 changed = true;
                 break;
             default:

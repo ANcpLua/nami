@@ -269,6 +269,11 @@ internal static partial class OtlpConverter
                     budget.ChargeDecoded(CredentialRedaction.Replacement.Length);
                     budget.ChargeStored(StoredString(CredentialRedaction.Replacement));
                     return OtlpAttributeValue.FromString(CredentialRedaction.Replacement);
+                case ProtoAnyValue.ValueOneofCase.IntValue when PersonalNumbers.KindOf(value.IntValue, attributeKey) is { } kind:
+                    var marker = PersonalNumbers.Marker(kind);
+                    budget.ChargeDecoded(marker.Length);
+                    budget.ChargeStored(StoredString(marker));
+                    return OtlpAttributeValue.FromString(marker);
                 case ProtoAnyValue.ValueOneofCase.IntValue:
                     budget.ChargeDecoded(8);
                     budget.ChargeStored(25 + StoredDigits(value.IntValue));

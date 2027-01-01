@@ -1541,6 +1541,12 @@ public sealed class HostTransportTests(TestContext context)
         var record = Assert.ContainsSingle((await AskAsync("logs_search", """{"min_severity":"ERROR"}""")).Answer.GetProperty("records").EnumerateArray().ToArray());
         Assert.AreEqual("the order could not be sent", record.GetProperty("body").GetString());
         Assert.Contains("service=\"checkout\", error_records: logs 1 ", (await AskAsync("sources_status", "{}")).Headline);
+
+        // A number of a person never gets further than the door, and the text says where the program wrote it.
+        using (var response = await host.SendJsonAsync("logs", OtlpData.Logs(TestData.Nanos(TimeProvider.System.GetUtcNow().AddSeconds(-5)), "paid from AT61 1904 3002 3457 3201"), context.CancellationToken))
+            Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("numbers of people replaced: iban in 1 logs, \"log body\"", (await AskAsync("sources_status", "{}")).Headline);
+        Assert.AreEqual("paid from [REDACTED:iban]", (await AskAsync("logs_search", """{"query":"[REDACTED:"}""")).Answer.GetProperty("records")[0].GetProperty("body").GetString());
     }
 
     /// <summary>

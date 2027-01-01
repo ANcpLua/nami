@@ -169,6 +169,25 @@ What `repeated_call` of `traces_slowest` answers, since 2027-01-01 ([`RepeatedCa
 - **What it takes for two calls that are one**: names without a digit, as in `/users/anna` or the key `user:anna`, a minus before a number, and texts in double quotes, which are values in MySQL and names everywhere else. A loop over such names is not found.
 - **What it does not say:** that the loop is a mistake. A job that writes 10,000 rows one by one may have to. And it speaks of the traces in the answer only: a page that is fast in spite of its loop is not among the slowest. `operation` asks for it by name.
 
+#### Numbers of people
+
+What nami takes out on arrival and what `personal_numbers` of `sources_status` answers, since 2027-01-01 ([`PersonalNumbers.cs`](../../src/nami.collector.ingestion/PersonalNumbers.cs), [`PersonalNumbersSql.cs`](../../src/nami.collector.storage/PersonalNumbersSql.cs)). A program writes the social security number of each employee into its log, at seventy places that nobody has in mind together. Whoever collects its telemetry then has them all in one place, and an agent that reads the log sends them to the provider of its model. Nobody sees that in the code, because there stands `{id}`.
+
+- **Three kinds, each with a check digit**: the Austrian social security number (`at_social_security_number`), an IBAN and the number of a payment card. nami calculates and does not guess: a name, an address or a birthday cannot be told from any other word, and who takes out too much takes away what somebody debugs with.
+- **Replaced on arrival, never stored.** The number goes, and `[REDACTED:iban]` stands in its place, in every text and every whole number nami keeps: bodies, names, attributes, lists, maps and JSON in a text, in traces, logs and metrics. It is the stage that takes out credentials, so an answer passes it again, and a row stored before this version is not shown with a number either. There is no switch to keep them.
+- **`personal_numbers` says where**, per service: the kind, the signal, the place (the key of an attribute, or `log body`, `log event name`, `span name`, `span status message`) and how many records, for the 20 places with the most. The value is in no answer, because it is nowhere. It is counted from what stands in the place of the numbers, so it needs no column and knows only what arrived since this version. Searching 508,134 spans for it takes 0.02 s (DuckDB 2.0.1 on a made-up table, macOS arm64, 2027-01-01). Metrics, scopes and links are replaced too and not named. With `session_id` or `attributes` the member is absent.
+- **What it is not:** a statement that a program is clean. None found means none of these three in this window.
+
+**How each is recognized.** None of them counts as part of a longer name or number (`INV-1237010180`, `0.1237010180`).
+
+| Kind | Rule | Taken by mistake | Missed |
+| --- | --- | --- | --- |
+| `at_social_security_number` | Ten digits, also as `1237 010180`: the running number from 100, the check digit (weights 3, 7, 9, 5, 8, 4, 2, 1, 6, modulo 11), a day that can exist | 3 of 1,000 random ids of ten digits | A day that does not exist, which people get whose birthday nobody knows, unless a word such as `svnr` stands before it or in the name of the attribute. The same goes for ten digits that can be a time in seconds (1,400,000,000 to 2,200,000,000), or every 300th time would be a person |
+| `iban` | The length of its country and the remainder 1 modulo 97 | 1 of 100 texts that have the country, the length and the form by chance | Lower case, and countries without an IBAN |
+| `payment_card` | 14 to 16 digits, also in the printed groups, with the first digits of a brand and the Luhn check digit | 2 of 100 random ids of 16 digits | Cards of 13 and 19 digits, because ids of 19 digits are far more frequent |
+
+The shares for random ids are held by `PersonalNumbersTests`. An id that is taken by mistake cannot be read again; the text in its place says what nami took it for. The check digits and lengths are from Wikipedia (Sozialversicherungsnummer, revision 250284211; International Bank Account Number, revision 1392201791; Payment card number, revision 1394277317; read 2027-01-01).
+
 ### Shared filter vocabulary today
 
 Verified on 2026-12-16 in [`contracts/common/telemetry-query.tsp`](../../contracts/common/telemetry-query.tsp) (`ToolReadInput` and `ToolResult`), [`src/nami/Tools/ToolDispatcher.cs`](../../src/nami/Tools/ToolDispatcher.cs), [`src/nami.collector.storage/DuckDbStore.Analytics.cs`](../../src/nami.collector.storage/DuckDbStore.Analytics.cs), and [`tests/Nami.IntegrationTests/ToolOracle.cs`](../../tests/Nami.IntegrationTests/ToolOracle.cs):

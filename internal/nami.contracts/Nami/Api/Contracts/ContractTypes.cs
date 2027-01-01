@@ -115,6 +115,7 @@ public static class ContractTypes
         _ when type == typeof(global::Nami.Api.Contracts.Tools.ObservedScope) => "Tools.ObservedScope",
         _ when type == typeof(global::Nami.Api.Contracts.Tools.ObservedSdk) => "Tools.ObservedSdk",
         _ when type == typeof(global::Nami.Api.Contracts.Tools.OperationsAroundChange) => "Tools.OperationsAroundChange",
+        _ when type == typeof(global::Nami.Api.Contracts.Tools.PersonalNumbersFound) => "Tools.PersonalNumbersFound",
         _ when type == typeof(global::Nami.Api.Contracts.Tools.ProjectedChange) => "Tools.ProjectedChange",
         _ when type == typeof(global::Nami.Api.Contracts.Tools.ProjectedCheckedName) => "Tools.ProjectedCheckedName",
         _ when type == typeof(global::Nami.Api.Contracts.Tools.ProjectedErrorGroup) => "Tools.ProjectedErrorGroup",
@@ -244,6 +245,7 @@ public static class ContractTypes
         "Tools.ObservedScope" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.ObservedScope))!,
         "Tools.ObservedSdk" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.ObservedSdk))!,
         "Tools.OperationsAroundChange" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.OperationsAroundChange))!,
+        "Tools.PersonalNumbersFound" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.PersonalNumbersFound))!,
         "Tools.ProjectedChange" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.ProjectedChange))!,
         "Tools.ProjectedCheckedName" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.ProjectedCheckedName))!,
         "Tools.ProjectedErrorGroup" => GeneratedContractJsonContext.Default.GetTypeInfo(typeof(global::Nami.Api.Contracts.Tools.ProjectedErrorGroup))!,
@@ -375,6 +377,7 @@ public static class ContractTypes
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.ObservedScope))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.ObservedSdk))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.OperationsAroundChange))]
+[JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.PersonalNumbersFound))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.ProjectedChange))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.ProjectedCheckedName))]
 [JsonSerializable(typeof(global::Nami.Api.Contracts.Tools.ProjectedErrorGroup))]
