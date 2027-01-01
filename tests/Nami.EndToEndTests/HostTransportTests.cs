@@ -794,13 +794,12 @@ public sealed class HostTransportTests(TestContext context)
         {
             // Keep the engine running (never SIGSTOP'd) while 3 real traces_get calls actively execute inside it
             // and a 4th worker answers the sources_status probe confirming the slow calls reached the engine.
-            var slowCalls = Enumerable.Range(0, 3)
-                .Select(_ => host.CallAsync("traces_get", $$"""{"trace_id":"{{TraceId}}","max_bytes":4096}""",
-                    context.CancellationToken).AsTask())
-                .ToArray();
+            var slowCalls = ReadLargeTrace();
             var probe = await host.CallAsync("sources_status", "{}", context.CancellationToken);
             Assert.AreNotEqual(true, probe.IsError, "Probe call must succeed before the kill.");
 
+            // Three more, because the first ones may be done when the signal arrives: starting kill takes a few milliseconds.
+            slowCalls = [.. slowCalls, .. ReadLargeTrace()];
             var stillRunning = slowCalls.Where(static call => !call.IsCompleted).ToArray();
             if (stillRunning.Length > 0)
             {
@@ -816,9 +815,11 @@ public sealed class HostTransportTests(TestContext context)
             $"In {Attempts} attempts all traces_get calls completed before SIGKILL could hit an active execution.");
 
         var results = await Task.WhenAll(inFlight).WaitAsync(TimeSpan.FromSeconds(15), context.CancellationToken);
-        foreach (var result in results)
+        // What was answered before the signal arrived is a whole answer; every other call says that the engine is gone.
+        var cutOff = results.Where(static result => result.IsError == true).ToArray();
+        Assert.IsNotEmpty(cutOff, "A call executing when the engine dies must return a typed error.");
+        foreach (var result in cutOff)
         {
-            Assert.IsTrue(result.IsError, "A call executing when the engine dies must return a typed error.");
             Assert.AreEqual("collector_unavailable", Content(result).GetProperty("code").GetString());
             Assert.IsTrue(Content(result).GetProperty("retryable").GetBoolean());
         }
@@ -828,6 +829,12 @@ public sealed class HostTransportTests(TestContext context)
         Assert.AreNotEqual(0, host.HostExitCode, "The host must exit non-zero when its engine dies.");
         await AssertNoOrphanProcessesAsync(directory, host.HostProcessId, enginePid, owner, TimeSpan.FromSeconds(5),
             context.CancellationToken);
+
+        Task<CallToolResult>[] ReadLargeTrace() =>
+        [
+            .. Enumerable.Range(0, 3).Select(_ => host.CallAsync("traces_get", $$"""{"trace_id":"{{TraceId}}","max_bytes":4096}""",
+                context.CancellationToken).AsTask())
+        ];
     }
 
     [TestMethod]
