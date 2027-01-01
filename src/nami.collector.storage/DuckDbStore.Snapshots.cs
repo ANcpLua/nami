@@ -51,7 +51,8 @@ internal sealed partial class DuckDbStore
                 return restored;
             }
 
-            var currentSignals = AdvanceAndReadSignalWatermarks(connection, transaction, projectId, now, token);
+            var currentSignals = AdvanceAndReadSignalWatermarks(connection, transaction, projectId, now,
+                advance: !_jobs.Reader.TryPeek(out _), token);
             var sequence = _writeSequence;
             var currentTables = ReadProjectTables(connection, transaction, projectId, sequence, token);
             var snapshot = new TelemetrySnapshot(Guid.NewGuid().ToString("N"), projectId, capturedAt,
@@ -89,7 +90,8 @@ internal sealed partial class DuckDbStore
             await using var transaction = connection.BeginTransaction();
             using var rollbackUninterrupted = WriterInterrupt.EndBeforeTheTransactionDoes();
 
-            var signals = AdvanceAndReadSignalWatermarks(connection, transaction, projectId, now, token);
+            var signals = AdvanceAndReadSignalWatermarks(connection, transaction, projectId, now,
+                advance: !_jobs.Reader.TryPeek(out _), token);
             var snapshotId = Guid.NewGuid().ToString("N");
             var sequence = _writeSequence;
             var expires = NamiTimeConversions.ToUnixNanoUnsigned(capturedAt + _snapshotLifetime);
@@ -111,14 +113,23 @@ internal sealed partial class DuckDbStore
         }, cancelAfterClaim: true, ct);
 
     private static List<SignalWatermarkRow> AdvanceAndReadSignalWatermarks(DuckDBConnection connection,
-        DbTransaction transaction, string projectId, ulong now, CancellationToken ct)
+        DbTransaction transaction, string projectId, ulong now, bool advance, CancellationToken ct)
     {
         using var frontier = connection.CreateCommand();
         frontier.Transaction = transaction;
-        frontier.CommandText =
-            "UPDATE signal_watermarks SET watermark_unix_nano = greatest(watermark_unix_nano, $2) WHERE project_id = $1 RETURNING " +
-            SignalWatermarkRow.SelectColumnList;
-        AddParameters(frontier, projectId, now);
+        if (advance)
+        {
+            frontier.CommandText =
+                "UPDATE signal_watermarks SET watermark_unix_nano = greatest(watermark_unix_nano, $2) WHERE project_id = $1 RETURNING " +
+                SignalWatermarkRow.SelectColumnList;
+            AddParameters(frontier, projectId, now);
+        }
+        else
+        {
+            frontier.CommandText =
+                "SELECT " + SignalWatermarkRow.SelectColumnList + " FROM signal_watermarks WHERE project_id = $1";
+            AddParameters(frontier, projectId);
+        }
         var signals = new List<SignalWatermarkRow>();
         using var reader = frontier.ExecuteReader();
         while (reader.Read())

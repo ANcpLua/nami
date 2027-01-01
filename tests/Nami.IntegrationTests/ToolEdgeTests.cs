@@ -341,6 +341,74 @@ public sealed class ToolEdgeTests(TestContext context)
             mixedFreshness.GetProperty("lagging_signals").EnumerateArray().Select(static s => s.GetString()).ToArray());
     }
 
+    /// <summary>
+    ///     When a live priority snapshot overtakes queued OTLP writes in the store's writer queue, it must not advance
+    ///     signal watermarks to snapshot time and claim complete: true while earlier batches are still uncommitted.
+    /// </summary>
+    [TestMethod]
+    [Timeout(30000, CooperativeCancellation = true)]
+    public async Task Freshness_LiveSnapshotAheadOfQueuedWrites_ReportsLaggingSignals()
+    {
+        var clock = new FakeTimeProvider(TestData.s_now);
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Func<CancellationToken, ValueTask> hook = static _ => ValueTask.CompletedTask;
+        await using var store = new DuckDbStore(":memory:", timeProvider: clock, beforeWrite: ct => hook(ct));
+        var t0 = TestData.Nanos(TestData.s_now.AddSeconds(-2));
+        await StorageTestData.SeedTraces(store, OtlpData.Traces(t0), context.CancellationToken);
+        await StorageTestData.SeedLogs(store, OtlpData.Logs(t0), clock, context.CancellationToken);
+
+        clock.Advance(TimeSpan.FromSeconds(5));
+        var t1 = TestData.Nanos(clock.GetUtcNow());
+        hook = _ =>
+        {
+            hook = _ =>
+            {
+                hook = static _ => ValueTask.CompletedTask;
+                clock.Advance(TimeSpan.FromSeconds(10));
+                return ValueTask.CompletedTask;
+            };
+            entered.TrySetResult();
+            return new ValueTask(gate.Task);
+        };
+        var blockingWrite = store.InsertLogsAsync(
+        [
+            new LogStorageRow
+            {
+                ProjectId = "default", LogId = "blocking-1", TimeUnixNano = t1, ObservedTimeUnixNano = t1,
+                ReceivedTimeUnixNano = t1, SeverityNumber = 9, Body = "\"in-flight\"", ServiceName = "checkout",
+                ResourceJson = """{"service.name":"checkout"}"""
+            }
+        ], context.CancellationToken);
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10), context.CancellationToken);
+
+        var queuedWrite = store.InsertLogsAsync(
+        [
+            new LogStorageRow
+            {
+                ProjectId = "default", LogId = "queued-2", TimeUnixNano = t1, ObservedTimeUnixNano = t1,
+                ReceivedTimeUnixNano = t1, SeverityNumber = 17, Body = "\"queued error\"", ServiceName = "checkout",
+                AttributesJson = """{"exception.type":"TimeoutException"}""",
+                ResourceJson = """{"service.name":"checkout"}"""
+            }
+        ], context.CancellationToken);
+
+        using var input = JsonDocument.Parse("{}");
+        var tools = new NamiToolService(store);
+        var snapshotRead = tools.InvokeAsync("errors_recent", input.RootElement, "default", context.CancellationToken);
+        gate.TrySetResult();
+
+        var answer = await snapshotRead;
+        await blockingWrite;
+        await queuedWrite;
+
+        Assert.IsFalse(answer.IsError, answer.Content.GetRawText());
+        var freshness = answer.Content.GetProperty("freshness");
+        Assert.IsFalse(freshness.GetProperty("complete").GetBoolean(), freshness.GetRawText());
+        Assert.AreSequenceEqual(["traces", "logs"],
+            freshness.GetProperty("lagging_signals").EnumerateArray().Select(static s => s.GetString()).ToArray());
+    }
+
     [TestMethod]
     public async Task Freshness_ServiceFilter_UsesOnlyFilteredServiceSignals()
     {
