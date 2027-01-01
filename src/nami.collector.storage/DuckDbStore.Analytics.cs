@@ -120,7 +120,7 @@ internal sealed partial class DuckDbStore
                 q, startNano, logsEnd, ct),
             ChangesRecentQuery => RunChangesRecentSql(connection, tx, handle, windowSpec.Service, filters,
                 endNano, ct),
-            TracesGetQuery q => RunTracesGetSql(connection, tx, handle, q.TraceId, tracesEnd, ct),
+            TracesGetQuery q => RunTracesGetSql(connection, tx, handle, q.TraceId, ct),
             SessionsSearchQuery => RunSessionsSearchSql(connection, tx, handle, windowSpec.Service,
                 filters, startNano, tracesEnd, logsEnd,
                 windowSpec.Service is null ? tracesEnd : DuckDbStoreLogic.SignalWindowEnd(endNano, DuckDbStoreLogic.ComputeWatermarks(signals, null), "traces"),
@@ -957,7 +957,6 @@ internal sealed partial class DuckDbStore
         DbTransaction tx,
         SnapshotHandle snapshot,
         string traceId,
-        ulong tracesEnd,
         CancellationToken ct)
     {
         var spans = new List<SpanStorageRow>();
@@ -965,7 +964,7 @@ internal sealed partial class DuckDbStore
         cmd.Transaction = tx;
         // Uses single-column ART index idx_spans_trace_id for sub-millisecond point lookup.
         cmd.CommandText = DuckDbStoreLogic.TracesGetSql;
-        AddParameters(cmd, snapshot.ProjectId, traceId, tracesEnd, snapshot.VisibleSequence);
+        AddParameters(cmd, snapshot.ProjectId, traceId, snapshot.VisibleSequence);
 
         using var reader = cmd.ExecuteReader();
         while (reader.Read())

@@ -104,6 +104,44 @@ public sealed class TraceTablesTests(TestContext context)
             trace.GetProperty("spans").EnumerateArray().Select(static span => span.GetProperty("attributes").GetRawText()).ToArray());
     }
 
+    /// <summary>Spans accepted within the +5-minute clock-skew allowance are still returned by traces_get.</summary>
+    [TestMethod]
+    public async Task FutureSkewedSpansAcceptedAtIngest_AreReturnedByTracesGet()
+    {
+        var clock = new FakeTimeProvider(TestData.s_now);
+        await using var store = new DuckDbStore(":memory:", timeProvider: clock);
+        var rootStart = TestData.Nanos(TestData.s_now.AddSeconds(-2));
+        var skewedStart = TestData.Nanos(TestData.s_now.AddSeconds(5));
+        var skewedTraceId = 99.ToString("x32", CultureInfo.InvariantCulture);
+
+        var mixed = JsonNode.Parse(OtlpData.Traces(rootStart, 2, service: "orders"))!;
+        var mixedSpans = mixed["resourceSpans"]![0]!["scopeSpans"]![0]!["spans"]!.AsArray();
+        mixedSpans[0]!["traceId"] = Trace;
+        mixedSpans[0]!["spanId"] = 1.ToString("x16", CultureInfo.InvariantCulture);
+        mixedSpans[1]!["traceId"] = Trace;
+        mixedSpans[1]!["spanId"] = 2.ToString("x16", CultureInfo.InvariantCulture);
+        mixedSpans[1]!["parentSpanId"] = 1.ToString("x16", CultureInfo.InvariantCulture);
+        mixedSpans[1]!["startTimeUnixNano"] = skewedStart.ToString(CultureInfo.InvariantCulture);
+        mixedSpans[1]!["endTimeUnixNano"] = (skewedStart + 1_000_000).ToString(CultureInfo.InvariantCulture);
+        mixedSpans[1]!["status"] = new JsonObject { ["code"] = 2 };
+
+        var futureOnly = JsonNode.Parse(OtlpData.Traces(skewedStart, 1, service: "orders"))!;
+        var futureSpan = futureOnly["resourceSpans"]![0]!["scopeSpans"]![0]!["spans"]![0]!;
+        futureSpan["traceId"] = skewedTraceId;
+        futureSpan["spanId"] = 3.ToString("x16", CultureInfo.InvariantCulture);
+
+        await StorageTestData.SeedTraces(store, mixed.ToJsonString(), context.CancellationToken);
+        await StorageTestData.SeedTraces(store, futureOnly.ToJsonString(), context.CancellationToken);
+
+        var mixedAnswer = await AnswerAsync(store, new JsonObject { ["trace_id"] = Trace });
+        var mixedTrace = mixedAnswer.GetProperty("trace");
+        Assert.AreEqual(2, mixedTrace.GetProperty("span_count").GetInt32());
+        Assert.IsTrue(mixedTrace.GetProperty("has_error").GetBoolean());
+
+        var futureAnswer = await AnswerAsync(store, new JsonObject { ["trace_id"] = skewedTraceId });
+        Assert.AreEqual(1, futureAnswer.GetProperty("trace").GetProperty("span_count").GetInt32());
+    }
+
     /// <summary>
     ///     What spans point to comes with them, asked for or not; without spans, resources, scopes and convention_status
     ///     describe the whole trace.

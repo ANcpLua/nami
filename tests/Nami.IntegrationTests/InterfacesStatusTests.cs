@@ -248,6 +248,20 @@ public sealed class InterfacesStatusTests(TestContext context)
         Assert.AreEqual(expected, Sides(row));
     }
 
+    /// <summary>A callee span accepted within the clock-skew allowance is still paired in other_side.</summary>
+    [TestMethod]
+    public async Task OtherSide_IncludesCalleeSpanSkewedAFewSecondsAhead()
+    {
+        var sent = new Sent(s_now);
+        var call = sent.Span("field-app", Client, "POST", s_now.AddSeconds(-2), failed: true, error: "timeout", attributes: s_erp);
+        sent.Span("orders-api", Server, "POST /sync", s_now.AddSeconds(5), failed: true, parent: call, attributes: [("http.request.method", "POST"), ("http.route", "/sync")]);
+        await using var store = await sent.StoreAsync(context.CancellationToken);
+
+        var row = Assert.ContainsSingle((await AskAsync(store, """{"service":"field-app"}""")).GetProperty("interfaces").EnumerateArray().ToArray());
+
+        Assert.AreEqual("orders-api 1/1/1", Sides(row));
+    }
+
     /// <summary>A queue has two sides as a call has, and one message can have several receivers. Only the five that recorded most are listed.</summary>
     [TestMethod]
     public async Task OtherSide_OfAMessage_IsEachProgramThatHandledIt()
