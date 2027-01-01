@@ -609,7 +609,7 @@
                 },
                 "failedOtherwise": {
                     "$ref": "#/$defs/Count",
-                    "description": "How many of them failed with another error and show nothing about this one. Only after the change and in errors_recent, absent when there are none."
+                    "description": "How many of them failed with another error and show nothing about this one. Only for one kind of error after the change, absent when there are none."
                 }
             },
             "required": [

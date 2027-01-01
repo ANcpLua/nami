@@ -4,7 +4,7 @@ namespace Nami.Api.Contracts.Tools;
 
 // The argument of errors_recent and interfaces_status; an alias of a model expression, so nothing is generated for it.
 alias ChangedAtArgument = {
-  @doc("When a change took effect that was to mend something: the time of the restart or deploy, for example observed_at of changes_recent, as since takes it. It has to lie after since and not ahead of now. since_change then says of each row whether what failed between since and that moment still fails. Operations are told apart by their start. When the moment is only roughly known, name one that is surely after the change: too late costs a few operations, too early counts failures of the old program as new ones. Keep what a restart changes, such as service.version or service.instance.id, out of attributes and split_by: it parts the two sides, and nothing is left to compare. Default: no comparison.")
+  @doc("When a change took effect that was to mend something, the restart or deploy, in the form since takes. It has to lie after since and not ahead of now. since_change then says of each row whether what failed between since and that moment still fails. Operations are told apart by their start. When the moment is only roughly known, name one that is surely after the change: too late costs a few operations, too early counts failures of the old program as new ones. Keep what a restart changes, such as service.version or service.instance.id, out of attributes and split_by: it parts the two sides, and nothing is left to compare. Default: no comparison.")
   @encodedName("application/json", "changed_at")
   changedAt?: TimeSpec;
 };
@@ -39,7 +39,7 @@ model OperationsAroundChange {
   @doc("How many of them had it. An operation that recorded one error several times counts once here and as often as count says there; an error logged outside of a span counts by itself.")
   failed: Count;
 
-  @doc("How many of them failed with another error and show nothing about this one. Only after the change and in errors_recent, absent when there are none.")
+  @doc("How many of them failed with another error and show nothing about this one. Only for one kind of error after the change, absent when there are none.")
   @encodedName("application/json", "failed_otherwise")
   failedOtherwise?: Count;
 }
