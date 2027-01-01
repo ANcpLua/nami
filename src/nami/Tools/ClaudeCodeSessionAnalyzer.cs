@@ -950,8 +950,8 @@ internal static class ClaudeCodeSessionAnalyzer
             var runInBackground = IsBackgroundToolInput(GetString(attrs, "tool_input"));
 
             var explicitRevision = NormalizeCommitSha(GetString(attrs, "vcs.ref.head.revision"))
-                                   ?? NormalizeCommitSha(GetResourceAttribute(log.ResourceJson, "vcs.ref.head.revision"))
-                                   ?? NormalizeCommitSha(parameters.GitCommitId);
+                                   ?? NormalizeCommitSha(parameters.GitCommitId)
+                                   ?? NormalizeCommitSha(GetResourceAttribute(log.ResourceJson, "vcs.ref.head.revision"));
             var headType = GetString(attrs, "vcs.ref.head.type");
             var branch = headType is null || string.Equals(headType, "branch", StringComparison.Ordinal)
                 ? NonEmpty(GetString(attrs, "vcs.ref.head.name")) ?? parameters.GitBranch
