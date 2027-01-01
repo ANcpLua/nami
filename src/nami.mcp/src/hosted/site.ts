@@ -14,7 +14,7 @@ export interface Site {
 }
 
 /** The day the text of the privacy page last changed. Whoever changes a sentence there changes this too. */
-const PRIVACY_DATE = "23 December 2026";
+const PRIVACY_DATE = "1 January 2027";
 const SOURCE = "https://github.com/ANcpLua/nami";
 
 const number = (value: number) => value.toLocaleString("en-US");
