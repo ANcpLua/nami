@@ -1,7 +1,6 @@
 // Nami's typed MCP contract and standard telemetry projections.
 import "@typespec/http";
 import "@typespec/openapi";
-import "@typespec/json-schema";
 import "./common/types.tsp";
 import "./common/errors.tsp";
 import "./common/telemetry-query.tsp";

@@ -19,7 +19,7 @@ const emitterPackage = await emitterFile("package.json");
 const emitterConfig = await emitterFile("tspconfig.yaml");
 const emitterModule = await import(pathToFileURL(resolve(contracts, "emitters/csharp/dist/index.js")).href);
 
-export const libraries = ["@typespec/http", "@typespec/openapi", "@typespec/json-schema"];
+export const libraries = ["@typespec/http", "@typespec/openapi"];
 /**
  * Mount the in-repo emitter library into a tester and import it into `main.tsp`.
  *
@@ -34,8 +34,8 @@ export const mounted = (tester) =>
       "emit/lib/main.tsp": emitterDeclarations,
       "emit/dist/index.js": mockFile.js(emitterModule),
     })
-    .import("@typespec/http", "@typespec/json-schema", "./emit")
-    .using("TypeSpec.Http", "TypeSpec.JsonSchema", "Nami.Api.Schema.Emit.CSharp");
+    .import("@typespec/http", "./emit")
+    .using("TypeSpec.Http", "Nami.Api.Schema.Emit.CSharp");
 
 /** Compiles without any linter: the base for testing one rule at a time. */
 export const Tester = mounted(createTester(contracts, { libraries }));

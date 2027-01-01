@@ -319,22 +319,15 @@ Object.values(allDocuments).forEach(checkSupported);
 await mkdir(`${csharpGeneratedDirectory}/Api/Contracts`, { recursive: true });
 await writeFile(contractSchemasPath, `${JSON.stringify(allDocuments)}\n`);
 
-// The official JSON-Schema emitter supplies the explicitly exported declaration set
-// (TypeSpec 1.19 `file-name: "{name}.schema.{ext}"` emits one file per `@jsonSchema` model).
-// Its current emitter does not honor @encodedName(application/json) or @encode(string),
-// so publish the wire-normalized OpenAPI projection for runtime validation. Both emitters
-// consume the same TypeSpec program; no schema or constraint is hand-maintained here.
+// Publish the wire-normalized OpenAPI projection for each tool's input and result
+// schema; no schema or constraint is hand-maintained here.
+await mkdir(jsonSchemaDirectory, { recursive: true });
 const manifest = JSON.parse(await readFile(new URL("../generated/wire-manifest.json", import.meta.url), "utf8"));
 const operations = manifest.tools.map(tool => tool.input.slice("Tools.".length, -"Input".length));
 const snake = value => value.replace(/([a-z0-9])([A-Z])/g, "$1_$2").toLowerCase();
 for (const operation of operations) {
   for (const [suffix, kind] of [["Input", "input"], ["Result", "result"]]) {
     const name = `${operation}${suffix}`;
-    try {
-      JSON.parse(await readFile(`${jsonSchemaDirectory}/raw/${name}.schema.json`, "utf8"));
-    } catch {
-      throw new Error(`JSON-Schema emitter did not export ${name}.schema.json`);
-    }
     const schema = allDocuments[`Tools.${name}`];
     if (!schema) throw new Error(`Wire schema missing for ${name}`);
     await writeFile(`${jsonSchemaDirectory}/${snake(operation)}.${kind}.json`, `${JSON.stringify(schema, null, 2)}\n`);

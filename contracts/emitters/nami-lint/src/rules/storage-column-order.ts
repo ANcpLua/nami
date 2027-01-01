@@ -11,9 +11,8 @@
 // Two orders that are equal are reported too. The C# emitter rejects them, but
 // only while emitting, so `tsp compile --no-emit` (the lint gate) never sees it.
 //
-// Closing a gap is mechanical and a code fix does it. Tried on 48bdb08, it
-// changes two numbers in `generated/model-manifest.json`, which no build step
-// reads, and leaves `StorageRows.g.cs` byte-identical. The DDL and the schema
+// Closing a gap is mechanical and a code fix does it. Renumbering leaves
+// `StorageRows.g.cs` byte-identical. The DDL and the schema
 // hash come from that file alone: the generated `[DuckDbColumn]` attribute has
 // no order, and the DuckDB generator takes the column sequence from the
 // property declarations (`DuckDbInsertGenerator.cs`,

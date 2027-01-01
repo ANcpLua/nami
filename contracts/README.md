@@ -13,7 +13,7 @@ by the updater from the installed packages.
 The equivalent repository tasks are `mise run typespec:check` and `mise run typespec:update`.
 
 The maintained set is what the contract build uses: the compiler, the HTTP and OpenAPI
-libraries and the OpenAPI 3 and JSON Schema emitters. Required TypeSpec peers are resolved with
+libraries and the OpenAPI 3 emitter. Required TypeSpec peers are resolved with
 them, and their version constraints must agree before installation. A package joins the
 set when a `.tsp` file, `tspconfig.yaml` or an in-repo emitter starts to use it, in both
 `typespec-packages.json` and `package.json`; installing it does not activate its emitter or
@@ -130,17 +130,15 @@ compiles TypeSpec with warnings as errors, and emits these committed artifacts:
 - `../src/nami.mcp/src/contracts/generated/`: TypeScript model types (`api.ts`), JSON types (`json.ts`) and generated
   naming conversions (`serialization.ts`), the normalized schemas consumed
   by MCP, tool catalog, shared protocol limits, configuration names and contract revision.
-- `json-schema/<tool>.input.json` and `<tool>.result.json`: the sixteen self-contained wire schemas
+- `json-schema/<tool>.input.json` and `<tool>.result.json`: the self-contained wire schemas
   consumed by the MCP host and by downstream type generators.
-- `json-schema/raw/<Type>.schema.json`: the official `@typespec/json-schema` declaration files (TypeSpec 1.19 `file-name: "{name}.schema.{ext}"`).
 - `openapi/nami.openapi.json`: the common TypeSpec program's wire projection and `/health` contract.
 
-The official JSON Schema emitter currently uses source member names and does not apply
-`@encodedName("application/json", ...)` or wire integer encodings. `emit-schemas.mjs` checks that
-all sixteen tool declarations are present in that bundle, then produces the runtime schemas from
-the OpenAPI emitter's wire representation. The normalizer preserves recursive `$defs`, flattens
-inheritance, seals objects, and retains integer precision and every supported validation bound.
-The C# validator and MCP host consume those same normalized schemas.
+`emit-schemas.mjs` produces the runtime schemas from the OpenAPI emitter's wire representation,
+applying `@encodedName("application/json", ...)` and wire integer encodings. The normalizer
+preserves recursive `$defs`, flattens inheritance, seals objects, and retains integer precision
+and every supported validation bound. The C# validator and MCP host consume those same normalized
+schemas.
 
 Model properties keep their TypeSpec names in TypeScript and PascalCase in C#. `@encodedName`
 owns the JSON spelling. For example, `maxBytes` becomes `MaxBytes` in C# and `max_bytes` in JSON.
@@ -151,8 +149,7 @@ does not decode and re-encode data needlessly. The private engine envelope uses 
 
 The present schema has one unversioned view and a content-derived revision, not an invented v1/v2
 history. Adding versioned views requires adding `@typespec/versioning` back to the package set and resolving
-the selected `getVersioningMutators` snapshot consistently for every emitter; `@versioned` alone
-does not add that behavior to the JSON-Schema emitter. Do not confuse a package version or the wire fingerprint with a schema-version selector.
+the selected `getVersioningMutators` snapshot consistently for every emitter. Do not confuse a package version or the wire fingerprint with a schema-version selector.
 
 `models/engine.tsp` owns private request/result shapes and stream limits.
 `models/tools.tsp` owns the tool shapes. `common/telemetry-query.tsp` owns `Freshness`, shared

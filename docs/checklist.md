@@ -53,9 +53,6 @@ the two must agree. The baseline's `measured` block records the last gate measur
 - [x] Regenerate through `./eng/build.sh Contracts`; verify deterministic outputs, schemas and
       source-generated JSON metadata through the contract gate.
 
-The [consumer manifest](../contracts/generated/model-manifest.json) lists the generated models and who uses
-them. Its count is no claim of full instrumentation coverage.
-
 ## 3. TypeScript MCP and engine — `src/nami.mcp/`, `src/nami/`
 
 - [x] Use the official v2 SDK, generated schemas, bounded results and eleven read-only tools;

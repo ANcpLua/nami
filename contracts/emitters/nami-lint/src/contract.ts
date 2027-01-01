@@ -42,7 +42,6 @@ import {
   IDENTITIES,
   OUTPUT_DECORATOR,
   ROOT_DECORATORS,
-  ROOT_LIBRARY_DECORATORS,
   TABLE_DECORATOR,
   WIRE_ROOT_DECORATORS,
   isInNamespace,
@@ -242,11 +241,6 @@ function buildGraph(program: Program): ContractGraph {
       if (!Object.hasOwn(ROOT_DECORATORS, decorator.name)) continue;
       isRoot = true;
       roots.push(...typeArguments(decorator.application));
-    }
-    const applications = "decorators" in type ? (type.decorators as DecoratorApplication[]) : [];
-    for (const application of applications) {
-      const name = decoratorFullName(application);
-      if (name !== undefined && Object.hasOwn(ROOT_LIBRARY_DECORATORS, name)) isRoot = true;
     }
     return isRoot;
   }
