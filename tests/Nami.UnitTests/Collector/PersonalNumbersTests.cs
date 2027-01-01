@@ -92,9 +92,10 @@ public sealed class PersonalNumbersTests
     [DataRow("""{"n":1237010180""", """{"n":[REDACTED:at_social_security_number]""", ArgumentsDisplayName = "What only looks like JSON")]
     public void AJsonDocument_StaysOne(string sent, string kept)
     {
-        // A time of today that would pass as a number of a person, because the whole stage takes the clock of the system.
-        var time = TimeProvider.System.GetUtcNow().ToUnixTimeSeconds();
-        while (PersonalNumbers.KindOf(time, null, now: 0) is null) time++;
+        // A time of today that would pass as a number of a person, because the whole stage takes the clock of the system. Its fifth and sixth
+        // digit are the day, so within twelve days there are some; when a broken rule leaves none, the search ends all the same.
+        var today = TimeProvider.System.GetUtcNow().ToUnixTimeSeconds();
+        var time = Enumerable.Range(0, 1_050_000).Select(second => today + second).First(static second => PersonalNumbers.KindOf(second, null, now: 0) is not null);
         var counts = new IngestCounts();
         string WithTime(string text) => text.Replace("TIME", time.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
         Assert.AreEqual(WithTime(kept), CredentialRedaction.Redact(WithTime(sent), ref counts));
