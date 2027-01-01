@@ -255,6 +255,11 @@ public sealed class CredentialRedactionTests
     [DataRow("[\"curl\",\"-u\",\"svc:" + Opaque + "\",\"https://api.example.test/\"]", "[\"curl\",\"-u\",\"" + R + "\",\"https://api.example.test/\"]", ArgumentsDisplayName = "curl -u in a list of arguments")]
     [DataRow("[\"/usr/bin/curl\",\"--user\",\"svc:" + Opaque + "\"]", "[\"/usr/bin/curl\",\"--user\",\"" + R + "\"]", ArgumentsDisplayName = "curl --user in a list of arguments")]
     [DataRow("[\"mysqldump\",\"-u\",\"root\",\"-p" + Opaque + "\",\"orders\"]", "[\"mysqldump\",\"-u\",\"root\",\"" + R + "\",\"orders\"]", ArgumentsDisplayName = "mysqldump -p in a list of arguments")]
+    [DataRow("[\"curl\",\"-su\",\"svc:" + Opaque + "\",\"https://api.example.test/\"]", "[\"curl\",\"-su\",\"" + R + "\",\"https://api.example.test/\"]", ArgumentsDisplayName = "curl -su in a list of arguments")]
+    [DataRow("[\"curl\",\"-usvc:" + Opaque + "\",\"https://api.example.test/\"]", "[\"curl\",\"" + R + "\",\"https://api.example.test/\"]", ArgumentsDisplayName = "curl -u with its value attached in a list of arguments")]
+    [DataRow("[\"curl\",\"--user=svc:" + Opaque + "\",\"https://api.example.test/\"]", "[\"curl\",\"" + R + "\",\"https://api.example.test/\"]", ArgumentsDisplayName = "curl --user= in a list of arguments")]
+    [DataRow("[\"mysqladmin\",\"-uroot\",\"-p" + Opaque + "\",\"status\"]", "[\"mysqladmin\",\"-uroot\",\"" + R + "\",\"status\"]", ArgumentsDisplayName = "mysqladmin -p in a list of arguments")]
+    [DataRow("[\"docker\",\"exec\",\"db\",\"mysql\",\"-uroot\",\"-p" + Opaque + "\"]", "[\"docker\",\"exec\",\"db\",\"mysql\",\"-uroot\",\"" + R + "\"]", ArgumentsDisplayName = "mysql -p inside a container in a list of arguments")]
     public void Redact_ACredentialOnACommandLine_IsReplaced_AndTheRestStays(string text, string expected)
     {
         var redacted = CredentialShapes.Redact(text);
@@ -315,6 +320,8 @@ public sealed class CredentialRedactionTests
     [TestMethod]
     [DataRow("[\"curl\",\"-u\",\"svc\",\"https://api.example.test/\"]", ArgumentsDisplayName = "curl -u with a user alone")]
     [DataRow("[\"docker\",\"run\",\"-u\",\"1000:1000\",\"-p8080:80\",\"web\"]", ArgumentsDisplayName = "docker run with -u and -p")]
+    [DataRow("[\"docker\",\"run\",\"--name\",\"mysql\",\"-p3306:3306\",\"mysql:8\"]", ArgumentsDisplayName = "docker run with the port of a container named mysql")]
+    [DataRow("[\"podman\",\"run\",\"--name\",\"mysql\",\"-p127.0.0.1:3306:3306\",\"mysql:8\"]", ArgumentsDisplayName = "podman run with the address and port of such a container")]
     [DataRow("[\"mysql\",\"-u\",\"root\",\"-p\",\"orders\"]", ArgumentsDisplayName = "mysql that asks for its password")]
     public void Redact_AListOfArgumentsWithoutAPassword_StaysAsItIs(string text) =>
         Assert.AreSame(text, CredentialShapes.Redact(text));
