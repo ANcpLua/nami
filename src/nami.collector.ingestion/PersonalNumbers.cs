@@ -27,7 +27,7 @@ internal static class PersonalNumbers
     /// <summary>How far before a number a word may stand that says what it is.</summary>
     private const int HintDistance = 40;
 
-    private static readonly string[] s_hints = ["svnr", "sv-nr", "sv nr", "svnummer", "sv-nummer", "sozialvers", "versicherungsnummer", "vsnr", "versnr", "social_security", "social security", "socialsecurity"];
+    private static readonly string[] s_hints = ["svnr", "sv-nr", "sv nr", "sv_nr", "svnummer", "sv-nummer", "sv_nummer", "sozialvers", "versicherungsnummer", "vsnr", "versnr", "social_security", "social-security", "social security", "socialsecurity"];
 
     /// <summary>The length of an IBAN in each country that has one (Wikipedia, revision 1392201791, read 2027-01-01).</summary>
     private static readonly FrozenDictionary<string, int> s_ibanLengths =
@@ -47,7 +47,7 @@ internal static class PersonalNumbers
         var copied = 0;
         for (var at = 0; NextRun(text, at) is var (start, end); at = end)
         {
-            if (end - start < ShortestRun && !BeginsAnIban(text, start) || Find(text, start, end, key, now) is not var (from, to, kind)) continue;
+            if (end - start < ShortestRun && !BeginsAnIban(text, start) || Find(text, start, end, copied, key, now) is not var (from, to, kind)) continue;
             result ??= new StringBuilder(text.Length);
             result.Append(text, copied, from - copied).Append(Marker(kind));
             copied = end = to;
@@ -61,7 +61,7 @@ internal static class PersonalNumbers
     {
         if (number < 1_000_000_000) return null;
         var digits = number.ToString(CultureInfo.InvariantCulture);
-        return Find(digits, 0, digits.Length, key, now) is var (_, _, kind) ? kind : null;
+        return Find(digits, 0, digits.Length, 0, key, now) is var (_, _, kind) ? kind : null;
     }
 
     /// <summary>The same of a number that is stored as a fraction and has none: a column with gaps becomes one of fractions in many a program.</summary>
@@ -83,12 +83,11 @@ internal static class PersonalNumbers
         return (start, length < 0 ? text.Length : start + length);
     }
 
-    private static (int From, int To, string Kind)? Find(string text, int start, int end, string? key, long now)
+    private static (int From, int To, string Kind)? Find(string text, int start, int end, int copied, string? key, long now)
     {
         if (BeginsAnIban(text, start)) return IbanEnd(text, start - 2) is var iban and > 0 ? (start - 2, iban, Iban) : null;
         if (!IsFree(text, start)) return null;
-        // Behind an underscore stands the number of a person in the name of a file, and an id of 16 digits everywhere else.
-        if ((start == 0 || text[start - 1] != '_') && CardEnd(text, start) is var card and > 0) return (start, WithoutFraction(text, card), PaymentCard);
+        if (CardEnd(text, start, copied, key, now) is var card and > 0) return (start, WithoutFraction(text, card), PaymentCard);
         return SocialSecurityEnd(text, start, end, key, now) is var number and > 0 ? (start, WithoutFraction(text, number), SocialSecurityNumber) : null;
     }
 
@@ -109,10 +108,16 @@ internal static class PersonalNumbers
         sent[1] = char.ToUpperInvariant(text[start + 1]);
         var isLarge = char.IsAsciiLetterUpper(text[start]);
         var (at, count) = (start + 2, 2);
+        var separator = '\0';
         while (count < length)
         {
             if (at >= text.Length) return -1;
-            if (IsSpace(text[at]) && count % 4 == 0) at++;
+            if (count % 4 == 0 && (IsSpace(text[at]) ? ' ' : text[at] == '-' ? '-' : '\0') is var sep and not '\0' && (separator == '\0' || sep == separator))
+            {
+                separator = sep;
+                at++;
+            }
+
             if (at >= text.Length || !(char.IsAsciiDigit(text[at]) || (isLarge && char.IsAsciiLetterUpper(text[at])))) return -1;
             sent[count++] = text[at++];
         }
@@ -130,7 +135,7 @@ internal static class PersonalNumbers
 
     // In one piece, or in the groups that are printed on the card with a space or a hyphen between. Four groups out of a longer row of
     // them are no card: in a list of numbers of four digits every tenth window would pass the check digit.
-    private static int CardEnd(string text, int start)
+    private static int CardEnd(string text, int start, int copied, string? key, long now)
     {
         Span<char> digits = stackalloc char[16];
         var (at, count) = (start, 0);
@@ -149,7 +154,12 @@ internal static class PersonalNumbers
             separator = text[at++];
         }
 
-        if (separator != '\0' && (IsAGroup(text, at + 1, at, separator) || (start >= 5 && IsAGroup(text, start - 5, start - 1, separator)))) return -1;
+        // Behind an underscore stands the number of a person in the name of a file, and a compact id of 16 digits everywhere else.
+        if (separator == '\0' && count == 16 && start > 0 && text[start - 1] == '_') return -1;
+        if (separator != '\0' && count == 16 &&
+            ((IsAGroup(text, at + 1, at, separator) && SocialSecurityEnd(text, at + 1, at + 5, key, now) < 0) ||
+             (start - 5 >= copied && IsAGroup(text, start - 5, start - 1, separator))))
+            return -1;
         return IsFreeBehind(text, at) && IsACard(digits[..count]) ? at : -1;
     }
 
@@ -166,7 +176,8 @@ internal static class PersonalNumbers
         var four = ((digits[0] - '0') * 1000) + ((digits[1] - '0') * 100) + ((digits[2] - '0') * 10) + digits[3] - '0';
         var known = digits.Length switch
         {
-            16 => four is >= 4000 and <= 4999 or >= 5100 and <= 5599 or >= 2221 and <= 2720 or 6011 or >= 6440 and <= 6599 or >= 3528 and <= 3589,
+            16 => four is >= 4000 and <= 4999 or >= 5100 and <= 5599 or >= 2221 and <= 2720 or 6011 or >= 6440 and <= 6599 or >= 3528 and <= 3589
+                or 5018 or 5020 or 5038 or 5893 or 6304 or 6759 or >= 6761 and <= 6763,
             15 => four is >= 3400 and <= 3499 or >= 3700 and <= 3799,
             _ => four is >= 3000 and <= 3059 or >= 3600 and <= 3699 or >= 3800 and <= 3999
         };
@@ -246,10 +257,10 @@ internal static class PersonalNumbers
     {
         if (start == 0) return true;
         if (IsWord(text[start - 1])) return false;
-        return start == 1 || text[start - 1] switch
+        return text[start - 1] switch
         {
-            '-' => !char.IsLetterOrDigit(text[start - 2]),
-            '.' => !char.IsAsciiDigit(text[start - 2]),
+            '-' => false,
+            '.' => start == 1 || !char.IsAsciiDigit(text[start - 2]),
             _ => true
         };
     }
@@ -261,7 +272,7 @@ internal static class PersonalNumbers
         return end + 1 == text.Length || text[end] switch
         {
             '-' => !char.IsLetterOrDigit(text[end + 1]),
-            '.' => !char.IsAsciiDigit(text[end + 1]) || (WithoutFraction(text, end) is var whole && whole > end && (whole == text.Length || !(IsWord(text[whole]) || char.IsAsciiDigit(text[whole])))),
+            '.' => !char.IsAsciiDigit(text[end + 1]) || (WithoutFraction(text, end) is var whole && whole > end && (whole == text.Length || !(IsWord(text[whole]) || text[whole] is '.' or '-'))),
             _ => true
         };
     }
