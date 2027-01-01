@@ -101,6 +101,7 @@ public sealed partial class CredentialShapeTests(TestContext context)
     [DataRow("db.example.test:5432:orders:svc:ZQM900X000ZZZZZZ", "db.example.test:5432:orders:svc:[REDACTED]", ArgumentsDisplayName = "pgpass line")]
     [DataRow("main.ts:42:13:error:TS2304 fe80:0:0:0:abcd a.example.test:5432:db:svc:x:y", "main.ts:42:13:error:TS2304 fe80:0:0:0:abcd a.example.test:5432:db:svc:x:y", ArgumentsDisplayName = "a compiler line, an IPv6 address and six fields stay")]
     [DataRow("DbPwd=ZQM900X000ZZZZZZ", "DbPwd=[REDACTED]", ArgumentsDisplayName = "camel-case DbPwd=")]
+    [DataRow("DbPwd%3dZQM900X000ZZZZZZ", "DbPwd%3d[REDACTED]", ArgumentsDisplayName = "camel-case DbPwd= as .NET writes it into a URL")]
     [DataRow("didPass=true compass=north bypass=1 design=2", "didPass=true compass=north bypass=1 design=2", ArgumentsDisplayName = "a test result and words that end alike stay")]
     [DataRow("requirepass ZQM900X000ZZZZZZ", "requirepass [REDACTED]", ArgumentsDisplayName = "redis requirepass")]
     [DataRow("X-Auth: ZQM900X000ZZZZZZ", "X-Auth: [REDACTED]", ArgumentsDisplayName = "X-Auth header")]
