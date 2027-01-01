@@ -382,7 +382,7 @@ public sealed class StoragePerfAndCorrectnessTests(TestContext context)
             await store.InsertMetricsAsync(noExemplarRows.Series, noExemplarRows.Observations, context.CancellationToken);
 
             // 2. Non-hosted point WITH exemplar, then a second measurement at the same timestamp with "[]" exemplars:
-            //    existing exemplar must remain because conflict path disables skipExemplars.
+            //    both observations are stored and the existing observation's exemplar stays intact.
             var withExemplar = ConvertGaugeMetric("merged_exemplar.gauge", [(t1, 1L)],
                 traceHex: "0af7651916cd43dd8448eb211c80319c", "default");
             await store.InsertMetricsAsync(withExemplar.Series, withExemplar.Observations, context.CancellationToken);
@@ -390,7 +390,7 @@ public sealed class StoragePerfAndCorrectnessTests(TestContext context)
             await store.InsertMetricsAsync(sameTimeNoExemplar.Series, sameTimeNoExemplar.Observations, context.CancellationToken);
 
             // 3. Hosted project point WITH exemplar, later replaced by newer point with "[]" exemplars:
-            //    replacedExisting disables skipExemplars so the stale exemplar is deleted.
+            //    replacing the observation removes the stale exemplar with it.
             var (hostedProject, refusal) = await store.CreateProjectAsync(
                 HostedProjects.Hash("read-ex"), HostedProjects.Hash("send-ex"), ct: context.CancellationToken);
             Assert.IsNull(refusal);
@@ -402,9 +402,10 @@ public sealed class StoragePerfAndCorrectnessTests(TestContext context)
             await store.InsertMetricsAsync(hostedSecond.Series, hostedSecond.Observations, context.CancellationToken);
         }
 
-        Assert.AreEqual(2L, Scalar(path, "SELECT count(*) FROM metric_points WHERE project_id = 'default'"));
-        Assert.AreEqual(1L, Scalar(path, "SELECT count(*) FROM metric_exemplars WHERE project_id = 'default'"));
-        Assert.AreEqual(0L, Scalar(path, "SELECT count(*) FROM metric_exemplars WHERE project_id <> 'default'"),
+        Assert.AreEqual(3L, Scalar(path, "SELECT count(*) FROM metric_observations WHERE project_id = 'default'"));
+        Assert.AreEqual(1L, Scalar(path, "SELECT count(*) FROM metric_observations WHERE project_id = 'default' AND exemplars_json <> '[]'"));
+        Assert.AreEqual(1L, Scalar(path, "SELECT count(*) FROM metric_observations WHERE project_id <> 'default'"));
+        Assert.AreEqual(0L, Scalar(path, "SELECT count(*) FROM metric_observations WHERE project_id <> 'default' AND exemplars_json <> '[]'"),
             "Hosted replacement with \"[]\" exemplars must still remove the replaced observation's exemplar.");
     }
 
@@ -501,10 +502,10 @@ public sealed class StoragePerfAndCorrectnessTests(TestContext context)
 
         Assert.AreEqual(1L, Scalar(path, $"SELECT count(*) FROM metric_series WHERE project_id = '{hostedId}'"),
             "Unobserved orphan series row must not be stored in hosted mode.");
-        Assert.AreEqual(1L, Scalar(path, $"SELECT count(*) FROM metric_exemplars WHERE project_id = '{hostedId}'"));
+        Assert.AreEqual(1L, Scalar(path, $"SELECT count(*) FROM metric_observations WHERE project_id = '{hostedId}' AND exemplars_json <> '[]'"));
 
         // Plant a second observation at the SAME timestamp t2 directly in DuckDB (simulating pre-hosted data),
-        // then reopen in hosted mode and replace with t3 > t2 so DeleteValues returns duplicate (project, series, t2) keys.
+        // then reopen in hosted mode and replace with t3 > t2 so DeleteValues removes both observations at t2.
         using (var con = new DuckDBConnection(new DuckDBConnectionStringBuilder { DataSource = path }.ConnectionString))
         {
             con.Open();
@@ -533,8 +534,7 @@ public sealed class StoragePerfAndCorrectnessTests(TestContext context)
         }
 
         Assert.AreEqual(1L, Scalar(path, $"SELECT count(*) FROM metric_observations WHERE project_id = '{hostedId}'"));
-        Assert.AreEqual(1L, Scalar(path, $"SELECT count(*) FROM metric_points WHERE project_id = '{hostedId}'"));
-        Assert.AreEqual(0L, Scalar(path, $"SELECT count(*) FROM metric_exemplars WHERE project_id = '{hostedId}'"));
+        Assert.AreEqual(0L, Scalar(path, $"SELECT count(*) FROM metric_observations WHERE project_id = '{hostedId}' AND exemplars_json <> '[]'"));
     }
 
     [TestMethod]

@@ -61,7 +61,6 @@ public sealed partial class UnionCompilerTests(TestContext context)
     [DataRow("Nami.Api.Contracts.Common", "AttributeValue", "Common.cs")]
     [DataRow("Nami.Collector.Storage", "StoredObjectValue", "StoredAttributeProjection.g.cs")]
     [DataRow("Nami.Collector.Storage", "StoredNumberValue", "MetricObservationCodec.cs")]
-    [DataRow("Nami.Collector.Storage", "StoredMetricPointData", "MetricProjection.cs")]
     public async Task Build_AddedHierarchyLeaf_RejectsTheActualConsumer(
         string ns, string type, string consumer)
     {
@@ -215,7 +214,6 @@ public sealed partial class UnionCompilerTests(TestContext context)
                      IngestionDirectory + "/NormalizedAttributes.cs",
                      StorageDirectory + "/CanonicalAttributeOrder.cs",
                      StorageDirectory + "/StorageJsonSerializerContext.cs",
-                     StorageDirectory + "/MetricProjection.cs",
                      StorageDirectory + "/MetricObservationCodec.cs"
                  }) Add(RepositoryPath(path));
         var attributes = CSharpSyntaxTree.ParseText(File.ReadAllText(

@@ -26,17 +26,15 @@ public sealed partial class DeletePathTests(TestContext context)
 
     /// <summary>
     ///     Every statement in src/ and internal/ that removes rows or tables, as file, method and statement. The first
-    ///     eight are retention: methods that only <c>DuckDbStore.DeleteExpiredAsync</c> calls (see
+    ///     seven are retention: methods that only <c>DuckDbStore.DeleteExpiredAsync</c> calls (see
     ///     <see cref="s_retentionCalls" />). The rest never touch recorded telemetry: a history table of a
     ///     <see cref="VersionedTable" /> holds row versions that a write replaced or retention removed, kept for
     ///     the snapshots that had read them, and loses them when no live snapshot can read them (BuildPurge) or
-    ///     when the write changed nothing after all (BuildUnkeep); metric_points and
-    ///     metric_exemplars are projections derived from metric_observations and rewritten from them, read_snapshots
+    ///     when the write changed nothing after all (BuildUnkeep); read_snapshots
     ///     is the cache of answered reads, and DropTables recreates the schema only while the authoritative tables are
     ///     empty (StorageSchemaTests.Open_MissingSchemaIdentityWithData_RejectsAdoptionWithoutChangingRows), and
     ///     EmitStagedInsert drops the temporary table a batch was appended to after its rows were moved into the
-    ///     table (DuckDbStore.InsertRowsStaged), as RefreshMetricProjections drops the temporary table that named the
-    ///     measurements it projected. DeleteRowsOf is the deletion of a hosted project, which its read key asks for, or the
+    ///     table (DuckDbStore.InsertRowsStaged). DeleteRowsOf is the deletion of a hosted project, which its read key asks for, or the
     ///     sweep of projects nobody uses (docs/specs/hosted.md); no tool reaches it. DeleteValues takes the value of a metric
     ///     stream of a hosted project when a newer one is stored in the same write, because such a project keeps the newest alone
     ///     (HostedRules.Stream); a project of the operator never gets there (HostedProjectsTests).
@@ -49,14 +47,8 @@ public sealed partial class DeletePathTests(TestContext context)
         Storage + "DuckDbStore.Retention.cs DeleteExpiredMetadataAsync: DELETE FROM read_snapshots",
         Storage + "DuckDbStore.Retention.cs DeleteExpiredMetadataAsync: DELETE FROM refused_times",
         Storage + "DuckDbStore.Metrics.cs DeleteExpiredMetricsBatchAsync: DELETE FROM metric_observations",
-        Storage + "DuckDbStore.Metrics.cs DeleteExpiredMetricsBatchAsync: DELETE FROM metric_exemplars",
         Storage + "DuckDbStore.Metrics.cs DeleteExpiredMetricsBatchAsync: DELETE FROM metric_series",
         Storage + "DuckDbStore.Metrics.cs DeleteValues: DELETE FROM metric_observations",
-        Storage + "DuckDbStore.MetricObservations.cs RefreshMetricProjections: DELETE FROM metric_points",
-        Storage + "DuckDbStore.MetricObservations.cs RefreshMetricProjections: DELETE FROM metric_exemplars",
-        Storage + "DuckDbStore.MetricObservations.cs RefreshMetricProjections: DROP TABLE",
-        Storage + "DuckDbStore.MetricObservations.cs RebuildMetricProjections: DELETE FROM metric_points",
-        Storage + "DuckDbStore.MetricObservations.cs RebuildMetricProjections: DELETE FROM metric_exemplars",
         Storage + "DuckDbStore.Projects.cs DeleteRowsOf: DELETE FROM",
         Storage + "DuckDbStore.Snapshots.cs PurgeExpiredSnapshots: DELETE FROM read_snapshots",
         Storage + "VersionedTable.cs BuildPurge: DELETE FROM",
