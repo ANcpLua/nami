@@ -117,6 +117,16 @@ public sealed class PersonalNumbersTests
             ToolAnswerRedactor.Project(row, []).ToJsonString());
     }
 
+    /// <summary>Nami's own schema-constrained identifiers and nanosecond fields are never rewritten as personal numbers, while sender attributes under the same keys still are.</summary>
+    [TestMethod]
+    public void OwnProtocolScalars_AreLeftAlone_WhileSenderAttributesUnderTheSameNamesAreRedacted()
+    {
+        var row = JsonNode.Parse("""{"span_id":"4000000000000002","parent_span_id":"be00000000000002","duration_ns":"1200010101","self_time_ns":"1200010101","attributes":{"duration_ns":"1200010101","span_id":"4000000000000002"}}""")!.AsObject();
+
+        Assert.AreEqual("""{"span_id":"4000000000000002","parent_span_id":"be00000000000002","duration_ns":"1200010101","self_time_ns":"1200010101","attributes":{"duration_ns":"[REDACTED:at_social_security_number]","span_id":"[REDACTED:payment_card]"}}""",
+            ToolAnswerRedactor.Project(row, []).ToJsonString());
+    }
+
     [TestMethod]
     [DataRow(1237010180L, null, "at_social_security_number", ArgumentsDisplayName = "A social security number")]
     [DataRow(1767230105L, "expires_at", null, ArgumentsDisplayName = "A time")]

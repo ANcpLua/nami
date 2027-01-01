@@ -51,6 +51,10 @@ internal static partial class ToolAnswerRedactor
                     {
                         RedactMembers(map, inheritCredential: false);
                     }
+                    else if (!isKvList && value is JsonValue && IsProtocolScalar(name))
+                    {
+                        continue;
+                    }
                     else if (Redacted(value) is { } text)
                     {
                         item[name] = text;
@@ -243,6 +247,15 @@ internal static partial class ToolAnswerRedactor
     // Maps from a sender's key to its value. These members stand on nami's own objects only: a sender's list or map is
     // never searched for them, because its member names are the sender's.
     private static bool IsAttributeMap(string member) => member is Attributes or AttributesOnEverySpan;
+
+    // Nami's own schema-constrained identifiers and nanosecond counts on tool answer objects: a random 16-hex span_id
+    // or a 1-10s duration_ns can satisfy a personal-number check digit, and rewriting it breaks schema validation.
+    // Sender attributes under the same keys live inside attribute maps (RedactMembers) and are still redacted.
+    private static bool IsProtocolScalar(string member) => member is
+        "span_id" or "parent_span_id" or "trace_id" or "example_trace_id" or
+        "duration_ns" or "self_time_ns" or
+        "start_time_unix_nano" or "end_time_unix_nano" or "time_unix_nano" or
+        "commit" or "revision";
 
     /// <summary>The attribute keys of a span with its events and links, of a resource, or of a scope.</summary>
     internal static IEnumerable<string> AttributeKeys(JsonNode? node)
