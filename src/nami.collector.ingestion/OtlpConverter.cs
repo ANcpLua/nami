@@ -27,12 +27,12 @@ internal static partial class OtlpConverter
     /// </summary>
     public static TraceIngestionBatch ConvertTraceRequest(ExportTraceServiceRequest request, ulong receivedTimeUnixNano,
         IngestLimits? limits = null) =>
-        new Session(limits ?? IngestLimits.Default).ConvertTraces(request, receivedTimeUnixNano);
+        new Session(limits ?? IngestLimits.Default, receivedTimeUnixNano).ConvertTraces(request, receivedTimeUnixNano);
 
     /// <inheritdoc cref="ConvertTraceRequest" />
     public static LogIngestionBatch ConvertLogs(ExportLogsServiceRequest otlp, ulong receivedTimeUnixNano,
         IngestLimits? limits = null) =>
-        new Session(limits ?? IngestLimits.Default).ConvertLogs(otlp, receivedTimeUnixNano);
+        new Session(limits ?? IngestLimits.Default, receivedTimeUnixNano).ConvertLogs(otlp, receivedTimeUnixNano);
 
     private static int DefinedOrZero(int value, int maximum, string warning, PartialSuccess partial)
     {

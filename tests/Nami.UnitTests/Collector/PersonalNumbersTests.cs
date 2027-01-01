@@ -83,7 +83,7 @@ public sealed class PersonalNumbersTests
     /// <summary>A number in a JSON document becomes a text, so that the document stays one; the name beside it says what it is.</summary>
     [TestMethod]
     [DataRow("""{"id":7,"svnr":1237010180,"ok":true}""", """{"id":7,"svnr":"[REDACTED:at_social_security_number]","ok":true}""", ArgumentsDisplayName = "A number")]
-    [DataRow("""{"svnr":[TIME],"at":TIME}""", """{"svnr":["[REDACTED:at_social_security_number]"],"at":TIME}""", ArgumentsDisplayName = "In a list under the name, beside a time")]
+    [DataRow("""{"svnr":[1767230105],"at":1767230105}""", """{"svnr":["[REDACTED:at_social_security_number]"],"at":1767230105}""", ArgumentsDisplayName = "In a list under the name, beside a time")]
     [DataRow("""{"svnr":1237010180.0,"n":1237010180.5}""", """{"svnr":"[REDACTED:at_social_security_number]","n":1237010180.5}""", ArgumentsDisplayName = "As a fraction that is none")]
     [DataRow("""{"nr":"1237\/010180","konto":"AT61\u00a01904\u00A03002\u00a03457\u00a03201"}""", """{"nr":"[REDACTED:at_social_security_number]","konto":"[REDACTED:iban]"}""", ArgumentsDisplayName = "With escapes, as PHP writes it")]
     [DataRow("""{"path":"a\/b","n":1}""", """{"path":"a\/b","n":1}""", ArgumentsDisplayName = "Escapes and no number, byte for byte")]
@@ -92,13 +92,8 @@ public sealed class PersonalNumbersTests
     [DataRow("""{"n":1237010180""", """{"n":[REDACTED:at_social_security_number]""", ArgumentsDisplayName = "What only looks like JSON")]
     public void AJsonDocument_StaysOne(string sent, string kept)
     {
-        // A time of today that would pass as a number of a person, because the whole stage takes the clock of the system. Its fifth and sixth
-        // digit are the day, so within twelve days there are some; when a broken rule leaves none, the search ends all the same.
-        var today = TimeProvider.System.GetUtcNow().ToUnixTimeSeconds();
-        var time = Enumerable.Range(0, 1_050_000).Select(second => today + second).First(static second => PersonalNumbers.KindOf(second, null, now: 0) is not null);
         var counts = new IngestCounts();
-        string WithTime(string text) => text.Replace("TIME", time.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
-        Assert.AreEqual(WithTime(kept), CredentialRedaction.Redact(WithTime(sent), ref counts));
+        Assert.AreEqual(kept, CredentialRedaction.Redact(sent, ref counts, null, Now));
     }
 
     /// <summary>An answer passes the same stage again, so what stands in the place of a number has to stay as it is.</summary>
@@ -180,7 +175,7 @@ public sealed class PersonalNumbersTests
     public void ALongText_IsReadAtOnce(string part)
     {
         var text = string.Concat(Enumerable.Repeat(part, 4_000_000 / part.Length));
-        Assert.AreSame(text, PersonalNumbers.Redact(text));
+        Assert.AreSame(text, PersonalNumbers.Redact(text, null, Now));
     }
 
     private static void AssertKept(string sent, string? kept)
