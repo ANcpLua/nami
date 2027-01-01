@@ -377,11 +377,6 @@ export const BRAND_DECORATORS: readonly string[] = [
 /** Emitter decorators whose target and type arguments are wire roots: they enter the contract revision. */
 export const WIRE_ROOT_DECORATORS: readonly string[] = ["wireRoot", "tool"];
 
-/** Standard-library decorators that request an artifact for their target on their own. */
-export const ROOT_LIBRARY_DECORATORS: Readonly<Record<string, string>> = {
-  "TypeSpec.JsonSchema.jsonSchema": "JSON Schema document",
-};
-
 // =============================================================================
 // Storage policy
 // =============================================================================

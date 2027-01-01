@@ -2,7 +2,6 @@ emit:
   - "./emitters/csharp"
   - "./emitters/ts-types"
   - "@typespec/openapi3"
-  - "@typespec/json-schema"
 options:
   "@ancplua/typespec-emit-ts-types":
     emitter-output-dir: "{project-root}/../src/nami.mcp/src/contracts/generated"
@@ -15,11 +14,6 @@ options:
     openapi-versions: [ "3.2.0" ]
     seal-object-schemas: true
     omit-unreachable-types: false
-  "@typespec/json-schema":
-    emitter-output-dir: "{project-root}/json-schema/raw"
-    file-type: json
-    seal-object-schemas: true
-    file-name: "{name}.schema.{ext}"
 linter:
   extends:
     - "@typespec/http/all"

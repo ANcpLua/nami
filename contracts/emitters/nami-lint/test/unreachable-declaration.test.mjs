@@ -66,7 +66,6 @@ test("unreachable-declaration: tools, wire roots, routes, tables, projections an
       @discriminator("kind") model Shape { kind: string; }
       model Circle extends Shape { kind: "circle"; radius: float64; }
       @@wireRoot(Shape);
-      @jsonSchema model Standalone { id: string; }
     }
     namespace Nami.Models.Rows {
       scalar ProjectId extends string;

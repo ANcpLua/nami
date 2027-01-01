@@ -437,9 +437,8 @@ declaration forms, JSON contexts and structural projections. The generated files
 | `src/nami.mcp/src/contracts/generated` | TypeScript application/wire types, codecs, schemas, tool associations and shared defaults/configuration metadata. |
 | `contracts/json-schema` and `contracts/openapi` | Generated schema artifacts used by validation and contract verification. |
 
-Edit the TypeSpec definitions and emitters rather than these generated files. The
-[model manifest](../contracts/generated/model-manifest.json) records emitted representations and
-their consumers. [`consumer-files.json`](../contracts/generated/consumer-files.json) records the
+Edit the TypeSpec definitions and emitters rather than these generated files.
+[`consumer-files.json`](../contracts/generated/consumer-files.json) records the
 owned generated C# paths used by cleanup. The contract verifier preserves
 the generated consumer directories and metadata during verification or failed generation.
 

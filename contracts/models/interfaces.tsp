@@ -1,12 +1,10 @@
 import "../common/telemetry-query.tsp";
 import "./since-change.tsp";
 using Nami.Api.Contracts.Common;
-using TypeSpec.JsonSchema;
 namespace Nami.Api.Contracts.Tools;
 
 @summary("Check calls and jobs")
 @doc("Lists the interfaces of the observed programs: the calls each program makes or answers over HTTP, gRPC, a database or a queue, and the jobs it starts itself. For the questions which interface is broken right now, since when, with which error, and on which side the failure was recorded. One row is what one program recorded of one interface, so a call between two programs that both send telemetry has a row for each side. The most urgent state comes first: failing (the last operations failed, and none has succeeded since failing_since), silent (it came regularly, and now nothing comes), slow (against its own past), some_failed, no_failure_seen, nothing_in_window. recent counts the operations of the window (since, default the last hour); it reaches further back to where the present failure began, or to the last operation when the window holds none. earlier counts everything older that nami keeps. With changed_at, the moment a fix took effect, since_change says whether an interface still fails. An operation failed when its span has status error or when a log record at ERROR or FATAL was written inside that span. The conventions of OpenTelemetry say by which attributes the interfaces are told apart. This is what programs sent and no more: no_failure_seen is no proof of health, silent is no proof of a fault, a program that samples sends only a part of its operations, and no row names a cause.")
-@jsonSchema
 model InterfacesStatusInput extends ToolReadInput {
   @doc("Texts to look for, 1 to 64, in the service, operation, attributes and other_side of the interfaces, ignoring case: the host name of a partner from a configuration, a route, the name of a job. The answer then has only the interfaces that hold one of them; seen_elsewhere and never_seen account for the texts that none holds. Default: every interface.")
   @minItems(1)
@@ -33,7 +31,6 @@ scalar InterfaceText extends string;
 scalar SplitKey extends string;
 
 @doc("The interfaces, the most urgent first, and what nothing is known about.")
-@jsonSchema
 model InterfacesStatusResult extends ToolResult {
   @doc("Start of the oldest span nami keeps of the service, or of all services when none was asked for: nothing can be said about the time before. null when it keeps none.")
   @encodedName("application/json", "kept_since")

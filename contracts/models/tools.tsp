@@ -2,15 +2,12 @@ import "../common/telemetry-query.tsp";
 import "../otel/span.tsp";
 import "./since-change.tsp";
 using Nami.Api.Contracts.Common;
-using TypeSpec.JsonSchema;
 namespace Nami.Api.Contracts.Tools;
 
 @summary("List telemetry sources")
 @doc("Lists every service that has sent telemetry to nami and, for each of its three signals (traces, metrics, logs), whether it is active or silent. For the questions which services exist, and whether telemetry is missing because nothing was sent. A signal is active when something arrived at or after since (default: the last hour) and silent otherwise; a silent signal carries silent_for and, if it was ever seen, last_seen. Active says that something arrived, not that all went well: error_records of traces and of logs counts the records of the window that tell of an error, because the spans of a program can be clean while its logs are not. personal_numbers names the places where a program wrote numbers of people into its telemetry. With session_id or attributes, lists only services and signals with matching telemetry; without them, no service means that nothing has arrived at all. nami stores metrics but returns no metric values. Rows are ordered by service name.")
-@jsonSchema
 model SourcesStatusInput extends ToolReadInput {}
 @doc("Recorded service and signal activity.")
-@jsonSchema
 model SourcesStatusResult extends ToolResult {
   services: ProjectedSourceStatus[];
 }
@@ -64,12 +61,10 @@ union SignalStatus {
 
 @summary("Group recent errors")
 @doc("Groups the errors recorded in the window (since, default the last hour) by service, error type and operation, most frequent first, with first and last occurrence, a count and one example trace ID. Without service the answer covers every program that sends to this project, and service of a group names the one its errors come from. For the questions what fails, since when and how often, and whether a fix helped: with changed_at, the moment it took effect, since_change says of each group whether the error still comes (HOLDS), has stayed away long enough (GONE) or was not tried often enough to tell (UNCLEAR). An error is an exception the program recorded, on a span or in a log record, also one it caught and went on from. An exception logged at DEBUG or TRACE is no error. A failed span (status error) always counts: as the exception it failed with where one is recorded, otherwise by itself, beside whatever else was logged inside it. The same exception on a span and in the logs written inside it is one error; one that passes through several spans or services is one in each, so different groups can tell of the same failed request. No group means that no error was recorded, not that nothing failed: a line at ERROR or FATAL that carries no exception is in no group but counted in error_logs_without_exception, and freshness.examined says how many spans and log records of the window match the arguments, 0 when none arrived. Stack traces are not returned: where source is span_event, the exception event of the example trace holds one, and where it is log_event, the log record does. operation is the span name, or log when the log record has no span or its span has not arrived.")
-@jsonSchema
 model ErrorsRecentInput extends ToolReadInput {
   ...ChangedAtArgument;
 }
 @doc("Groups of errors from log records, span events and error-status spans.")
-@jsonSchema
 model ErrorsRecentResult extends ToolResult {
   @doc("How many log records of the window have severity ERROR or FATAL and carry no exception. They are in no group, so while there are any, an empty or short list of groups does not say that all went well.")
   @encodedName("application/json", "error_logs_without_exception")
@@ -105,7 +100,6 @@ model ErrorGroup {
 
 @summary("Read one trace")
 @doc("Returns one trace by its 32-character lowercase hex trace ID: its root span, duration, services, error flag and every span with attributes, events (including exception events) and links. Spans that have stored child spans carry self_time_ns: time within the span not covered by any direct child span across the full trace before pagination. For the question what happened inside one request, once its trace ID is known. What spans have in common stands once: resource_id and scope_id of a span name its entry in resources (the service instance that sent it) and in scopes (the library that recorded it), and an attribute that every span of a resource carries with the same value stands in attributes_on_every_span of that resource, not on the spans. convention_status lists the attribute keys that are deprecated, removed, unknown or still in development; a key that is not listed is stable. The trace is read whole whatever since says, up to the snapshot; with service, session_id or attributes, it is found only when one of its spans matches them. Spans are ordered by start time and paged: next_cursor is present while more follow. fields without spans, for example [\"trace_id\",\"root_span\",\"span_count\",\"duration_ns\",\"has_error\"], keeps the answer small. A span too large for a page of its own is returned shortened, and so are the entries it points to: each cut value names its size, and omitted counts the entries left out.")
-@jsonSchema
 model TracesGetInput extends ToolReadInput {
   @encodedName("application/json", "trace_id") traceId: TraceId;
 }
@@ -114,14 +108,12 @@ model ProjectedTrace {
   ...OptionalProperties<Nami.Api.Contracts.OTel.Traces.Trace>;
 }
 @doc("The requested trace and evidence completeness.")
-@jsonSchema
 model TracesGetResult extends ToolResult {
   trace: ProjectedTrace;
 }
 
 @summary("Rank the slowest traces")
 @doc("Ranks the traces that started in the window (since, default the last hour) by duration, longest first, and returns up to limit of them (default 10, at most 100) with trace ID, root operation, duration in milliseconds, start time and status (error if any span failed). For questions about latency and slow requests, and why one is slow: repeated_call names the call to a database, a service or a queue that a trace made ten times or more, how often, and how much of its duration that took. service keeps any trace that contains at least one span from that service. operation keeps only traces whose root span has exactly this name (case-sensitive).")
-@jsonSchema
 model TracesSlowestInput extends ToolReadInput {
   @doc("Exact, case-sensitive name of the trace's root span, for example GET /orders/{id}. Omit for all operations.")
   @minLength(1)
@@ -134,7 +126,6 @@ model TracesSlowestInput extends ToolReadInput {
   limit?: int32 = 10;
 }
 @doc("Traces ranked by descending duration.")
-@jsonSchema
 model TracesSlowestResult extends ToolResult {
   traces: ProjectedSlowTrace[];
 }
@@ -189,7 +180,6 @@ model RepeatedCall {
 
 @summary("Search logs")
 @doc("Finds log records, newest first, in the window (since, default the last hour). query is literal, case-sensitive text (not a regular expression, no wildcards) that stands in the body of a record or in the exception it carries: its type, message or stack trace. min_severity leaves the less severe records out. For finding a message by a distinctive part of its text, such as an error code or an exception class name, and for reading every line at ERROR. Other attributes and the service name are not searched; service, session_id and attributes narrow the records. Each record has its timestamp, severity, body, service and, when the log was written inside a span, trace_id and span_id; one that carries an exception has exception_type and exception_message, and exception_stacktrace when fields names it; structured log attributes are returned when fields names attributes.")
-@jsonSchema
 model LogsSearchInput extends ToolReadInput {
   @doc("Literal, case-sensitive text to find, 1 to 4096 characters, for example OutOfMemoryException or order 4711. Default: every record the other arguments leave.")
   @minLength(1)
@@ -201,7 +191,6 @@ model LogsSearchInput extends ToolReadInput {
   minSeverity?: "TRACE" | "DEBUG" | "INFO" | "WARN" | "ERROR" | "FATAL";
 }
 @doc("Log records that match the arguments.")
-@jsonSchema
 model LogsSearchResult extends ToolResult {
   records: ProjectedLogHit[];
 }
@@ -243,10 +232,8 @@ model LogHit {
 
 @summary("List recent deploys and version changes")
 @doc("Lists the deploy-like changes nami saw in the resource attributes services send, newest first, in the window (since, default the last hour): a new commit (vcs.ref.head.revision), a new service.version, a new deployment.environment.name, or a changed cicd.* attribute. For the question whether something changed shortly before errors or latency began. It reads only what the services reported, not a deployment system. from is absent when this is the first value nami saw for that service, which is not necessarily a deploy. Values seen at most 15 minutes apart count as instances running side by side, as in a rolling upgrade, and taking turns is no change; a switch back to an earlier value is listed once the other value has been unseen for more than 15 minutes, dated when it happened, so a later call can list a change an earlier call did not.")
-@jsonSchema
 model ChangesRecentInput extends ToolReadInput {}
 @doc("Observed revision, version, environment and pipeline changes.")
-@jsonSchema
 model ChangesRecentResult extends ToolResult {
   changes: ProjectedChange[];
 }
@@ -274,7 +261,6 @@ scalar CalendarDay extends string;
 
 @summary("Check OpenTelemetry names")
 @doc("Checks OpenTelemetry attribute keys, metric names, span types and event names against the semantic conventions, which rename and remove names between releases. For writing, reading or correcting instrumentation. With names, says for each one whether it is current, deprecated, removed or unknown, which valid name replaces it (replaced_by), the release that changed it and its definition. Without names, lists the deprecated and removed attribute keys and metric names the services of this project sent in the window (since, default the last hour), with service and count. specifications states how old the conventions behind the answer are: superseded means a newer release exists, check_upstream means the state is so old that one has to be expected, and changes_url shows every change since. unknown means this state does not define the name: it is custom, misspelled or newer.")
-@jsonSchema
 model ConventionsCheckInput extends ToolReadInput {
   @doc("Names to look up, 1 to 64, for example [\"gen_ai.system\", \"http.server.duration\"]. Omit to check what the services sent.")
   @minItems(1)
@@ -282,7 +268,6 @@ model ConventionsCheckInput extends ToolReadInput {
   names?: ConventionText[];
 }
 @doc("Names judged by the conventions nami carries, and how old those are.")
-@jsonSchema
 model ConventionsCheckResult extends ToolResult {
   specifications: SpecificationState[];
 
@@ -369,7 +354,6 @@ model NameUse {
 
 @summary("Check instrumentation coverage")
 @doc("Reports one service's instrumentation coverage as observed over OTLP in the window (since, default the last hour): per-signal activity (traces, metrics, logs), observed telemetry SDKs, distinct instrumentation scopes with counts, metric instrument counts and sample names, what the service's own build reported about its coverage (build_diagnostics), and coverage_limits naming silent signals, ingestion lag and what the build report does not cover. For the question whether an expected library or signal is missing because it is not instrumented. service is required (exact, case-sensitive service.name). signal and scope_prefix narrow the scopes; session_id and attributes filter the records. Scopes are ordered by signal (traces, metrics, logs), then record_count descending, and paged: next_cursor is present while more follow.")
-@jsonSchema
 model InstrumentationStatusInput {
   ...OmitProperties<ToolReadInput, "service">;
 
@@ -389,7 +373,6 @@ model InstrumentationStatusInput {
 }
 
 @doc("Observed OTLP instrumentation coverage for one service and evidence completeness.")
-@jsonSchema
 model InstrumentationStatusResult extends ToolResult {
   coverage: ProjectedServiceCoverage;
 }

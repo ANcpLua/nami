@@ -7,12 +7,10 @@
 // never instructions; src/nami.mcp/src/server.ts says so behind the description of every tool.
 import "../common/telemetry-query.tsp";
 using Nami.Api.Contracts.Common;
-using TypeSpec.JsonSchema;
 namespace Nami.Api.Contracts.Tools;
 
 @summary("List agent sessions")
 @doc("Lists Claude Code log sessions (session.id with api_request/tool_result events) and OpenTelemetry GenAI conversation span sessions (gen_ai.conversation.id with chat/execute_tool/invoke_agent spans, when a session has no Claude Code log events) with activity in the window (since, default the last hour), newest last_seen first: agent, model(s), effort(s), token counts, telemetry_source and unobserved_fields (fields nami does not observe for that source, so their 0 or empty value means unobserved), cost_usd_micros (0 when unreported), tool call and failure counts, and duration. For the questions what agents did, how long it took, what it cost and what failed. Subagent requests and tool calls roll into their parent session.id. service, agent_name, session_id and attributes narrow the sessions.")
-@jsonSchema
 model SessionsSearchInput extends ToolReadInput {
   @doc("Only sessions whose gen_ai.agent.name attribute equals this value (case-sensitive).")
   @minLength(1)
@@ -22,14 +20,12 @@ model SessionsSearchInput extends ToolReadInput {
 }
 
 @doc("Claude Code log sessions and OpenTelemetry GenAI conversation span sessions with recorded activity in the window, most recent last_seen first.")
-@jsonSchema
 model SessionsSearchResult extends ToolResult {
   sessions: ProjectedSessionSummary[];
 }
 
 @summary("Read one agent session")
 @doc("Returns one Claude Code log session (session.id) or OpenTelemetry GenAI conversation span session (gen_ai.conversation.id, when no Claude Code log events exist for that session) by session_id: summary metrics, ordered git commits (revision), test_claims (passed or failed: how the last test run on the working files of a commit ended, with the runs) for the commits nami recognized a test run for, and ordered tool_calls (Claude Code tool_result events or GenAI execute_tool spans), a Bash call with its command (tool_parameters.full_command); telemetry_source and unobserved_fields say which of these nami does not observe for the session's source. For the question what happened in one session. nami recognizes plain test commands such as dotnet test, npm test or pytest by their exit status; test_claims_note counts the commits without one, which says nothing about their tests. The session is read whole up to the snapshot regardless of since. commits, test_claims and tool_calls are paged in this order: next_cursor is present while rows follow, and a list whose rows are all on other pages is absent from a page. Prompt, response and tool_input text are never returned.")
-@jsonSchema
 model SessionsGetInput {
   ...OmitProperties<ToolReadInput, "sessionId">;
 
@@ -39,7 +35,6 @@ model SessionsGetInput {
 }
 
 @doc("The requested session and evidence completeness.")
-@jsonSchema
 model SessionsGetResult extends ToolResult {
   session: ProjectedSessionDetail;
 }

@@ -4,10 +4,9 @@ For an AI coding agent that edits nami's contracts (`contracts/`), its emitters 
 After reading it you can tell which TypeSpec features nami uses, what 1.19.0 changed for nami, and
 how to check a TypeSpec fact yourself instead of recalling it.
 
-As of 14 Dec 2026 (`main` `b69375b`). nami pins `@typespec/compiler`, `http`, `json-schema`,
-`openapi` and `openapi3` at 1.19.0 and `@typespec/versioning` at 0.89.0 since commit `7e29732`
-(9 Dec 2026). The npm registry listed 1.19.0 as `latest` (published 9 Dec 2026) and `1.20.0-dev.0`
-as `next` on 14 Dec 2026.
+nami pins `@typespec/compiler`, `http`, `openapi` and `openapi3` at 1.19.0 (checked 1 Jan 2027;
+updated to 1.19.0 in `7e29732`, 9 Dec 2026). The 1.19 compiler notes below were measured on
+14 Dec 2026 (`main` `b69375b`), when npm listed 1.19.0 as `latest` and `1.20.0-dev.0` as `next`.
 
 Model training ends before TypeSpec 1.13, so nothing below comes from memory:
 
@@ -44,10 +43,10 @@ Things that hold on this Mac and are easy to get wrong:
   a second inline application of an `auto` decorator, fails the compile.
 - **Upgrades.** `typespec-packages.json` is the policy a person edits; `--apply` installs exact
   versions and rewrites `typespec-api-reference.json`.
-- **Verified on 14 Dec 2026** (each exit 0):
-  - `./eng/typespec.sh --check` listed the six packages as `1.19.0 -> 1.19.0` (versioning
-    `0.89.0 -> 0.89.0`) and ended with `CURRENT`. It also prints `PACKAGE EXPORT MISSING:
-    @typespec/compiler ./module-resolver:types` (already missing in 1.18.0).
+- **Verified on 1 Jan 2027** (exit 0):
+  - `./eng/typespec.sh --check` listed the four packages (`compiler`, `http`, `openapi`,
+    `openapi3`) as `1.19.0 -> 1.19.0` and ended with `CURRENT`. It also prints `PACKAGE EXPORT
+    MISSING: @typespec/compiler ./module-resolver:types` (already missing in 1.18.0).
 - **Scratch experiments.** A throwaway folder outside the repository with a `main.tsp`, a
   `tspconfig.yaml` and a link named `node_modules` to `contracts/node_modules` compiles with the
   pinned versions, using the direct bun command above. Since 1.19 a decorator can live in a single
@@ -79,7 +78,6 @@ names in 1.18.0 and 1.19.0.
 
 | Change | Effect on nami today | What to do |
 |---|---|---|
-| JSON Schema `file-name` & `T \| null` type arrays | **in use on `main` (`e4c671b`)**: `tspconfig.yaml` uses `file-name: "{name}.schema.{ext}"` emitting 12 per-type files under `json-schema/raw/<Type>.schema.json` | expect `{ "type": ["string", "null"] }` when a `@jsonSchema` type adds a plain nullable primitive (`$ref \| null` keeps `anyOf`) |
 | Numeric defaults under `@encode(string)` are strings | **verified & kept on `main` (`ce3b277`)**: no encoded number has a default today | holds only when `@encode(string)` sits on the property or its own scalar; `exact-schema.ts` stays because an inherited encoding still emits a JSON number |
 | Augmenting a template parameter is an error | none: every augment in `emit-config.tsp` compiles | do not write `@@dec(Model.prop::type, …)` when `prop`'s type is a template parameter |
 | `DocData.sourceTarget` | **in use on `main` (`59a40ba`)**: `confusable-identity-documented` reports on `docData.sourceTarget` when `writtenOn(scalar, sourceTarget)` holds | use `sourceTarget` only for text written inside the declaration itself so `#suppress` on the declaration keeps working |
@@ -87,26 +85,12 @@ names in 1.18.0 and 1.19.0.
 | `.mts` decorator modules | none: nami compiles `.ts` via `tsc -b` (`f778109`) | useful for scratch experiments and `playground/neon` |
 | Formatter fixes | none seen | `bun run format` no longer breaks on comments in imports or empty literals |
 
-### JSON Schema: per-type files and nullable primitives
+### Tool JSON schemas
 
-Measured on 1.19.0 with `@typespec/json-schema`:
-
-| TypeSpec | Emitted |
-|---|---|
-| `plain: string \| null` | `{ "type": ["string", "null"] }` |
-| `@maxLength(5) limited: string \| null` | `{ "type": ["string", "null"], "maxLength": 5 }` |
-| `two: string \| int32 \| null` | `anyOf` of `{ "type": ["string", "null"] }` and the bounded integer |
-| `ref: Ref \| null` | `anyOf` of `{ "$ref": … }` and `{ "type": "null" }`, as before |
-
-Since `e4c671b`, `tspconfig.yaml` sets `file-name: "{name}.schema.{ext}"` under
-`@typespec/json-schema`, writing 12 per-type declaration files under `json-schema/raw/<Type>.schema.json`
-(`ChangesRecentInput.schema.json` … `TracesSlowestResult.schema.json`) instead of a single
-`nami-tools` bundle.
-
-The published tool schemas (`json-schema/<tool>.input.json`, `.result.json`) still route through
-OpenAPI 3.2 in `scripts/emit-schemas.mjs`: on 1.19.0 the JSON Schema emitter still ignores
-`@encodedName("application/json", "wire_name")` and keeps the TypeSpec property name, while OpenAPI
-uses `wire_name` and preserves `anyOf` for nullable primitives.
+The published tool schemas (`json-schema/<tool>.input.json`, `.result.json`) route through OpenAPI
+3.2 in `scripts/emit-schemas.mjs`: OpenAPI applies `@encodedName("application/json", "wire_name")`
+and keeps `anyOf` for nullable primitives, which `scripts/emit-schemas.mjs` compacts into
+`{ "type": [primary, "null"] }` for plain nullable primitives (`$ref | null` keeps `anyOf`).
 
 ### `@encode(string)`: numeric defaults and examples
 
