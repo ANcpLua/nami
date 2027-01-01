@@ -358,7 +358,7 @@ internal static class DuckDbEmitter
                 "int" or "System.Int32" => $"DuckDbValueReader.Read<int>(reader, {ordinal})",
                 "uint" or "System.UInt32" => $"DuckDbValueReader.Read<uint>(reader, {ordinal})",
                 "byte" or "System.Byte" => $"DuckDbValueReader.Read<byte>(reader, {ordinal})",
-                "byte[]" or "System.Byte[]" => $"DuckDbValueReader.ReadBytes(reader, {ordinal})",
+                "byte[]" or "System.Byte[]" => $"reader.IsDBNull({ordinal}) ? null : reader.GetFieldValue<byte[]>({ordinal})",
                 "System.DateTimeOffset" or "DateTimeOffset" =>
                     $"DuckDbValueReader.Read<DateTimeOffset>(reader, {ordinal})",
                 _ => $"reader.IsDBNull({ordinal}) ? default : reader.GetValue({ordinal})"
@@ -378,7 +378,7 @@ internal static class DuckDbEmitter
             "int" or "System.Int32" => $"DuckDbValueReader.Read<int>(reader, {ordinal}) ?? {missing}",
             "uint" or "System.UInt32" => $"DuckDbValueReader.Read<uint>(reader, {ordinal}) ?? {missing}",
             "byte" or "System.Byte" => $"DuckDbValueReader.Read<byte>(reader, {ordinal}) ?? {missing}",
-            "byte[]" or "System.Byte[]" => $"DuckDbValueReader.ReadBytes(reader, {ordinal}) ?? {missing}",
+            "byte[]" or "System.Byte[]" => $"reader.IsDBNull({ordinal}) ? {missing} : reader.GetFieldValue<byte[]>({ordinal})",
             "System.DateTimeOffset" or "DateTimeOffset" =>
                 $"DuckDbValueReader.Read<DateTimeOffset>(reader, {ordinal}) ?? {missing}",
             _ => $"reader.IsDBNull({ordinal}) ? {missing} : reader.GetValue({ordinal})"
