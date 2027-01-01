@@ -328,7 +328,7 @@ Alexander prefers a plain list of what works, what does not and what nobody has 
 
 - `changed_at` in `errors_recent` and `interfaces_status` answers "did my fix help?" (2027-01-01, goals 2 and 3, [specs/agent-tools.md](specs/agent-tools.md#whether-a-fix-helped)):
   `HOLDS`, `GONE` or `UNCLEAR`, with what ran on both sides of the change. `GONE` takes as many operations without the error as luck does not explain, calculated from how often it came
-  before; an operation that has not run since, or that fails earlier now, is `UNCLEAR` and says so. An argument and a member of each row, no 12th tool, no new column. `SinceChangeTests` holds it against a second count in loops.
+  before; an operation that has not run since, or that fails earlier now, is `UNCLEAR` and says so. Asked whether four errors are fixed, Claude Haiku 5.5 called unproven ones fixed in two of three answers without it and in none of three with it; Sonnet 5.6 was right both ways. An argument and a member of each row, no 12th tool, no new column. `SinceChangeTests` holds it against a second count in loops.
 
 ## What does not work, or nobody has tried
 

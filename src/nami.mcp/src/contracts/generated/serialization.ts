@@ -313,12 +313,12 @@ export const ProjectedErrorGroupJson = {
   toJson: (value: Model.ProjectedErrorGroup): Json.ProjectedErrorGroup => convert(value, ProjectedErrorGroupShape, true) as Json.ProjectedErrorGroup,
   fromJson: (value: Json.ProjectedErrorGroup): Model.ProjectedErrorGroup => convert(value, ProjectedErrorGroupShape, false) as Model.ProjectedErrorGroup,
 };
-const SinceChangeShape: Shape = { fields: [["verdict", "verdict", { union: [{ literal: "HOLDS" }, { literal: "GONE" }, { literal: "UNCLEAR" }] }], ["unclearBecause", "unclear_because", { union: [{ literal: "not_run" }, { literal: "failed_otherwise" }, { literal: "too_few" }, { literal: "no_operation" }] }], ["before", "before", () => OperationsAroundChangeShape], ["after", "after", () => OperationsAroundChangeShape], ["operationsNeeded", "operations_needed", "number"], ["failedOtherwise", "failed_otherwise", "number"]] };
+const SinceChangeShape: Shape = { fields: [["verdict", "verdict", { union: [{ literal: "HOLDS" }, { literal: "GONE" }, { literal: "UNCLEAR" }] }], ["unclearBecause", "unclear_because", { union: [{ literal: "not_run" }, { literal: "failed_otherwise" }, { literal: "too_few" }, { literal: "no_operation" }] }], ["before", "before", () => OperationsAroundChangeShape], ["after", "after", () => OperationsAroundChangeShape], ["operationsNeeded", "operations_needed", "number"]] };
 export const SinceChangeJson = {
   toJson: (value: Model.SinceChange): Json.SinceChange => convert(value, SinceChangeShape, true) as Json.SinceChange,
   fromJson: (value: Json.SinceChange): Model.SinceChange => convert(value, SinceChangeShape, false) as Model.SinceChange,
 };
-const OperationsAroundChangeShape: Shape = { fields: [["since", "since", "string"], ["operations", "operations", "number"], ["failed", "failed", "number"]] };
+const OperationsAroundChangeShape: Shape = { fields: [["since", "since", "string"], ["operations", "operations", "number"], ["failed", "failed", "number"], ["failedOtherwise", "failed_otherwise", "number"]] };
 export const OperationsAroundChangeJson = {
   toJson: (value: Model.OperationsAroundChange): Json.OperationsAroundChange => convert(value, OperationsAroundChangeShape, true) as Json.OperationsAroundChange,
   fromJson: (value: Json.OperationsAroundChange): Model.OperationsAroundChange => convert(value, OperationsAroundChangeShape, false) as Model.OperationsAroundChange,

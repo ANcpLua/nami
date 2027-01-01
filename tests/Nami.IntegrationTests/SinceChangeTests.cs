@@ -33,8 +33,10 @@ public sealed class SinceChangeTests(TestContext context)
     [DataRow("F|4xS", "UNCLEAR too_few, needs 5: 1 of 1, 0 of 4", ArgumentsDisplayName = "One failure is no proof that it always fails")]
     [DataRow("F|5xS", "GONE, needs 5: 1 of 1, 0 of 5", ArgumentsDisplayName = "One failure, and five runs without it")]
     [DataRow("3xF|", "UNCLEAR not_run, needs 3: 3 of 3, 0 of 0", ArgumentsDisplayName = "Nobody has tried it since")]
-    [DataRow("3xF|4xO", "UNCLEAR failed_otherwise, needs 3: 3 of 3, 0 of 0, 4 otherwise", ArgumentsDisplayName = "It fails earlier now, so nobody knows")]
-    [DataRow("3xF|3xS O", "GONE, needs 3: 3 of 3, 0 of 3, 1 otherwise", ArgumentsDisplayName = "Another error beside runs without this one")]
+    [DataRow("3xF|4xO", "UNCLEAR failed_otherwise, needs 3: 3 of 3, 0 of 4 (4 otherwise)", ArgumentsDisplayName = "It fails earlier now, so nobody knows")]
+    [DataRow("3xF|3xS O", "GONE, needs 3: 3 of 3, 0 of 4 (1 otherwise)", ArgumentsDisplayName = "Another error beside runs without this one")]
+    [DataRow("3xF|2xS 2xO", "UNCLEAR too_few, needs 3: 3 of 3, 0 of 4 (2 otherwise)", ArgumentsDisplayName = "The others are no runs without an error")]
+    [DataRow("3xF|S O F", "HOLDS: 3 of 3, 1 of 3 (1 otherwise)", ArgumentsDisplayName = "It fails both ways")]
     [DataRow("3xF|9xS F", "HOLDS: 3 of 3, 1 of 10", ArgumentsDisplayName = "Once is enough")]
     [DataRow("3xS|F", "HOLDS: 0 of 3, 1 of 1", ArgumentsDisplayName = "The change brought it")]
     [DataRow("6xFSSSSS 4xS|20xS", "UNCLEAR too_few, needs 21: 6 of 40, 0 of 20", ArgumentsDisplayName = "It failed now and then, one run short")]
@@ -244,10 +246,10 @@ public sealed class SinceChangeTests(TestContext context)
         if (!row.TryGetProperty("since_change", out var change)) return "nothing to mend";
         return change.GetProperty("verdict").GetString() + (change.TryGetProperty("unclear_because", out var because) ? " " + because.GetString() : "") +
                (change.TryGetProperty("operations_needed", out var needed) ? $", needs {needed}" : "") +
-               $": {Side(change.GetProperty("before"))}, {Side(change.GetProperty("after"))}" +
-               (change.TryGetProperty("failed_otherwise", out var otherwise) ? $", {otherwise} otherwise" : "");
+               $": {Side(change.GetProperty("before"))}, {Side(change.GetProperty("after"))}";
 
-        static string Side(JsonElement side) => side.GetProperty("failed") + (side.TryGetProperty("operations", out var ran) ? $" of {ran}" : "");
+        static string Side(JsonElement side) => side.GetProperty("failed") + (side.TryGetProperty("operations", out var ran) ? $" of {ran}" : "") +
+                                                (side.TryGetProperty("failed_otherwise", out var otherwise) ? $" ({otherwise} otherwise)" : "");
     }
 
     /// <summary>The product's answer, after the oracle gave the same one.</summary>

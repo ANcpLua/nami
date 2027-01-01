@@ -14,25 +14,24 @@ internal static class ChangeVerdict
     /// <summary>GONE is wrong at most this often about a failure that comes as often as it did and only stayed away by luck.</summary>
     private const double ByLuck = 0.05 + 1e-12; // One in twenty is enough, whatever the last digits of a product say.
 
-    /// <param name="failedOtherwise">The operations since the change that failed with something else.</param>
-    internal static SinceChange Of(OperationsAroundChange before, OperationsAroundChange after, long failedOtherwise = 0)
+    internal static SinceChange Of(OperationsAroundChange before, OperationsAroundChange after)
     {
         // An error outside of every span: how often the program came by without it nobody has counted.
         long? needed = after.Failed == 0 && before.Operations is { } ran ? OperationsNeeded(before.Failed, ran) : null;
+        var succeeded = after.Operations - (after.FailedOtherwise ?? 0);
         var unclear = after.Failed > 0 ? null
             : needed is null ? "no_operation"
-            : after.Operations >= needed ? null
-            : after.Operations > 0 ? "too_few"
-            : failedOtherwise > 0 ? "failed_otherwise"
-            : "not_run";
+            : after.Operations == 0 ? "not_run"
+            : succeeded == 0 ? "failed_otherwise"
+            : succeeded < needed ? "too_few"
+            : null;
         return new SinceChange
         {
             Verdict = after.Failed > 0 ? "HOLDS" : unclear is null ? "GONE" : "UNCLEAR",
             UnclearBecause = unclear,
             Before = before,
             After = after,
-            OperationsNeeded = needed,
-            FailedOtherwise = failedOtherwise > 0 ? failedOtherwise : null
+            OperationsNeeded = needed
         };
     }
 

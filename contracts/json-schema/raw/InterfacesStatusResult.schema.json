@@ -371,7 +371,7 @@
                             "const": "UNCLEAR"
                         }
                     ],
-                    "description": "HOLDS: it failed again after the change, also when it had not failed before (before.failed is 0). GONE: it has not, and it ran so often since that it would have failed again with a probability of 95 percent, had nothing changed; why it stayed away nami does not know. UNCLEAR: it has not failed, and too little ran to tell; unclear_because says what is missing."
+                    "description": "HOLDS: it failed again after changed_at, also when it had not failed before (before.failed is 0). When the last failure lies close behind changed_at, ask again with a later moment before you say so: the old program may have been still at work. GONE: it has not, and it ran so often since that it would have failed again with a probability of 95 percent, had nothing changed; why it stayed away nami does not know. UNCLEAR: it has not failed, and too little ran to tell; unclear_because says what is missing."
                 },
                 "unclearBecause": {
                     "anyOf": [
@@ -392,23 +392,19 @@
                             "const": "no_operation"
                         }
                     ],
-                    "description": "Only with UNCLEAR. not_run: the operation has not run since the change, so nothing was tried. failed_otherwise: it ran and failed with something else each time. too_few: it ran fewer times than operations_needed. no_operation: the error was logged outside of a span, so nami cannot count what ran without it."
+                    "description": "Only with UNCLEAR. not_run: the operation has not run since the change, so nothing was tried. failed_otherwise: it ran and failed with another error each time, so it may never have come to the place of this one. too_few: it ran fewer times than operations_needed. no_operation: the error was logged outside of a span, so nami cannot count what ran without it."
                 },
                 "before": {
                     "$ref": "#/$defs/OperationsAroundChange",
-                    "description": "From since to the change, or from the first of three or more failures in a row right before it, when it had begun to fail each time."
+                    "description": "From since to the change, or from the first of three or more failures in a row right before it, when it had begun to fail each time. What failed with another error is left out."
                 },
                 "after": {
                     "$ref": "#/$defs/OperationsAroundChange",
-                    "description": "From the change to the end of the window."
+                    "description": "From the change to the end of the window. What failed with another error is in operations and named in failed_otherwise."
                 },
                 "operationsNeeded": {
                     "$ref": "#/$defs/Count",
-                    "description": "How many operations without a failure nami asks for after the change before it says GONE: the rarer the failure was before, the more. Absent with HOLDS and with no_operation."
-                },
-                "failedOtherwise": {
-                    "$ref": "#/$defs/Count",
-                    "description": "How many operations since the change failed with another error. They are not in after, because what fails elsewhere may never have come to the place of this error. Only in errors_recent, absent when there are none."
+                    "description": "How many operations that do not fail nami asks for after the change before it says GONE: the rarer the failure was before, the more. Absent with HOLDS and with no_operation."
                 }
             },
             "required": [
@@ -605,11 +601,15 @@
                 },
                 "operations": {
                     "$ref": "#/$defs/Count",
-                    "description": "How many operations can show the failure: those that had it and those that did not fail. Absent with no_operation."
+                    "description": "How many operations ran. Absent with no_operation."
                 },
                 "failed": {
                     "$ref": "#/$defs/Count",
                     "description": "How many of them had it. An operation that recorded one error several times counts once here and as often as count says there; an error logged outside of a span counts by itself."
+                },
+                "failedOtherwise": {
+                    "$ref": "#/$defs/Count",
+                    "description": "How many of them failed with another error and show nothing about this one. Only after the change and in errors_recent, absent when there are none."
                 }
             },
             "required": [
