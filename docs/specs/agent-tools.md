@@ -122,6 +122,27 @@ So a strong model finds it without the tool, with more calls; what the tool adds
 4. `freshness` and `kept_since` stand on the page: without them "no failure seen" would read as "all is well".
 5. A click opens `traces_get` with `example_trace_id`; a history over days would be further calls with `since`, or a field that does not exist yet.
 
+#### Whether a fix helped
+
+What `since_change` of `errors_recent` and `interfaces_status` answers, since 2027-01-01 ([`ChangeVerdict.cs`](../../src/nami/Tools/ChangeVerdict.cs)). An agent mends something, runs it once, sees no error and says "fixed". It may be wrong in two ways that the code and the tests don't show: the place of the error was not reached since, or the error came one time in seven before and has stayed away by luck. Before this, `errors_recent` with a `since` of the restart answered with no group in both cases, which reads like a success.
+
+`changed_at` is the moment the change took effect, and every row with a failure on either side of it gets one of three words. They are those of `recheck.py` in the skill `probes`, which asks the same of a finding about code:
+
+- **`HOLDS`**: it failed again since. Once is enough. `before.failed` 0 means that it is new: the change, or what came with it, brought it.
+- **`GONE`**: it has not failed since, and it ran `operations_needed` times or more.
+- **`UNCLEAR`**: it has not failed since, and too little ran to tell. `unclear_because` says what is missing: `not_run`, `failed_otherwise` (it failed with something else each time, so it may never have come to the place of this error), `too_few`, or `no_operation` (the error was logged outside of a span, and nobody counted how often the program came by without it).
+
+How it decides:
+
+- **`operations_needed` is calculated and not a fixed number**, because the rarer a failure was, the longer it stays away by luck. Of `n` operations before the change `f` failed. If nothing had changed and every probability of a failure was as likely as any other beforehand (Laplace's rule of succession), none of the next `m` fails with the probability `(n-f+1)/(n+2) · (n-f+2)/(n+3) · … · (n-f+m)/(n+1+m)`. `operations_needed` is the first `m` at which that is 5 percent or less: 3 after 3 failures of 3, 5 after the only run failed, 21 after 6 of 40, 3,474 after 1 of 1,000. So luck alone gets at most one failure in twenty past the bound, and fewer the more has run.
+- **A failure that had begun to come each time is judged by that.** The window usually begins while all was well, and 200 failures in a row among 20,000 operations are no failure of one percent. Three or more right before the change are no chance, as in the state `failing`: `before` then begins at the first of them, for an interface also when that lies before the window. One or two before the window count only when the window holds no operation before the change.
+- **An operation belongs to the side on which it started.** One that began before the change and failed after it ran the old program.
+- **An operation that failed with something else is on neither side.** `failed_otherwise` counts those since the change. A program that now fails at its first line would otherwise prove that the error of its last line is gone.
+- **`errors_recent` counts operations by the name of the span, and calls by their partner too** (`server.address` of a span of kind CLIENT or PRODUCER), in one program: a client span is called `POST` whoever is called, and a call that works proves nothing about another partner. When one error came from calls to several partners, their calls are counted together; `interfaces_status` has a row for each.
+- **`changed_at` has to lie after `since`**, or there is nothing to compare; the call is refused with that sentence. `observed_at` of `changes_recent` is such a moment when the program sends its version or revision.
+
+What it does not know: whether the change was the reason. A partner that answers again makes a fix look good that did nothing. It does not know whether the operations since had the same input, so an error that only one customer causes needs that customer's request. Instances that still run the old version fail after `changed_at` and read as `HOLDS`. What has not arrived yet is not counted: `freshness` says so, with `lagging_signals` above all when the error stood in the logs and only traces came since.
+
 ### Shared filter vocabulary today
 
 Verified on 2026-12-16 in [`contracts/common/telemetry-query.tsp`](../../contracts/common/telemetry-query.tsp) (`ToolReadInput` and `ToolResult`), [`src/nami/Tools/ToolDispatcher.cs`](../../src/nami/Tools/ToolDispatcher.cs), [`src/nami.collector.storage/DuckDbStore.Analytics.cs`](../../src/nami.collector.storage/DuckDbStore.Analytics.cs), and [`tests/Nami.IntegrationTests/ToolOracle.cs`](../../tests/Nami.IntegrationTests/ToolOracle.cs):

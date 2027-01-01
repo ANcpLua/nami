@@ -90,6 +90,17 @@ internal sealed partial class DuckDbStore
         var start = windowSpec.ResolveStart(capturedAt);
         var startNano = NamiTimeConversions.ToUnixNanoUnsigned(start);
         var endNano = NamiTimeConversions.ToUnixNanoUnsigned(capturedAt);
+        ulong? changedAtNano = null;
+        if (DuckDbStoreLogic.SelectChangedAt(query) is { } change)
+        {
+            changedAtNano = NamiTimeConversions.ToUnixNanoUnsigned(change.ResolveStart(capturedAt));
+            if (change.IsAbsoluteAfter(capturedAt) || changedAtNano <= startNano)
+            {
+                tx.Commit();
+                return new InvalidSinceResult(WindowSpec.InvalidChangeMessage, "changed_at");
+            }
+        }
+
         var watermarks = DuckDbStoreLogic.ComputeWatermarks(signals, windowSpec.Service);
         var tracesEnd = DuckDbStoreLogic.SignalWindowEnd(endNano, watermarks, "traces");
         var logsEnd = DuckDbStoreLogic.SignalWindowEnd(endNano, watermarks, "logs");
@@ -101,7 +112,7 @@ internal sealed partial class DuckDbStore
             SourcesStatusQuery => RunSourcesStatusSql(connection, tx, handle, windowSpec.Service, filters,
                 startNano, tracesEnd, logsEnd, endNano, ct),
             ErrorsRecentQuery => RunErrorsRecentSql(connection, tx, handle, windowSpec.Service, filters,
-                startNano, tracesEnd, logsEnd, ct),
+                startNano, tracesEnd, logsEnd, changedAtNano, ct),
             TracesSlowestQuery q => RunTracesSlowestSql(connection, tx, handle, windowSpec.Service,
                 filters, q.Operation, q.Limit, startNano, tracesEnd, ct),
             LogsSearchQuery q => RunLogsSearchSql(connection, tx, handle, windowSpec.Service, filters,
@@ -121,7 +132,7 @@ internal sealed partial class DuckDbStore
                 windowSpec.Service ?? throw new InvalidOperationException("instrumentation_status requires service."),
                 q.Signal, q.ScopePrefix, filters, startNano, tracesEnd, logsEnd, endNano, ct),
             InterfacesStatusQuery q => RunInterfacesStatusSql(connection, tx, handle, windowSpec.Service, filters,
-                q, startNano, tracesEnd, endNano, ct),
+                q, startNano, tracesEnd, endNano, changedAtNano, ct),
             null => throw new UnreachableException()
         };
 
@@ -442,6 +453,7 @@ internal sealed partial class DuckDbStore
         ulong startNano,
         ulong tracesEnd,
         ulong logsEnd,
+        ulong? changedAtNano,
         CancellationToken ct)
     {
         var hasFilter = attributes is { Count: > 0 };
@@ -475,9 +487,12 @@ internal sealed partial class DuckDbStore
                     DuckDbValueReader.ReadString(reader, 8),
                     DuckDbValueReader.ReadString(reader, 9),
                     DuckDbValueReader.Read<byte>(reader, 10, 0),
-                    hasFilter ? reader.GetBoolean(11) : true,
-                    hasFilter ? DuckDbValueReader.ReadString(reader, 12) : null,
-                    hasFilter ? DuckDbValueReader.ReadString(reader, 13) : null));
+                    DuckDbValueReader.Read<ulong>(reader, 11),
+                    DuckDbValueReader.Read<byte>(reader, 12),
+                    DuckDbValueReader.ReadString(reader, 13),
+                    hasFilter ? reader.GetBoolean(14) : true,
+                    hasFilter ? DuckDbValueReader.ReadString(reader, 15) : null,
+                    hasFilter ? DuckDbValueReader.ReadString(reader, 16) : null));
             }
         }
 
@@ -507,9 +522,10 @@ internal sealed partial class DuckDbStore
                     DuckDbValueReader.ReadString(reader, 6),
                     DuckDbValueReader.ReadString(reader, 7),
                     DuckDbValueReader.ReadString(reader, 8),
-                    hasFilter ? reader.GetBoolean(9) : true,
-                    hasFilter ? DuckDbValueReader.ReadString(reader, 10) : null,
-                    hasFilter ? DuckDbValueReader.ReadString(reader, 11) : null));
+                    DuckDbValueReader.ReadString(reader, 9),
+                    hasFilter ? reader.GetBoolean(10) : true,
+                    hasFilter ? DuckDbValueReader.ReadString(reader, 11) : null,
+                    hasFilter ? DuckDbValueReader.ReadString(reader, 12) : null));
             }
         }
 
@@ -517,7 +533,52 @@ internal sealed partial class DuckDbStore
         var logsOfTheWindow = ReadWindow(connection, tx, snapshot, service, attributes, DuckDbStoreLogic.WindowLogsSql, DuckDbStoreLogic.WindowLogsAmbiguousSql, startNano, logsEnd, ct);
         return new ErrorsRecentQueryResult(snapshot, logs, spans,
             spansOfTheWindow.Values.Concat(logsOfTheWindow.Values).Sum(static records => records.All),
-            logsOfTheWindow.Values.Sum(static records => records.ErrorLines));
+            logsOfTheWindow.Values.Sum(static records => records.ErrorLines),
+            changedAtNano is { } changedAt
+                ? new ChangeInWindow(changedAt, ReadSpansAroundChange(connection, tx, snapshot, service, attributes, startNano, tracesEnd, changedAt,
+                    [.. spans.Select(static span => span.Name).Concat(logs.Select(static log => log.SpanName).OfType<string>()).Distinct(StringComparer.Ordinal)], ct))
+                : null);
+    }
+
+    private static Dictionary<(string Service, string Name, string? Partner), SpansAroundChange> ReadSpansAroundChange(
+        DuckDBConnection connection,
+        DbTransaction tx,
+        SnapshotHandle snapshot,
+        string? service,
+        IReadOnlyList<QueryAttributeFilter>? attributes,
+        ulong startNano,
+        ulong tracesEnd,
+        ulong changedAtNano,
+        IReadOnlyList<string> names,
+        CancellationToken ct)
+    {
+        var filters = attributes is { Count: > 0 } ? attributes : null;
+        var found = new Dictionary<(string Service, string Name, string? Partner), SpansAroundChange>();
+        if (names.Count == 0) return found;
+        Read(DuckDbStoreLogic.SpansAroundChangeSql, isDecided: true);
+        if (filters is not null) Read(DuckDbStoreLogic.SpansAroundChangeAmbiguousSql, isDecided: false);
+        return found;
+
+        void Read(string sql, bool isDecided)
+        {
+            using var command = connection.CreateCommand();
+            command.Transaction = (DuckDBTransaction)tx;
+            command.CommandText = sql;
+            AddParameters(command, snapshot.ProjectId, (object?)service ?? DBNull.Value, startNano, tracesEnd,
+                filters is null ? "[]" : AttributeFilterMatcher.SerializeSqlFilters(filters), snapshot.VisibleSequence, changedAtNano,
+                JsonSerializer.Serialize(names, StorageJsonSerializerContext.Default.IReadOnlyListString));
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                ct.ThrowIfCancellationRequested();
+                if (!isDecided && !AttributeFilterMatcher.MatchesRecord(filters, DuckDbValueReader.ReadString(reader, 7),
+                        DuckDbValueReader.ReadString(reader, 8), DuckDbValueReader.ReadString(reader, 9)))
+                    continue;
+                var key = (reader.GetString(0), reader.GetString(1), DuckDbValueReader.ReadString(reader, 2));
+                found[key] = found.GetValueOrDefault(key) + new SpansAroundChange(reader.GetInt64(3), DuckDbValueReader.Read<ulong>(reader, 4),
+                    reader.GetInt64(5), reader.GetInt64(6));
+            }
+        }
     }
 
     private static TracesSlowestQueryResult RunTracesSlowestSql(

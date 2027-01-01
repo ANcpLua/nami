@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Nami.SemanticConventions;
 
 namespace Nami.Collector.Storage;
 
@@ -213,16 +214,29 @@ internal static partial class DuckDbStoreLogic
         "'exception.message', json_extract(l.attributes_json, '$.\"exception.message\"'), " +
         "'error.type', json_extract(l.attributes_json, '$.\"error.type\"'))";
 
+    // Whom a caller called: client spans are named POST whoever that is, so a good call to one partner would else prove that a failed one
+    // to another works again. Whoever answers a call has no partner here; its server.address is its own.
+    private const string PartnerSql = "CASE WHEN kind IN (3, 4) THEN coalesce(json_extract_string(attributes_json, '$.\"" + ServerAttributes.Address +
+        "\"'), json_extract_string(attributes_json, '$.\"" + OlderPartnerKey + "\"')) END";
+
+    private const string PartnerOfLoggedSpanSql = "CASE WHEN s.kind IN (3, 4) THEN coalesce(json_extract_string(s.attributes_json, '$.\"" + ServerAttributes.Address +
+        "\"'), json_extract_string(s.attributes_json, '$.\"" + OlderPartnerKey + "\"')) END";
+
+#pragma warning disable CS0618 // An older key, read on purpose: programs still send it.
+    private const string OlderPartnerKey = NetAttributes.PeerName;
+#pragma warning restore CS0618
+
     internal const string ErrorsLogsUnfilteredSql =
         "SELECT l.trace_id, l.span_id, l.time_unix_nano, l.observed_time_unix_nano, l.received_time_unix_nano, " +
-        "l.event_name, " + LogExceptionAttributesSql + ", s.name, l.service_name, l.scope_name, " + LogSeveritySql + " " +
+        "l.event_name, " + LogExceptionAttributesSql + ", s.name, l.service_name, l.scope_name, " + LogSeveritySql +
+        ", s.start_time_unix_nano, s.status_code, " + PartnerOfLoggedSpanSql + " " +
         "FROM logs_at($1, $5) l LEFT JOIN spans_at($1, $5) s ON s.trace_id = l.trace_id AND s.span_id = l.span_id " +
         LogWindowSql + "AND " + LogIsAnErrorSql;
 
     internal const string ErrorsLogsFilteredSql =
         "SELECT l.trace_id, l.span_id, l.time_unix_nano, l.observed_time_unix_nano, l.received_time_unix_nano, " +
         "l.event_name, CASE WHEN " + LogAliasDefiniteP5 + " THEN " + LogExceptionAttributesSql + " ELSE l.attributes_json END, " +
-        "s.name, l.service_name, l.scope_name, " + LogSeveritySql + ", " +
+        "s.name, l.service_name, l.scope_name, " + LogSeveritySql + ", s.start_time_unix_nano, s.status_code, " + PartnerOfLoggedSpanSql + ", " +
         LogAliasDefiniteP5 + " AS verified_in_sql, " +
         "CASE WHEN " + LogAliasDefiniteP5 + " THEN NULL ELSE l.session_id END, " +
         "CASE WHEN " + LogAliasDefiniteP5 + " THEN NULL ELSE l.resource_json END " +
@@ -259,11 +273,11 @@ internal static partial class DuckDbStoreLogic
         "(status_code = 2 OR (events_json IS NOT NULL AND strpos(events_json, '\"exception\"') > 0))";
 
     internal const string ErrorsSpansUnfilteredSql =
-        "SELECT trace_id, span_id, name, start_time_unix_nano, end_time_unix_nano, status_code, attributes_json, events_json, service_name " +
+        "SELECT trace_id, span_id, name, start_time_unix_nano, end_time_unix_nano, status_code, attributes_json, events_json, service_name, " + PartnerSql + " " +
         "FROM spans_at($1, $5) " + ErrorsSpansWindowSql + "AND " + ErrorsSpansCandidateSql;
 
     internal const string ErrorsSpansFilteredSql =
-        "SELECT trace_id, span_id, name, start_time_unix_nano, end_time_unix_nano, status_code, attributes_json, events_json, service_name, " +
+        "SELECT trace_id, span_id, name, start_time_unix_nano, end_time_unix_nano, status_code, attributes_json, events_json, service_name, " + PartnerSql + ", " +
         RecordDefiniteP5 + " AS verified_in_sql, " +
         "CASE WHEN " + RecordDefiniteP5 + " THEN NULL ELSE session_id END, " +
         "CASE WHEN " + RecordDefiniteP5 + " THEN NULL ELSE resource_json END " +
@@ -286,6 +300,26 @@ internal static partial class DuckDbStoreLogic
     internal const string WindowSpansAmbiguousSql =
         "SELECT coalesce(service_name, 'unknown'), 1, " + SpanTellsOfAnErrorSql + "::INT, 0, " +
         "attributes_json, resource_json, session_id FROM spans_at($1, $6) " + ErrorsSpansWindowSql +
+        "AND " + RecordMaybeP5 + " AND NOT " + RecordDefiniteP5;
+
+    // What ran on both sides of a change, by the program, the name of the span and whom it called: $7 is the moment of the change, $8 the names an
+    // error was recorded under. The start of an operation says which side it belongs to, because what began before the change ran the
+    // program as it was.
+    private const string AroundChangeWindowSql = ErrorsSpansWindowSql + "AND list_contains(from_json($8, '[\"VARCHAR\"]'), name) ";
+
+    private const string NotFailedSql = "status_code IS DISTINCT FROM 2";
+
+    internal const string SpansAroundChangeSql =
+        "SELECT coalesce(service_name, 'unknown'), name, " + PartnerSql + ", count(*) FILTER (WHERE start_time_unix_nano < $7 AND " + NotFailedSql + "), " +
+        "max(start_time_unix_nano) FILTER (WHERE start_time_unix_nano < $7 AND " + NotFailedSql + "), " +
+        "count(*) FILTER (WHERE start_time_unix_nano >= $7), count(*) FILTER (WHERE start_time_unix_nano >= $7 AND " + NotFailedSql + ") " +
+        "FROM spans_at($1, $6) " + AroundChangeWindowSql + "AND ($5 = '[]' OR " + RecordDefiniteP5 + ") GROUP BY ALL";
+
+    internal const string SpansAroundChangeAmbiguousSql =
+        "SELECT coalesce(service_name, 'unknown'), name, " + PartnerSql + ", (start_time_unix_nano < $7 AND " + NotFailedSql + ")::BIGINT, " +
+        "CASE WHEN start_time_unix_nano < $7 AND " + NotFailedSql + " THEN start_time_unix_nano END, " +
+        "(start_time_unix_nano >= $7)::BIGINT, (start_time_unix_nano >= $7 AND " + NotFailedSql + ")::BIGINT, " +
+        "attributes_json, resource_json, session_id FROM spans_at($1, $6) " + AroundChangeWindowSql +
         "AND " + RecordMaybeP5 + " AND NOT " + RecordDefiniteP5;
 
     // A trace starts with its earliest span, so every span of a trace that starts in the window starts there or later:
@@ -564,6 +598,16 @@ internal static partial class DuckDbStoreLogic
         NamesSentQuery q => q.Window,
         InstrumentationStatusQuery q => q.Window,
         InterfacesStatusQuery q => q.Window,
+        null => throw new UnreachableException()
+    };
+
+    /// <summary>The moment of the change a question names; only the two tools that compare what ran around one have it.</summary>
+    internal static WindowSpec? SelectChangedAt(AnalyticalQuery query) => query switch
+    {
+        ErrorsRecentQuery q => q.ChangedAt,
+        InterfacesStatusQuery q => q.ChangedAt,
+        SourcesStatusQuery or TracesSlowestQuery or LogsSearchQuery or ChangesRecentQuery or TracesGetQuery or SessionsSearchQuery
+            or SessionsGetQuery or NamesSentQuery or InstrumentationStatusQuery => null,
         null => throw new UnreachableException()
     };
 

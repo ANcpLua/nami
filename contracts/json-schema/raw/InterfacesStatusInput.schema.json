@@ -20,6 +20,10 @@
             "minItems": 1,
             "maxItems": 4,
             "description": "Attribute keys, 1 to 4, of the span or its resource whose values tell interfaces further apart, for example deployment.environment.name, url.path, or quartz.job.name where a scheduler gives all of its jobs one span name. The values stand in attributes. Default: none."
+        },
+        "changedAt": {
+            "$ref": "#/$defs/TimeSpec",
+            "description": "When a change took effect that was to mend something: the time of the restart or deploy, for example observed_at of changes_recent, as since takes it. It has to lie after since and not ahead of now. since_change then says of each row whether what failed between since and that moment still fails. Operations are told apart by their start. Default: no comparison."
         }
     },
     "allOf": [
@@ -30,7 +34,7 @@
     "unevaluatedProperties": {
         "not": {}
     },
-    "description": "Lists the interfaces of the observed programs: the calls each program makes or answers over HTTP, gRPC, a database or a queue, and the jobs it starts itself. For the questions which interface is broken right now, since when, with which error, and on which side the failure was recorded. One row is what one program recorded of one interface, so a call between two programs that both send telemetry has a row for each side. The most urgent state comes first: failing (the last operations failed, and none has succeeded since failing_since), silent (it came regularly, and now nothing comes), slow (against its own past), some_failed, no_failure_seen, nothing_in_window. recent counts the operations of the window (since, default the last hour); it reaches further back to where the present failure began, or to the last operation when the window holds none. earlier counts everything older that nami keeps. An operation failed when its span has status error or when a log record at ERROR or FATAL was written inside that span. The conventions of OpenTelemetry say by which attributes the interfaces are told apart. This is what programs sent and no more: no_failure_seen is no proof of health, silent is no proof of a fault, a program that samples sends only a part of its operations, and no row names a cause.",
+    "description": "Lists the interfaces of the observed programs: the calls each program makes or answers over HTTP, gRPC, a database or a queue, and the jobs it starts itself. For the questions which interface is broken right now, since when, with which error, and on which side the failure was recorded. One row is what one program recorded of one interface, so a call between two programs that both send telemetry has a row for each side. The most urgent state comes first: failing (the last operations failed, and none has succeeded since failing_since), silent (it came regularly, and now nothing comes), slow (against its own past), some_failed, no_failure_seen, nothing_in_window. recent counts the operations of the window (since, default the last hour); it reaches further back to where the present failure began, or to the last operation when the window holds none. earlier counts everything older that nami keeps. With changed_at, the moment a fix took effect, since_change says whether an interface still fails. An operation failed when its span has status error or when a log record at ERROR or FATAL was written inside that span. The conventions of OpenTelemetry say by which attributes the interfaces are told apart. This is what programs sent and no more: no_failure_seen is no proof of health, silent is no proof of a fault, a program that samples sends only a part of its operations, and no row names a cause.",
     "title": "Check calls and jobs",
     "$defs": {
         "InterfaceText": {
@@ -45,6 +49,12 @@
             "maxLength": 256,
             "pattern": "^[ !#-\\[\\]-~]+$",
             "description": "An exact, case-sensitive attribute key: printable ASCII without quotation marks and backslashes."
+        },
+        "TimeSpec": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "description": "Absolute RFC 3339 instant or a negative relative duration such as -15m, -2h, -7d or -30s."
         },
         "ToolReadInput": {
             "type": "object",
@@ -128,12 +138,6 @@
                 "not": {}
             },
             "description": "Exact, case-sensitive key-value predicate matched against record or resource attributes."
-        },
-        "TimeSpec": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 256,
-            "description": "Absolute RFC 3339 instant or a negative relative duration such as -15m, -2h, -7d or -30s."
         },
         "SnapshotId": {
             "type": "string",

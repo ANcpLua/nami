@@ -161,6 +161,10 @@
                     "maxItems": 5,
                     "description": "Attribute keys, at most 5, by which the operations of own work differ while each value comes again: several jobs may stand behind one span name, and split_by with such a key makes a row of each. Absent when there are none, and for calls."
                 },
+                "sinceChange": {
+                    "$ref": "#/$defs/SinceChange",
+                    "description": "Whether the interface still fails after the change at changed_at. Absent without that argument, and when no operation failed on either side of it: there was nothing to mend."
+                },
                 "exampleTraceId": {
                     "$ref": "#/$defs/TraceId",
                     "description": "Trace of the latest failure in the states failing and some_failed, otherwise of the latest operation."
@@ -349,6 +353,74 @@
             },
             "description": "What one program at the other end of an interface recorded of its recent operations."
         },
+        "SinceChange": {
+            "type": "object",
+            "properties": {
+                "verdict": {
+                    "anyOf": [
+                        {
+                            "type": "string",
+                            "const": "HOLDS"
+                        },
+                        {
+                            "type": "string",
+                            "const": "GONE"
+                        },
+                        {
+                            "type": "string",
+                            "const": "UNCLEAR"
+                        }
+                    ],
+                    "description": "HOLDS: it failed again after the change, also when it had not failed before (before.failed is 0). GONE: it has not, and it ran so often since that it would have failed again with a probability of 95 percent, had nothing changed; why it stayed away nami does not know. UNCLEAR: it has not failed, and too little ran to tell; unclear_because says what is missing."
+                },
+                "unclearBecause": {
+                    "anyOf": [
+                        {
+                            "type": "string",
+                            "const": "not_run"
+                        },
+                        {
+                            "type": "string",
+                            "const": "failed_otherwise"
+                        },
+                        {
+                            "type": "string",
+                            "const": "too_few"
+                        },
+                        {
+                            "type": "string",
+                            "const": "no_operation"
+                        }
+                    ],
+                    "description": "Only with UNCLEAR. not_run: the operation has not run since the change, so nothing was tried. failed_otherwise: it ran and failed with something else each time. too_few: it ran fewer times than operations_needed. no_operation: the error was logged outside of a span, so nami cannot count what ran without it."
+                },
+                "before": {
+                    "$ref": "#/$defs/OperationsAroundChange",
+                    "description": "From since to the change, or from the first of three or more failures in a row right before it, when it had begun to fail each time."
+                },
+                "after": {
+                    "$ref": "#/$defs/OperationsAroundChange",
+                    "description": "From the change to the end of the window."
+                },
+                "operationsNeeded": {
+                    "$ref": "#/$defs/Count",
+                    "description": "How many operations without a failure nami asks for after the change before it says GONE: the rarer the failure was before, the more. Absent with HOLDS and with no_operation."
+                },
+                "failedOtherwise": {
+                    "$ref": "#/$defs/Count",
+                    "description": "How many operations since the change failed with another error. They are not in after, because what fails elsewhere may never have come to the place of this error. Only in errors_recent, absent when there are none."
+                }
+            },
+            "required": [
+                "verdict",
+                "before",
+                "after"
+            ],
+            "unevaluatedProperties": {
+                "not": {}
+            },
+            "description": "Whether what failed before a change still fails after it, from what ran on both sides of changed_at."
+        },
         "TraceId": {
             "type": "string",
             "examples": [
@@ -524,6 +596,30 @@
             "type": "number",
             "minimum": 0,
             "description": "Duration in milliseconds"
+        },
+        "OperationsAroundChange": {
+            "type": "object",
+            "properties": {
+                "since": {
+                    "$ref": "#/$defs/Timestamp"
+                },
+                "operations": {
+                    "$ref": "#/$defs/Count",
+                    "description": "How many operations can show the failure: those that had it and those that did not fail. Absent with no_operation."
+                },
+                "failed": {
+                    "$ref": "#/$defs/Count",
+                    "description": "How many of them had it. An operation that recorded one error several times counts once here and as often as count says there; an error logged outside of a span counts by itself."
+                }
+            },
+            "required": [
+                "since",
+                "failed"
+            ],
+            "unevaluatedProperties": {
+                "not": {}
+            },
+            "description": "What ran on one side of a change."
         },
         "NotRecorded": {
             "type": "object",

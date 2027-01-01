@@ -240,6 +240,20 @@ internal static class ToolDispatcher
             throw new ToolInputException(field, "Answers show credentials redacted, so a filter cannot name or hold one.");
     }
 
+    /// <summary>The moment <c>changed_at</c> names, as the start of a window; null when the call has none.</summary>
+    internal static WindowSpec? ReadChangedAt(JsonElement input)
+    {
+        if (Text(input, "changed_at") is not { } value) return null;
+        try
+        {
+            return ParseWindowSpec(value, null);
+        }
+        catch (ToolInputException error) when (error.Field == "since")
+        {
+            throw new ToolInputException("changed_at", error.Message);
+        }
+    }
+
     internal static WindowSpec ParseWindowSpec(string value, string? service,
         IReadOnlyList<AttributeFilter>? attributes = null, string? sessionIdFilter = null)
     {
@@ -518,7 +532,7 @@ internal sealed class NamiToolService(INamiStore store)
             AnalyticalQuery query = name switch
             {
                 "sources_status" => new SourcesStatusQuery(windowSpec),
-                "errors_recent" => new ErrorsRecentQuery(windowSpec),
+                "errors_recent" => new ErrorsRecentQuery(windowSpec, ToolDispatcher.ReadChangedAt(input)),
                 "traces_slowest" => new TracesSlowestQuery(windowSpec, ToolDispatcher.Text(input, "operation"),
                     input.TryGetProperty("limit", out var limit)
                         ? ContractJson.ReadInteger(limit)
@@ -535,7 +549,7 @@ internal sealed class NamiToolService(INamiStore store)
                 "instrumentation_status" => new InstrumentationStatusQuery(windowSpec,
                     ToolDispatcher.Text(input, "signal"), ToolDispatcher.Text(input, "scope_prefix")),
                 "interfaces_status" => new InterfacesStatusQuery(windowSpec, ToolDispatcher.ReadTexts(input, "names"),
-                    ToolDispatcher.ReadTexts(input, "split_by") ?? []),
+                    ToolDispatcher.ReadTexts(input, "split_by") ?? [], ToolDispatcher.ReadChangedAt(input)),
                 _ => throw new InvalidOperationException(
                     $"Tool '{name}' is in Tools but has no case in NamiToolService.InvokeAsync.")
             };
@@ -563,7 +577,7 @@ internal sealed class NamiToolService(INamiStore store)
                 {
                     UnknownServiceResult unknown => ToolDispatcher.UnknownServiceError(unknown.Service,
                         unknown.KnownServices, serviceRequired: name == "instrumentation_status"),
-                    InvalidSinceResult invalid => ToolDispatcher.Error("invalid_argument", invalid.Message, "since"),
+                    InvalidSinceResult invalid => ToolDispatcher.Error("invalid_argument", invalid.Message, invalid.Field),
                     SourcesStatusQueryResult sources => PageWithWindow(sources.Snapshot,
                         window => SourcesStatusTool.RunFromQuery(sources, window)),
                     ErrorsRecentQueryResult errors => PageWithWindow(errors.Snapshot,

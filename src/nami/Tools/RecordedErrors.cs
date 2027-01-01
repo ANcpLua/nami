@@ -21,7 +21,7 @@ internal sealed class RecordedErrors(ToolWindow window)
     /// <summary>How bad a failure of a span is: with the status error the program itself says that the operation failed.</summary>
     private const byte FailedSpan = 17;
 
-    private readonly Dictionary<(string Service, string Operation, string TraceId, string SpanId), List<Recorded>> _logged = [];
+    private readonly Dictionary<(string Service, string Operation, string TraceId, string SpanId), (Operation? Span, List<Recorded> Records)> _logged = [];
     private readonly Dictionary<(string Service, string Operation), List<Error>> _errors = [];
 
     /// <summary>
@@ -43,7 +43,8 @@ internal sealed class RecordedErrors(ToolWindow window)
     internal static string? Attribute(string? json, string key) => ToolValues.Attribute(json, key) is { Length: > 0 } text ? text : null;
 
     internal void AddLog(string? service, string? traceId, string? spanId, string? spanName, string? logger,
-        byte severityNumber, ulong time, string? eventName, string? attributesJson)
+        byte severityNumber, ulong time, string? eventName, string? attributesJson, ulong? spanStart = null, int? spanStatus = null,
+        string? partner = null)
     {
         // DEBUG and TRACE (1 to 8): the program says that this exception is no problem.
         if (severityNumber is >= 1 and <= 8 || !window.Contains(time, "logs") || !CarriesException(eventName, attributesJson)) return;
@@ -53,19 +54,20 @@ internal sealed class RecordedErrors(ToolWindow window)
         // Outside of a span nothing shows that two records tell of the same error.
         if (traceId is null || spanId is null)
         {
-            AddOnce(ErrorsIn(service ?? Unknown, operation), traceId, [recorded], []);
+            AddOnce(ErrorsIn(service ?? Unknown, operation), traceId, null, [recorded], []);
         }
         else
         {
             var span = (service ?? Unknown, operation, traceId, spanId);
-            if (!_logged.TryGetValue(span, out var records)) _logged[span] = records = [];
-            records.Add(recorded);
+            if (!_logged.TryGetValue(span, out var logged))
+                _logged[span] = logged = (spanStart is { } started ? new Operation(spanId, started, spanStatus == 2, partner) : null, []);
+            logged.Records.Add(recorded);
         }
     }
 
     /// <summary>Adds a span that ran during the window, after the logs written inside it.</summary>
     internal void AddSpan(string? service, string traceId, string spanId, string name, ulong startTimeUnixNano,
-        ulong endTimeUnixNano, int? statusCode, string? eventsJson, string? attributesJson)
+        ulong endTimeUnixNano, int? statusCode, string? eventsJson, string? attributesJson, string? partner = null)
     {
         var errors = ErrorsIn(service ?? Unknown, name);
         _logged.Remove((service ?? Unknown, name, traceId, spanId), out var logged);
@@ -73,10 +75,11 @@ internal sealed class RecordedErrors(ToolWindow window)
             .Select(e => new Recorded(Attribute(e.AttributesJson, "exception.type") ?? "exception",
                 Attribute(e.AttributesJson, "exception.message"), e.TimeUnixNano == 0 ? startTimeUnixNano : e.TimeUnixNano))
             .ToArray();
-        List<Recorded> records = [.. logged ?? [], .. onSpan.Where(e => window.Contains(e.Time, "traces"))];
+        var operation = new Operation(spanId, startTimeUnixNano, statusCode == 2, partner);
+        List<Recorded> records = [.. logged.Records ?? [], .. onSpan.Where(e => window.Contains(e.Time, "traces"))];
         if (statusCode != 2)
         {
-            AddOnce(errors, traceId, records, []);
+            AddOnce(errors, traceId, operation, records, []);
             return;
         }
 
@@ -87,7 +90,7 @@ internal sealed class RecordedErrors(ToolWindow window)
         var cause = Attribute(attributesJson, "error.type");
         var failedWith = onSpan.Select(static e => e.Type).Append(cause is null || IsOnlyACode(cause) ? null : cause).OfType<string>().Select(ClassName).ToHashSet(StringComparer.Ordinal);
         var before = errors.Count;
-        AddOnce(errors, traceId, records, failedWith);
+        AddOnce(errors, traceId, operation, records, failedWith);
         if (errors.Skip(before).Any(e => failedWith.Count == 0 ? e.SeverityNumber >= FailedSpan : failedWith.Contains(ClassName(e.Type)))) return;
         // It counts at its start, or at its end when it began before the window: also at an end after the window, which is the
         // moment of the question, because the clock of a sender may run ahead.
@@ -95,7 +98,7 @@ internal sealed class RecordedErrors(ToolWindow window)
         // The span has no exception in the window. The last one it recorded outside of it still says what it failed with.
         var last = onSpan.MaxBy(static e => e.Time);
         errors.Add(new Error(last?.Type ?? cause ?? "error", failed, traceId,
-            last is null ? "span_status" : "span_event", FailedSpan));
+            last is null ? "span_status" : "span_event", FailedSpan, operation));
     }
 
     private List<Error> ErrorsIn(string service, string operation)
@@ -111,7 +114,7 @@ internal sealed class RecordedErrors(ToolWindow window)
     ///     records says how many errors there were.
     /// </summary>
     /// <param name="failedWith">The classes a failed span names itself: an exception of such a class is at least an ERROR.</param>
-    private static void AddOnce(List<Error> errors, string? traceId, List<Recorded> records, HashSet<string> failedWith)
+    private static void AddOnce(List<Error> errors, string? traceId, Operation? operation, List<Recorded> records, HashSet<string> failedWith)
     {
         if (records is [var only])
         {
@@ -141,7 +144,7 @@ internal sealed class RecordedErrors(ToolWindow window)
             var severity = logs.Select(static r => r.SeverityNumber).DefaultIfEmpty().Max();
             if (failedWith.Contains(ClassName(same[0].Type))) severity = Math.Max(severity, FailedSpan);
             errors.AddRange(most.Select(r => new Error(type ?? r.Type, r.Time, traceId,
-                type is null ? "span_event" : "log_event", severity)));
+                type is null ? "span_event" : "log_event", severity, operation)));
         }
     }
 
@@ -162,11 +165,12 @@ internal sealed class RecordedErrors(ToolWindow window)
 
     /// <param name="examined">The spans and log records of the window the question covers.</param>
     /// <param name="errorLogsWithoutException">Those log records at ERROR or above that carry no exception.</param>
-    internal ToolRows Rows(long examined, long errorLogsWithoutException)
+    /// <param name="change">What ran on both sides of a change, when the question names one.</param>
+    internal ToolRows Rows(long examined, long errorLogsWithoutException, ChangeInWindow? change = null)
     {
         // What is left was logged in spans that recorded no error themselves or have not arrived.
-        foreach (var ((service, operation, traceId, _), records) in _logged)
-            AddOnce(ErrorsIn(service, operation), traceId, records, []);
+        foreach (var ((service, operation, traceId, _), (span, records)) in _logged)
+            AddOnce(ErrorsIn(service, operation), traceId, span, records, []);
 
         // An error of one program is not that of another, however alike the two are named.
         var groups = _errors.OrderBy(static place => place.Key.Operation, StringComparer.Ordinal)
@@ -174,7 +178,7 @@ internal sealed class RecordedErrors(ToolWindow window)
             .SelectMany(static place => place.Value.GroupBy(static e => e.Type, StringComparer.Ordinal), static (place, errors) => (place.Key, Errors: errors))
             .OrderByDescending(static g => g.Errors.Count())
             .ThenBy(static g => g.Errors.Key, StringComparer.Ordinal)
-            .Select(static g => new ErrorGroup
+            .Select(g => new ErrorGroup
             {
                 Service = g.Key.Service,
                 ErrorType = g.Errors.Key,
@@ -186,15 +190,55 @@ internal sealed class RecordedErrors(ToolWindow window)
                 Source = g.Errors.Any(static e => e.Source == "log_event") ? "log_event" :
                     g.Errors.Any(static e => e.Source == "span_event") ? "span_event" : "span_status",
                 ExampleTraceId = g.Errors.Select(static e => e.TraceId).Where(static t => t is not null)
-                    .Order(StringComparer.Ordinal).FirstOrDefault()
+                    .Order(StringComparer.Ordinal).FirstOrDefault(),
+                SinceChange = change is null ? null : SinceChangeOf(g.Key, [.. g.Errors], change)
             }).ToArray();
         return new ToolRows("groups", RowsOnDemand.Of(groups), examined, ["traces", "logs"], ContractFields.For<ProjectedErrorGroup>(),
             Context: new JsonObject { ["error_logs_without_exception"] = errorLogsWithoutException });
+    }
+
+    /// <summary>
+    ///     Whether an error still comes after a change. An operation that failed with something else shows nothing about it and is left
+    ///     out on both sides: a program that now fails at its first line never comes to the error of its last.
+    /// </summary>
+    private SinceChange SinceChangeOf((string Service, string Operation) place, Error[] errors, ChangeInWindow change)
+    {
+        var changedAt = change.ChangedAtUnixNano;
+        Operation[] operations = [.. errors.Where(static e => e.Span is not null).DistinctBy(static e => (e.TraceId, e.Span)).Select(static e => e.Span!.Value)];
+        ulong[] alone = [.. errors.Where(static e => e.Span is null).Select(static e => e.Time)];
+        var ran = operations.Select(static one => one.Partner).Distinct(StringComparer.Ordinal)
+            .Aggregate(default(SpansAroundChange), (all, partner) => all + change.Spans.GetValueOrDefault((place.Service, place.Operation, partner)));
+        var before = operations.Where(one => one.Started < changedAt).ToArray();
+        var failedBefore = before.Length + alone.Count(time => time < changedAt);
+        var failedAfter = operations.Length + alone.Length - failedBefore;
+        // A caught error leaves its span without the error status, so it is among those that did not fail already; the larger number
+        // is for a filter that a log record matches and its span does not.
+        var ranBefore = Math.Max(failedBefore, ran.NotFailedBefore + before.Count(static one => one.Failed) + alone.Count(time => time < changedAt));
+        var ranAfter = Math.Max(failedAfter, ran.NotFailedAfter + operations.Count(one => one.Started >= changedAt && one.Failed) + alone.Count(time => time >= changedAt));
+        var since = NamiTimeConversions.ToUnixNanoUnsigned(window.Start);
+        var inARow = before.Where(one => one.Failed && one.Started > (ran.LastNotFailedBefore ?? 0)).ToArray();
+        if (inARow.Length >= ChangeVerdict.FailuresThatAreNoChance)
+        {
+            since = inARow.Min(static one => one.Started);
+            failedBefore = inARow.Length;
+            ranBefore = inARow.Length;
+        }
+
+        return ChangeVerdict.Of(Side(since, ranBefore, failedBefore), Side(changedAt, ranAfter, failedAfter),
+            ran.After - ran.NotFailedAfter - operations.Count(one => one.Started >= changedAt && one.Failed));
+
+        OperationsAroundChange Side(ulong from, long ranThere, long failed) => new()
+        {
+            Since = ToolDispatcher.Timestamp(from), Operations = operations.Length == 0 ? null : ranThere, Failed = failed
+        };
     }
 
     /// <summary>One place's record of an exception: an event of the span, or what a logger wrote.</summary>
     private sealed record Recorded(string Type, string? Message, ulong Time, bool InLog = false,
         string? Logger = null, byte SeverityNumber = 0);
 
-    private sealed record Error(string Type, ulong Time, string? TraceId, string Source, byte SeverityNumber);
+    /// <summary>The span an error was recorded in, once it has arrived, and whom it called when it is a call.</summary>
+    private readonly record struct Operation(string SpanId, ulong Started, bool Failed, string? Partner);
+
+    private sealed record Error(string Type, ulong Time, string? TraceId, string Source, byte SeverityNumber, Operation? Span);
 }

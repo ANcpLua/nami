@@ -179,6 +179,9 @@ public sealed class ErrorsRecentInput
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("cursor")]
     public string? Cursor { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("changed_at")]
+    public string? ChangedAt { get; init; }
 }
 
 public sealed class ErrorsRecentResult
@@ -234,6 +237,51 @@ public sealed class ProjectedErrorGroup
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("source")]
     public string? Source { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("since_change")]
+    public Nami.Api.Contracts.Tools.SinceChange? SinceChange { get; init; }
+}
+
+public sealed class SinceChange
+{
+    public const long OperationsNeededMinimum = 0;
+    public const long OperationsNeededMaximum = 9007199254740991;
+    public const long FailedOtherwiseMinimum = 0;
+    public const long FailedOtherwiseMaximum = 9007199254740991;
+    [JsonPropertyName("verdict")]
+    public required string Verdict { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("unclear_because")]
+    public string? UnclearBecause { get; init; }
+    [JsonPropertyName("before")]
+    public required Nami.Api.Contracts.Tools.OperationsAroundChange Before { get; init; }
+    [JsonPropertyName("after")]
+    public required Nami.Api.Contracts.Tools.OperationsAroundChange After { get; init; }
+    [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<long>))]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("operations_needed")]
+    public long? OperationsNeeded { get; init; }
+    [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<long>))]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("failed_otherwise")]
+    public long? FailedOtherwise { get; init; }
+}
+
+public sealed class OperationsAroundChange
+{
+    public const long OperationsMinimum = 0;
+    public const long OperationsMaximum = 9007199254740991;
+    public const long FailedMinimum = 0;
+    public const long FailedMaximum = 9007199254740991;
+    [JsonPropertyName("since")]
+    public required string Since { get; init; }
+    [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<long>))]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("operations")]
+    public long? Operations { get; init; }
+    [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<long>))]
+    [JsonPropertyName("failed")]
+    public required long Failed { get; init; }
 }
 
 public sealed class ErrorGroup
@@ -261,6 +309,9 @@ public sealed class ErrorGroup
     public string? ExampleTraceId { get; init; }
     [JsonPropertyName("source")]
     public required string Source { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("since_change")]
+    public Nami.Api.Contracts.Tools.SinceChange? SinceChange { get; init; }
 }
 
 public sealed class TracesGetInput
@@ -1638,6 +1689,9 @@ public sealed class InterfacesStatusInput
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("split_by")]
     public IReadOnlyList<string>? SplitBy { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("changed_at")]
+    public string? ChangedAt { get; init; }
 }
 
 public sealed class InterfacesStatusResult
@@ -1723,6 +1777,9 @@ public sealed class ProjectedInterfaceStatus
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("varies_by")]
     public IReadOnlyList<string>? VariesBy { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("since_change")]
+    public Nami.Api.Contracts.Tools.SinceChange? SinceChange { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("example_trace_id")]
     public string? ExampleTraceId { get; init; }
@@ -1864,6 +1921,9 @@ public sealed class InterfaceStatus
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("varies_by")]
     public IReadOnlyList<string>? VariesBy { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("since_change")]
+    public Nami.Api.Contracts.Tools.SinceChange? SinceChange { get; init; }
     [JsonPropertyName("example_trace_id")]
     public required string ExampleTraceId { get; init; }
 }
