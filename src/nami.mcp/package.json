@@ -3,10 +3,11 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Eight agent-facing tools over the private native engine protocol.",
+  "description": "Agent-facing tools over the private native engine protocol.",
   "scripts": {
     "check": "tsc --noEmit",
-    "build": "bun run check && bun build src/cli.ts --compile --aot --trim --outfile dist/nami-mcp",
+    "test": "bun test ./test/",
+    "build": "bun run check && bun run test && bun build src/cli.ts --compile --aot --trim --outfile dist/nami-mcp",
     "start": "bun src/main.ts"
   },
   "dependencies": {
