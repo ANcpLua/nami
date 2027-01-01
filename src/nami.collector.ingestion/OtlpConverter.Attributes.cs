@@ -37,7 +37,7 @@ internal static partial class OtlpConverter
     /// <summary>The bytes of stored JSON the converter charges for these attributes; tested against the writer.</summary>
     internal static long StoredBytesOf(RepeatedField<ProtoKeyValue> attributes)
     {
-        var session = new Session(IngestLimits.Default);
+        var session = new Session(IngestLimits.Default, receivedTimeUnixNano: 0);
         var budget = OtlpRecordBudget.Unbounded(IngestLimits.Default);
         var before = budget.RemainingBytes;
         _ = session.TryConvertInOrder(attributes, attributes.Count, budget, false, new NormalizedAttributes(), null, out _);
@@ -68,8 +68,10 @@ internal static partial class OtlpConverter
     private static bool IsUnresolvedProfilingKey(ProtoKeyValue attribute) =>
         attribute.Key.Length is 0 && attribute.KeyStrindex is not 0;
 
-    private sealed partial class Session(IngestLimits limits)
+    private sealed partial class Session(IngestLimits limits, ulong receivedTimeUnixNano)
     {
+        private readonly long _now = (long)(receivedTimeUnixNano / 1_000_000_000);
+
         private IngestCounts _counts;
 
         private bool TryAcceptWireKey(Dictionary<string, ProtoAnyValue?> seen, ProtoKeyValue entry, OtlpRecordBudget budget)
@@ -115,7 +117,7 @@ internal static partial class OtlpConverter
             string.IsNullOrEmpty(status?.Message)
                 ? null
                 : BoundedText.Truncate(
-                    CredentialRedaction.Redact(WellFormed(status.Message), ref _counts, OtelAttributes.StatusDescription),
+                    CredentialRedaction.Redact(WellFormed(status.Message), ref _counts, OtelAttributes.StatusDescription, _now),
                     MaxStatusMessageUtf8Bytes);
 
         private OtlpRecordBudget NewBudget() => new(limits);
@@ -125,7 +127,7 @@ internal static partial class OtlpConverter
         private string Bounded(string text) =>
             text.Length <= limits.MaxValueUtf8Bytes / 3 ? text : BoundedText.Truncate(text, limits.MaxValueUtf8Bytes);
 
-        private string Kept(string value) => Bounded(CredentialRedaction.Redact(WellFormed(value), ref _counts));
+        private string Kept(string value) => Bounded(CredentialRedaction.Redact(WellFormed(value), ref _counts, null, _now));
 
         private string? KeptOrNull(string? value) => string.IsNullOrEmpty(value) ? null : Kept(value);
 
@@ -181,7 +183,7 @@ internal static partial class OtlpConverter
                 if (budget.FitsAttribute(counted, kept))
                 {
                     var rawKey = WellFormed(attribute.Key, budget);
-                    var key = Bounded(CredentialRedaction.Redact(rawKey, ref _counts));
+                    var key = Bounded(CredentialRedaction.Redact(rawKey, ref _counts, null, _now));
                     if (attributes.ContainsKey(key))
                     {
                         budget.Restore(entryCheckpoint);
@@ -232,7 +234,7 @@ internal static partial class OtlpConverter
 
                 var memberCheckpoint = budget.Save();
                 var rawKey = WellFormed(member.Key, budget);
-                var key = Bounded(CredentialRedaction.Redact(rawKey, ref _counts));
+                var key = Bounded(CredentialRedaction.Redact(rawKey, ref _counts, null, _now));
                 if (members.ContainsKey(key))
                 {
                     budget.Restore(memberCheckpoint);
@@ -260,7 +262,7 @@ internal static partial class OtlpConverter
                     }
 
                     var text = Bounded(
-                        CredentialRedaction.RedactValue(attributeKey, WellFormed(value.StringValue, budget), ref _counts));
+                        CredentialRedaction.RedactValue(attributeKey, WellFormed(value.StringValue, budget), ref _counts, _now));
                     budget.ChargeDecoded(Utf8Bytes(text));
                     budget.ChargeStored(StoredString(text));
                     return OtlpAttributeValue.FromString(text);
@@ -270,7 +272,7 @@ internal static partial class OtlpConverter
                     budget.ChargeStored(StoredString(CredentialRedaction.Replacement));
                     return OtlpAttributeValue.FromString(CredentialRedaction.Replacement);
                 case ProtoAnyValue.ValueOneofCase.IntValue or ProtoAnyValue.ValueOneofCase.DoubleValue
-                    when (value.HasIntValue ? PersonalNumbers.KindOf(value.IntValue, attributeKey) : PersonalNumbers.KindOf(value.DoubleValue, attributeKey)) is { } kind:
+                    when (value.HasIntValue ? PersonalNumbers.KindOf(value.IntValue, attributeKey, _now) : PersonalNumbers.KindOf(value.DoubleValue, attributeKey, _now)) is { } kind:
                     var marker = PersonalNumbers.Marker(kind);
                     budget.ChargeDecoded(marker.Length);
                     budget.ChargeStored(StoredString(marker));
@@ -291,7 +293,7 @@ internal static partial class OtlpConverter
                     if (value.BytesValue.Length > limits.MaxValueUtf8Bytes ||
                         (attributeKey is not null && value.BytesValue.Length > 0 &&
                          CredentialRedaction.NamesACredential(attributeKey)) ||
-                        CredentialRedaction.HoldsACredential(value.BytesValue.Span, ref _counts))
+                        CredentialRedaction.HoldsACredential(value.BytesValue.Span, ref _counts, _now))
                     {
                         budget.DropValue();
                         return OtlpAttributeValue.Empty;

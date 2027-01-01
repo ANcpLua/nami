@@ -16,7 +16,7 @@ internal static partial class OtlpConverter
     /// <inheritdoc cref="ConvertTraceRequest" />
     public static MetricIngestionBatch ConvertMetrics(ExportMetricsServiceRequest request, ulong receivedTimeUnixNano,
         IngestLimits? limits = null) =>
-        new Session(limits ?? IngestLimits.Default).ConvertMetrics(request, receivedTimeUnixNano);
+        new Session(limits ?? IngestLimits.Default, receivedTimeUnixNano).ConvertMetrics(request, receivedTimeUnixNano);
 
     private static long CountMetricPoints(ProtoMetric metric) => metric.DataCase switch
     {

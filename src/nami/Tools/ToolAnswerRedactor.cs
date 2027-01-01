@@ -25,10 +25,13 @@ internal static partial class ToolAnswerRedactor
         return projected;
     }
 
+    // A time is told from a number of a person by how far it is from now.
+    private static long Now => TimeProvider.System.GetUtcNow().ToUnixTimeSeconds();
+
     internal static string Redact(string text)
     {
         var counts = new IngestCounts();
-        var redacted = CredentialRedaction.Redact(text, ref counts);
+        var redacted = CredentialRedaction.Redact(text, ref counts, null, Now);
         NamiCollectorMetrics.Add(counts);
         return redacted;
     }
@@ -167,7 +170,7 @@ internal static partial class ToolAnswerRedactor
             if (Convert.TryFromBase64String(raw, decoded, out var length))
             {
                 var counts = new IngestCounts();
-                var holdsOne = CredentialRedaction.HoldsACredential(decoded.AsSpan(0, length), ref counts);
+                var holdsOne = CredentialRedaction.HoldsACredential(decoded.AsSpan(0, length), ref counts, Now);
                 NamiCollectorMetrics.Add(counts);
                 if (holdsOne) return JsonValue.Create(CredentialRedaction.Replacement);
                 // Keep AttributeBytesValue atomic and schema-valid: never recurse into "base64" with string
@@ -184,8 +187,8 @@ internal static partial class ToolAnswerRedactor
         if (node is JsonObject number && KindOf(number) is "int" or "double" && node["value"] is JsonValue digits)
         {
             var sent = digits.ToString();
-            var kind = long.TryParse(sent, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var whole) ? PersonalNumbers.KindOf(whole, null)
-                : double.TryParse(sent, NumberStyles.Float, CultureInfo.InvariantCulture, out var fraction) ? PersonalNumbers.KindOf(fraction, null) : null;
+            var kind = long.TryParse(sent, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var whole) ? PersonalNumbers.KindOf(whole, null, Now)
+                : double.TryParse(sent, NumberStyles.Float, CultureInfo.InvariantCulture, out var fraction) ? PersonalNumbers.KindOf(fraction, null, Now) : null;
             return kind is null ? null : JsonValue.Create(PersonalNumbers.Marker(kind));
         }
 

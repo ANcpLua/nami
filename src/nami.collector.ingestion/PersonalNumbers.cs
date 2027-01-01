@@ -40,8 +40,8 @@ internal static class PersonalNumbers
 
     /// <summary>The text with every such number replaced, and the same instance when it holds none.</summary>
     /// <param name="key">The attribute or member whose value the text is; its name can say what a number is.</param>
-    /// <param name="now">The time in seconds since 1970, or null for that of the system.</param>
-    internal static string Redact(string text, string? key = null, long? now = null)
+    /// <param name="now">The time in seconds since 1970: the caller knows it, because converting what arrived reads no clock.</param>
+    internal static string Redact(string text, string? key, long now)
     {
         StringBuilder? result = null;
         var copied = 0;
@@ -57,7 +57,7 @@ internal static class PersonalNumbers
     }
 
     /// <summary>What a whole number is, when it is the number of a person.</summary>
-    internal static string? KindOf(long number, string? key, long? now = null)
+    internal static string? KindOf(long number, string? key, long now)
     {
         if (number < 1_000_000_000) return null;
         var digits = number.ToString(CultureInfo.InvariantCulture);
@@ -65,7 +65,7 @@ internal static class PersonalNumbers
     }
 
     /// <summary>The same of a number that is stored as a fraction and has none: a column with gaps becomes one of fractions in many a program.</summary>
-    internal static string? KindOf(double number, string? key, long? now = null) =>
+    internal static string? KindOf(double number, string? key, long now) =>
         number is >= 1_000_000_000 and < 10_000_000_000_000_000 && Math.Floor(number).Equals(number) ? KindOf((long)number, key, now) : null;
 
     /// <summary>
@@ -85,7 +85,7 @@ internal static class PersonalNumbers
         return (start, length < 0 ? text.Length : start + length);
     }
 
-    private static (int From, int To, string Kind)? Find(string text, int start, int end, string? key, long? now)
+    private static (int From, int To, string Kind)? Find(string text, int start, int end, string? key, long now)
     {
         if (BeginsAnIban(text, start)) return IbanEnd(text, start - 2) is var iban and > 0 ? (start - 2, iban, Iban) : null;
         if (!IsFree(text, start)) return null;
@@ -185,7 +185,7 @@ internal static class PersonalNumbers
     }
 
     // A running number from 100, a check digit and the day of birth: 1237 010180, in one piece or with one character between.
-    private static int SocialSecurityEnd(string text, int start, int end, string? key, long? now)
+    private static int SocialSecurityEnd(string text, int start, int end, string? key, long now)
     {
         int birth, to;
         if (end - start == 10) (birth, to) = (start + 4, end);
@@ -203,7 +203,7 @@ internal static class PersonalNumbers
         var (day, month) = (int.Parse(text.AsSpan(birth, 2), CultureInfo.InvariantCulture), int.Parse(text.AsSpan(birth + 2, 2), CultureInfo.InvariantCulture));
         if (day is < 1 or > 31 || month is < 1 or > 12) return -1;
         if (end - start != 10) return to;
-        var distance = long.Parse(text.AsSpan(start, 10), CultureInfo.InvariantCulture) - (now ?? TimeProvider.System.GetUtcNow().ToUnixTimeSeconds());
+        var distance = long.Parse(text.AsSpan(start, 10), CultureInfo.InvariantCulture) - now;
         return distance is >= -SecondsOfAYear and <= SecondsOfAYear ? -1 : to;
     }
 
