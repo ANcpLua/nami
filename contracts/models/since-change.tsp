@@ -4,7 +4,7 @@ namespace Nami.Api.Contracts.Tools;
 
 // The argument of errors_recent and interfaces_status; an alias of a model expression, so nothing is generated for it.
 alias ChangedAtArgument = {
-  @doc("When a change took effect that was to mend something: the time of the restart or deploy, for example observed_at of changes_recent, as since takes it. It has to lie after since and not ahead of now. since_change then says of each row whether what failed between since and that moment still fails. Operations are told apart by their start. Default: no comparison.")
+  @doc("When a change took effect that was to mend something: the time of the restart or deploy, for example observed_at of changes_recent, as since takes it. It has to lie after since and not ahead of now. since_change then says of each row whether what failed between since and that moment still fails. Operations are told apart by their start. Keep what a restart changes, such as service.version or service.instance.id, out of attributes and split_by: it parts the two sides, and nothing is left to compare. Default: no comparison.")
   @encodedName("application/json", "changed_at")
   changedAt?: TimeSpec;
 };
