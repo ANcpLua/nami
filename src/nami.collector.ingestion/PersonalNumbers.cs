@@ -29,6 +29,8 @@ internal static class PersonalNumbers
 
     private static readonly string[] s_hints = ["svnr", "sv-nr", "sv nr", "svnummer", "sv-nummer", "sozialvers", "versicherungsnummer", "vsnr", "versnr", "social_security", "social security", "socialsecurity"];
 
+    private static readonly SearchValues<string> s_hintNeedles = SearchValues.Create([.. s_hints, "ssn"], StringComparison.OrdinalIgnoreCase);
+
     /// <summary>The length of an IBAN in each country that has one (Wikipedia, revision 1392201791, read 2027-01-01).</summary>
     private static readonly FrozenDictionary<string, int> s_ibanLengths =
         ("AD24 AE23 AL28 AT20 AZ28 BA20 BE16 BG22 BH22 BI27 BR29 BY28 CH21 CR22 CY28 CZ24 DE22 DJ27 DK18 DO28 EE20 EG29 ES24 FI18 FK18 FO18 FR27 GB22 " +
@@ -69,10 +71,26 @@ internal static class PersonalNumbers
         number is >= 1_000_000_000 and < 10_000_000_000_000_000 && Math.Floor(number).Equals(number) ? KindOf((long)number, key, now) : null;
 
     /// <summary>
-    ///     Whether a JSON text may write a separator of a number as an escape, as PHP writes <c>1237\/010180</c>: then only its decoded
-    ///     values show the number. A document with an escape such as <c>\u00a0</c> is read value by value anyway.
+    ///     Whether a JSON text may hide a personal number behind an escape (<c>\/</c>, <c>\n</c>, <c>\t</c>, <c>\u00a0</c>),
+    ///     a scientific-notation number (<c>1.23701018e9</c>), or a member name more than <see cref="HintDistance" /> characters away:
+    ///     then only its decoded values show the number.
     /// </summary>
-    internal static bool MayBeEscaped(ReadOnlySpan<char> json) => json.Contains("\\/", StringComparison.Ordinal);
+    internal static bool MayBeEscaped(ReadOnlySpan<char> json) =>
+        json.ContainsAnyInRange('0', '9') &&
+        (json.Contains('\\') || json.ContainsAny(s_hintNeedles) || HasScientificExponent(json));
+
+    private static bool HasScientificExponent(ReadOnlySpan<char> json)
+    {
+        for (var at = 0; json[at..].IndexOfAny('e', 'E') is var found and >= 0; at += found + 1)
+        {
+            var index = at + found;
+            if (index > 0 && index + 1 < json.Length && char.IsAsciiDigit(json[index - 1]) &&
+                (char.IsAsciiDigit(json[index + 1]) || json[index + 1] is '+' or '-'))
+                return true;
+        }
+
+        return false;
+    }
 
     private static (int Start, int End)? NextRun(string text, int from)
     {
@@ -95,7 +113,8 @@ internal static class PersonalNumbers
     // Two letters and two digits at the start of a word, the letters both large or both small.
     private static bool BeginsAnIban(string text, int start) =>
         start >= 2 && char.IsAsciiLetter(text[start - 1]) && char.IsAsciiLetter(text[start - 2]) &&
-        char.IsAsciiLetterUpper(text[start - 1]) == char.IsAsciiLetterUpper(text[start - 2]) && (start == 2 || !IsWord(text[start - 3])) &&
+        char.IsAsciiLetterUpper(text[start - 1]) == char.IsAsciiLetterUpper(text[start - 2]) &&
+        (start == 2 || !IsWord(text[start - 3]) || EndsAnEscape(text, start - 2)) &&
         start + 1 < text.Length && char.IsAsciiDigit(text[start + 1]);
 
     // In groups of four with a space between, as on paper, or in one piece. The two letters and their digits go to the end, a letter
@@ -245,13 +264,23 @@ internal static class PersonalNumbers
     private static bool IsFree(string text, int start)
     {
         if (start == 0) return true;
-        if (IsWord(text[start - 1])) return false;
+        if (IsWord(text[start - 1])) return EndsAnEscape(text, start);
         return start == 1 || text[start - 1] switch
         {
             '-' => !char.IsLetterOrDigit(text[start - 2]),
             '.' => !char.IsAsciiDigit(text[start - 2]),
             _ => true
         };
+    }
+
+    // A literal JSON/log escape (\n, \r, \t, \b, \f) right before a number or IBAN separates it from the text before,
+    // even when the enclosing JSON is truncated or prefixed by non-JSON text.
+    private static bool EndsAnEscape(string text, int before)
+    {
+        if (before < 2 || text[before - 1] is not ('n' or 'r' or 't' or 'b' or 'f')) return false;
+        var slashes = 0;
+        for (var i = before - 2; i >= 0 && text[i] == '\\'; i--) slashes++;
+        return (slashes & 1) == 1;
     }
 
     private static bool IsFreeBehind(string text, int end)
