@@ -110,6 +110,9 @@ public sealed partial class CredentialShapeTests(TestContext context)
     [DataRow("echo \"status: ok\"", "echo \"status: ok\"", ArgumentsDisplayName = "echo without base64 stays")]
     [DataRow("{\"kty\":\"RSA\",\"d\":\"ZQM900X000ZZZZZZ\",\"e\":\"AQAB\"}", "{\"kty\":\"RSA\",\"d\":\"[REDACTED]\",\"e\":\"AQAB\"}", ArgumentsDisplayName = "JWK private exponent")]
     [DataRow("{\"d\":\"2026-11-16\",\"p\":\"x\"}", "{\"d\":\"2026-11-16\",\"p\":\"x\"}", ArgumentsDisplayName = "members d and p without kty stay")]
+    [DataRow("log:\\npwd=ZQM900X000ZZZZZZ end", "log:\\npwd=[REDACTED] end", ArgumentsDisplayName = "pwd= right behind a line end that is written out")]
+    [DataRow("log:\\nBearer ZQM900X000ZZZZZZ end", "log:\\nBearer [REDACTED] end", ArgumentsDisplayName = "Bearer right behind a line end that is written out")]
+    [DataRow("log:\\neyJhbGciOiJIUzI1NiJ9.e30.ZQM900X000ZZZZZZ end", "log:\\n[REDACTED] end", ArgumentsDisplayName = "JSON Web Token right behind a line end that is written out")]
     public void Stage_FurtherShapes_AreRedacted_AndTheRestStays(string text, string expected)
     {
         Assert.AreEqual(expected, CredentialShapes.Redact(text));

@@ -59,12 +59,13 @@ internal static class CredentialRedaction
     // A credential name, what may follow it in a longer name (API_TOKEN_V2, SECRET_KEY_BASE), an optional closing
     // quote or bracket, ':' or '=' (also URL-encoded) and an optional scheme. A name that only ever means a secret
     // matches at the end of any longer name (DB_PASSWORD, accessToken, X-Amz-Signature); the short words pass, pwd
-    // and sig need a separator before them, so bypass= and design= stay. tokens=5 stays because the name must end
-    // at the word or go on after a separator; token_count= stays because of what follows (NoSecretSuffixes). Bare
-    // "signature" is scoped to proof/header forms (X-*-Signature, webhook/amz/hmac/aws/oauth/stripe/slack signature,
-    // and AWS SigV4 ", Signature=") so prose and code diagnostics like "method signature: void Foo(int)" stay visible.
+    // and sig need a separator before them, or a line end that is written out (\n), so bypass= and design= stay.
+    // tokens=5 stays because the name must end at the word or go on after a separator; token_count= stays because of
+    // what follows (NoSecretSuffixes). Bare "signature" is scoped to proof/header forms (X-*-Signature,
+    // webhook/amz/hmac/aws/oauth/stripe/slack signature, and AWS SigV4 ", Signature=") so prose and code diagnostics
+    // like "method signature: void Foo(int)" stay visible.
     private static readonly Regex s_credentialAssignments = Pattern(
-        "(?:(?:\\A|[^A-Za-z0-9])(?:pass|pwd|sig)|authorization|passw(?:or)?d|passphrase|sshpass|secret|token|credentials?|cookie|(?:\\A|[^A-Za-z0-9-])x-(?:[a-z0-9]+-)*signature|(?:webhook|amz|aws|hmac|oauth|stripe|slack|shared[-_ ]?access)[-_.: ]?signature|(?<sigv4>,[ \\t]*signature)|(?:api|access|account|private|encryption|signing|master|session|shared[-_ ]?access)[-_. ]?key)" +
+        "(?:(?:\\A|[^A-Za-z0-9]|\\\\[nrt])(?:pass|pwd|sig)|authorization|passw(?:or)?d|passphrase|sshpass|secret|token|credentials?|cookie|(?:\\A|[^A-Za-z0-9-])x-(?:[a-z0-9]+-)*signature|(?:webhook|amz|aws|hmac|oauth|stripe|slack|shared[-_ ]?access)[-_.: ]?signature|(?<sigv4>,[ \\t]*signature)|(?:api|access|account|private|encryption|signing|master|session|shared[-_ ]?access)[-_. ]?key)" +
         "(?<suffix>(?:[_.-][A-Za-z0-9]+)*)(?:\\\\?[\"'])?\\]?[ \\t]*(?<separator>[:=]|%3D)[ \\t]*(?<scheme>(?:Bearer|Basic|Token)(?:[ \\t]+|%20))?");
 
     // The same for a name in camel case, where the short words follow a lower-case letter or a digit: DbPwd=,
@@ -152,17 +153,17 @@ internal static class CredentialRedaction
     private static readonly Regex s_awsPairs =
         Pattern("\\bA[KS]IA[0-9A-Z]{16}[\"']?[ \\t]*[,;|\\t][ \\t]*[\"']?[A-Za-z0-9/+=]{30,}", Linear);
 
+    // A scheme, and a token below, may stand right behind a line end that is written out (\n), whose n would else belong to its word.
     private static readonly Regex s_authorizationValues =
-        Pattern("(?<scheme>\\b(?:Bearer|Basic)[ \\t]+)(?<open>\\\\?[\"']|\\x60)?(?<value>[A-Za-z0-9._~+/=%-]+)");
+        Pattern("(?<scheme>(?:\\b|\\\\[nrt])(?:Bearer|Basic)[ \\t]+)(?<open>\\\\?[\"']|\\x60)?(?<value>[A-Za-z0-9._~+/=%-]+)");
 
     // Three parts of a JSON Web Token, and the two more a JSON Web Encryption has.
     private static readonly Regex s_jwtCandidates =
-        Pattern("\\b[A-Za-z0-9_-]{4,}\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]*(?:\\.[A-Za-z0-9_-]+){0,2}", Linear);
+        Pattern("(?:\\b|\\\\[nrt])[A-Za-z0-9_-]{4,}\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]*(?:\\.[A-Za-z0-9_-]+){0,2}", Linear);
 
     // OpenAI and Anthropic (sk-, sk-proj-, sk-ant-), Stripe, GitHub (ghp_, gho_, ghu_, ghs_, ghr_, github_pat_), npm,
     // Slack (xoxb-, xoxp-, ...), GitLab (glpat-), AWS access key ids (AKIA, ASIA), Google (AIza), Hugging Face (hf_)
-    // and SendGrid (SG.x.y). A token glued to a name with an underscore (ANTHROPIC_sk-ant-...) is one too, and one
-    // behind a line end that is written out (\n), whose n would else belong to its word.
+    // and SendGrid (SG.x.y). A token glued to a name with an underscore (ANTHROPIC_sk-ant-...) is one too.
     private static readonly Regex s_knownApiTokens = Pattern(
         "(?<keep>\\b|_|\\\\[nrt])(?:sk-(?:proj-)?[A-Za-z0-9_-]{16,}|sk_(?:live|test)_[A-Za-z0-9]{16,}|gh[pousr]_[A-Za-z0-9_]{16,}|github_pat_[A-Za-z0-9_]{16,}|npm_[A-Za-z0-9]{16,}|xox[baprs]-[A-Za-z0-9-]{16,}|glpat-[A-Za-z0-9_-]{16,}|A[KS]IA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,}|hf_[A-Za-z0-9]{30,}|SG\\.[A-Za-z0-9_-]{16,}\\.[A-Za-z0-9_-]{16,})\\b",
         Linear);
@@ -835,11 +836,13 @@ internal static class CredentialRedaction
 
     private static string RedactJwt(Match match)
     {
+        // A line end that is written out stays in front of the token.
+        var start = match.ValueSpan[0] == '\\' ? 2 : 0;
         // The first byte of a JOSE header is '{', or white space before it: in base64 that is e, I, C or D.
         // Namespace-qualified names and stack frames also contain dots; nearly all of them stop here.
-        if (match.ValueSpan[0] is not ('e' or 'I' or 'C' or 'D')) return match.Value;
-        var header = match.ValueSpan[..match.ValueSpan.IndexOf('.')];
-        if (header.Length > 4096) return Replacement;
+        if (match.ValueSpan[start] is not ('e' or 'I' or 'C' or 'D')) return match.Value;
+        var header = match.ValueSpan[start..match.ValueSpan.IndexOf('.')];
+        if (header.Length > 4096) return match.Value[..start] + Replacement;
         // Recognize a JWT by its JSON JOSE header rather than erasing ordinary type and method names.
         Span<byte> decoded = stackalloc byte[3072];
         if (Base64Url.DecodeFromChars(header, decoded, out _, out var length) != OperationStatus.Done)
@@ -855,7 +858,7 @@ internal static class CredentialRedaction
             while (reader.Read())
             {
                 if (reader.TokenType == JsonTokenType.EndObject)
-                    return hasAlg && !reader.Read() ? Replacement : match.Value;
+                    return hasAlg && !reader.Read() ? match.Value[..start] + Replacement : match.Value;
                 if (reader.TokenType != JsonTokenType.PropertyName) return match.Value;
                 var isAlg = reader.ValueTextEquals("alg"u8);
                 if (!reader.Read()) return match.Value;
