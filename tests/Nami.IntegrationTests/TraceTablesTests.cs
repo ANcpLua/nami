@@ -104,6 +104,37 @@ public sealed class TraceTablesTests(TestContext context)
             trace.GetProperty("spans").EnumerateArray().Select(static span => span.GetProperty("attributes").GetRawText()).ToArray());
     }
 
+    /// <summary>1,200,010,101 ns have the check digit of a social security number, and both span ids one of an account or a card.</summary>
+    [TestMethod]
+    public async Task ATraceWhoseDurationAndIdsPassAsNumbersOfPeople_IsAnsweredAsItIs()
+    {
+        var start = TestData.Nanos(TestData.s_now.AddSeconds(-5));
+        const ulong duration = 1_200_010_101UL;
+        var export = JsonNode.Parse(OtlpData.Traces(start, 2, service: "orders"))!;
+        var spans = export["resourceSpans"]![0]!["scopeSpans"]![0]!["spans"]!.AsArray();
+        spans[0]!["traceId"] = Trace;
+        spans[0]!["spanId"] = "4000000000000002";
+        spans[0]!["startTimeUnixNano"] = start.ToString(CultureInfo.InvariantCulture);
+        spans[0]!["endTimeUnixNano"] = (start + duration).ToString(CultureInfo.InvariantCulture);
+        spans[1]!["traceId"] = Trace;
+        spans[1]!["spanId"] = "be00000000000002";
+        spans[1]!["parentSpanId"] = "4000000000000002";
+        spans[1]!["startTimeUnixNano"] = start.ToString(CultureInfo.InvariantCulture);
+        spans[1]!["endTimeUnixNano"] = start.ToString(CultureInfo.InvariantCulture);
+
+        await using var store = await StoreAsync(export.ToJsonString());
+        var answer = await AnswerAsync(store, new JsonObject { ["trace_id"] = Trace });
+        var trace = answer.GetProperty("trace");
+
+        Assert.AreEqual("1200010101", trace.GetProperty("duration_ns").GetString());
+        Assert.AreEqual("4000000000000002", trace.GetProperty("root_span").GetProperty("span_id").GetString());
+        var returnedSpans = trace.GetProperty("spans").EnumerateArray().ToArray();
+        Assert.AreEqual("4000000000000002", returnedSpans[0].GetProperty("span_id").GetString());
+        Assert.AreEqual("1200010101", returnedSpans[0].GetProperty("self_time_ns").GetString());
+        Assert.AreEqual("be00000000000002", returnedSpans[1].GetProperty("span_id").GetString());
+        Assert.AreEqual("4000000000000002", returnedSpans[1].GetProperty("parent_span_id").GetString());
+    }
+
     /// <summary>
     ///     What spans point to comes with them, asked for or not; without spans, resources, scopes and convention_status
     ///     describe the whole trace.
