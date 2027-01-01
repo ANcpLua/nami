@@ -46,7 +46,7 @@ internal static partial class ToolAnswerRedactor
                 var isKvList = KindOf(item) == "kvlist";
                 foreach (var (name, value) in item.ToArray())
                 {
-                    if (value is null) continue;
+                    if (value is null || IsOwnNumber(name)) continue;
                     if (value is JsonObject map && (isKvList ? name == "values" : IsAttributeMap(name)))
                     {
                         RedactMembers(map, inheritCredential: false);
@@ -243,6 +243,10 @@ internal static partial class ToolAnswerRedactor
     // Maps from a sender's key to its value. These members stand on nami's own objects only: a sender's list or map is
     // never searched for them, because its member names are the sender's.
     private static bool IsAttributeMap(string member) => member is Attributes or AttributesOnEverySpan;
+
+    // Nobody wrote these, nami did: one of 300 durations between one and ten seconds passes as a social security number, and the schema
+    // refuses an answer with a text in its place. A sender's attributes of these names stand in a map and never here.
+    private static bool IsOwnNumber(string member) => member is "duration_ns" or "self_time_ns" or "span_id" or "parent_span_id";
 
     /// <summary>The attribute keys of a span with its events and links, of a resource, or of a scope.</summary>
     internal static IEnumerable<string> AttributeKeys(JsonNode? node)
