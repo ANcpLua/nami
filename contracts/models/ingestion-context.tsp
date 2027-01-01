@@ -9,7 +9,6 @@ model ResourceAndScope {
   resourceSchemaUrl?: string;
   scopeAttributes: Nami.Models.Ingestion.NormalizedAttributes = #{
     values: #{},
-    renames: #[],
   };
   scopeDroppedAttributesCount: uint32 = 0;
   scopeName?: string;

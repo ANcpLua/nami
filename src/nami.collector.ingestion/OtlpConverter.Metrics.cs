@@ -28,10 +28,9 @@ internal static partial class OtlpConverter
         _ => 0
     };
 
-    private static NormalizedContractAttributes ToContractAttributes(NormalizedAttributes attributes,
-        IReadOnlyList<AttributeRename>? renames = null)
+    private static NormalizedContractAttributes ToContractAttributes(NormalizedAttributes attributes)
     {
-        var converted = new NormalizedContractAttributes(renames ?? NormalizedAttributes.Collect(attributes), attributes.Count);
+        var converted = new NormalizedContractAttributes(attributes.Count);
         if (attributes.Count is 0) return converted;
         foreach (var pair in attributes)
             converted.Add(new CommonContract.Attribute { Key = pair.Key, Value = pair.Value });
@@ -320,13 +319,11 @@ internal static partial class OtlpConverter
                      WrongOptionalId(exemplar.SpanId, 8, "exemplar.span_id")) is { } wrongId)
                     return wrongId;
 
-                var renames = NormalizedAttributes.Collect(attributes);
-                if (renames.Count > 0) converted.Renames.AddRange(renames);
                 converted.Add(new CommonContract.MetricExemplar
                 {
                     TimeUnixNano = exemplar.TimeUnixNano,
                     Value = value,
-                    FilteredAttributes = ToContractAttributes(attributes, renames),
+                    FilteredAttributes = ToContractAttributes(attributes),
                     TraceId = HexOrNull(exemplar.TraceId),
                     SpanId = HexOrNull(exemplar.SpanId)
                 });

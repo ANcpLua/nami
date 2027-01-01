@@ -9,7 +9,6 @@ internal sealed partial record NormalizedAttributes : IReadOnlyDictionary<string
     public NormalizedAttributes()
     {
         Values = new Dictionary<string, OtlpAttributeValue>(StringComparer.Ordinal);
-        Renames = [];
     }
 
     public OtlpAttributeValue this[string key] { get => Values[key]; set => Values[key] = value; }
@@ -26,40 +25,13 @@ internal sealed partial record NormalizedAttributes : IReadOnlyDictionary<string
 
     public static implicit operator NormalizedAttributes(Dictionary<string, OtlpAttributeValue> values) =>
         new() { Values = values };
-
-    internal static IReadOnlyList<AttributeRename> Collect(NormalizedAttributes attributes)
-    {
-        if (attributes.Renames.Count is 0) return [];
-        if (attributes.Renames.Count is 1) return [attributes.Renames[0]];
-        return attributes.Renames.Distinct()
-            .OrderBy(static rename => rename.OriginalKey, StringComparer.Ordinal)
-            .ThenBy(static rename => rename.CanonicalKey, StringComparer.Ordinal).ToArray();
-    }
-
-    internal static IReadOnlyList<AttributeRename> Collect(IEnumerable<NormalizedAttributes> attributes)
-    {
-        List<AttributeRename>? collected = null;
-        foreach (var values in attributes)
-        {
-            if (values.Renames.Count is 0) continue;
-            collected ??= [];
-            collected.AddRange(values.Renames);
-        }
-
-        if (collected is null) return [];
-        if (collected.Count is 1) return [collected[0]];
-        return collected.Distinct()
-            .OrderBy(static rename => rename.OriginalKey, StringComparer.Ordinal)
-            .ThenBy(static rename => rename.CanonicalKey, StringComparer.Ordinal).ToArray();
-    }
 }
 
 internal sealed partial record NormalizedContractAttributes : IReadOnlyList<Attribute>
 {
-    public NormalizedContractAttributes(IReadOnlyList<AttributeRename>? renames = null, int capacity = 0)
+    public NormalizedContractAttributes(int capacity = 0)
     {
         Values = capacity > 0 ? new List<Attribute>(capacity) : [];
-        Renames = renames is { Count: > 0 } ? [.. renames] : [];
     }
 
     public Attribute this[int index] => Values[index];
@@ -75,7 +47,6 @@ internal sealed partial record NormalizedMetricExemplars : IReadOnlyList<MetricE
     public NormalizedMetricExemplars()
     {
         Values = [];
-        Renames = [];
     }
 
     public MetricExemplar this[int index] => Values[index];

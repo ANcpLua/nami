@@ -7,16 +7,9 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 namespace Nami.Collector.Ingestion;
 
-internal sealed partial record AttributeRename
-{
-    public required string OriginalKey { get; init; }
-    public required string? CanonicalKey { get; init; }
-}
-
 internal sealed partial record NormalizedAttributes
 {
     public Dictionary<string, OtlpAttributeValue> Values { get; init; } = new() {  };
-    public List<AttributeRename> Renames { get; init; } = [];
 }
 
 internal sealed partial record LogTimeOrigin
@@ -29,11 +22,9 @@ internal sealed partial record LogTimeOrigin
 internal sealed partial record NormalizedMetricExemplars
 {
     public List<Nami.Collector.Ingestion.Models.MetricExemplar> Values { get; init; } = [];
-    public List<AttributeRename> Renames { get; init; } = [];
 }
 
 internal sealed partial record NormalizedContractAttributes
 {
     public List<Nami.Collector.Ingestion.Models.Attribute> Values { get; init; } = [];
-    public List<AttributeRename> Renames { get; init; } = [];
 }

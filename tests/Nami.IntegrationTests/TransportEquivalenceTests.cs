@@ -165,7 +165,7 @@ public sealed class TransportEquivalenceTests(TestContext context)
             Value("gen_ai.request.temperature", "doubleValue", 0.25),
             Value("app.sampled", "boolValue", true),
             Value("app.payload", "bytesValue", "AQID"),
-            // A deprecated key with an array value: ingest renames it and records the discovery.
+            // A deprecated key with an array value: ingest keeps it as sent.
             Value("rpc.grpc.request.metadata.x-request-id", "arrayValue",
                 new JsonObject { ["values"] = new JsonArray(new JsonObject { ["stringValue"] = "sample" }) }),
             Value("app.context", "kvlistValue", new JsonObject

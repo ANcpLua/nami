@@ -8,7 +8,6 @@ internal static class ModelMappings
 {
     internal static Nami.Collector.Storage.SpanStorageRow ToModel(Nami.Collector.Ingestion.SpanIngestionRecord source, Nami.Collector.Storage.SpanStorageValues computed, Nami.Collector.Storage.SpanHotAttributeProjection projection) => new()
     {
-        AttributeRenames = computed.AttributeRenames,
         ProjectId = computed.ProjectId,
         SpanId = source.SpanId,
         TraceId = source.TraceId,
@@ -53,7 +52,6 @@ internal static class ModelMappings
     };
     internal static Nami.Collector.Storage.LogStorageRow ToModel(Nami.Collector.Ingestion.LogIngestionRecord source, Nami.Collector.Storage.LogStorageValues computed) => new()
     {
-        AttributeRenames = computed.AttributeRenames,
         ProjectId = computed.ProjectId,
         LogId = computed.LogId,
         TraceId = source.TraceId,
@@ -82,7 +80,6 @@ internal static class ModelMappings
     };
     internal static Nami.Collector.Storage.MetricSeriesRow ToModel(Nami.Collector.Ingestion.MetricPointIngestionRecord source, Nami.Collector.Storage.MetricSeriesValues computed) => new()
     {
-        AttributeRenames = computed.AttributeRenames,
         ProjectId = computed.ProjectId,
         SeriesId = computed.SeriesId,
         MetricName = source.MetricName,

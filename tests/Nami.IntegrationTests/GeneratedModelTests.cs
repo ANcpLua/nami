@@ -88,29 +88,6 @@ public sealed class GeneratedModelTests
     }
 
     [TestMethod]
-    public void ToSpanStorageRows_CopiedValues_PreservesExplicitDeprecationProvenance()
-    {
-        var attributes = new NormalizedAttributes
-        {
-            Renames = [new AttributeRename { OriginalKey = "obsolete.key", CanonicalKey = null }]
-        };
-        var copy = attributes with
-        {
-            Values = new Dictionary<string, OtlpAttributeValue>(attributes.Values, StringComparer.Ordinal)
-        };
-        var span = new SpanIngestionRecord
-        {
-            SpanId = "0123456789abcdef", TraceId = "0123456789abcdef0123456789abcdef",
-            Name = "probe", ServiceName = "test", StartTimeUnixNano = 1, EndTimeUnixNano = 2,
-            Attributes = copy, ResourceAttributes = new NormalizedAttributes()
-        };
-        var row = IngestionStorageMapper.ToSpanStorageRows(new TraceIngestionBatch([span]))[0];
-        Assert.HasCount(1, row.AttributeRenames);
-        Assert.AreEqual("obsolete.key", row.AttributeRenames[0].OriginalKey);
-        Assert.IsNull(row.AttributeRenames[0].CanonicalKey);
-    }
-
-    [TestMethod]
     public void ToStored_RecursiveReservedMapKeys_RemainData()
     {
         var value = OtlpAttributeValue.FromKeyValueList(new Dictionary<string, OtlpAttributeValue>
