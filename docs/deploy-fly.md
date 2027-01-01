@@ -117,11 +117,11 @@ days before its start. A new machine also begins with 5 saved seconds of process
 bun eng/scripts/fly.ts up --yes --image sha-<first 12 characters of a commit of main>
 ```
 
-Forwards or back, except behind 2027-01-01 with many measurements (["Updating" in the README](../README.md#run-in-a-container)); `fly releases -a nami-otel --image` lists what ran. The machine stops, the new one takes the volume, and nami is away in between.
+Forwards or back; `fly releases -a nami-otel --image` lists what ran. With many measurements in the store no way leads back to f72ba4d7 (2027-01-01) or earlier (["Updating" in the README](../README.md#run-in-a-container)). The machine stops, the new one takes the volume, and nami is away in between.
 
 **An image with other tables does not start on this volume**: nami does not rewrite a store, and says so in its log. The command therefore stops when the files that make the tables
-differ between the image that runs and the one to come. Read the difference. If no table changed, add `--store-checked`. If one did, the choice is to stay, or to begin again
-with an empty volume (`down --yes`, then `up --yes`, which needs the name and the address again), which ends every project there is.
+differ between the image that runs and the one to come. Read the difference. If no table changed, or only `metric_points` and `metric_exemplars` went, which nami drops itself,
+add `--store-checked`. If another one changed, the choice is to stay, or to begin again with an empty volume (`down --yes`, then `up --yes`, which needs the name and the address again), which ends every project there is.
 
 ## Switching it off
 
