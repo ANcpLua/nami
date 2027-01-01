@@ -1,19 +1,19 @@
 {
   "Unit": {
     "project": "tests/Nami.UnitTests/Nami.UnitTests.csproj",
-    "minimumExpectedTests": 254,
+    "minimumExpectedTests": 261,
     "verbosity": "Minimal",
     "timeout": "5m"
   },
   "Integration": {
     "project": "tests/Nami.IntegrationTests/Nami.IntegrationTests.csproj",
-    "minimumExpectedTests": 1558,
+    "minimumExpectedTests": 1605,
     "verbosity": "Normal",
     "timeout": "15m"
   },
   "EndToEnd": {
     "project": "tests/Nami.EndToEndTests/Nami.EndToEndTests.csproj",
-    "minimumExpectedTests": 226,
+    "minimumExpectedTests": 227,
     "verbosity": "Detailed",
     "timeout": "20m"
   },

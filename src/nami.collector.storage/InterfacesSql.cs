@@ -10,7 +10,7 @@ namespace Nami.Collector.Storage;
 ///     <para>
 ///         Parameters: <c>$1</c> project, <c>$2</c> service or NULL, <c>$3</c> and <c>$4</c> the window, <c>$5</c> the filters as JSON
 ///         (<c>[]</c> without any), <c>$6</c> the snapshot's number, <c>$7</c> the moment of the question, <c>$8</c> the paths of the keys
-///         to split by, <c>$9</c> the spans that match filters SQL cannot decide.
+///         to split by, <c>$9</c> the spans that match filters SQL cannot decide, <c>$10</c> the moment of a change or NULL.
 ///     </para>
 /// </summary>
 internal static class InterfacesSql
@@ -120,10 +120,12 @@ internal static class InterfacesSql
             SELECT *, hash(service, kind, protocol, names, split) AS interface FROM judged
         ), ordered AS (
             SELECT *, max(started) FILTER (NOT failed) OVER whole AS succeeded, max(started) OVER whole AS latest,
+                max(started) FILTER (NOT failed AND started < $10::UBIGINT) OVER whole AS succeeded_before_change,
                 started - lag(started) OVER (PARTITION BY interface ORDER BY started) AS pause
             FROM keyed WINDOW whole AS (PARTITION BY interface)
         ), placed AS (
-            SELECT *, failed AND started > coalesce(succeeded, 0) AS in_run FROM ordered
+            SELECT *, failed AND started > coalesce(succeeded, 0) AS in_run,
+                failed AND started < $10::UBIGINT AND started > coalesce(succeeded_before_change, 0) AS in_run_before_change FROM ordered
         ), dated AS (
             -- Lately is the window, further back where the present failure began or where only the last operation is left.
             SELECT *, least($3, latest, min(started) FILTER (in_run) OVER (PARTITION BY interface)) AS lately FROM placed
@@ -141,7 +143,11 @@ internal static class InterfacesSql
                 count(*) FILTER (started + {{WeekNano}} > latest AND started + {{WeekNano}} < $7) AS week_before,
                 count(DISTINCT started // {{HourNano}}) FILTER (started + {{WeekNano}} > latest AND started + {{WeekNano}} < $7) AS week_before_hours,
                 arg_max(trace_id, (started, trace_id, span_id)) FILTER (failed) AS failed_trace,
-                arg_max(span_id, (started, trace_id, span_id)) FILTER (failed) AS failed_span
+                arg_max(span_id, (started, trace_id, span_id)) FILTER (failed) AS failed_span,
+                count(*) FILTER (started >= $3 AND started < $10::UBIGINT) AS before_change,
+                count(*) FILTER (started >= $3 AND started < $10::UBIGINT AND failed) AS failed_before_change,
+                count(*) FILTER (in_run_before_change) AS in_a_row_before_change, min(started) FILTER (in_run_before_change) AS failing_before_change,
+                count(*) FILTER (started >= $10::UBIGINT) AS after_change, count(*) FILTER (started >= $10::UBIGINT AND failed) AS failed_after_change
             FROM dated GROUP BY interface
         ), ends AS (
             SELECT s.trace_id, s.span_id, s.parent_span_id, s.kind, coalesce(s.service_name, 'unknown') AS service, s.duration_ns AS took,
@@ -178,7 +184,8 @@ internal static class InterfacesSql
             CAST(to_json(c.recent_took) AS VARCHAR), CAST(to_json(c.took_before) AS VARCHAR), CAST(to_json(c.pauses) AS VARCHAR),
             c.week_before, c.week_before_hours, c.failed_trace, coalesce(f.status_code = 2, FALSE), f.status_message, {{s_errorAttributes}},
             {{Picked("json_extract_string(list_last(list_filter(json_extract(f.events_json, '$[*]'), lambda e: json_extract_string(e, '$.name') = 'exception')), '$.attributesJson')", s_exceptionKeys)}},
-            l.exception, l.body, CAST(s.sides AS VARCHAR), c.latest_trace, CAST(to_json(v.keys) AS VARCHAR)
+            l.exception, l.body, CAST(s.sides AS VARCHAR), c.latest_trace, CAST(to_json(v.keys) AS VARCHAR),
+            c.before_change, c.failed_before_change, c.in_a_row_before_change, c.failing_before_change, c.after_change, c.failed_after_change
         FROM counted c LEFT JOIN spans_at($1, $6) f ON f.trace_id = c.failed_trace AND f.span_id = c.failed_span
             LEFT JOIN logged l ON l.trace_id = c.failed_trace AND l.span_id = c.failed_span
             LEFT JOIN listed s ON s.interface = c.interface

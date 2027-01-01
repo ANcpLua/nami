@@ -101,17 +101,17 @@ internal static class ErrorsRecentTool
             if (log.VerifiedInSql || window.MatchesAttributes(log.AttributesJson, log.ResourceJson, log.SessionId))
                 errors.AddLog(log.ServiceName, log.TraceId, log.SpanId, log.SpanName, log.Logger, log.SeverityNumber,
                     ToolValues.EffectiveLogTime(log.TimeUnixNano, log.ObservedTimeUnixNano, log.ReceivedTimeUnixNano),
-                    log.EventName, log.AttributesJson);
+                    log.EventName, log.AttributesJson, log.SpanStartUnixNano, log.SpanStatusCode, log.Partner);
         }
 
         foreach (var span in query.Spans)
         {
             if (span.VerifiedInSql || window.MatchesAttributes(span.AttributesJson, span.ResourceJson, span.SessionId))
                 errors.AddSpan(span.ServiceName, span.TraceId, span.SpanId, span.Name, span.StartTimeUnixNano,
-                    span.EndTimeUnixNano, span.StatusCode, span.EventsJson, span.AttributesJson);
+                    span.EndTimeUnixNano, span.StatusCode, span.EventsJson, span.AttributesJson, span.Partner);
         }
 
-        return errors.Rows(query.EvidenceCount, query.ErrorLogsWithoutException);
+        return errors.Rows(query.EvidenceCount, query.ErrorLogsWithoutException, query.Change);
     }
 }
 

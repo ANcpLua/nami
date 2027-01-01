@@ -16,6 +16,9 @@ internal readonly record struct WindowSpec(
     internal const string InvalidSinceMessage =
         "Expected a past RFC 3339 timestamp or relative time such as -15m or PT15M.";
 
+    internal const string InvalidChangeMessage =
+        "changed_at has to lie after since and not ahead of now: what ran between the two is compared with what ran after it. Pass an earlier since.";
+
     public DateTimeOffset ResolveStart(DateTimeOffset capturedAt)
     {
         if (RelativeOffset is { } offset)
@@ -42,7 +45,8 @@ internal sealed record SnapshotHandle(
 
 internal sealed record SourcesStatusQuery(WindowSpec Window);
 
-internal sealed record ErrorsRecentQuery(WindowSpec Window);
+/// <param name="ChangedAt">The moment of a change to compare what ran before and after it, told as the start of a window is; null without one.</param>
+internal sealed record ErrorsRecentQuery(WindowSpec Window, WindowSpec? ChangedAt = null);
 
 internal sealed record TracesSlowestQuery(WindowSpec Window, string? Operation, int Limit);
 
@@ -75,7 +79,9 @@ internal sealed record InstrumentationStatusQuery(WindowSpec Window, string? Sig
 /// <summary>The interfaces of the observed programs, over everything nami keeps.</summary>
 /// <param name="Names">The texts the question asks for, or null for every interface.</param>
 /// <param name="SplitBy">Attribute keys whose values tell interfaces further apart; none holds a quote or a backslash.</param>
-internal sealed record InterfacesStatusQuery(WindowSpec Window, IReadOnlyList<string>? Names, IReadOnlyList<string> SplitBy);
+/// <param name="ChangedAt">As in <see cref="ErrorsRecentQuery" />.</param>
+internal sealed record InterfacesStatusQuery(WindowSpec Window, IReadOnlyList<string>? Names, IReadOnlyList<string> SplitBy,
+    WindowSpec? ChangedAt = null);
 
 /// <summary>C# 15 union describing the analytical query of one read tool executed on DuckDB.</summary>
 internal readonly union AnalyticalQuery(
@@ -102,6 +108,9 @@ internal sealed record SignalActivity(
 /// </param>
 /// <param name="Logger">The scope of the record: its logger, in the SDKs of most languages.</param>
 /// <param name="SeverityNumber">The number that was sent, or the one its severity text stands for; 0 where neither says anything.</param>
+/// <param name="SpanStartUnixNano">Start of the span the record was written in; null outside of one and while it has not arrived.</param>
+/// <param name="SpanStatusCode">The status of that span.</param>
+/// <param name="Partner">Whom that span called, when it is a call.</param>
 internal sealed record ErrorLogCandidate(
     string? TraceId,
     string? SpanId,
@@ -114,10 +123,14 @@ internal sealed record ErrorLogCandidate(
     string? ServiceName,
     string? Logger,
     byte SeverityNumber,
+    ulong? SpanStartUnixNano,
+    byte? SpanStatusCode,
+    string? Partner,
     bool VerifiedInSql = true,
     string? SessionId = null,
     string? ResourceJson = null);
 
+/// <param name="Partner">Whom the span called, when it is a call.</param>
 internal sealed record ErrorSpanCandidate(
     string TraceId,
     string SpanId,
@@ -128,6 +141,7 @@ internal sealed record ErrorSpanCandidate(
     string? AttributesJson,
     string? EventsJson,
     string? ServiceName,
+    string? Partner,
     bool VerifiedInSql = true,
     string? SessionId = null,
     string? ResourceJson = null);
@@ -171,12 +185,28 @@ internal sealed record SourcesStatusQueryResult(
 
 /// <param name="EvidenceCount">The spans and log records of the window that match the filters.</param>
 /// <param name="ErrorLogsWithoutException">Those log records at ERROR or above that carry no exception.</param>
+/// <param name="Change">What ran before and after <see cref="ErrorsRecentQuery.ChangedAt" />; null without it.</param>
 internal sealed record ErrorsRecentQueryResult(
     SnapshotHandle Snapshot,
     IReadOnlyList<ErrorLogCandidate> Logs,
     IReadOnlyList<ErrorSpanCandidate> Spans,
     long EvidenceCount,
-    long ErrorLogsWithoutException);
+    long ErrorLogsWithoutException,
+    ChangeInWindow? Change = null);
+
+/// <summary>A change within a window, and the spans of each name that has an error, counted on both sides of it; calls by whom they called.</summary>
+internal sealed record ChangeInWindow(ulong ChangedAtUnixNano, IReadOnlyDictionary<(string Service, string Name, string? Partner), SpansAroundChange> Spans);
+
+/// <summary>Spans of one name in one program that ran during a window, by whether they started before a change.</summary>
+/// <param name="NotFailedBefore">Those without the status error that started before it.</param>
+/// <param name="LastNotFailedBefore">Start of the latest of them.</param>
+/// <param name="After">Those that started at the change or later.</param>
+internal readonly record struct SpansAroundChange(long NotFailedBefore, ulong? LastNotFailedBefore, long After, long NotFailedAfter)
+{
+    public static SpansAroundChange operator +(SpansAroundChange one, SpansAroundChange other) => new(one.NotFailedBefore + other.NotFailedBefore,
+        one.LastNotFailedBefore is null || other.LastNotFailedBefore > one.LastNotFailedBefore ? other.LastNotFailedBefore : one.LastNotFailedBefore,
+        one.After + other.After, one.NotFailedAfter + other.NotFailedAfter);
+}
 
 internal sealed record TracesSlowestQueryResult(
     SnapshotHandle Snapshot,
@@ -328,6 +358,7 @@ internal sealed record BuildReportCandidate(
 /// <param name="WeekBefore">How many operations started in the stretch from the latest one to the question, seven days earlier.</param>
 /// <param name="WeekBeforeHours">In how many hours of the clock those started.</param>
 /// <param name="VariesBy">Of own work, the attribute keys with several values that each come again.</param>
+/// <param name="Change">The operations on both sides of <see cref="InterfacesStatusQuery.ChangedAt" />; null without it.</param>
 internal sealed record InterfaceCandidate(
     string Service,
     byte Kind,
@@ -356,7 +387,14 @@ internal sealed record InterfaceCandidate(
     InterfaceFailure? LatestFailure,
     IReadOnlyList<InterfaceOtherEnd> OtherEnds,
     string LatestTraceId,
-    IReadOnlyList<string> VariesBy);
+    IReadOnlyList<string> VariesBy,
+    InterfaceAroundChange? Change = null);
+
+/// <summary>The operations of an interface on both sides of a change, by their start.</summary>
+/// <param name="Before">Those from the start of the window to the change.</param>
+/// <param name="FailuresInARow">How many had failed right before the change with no success in between, also before the window.</param>
+/// <param name="FailingSince">Start of the first of these.</param>
+internal sealed record InterfaceAroundChange(long Before, long FailedBefore, long FailuresInARow, ulong? FailingSince, long After, long FailedAfter);
 
 /// <summary>The latest failed operation of an interface: what its span says of the error, and what the log records in it say.</summary>
 /// <param name="SpanFailed">Whether the span has status error; otherwise only a log record tells of the failure.</param>
@@ -386,11 +424,13 @@ internal sealed record InterfacesStatusQueryResult(
     IReadOnlyList<InterfaceCandidate> Interfaces,
     InterfacesStatusQuery Query,
     ulong? KeptSinceUnixNano,
-    IReadOnlyDictionary<string, IReadOnlyList<string>> KeysOfNames);
+    IReadOnlyDictionary<string, IReadOnlyList<string>> KeysOfNames,
+    ulong? ChangedAtUnixNano = null);
 
 internal sealed record UnknownServiceResult(string Service, IReadOnlyList<string> KnownServices);
 
-internal sealed record InvalidSinceResult(string Message);
+/// <param name="Field">The argument that names a moment no answer can begin with: since or changed_at.</param>
+internal sealed record InvalidSinceResult(string Message, string Field = "since");
 
 /// <summary>C# 15 union for analytical query outcomes: what one tool's statements read, or a refusal.</summary>
 internal readonly union AnalyticalResult(

@@ -15,6 +15,7 @@ internal sealed partial class DuckDbStore
         ulong startNano,
         ulong tracesEnd,
         ulong endNano,
+        ulong? changedAtNano,
         CancellationToken ct)
     {
         var filters = attributes is { Count: > 0 } ? attributes : null;
@@ -26,12 +27,13 @@ internal sealed partial class DuckDbStore
             command.Transaction = (DuckDBTransaction)tx;
             command.CommandText = InterfacesSql.InterfacesStatusSql;
             AddParameters(command, snapshot.ProjectId, (object?)service ?? DBNull.Value, startNano, tracesEnd, filtersJson,
-                snapshot.VisibleSequence, endNano, JsonOf([.. query.SplitBy.Select(AttributeFilterMatcher.ToDuckDbJsonPath)]), undecided);
+                snapshot.VisibleSequence, endNano, JsonOf([.. query.SplitBy.Select(AttributeFilterMatcher.ToDuckDbJsonPath)]), undecided,
+                (object?)changedAtNano ?? DBNull.Value);
             using var reader = command.ExecuteReader();
             while (reader.Read())
             {
                 ct.ThrowIfCancellationRequested();
-                interfaces.Add(ReadInterface(reader));
+                interfaces.Add(ReadInterface(reader, changedAtNano is not null));
             }
         }
 
@@ -58,7 +60,7 @@ internal sealed partial class DuckDbStore
         AddParameters(oldest, snapshot.ProjectId, (object?)service ?? DBNull.Value, snapshot.VisibleSequence);
         using var keptSince = oldest.ExecuteReader();
         return new InterfacesStatusQueryResult(snapshot, interfaces, query,
-            keptSince.Read() ? DuckDbValueReader.Read<ulong>(keptSince, 0) : null, keysOfNames);
+            keptSince.Read() ? DuckDbValueReader.Read<ulong>(keptSince, 0) : null, keysOfNames, changedAtNano);
 
         static string JsonOf(IReadOnlyList<string> texts) =>
             JsonSerializer.Serialize(texts, StorageJsonSerializerContext.Default.IReadOnlyListString);
@@ -85,7 +87,7 @@ internal sealed partial class DuckDbStore
         return matches;
     }
 
-    private static InterfaceCandidate ReadInterface(DuckDBDataReader reader)
+    private static InterfaceCandidate ReadInterface(DuckDBDataReader reader, bool isAroundChange)
     {
         return new InterfaceCandidate(
             Service: reader.GetString(0),
@@ -120,7 +122,11 @@ internal sealed partial class DuckDbStore
             LatestTraceId: reader.GetString(32),
             VariesBy: DuckDbValueReader.ReadString(reader, 33) is { } keys
                 ? JsonSerializer.Deserialize(keys, StorageJsonSerializerContext.Default.IReadOnlyListString) ?? []
-                : []);
+                : [],
+            Change: isAroundChange
+                ? new InterfaceAroundChange(reader.GetInt64(34), reader.GetInt64(35), reader.GetInt64(36), DuckDbValueReader.Read<ulong>(reader, 37),
+                    reader.GetInt64(38), reader.GetInt64(39))
+                : null);
 
         ulong Time(int column) => DuckDbValueReader.Read<ulong>(reader, column, 0);
 

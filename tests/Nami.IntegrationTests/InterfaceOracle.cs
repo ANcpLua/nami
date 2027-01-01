@@ -16,7 +16,8 @@ internal static class InterfaceOracle
     private const ulong Hour = 3_600_000_000_000;
     private const ulong Week = 7 * 24 * Hour;
 
-    internal static ToolRows Answer(StorageSnapshot snapshot, ToolWindow window, IReadOnlyList<string>? names, IReadOnlyList<string> splitBy)
+    internal static ToolRows Answer(StorageSnapshot snapshot, ToolWindow window, IReadOnlyList<string>? names, IReadOnlyList<string> splitBy,
+        ulong? changedAt)
     {
         var start = TestData.Nanos(window.Start);
         var now = TestData.Nanos(window.End);
@@ -39,7 +40,7 @@ internal static class InterfaceOracle
         var kept = snapshot.Spans.Where(span => window.Matches(span.ServiceName ?? "unknown")).Select(static span => (ulong?)span.StartTimeUnixNano).Min();
         return InterfacesStatusTool.RunFromQuery(new InterfacesStatusQueryResult(
             new SnapshotHandle(snapshot.Id, snapshot.ProjectId, snapshot.CapturedAt, snapshot.Signals, 0), interfaces,
-            new InterfacesStatusQuery(default, names, splitBy), kept, KeysOf(asked, names ?? [])), window);
+            new InterfacesStatusQuery(default, names, splitBy), kept, KeysOf(asked, names ?? []), changedAt), window);
 
         bool Failed(SpanStorageRow span) => span.StatusCode == 2 || logged.ContainsKey(span.TraceId + span.SpanId);
 
@@ -63,7 +64,16 @@ internal static class InterfaceOracle
                 Durations(recent), Durations(operations[..^recent.Length]), pauses, weekBefore.Length,
                 weekBefore.Select(static span => span.StartTimeUnixNano / Hour).Distinct().Count(),
                 operations.LastOrDefault(Failed) is { } failure ? FailureOf(failure) : null, EndsOf(operations, from),
-                latest.TraceId, latest.Kind < 2 ? KeysThatVary(operations) : []);
+                latest.TraceId, latest.Kind < 2 ? KeysThatVary(operations) : [], changedAt is { } change ? Around(operations, change) : null);
+        }
+
+        InterfaceAroundChange Around(SpanStorageRow[] operations, ulong change)
+        {
+            var (before, after) = (operations.Where(span => span.StartTimeUnixNano < change).ToArray(), operations.Where(span => span.StartTimeUnixNano >= change).ToArray());
+            var inARow = before.Reverse().TakeWhile(Failed).Reverse().ToArray();
+            var inWindow = before.Where(span => span.StartTimeUnixNano >= start).ToArray();
+            return new InterfaceAroundChange(inWindow.Length, inWindow.Count(Failed), inARow.Length, inARow.Length == 0 ? null : inARow[0].StartTimeUnixNano,
+                after.Length, after.Count(Failed));
         }
 
         ulong[]? Durations(SpanStorageRow[] operations)

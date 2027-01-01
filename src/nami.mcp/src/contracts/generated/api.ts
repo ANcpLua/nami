@@ -401,6 +401,7 @@ export interface SourceStatus {
 }
 
 export interface ErrorsRecentInput extends ToolReadInput {
+  "changedAt"?: string;
 }
 
 export interface ErrorsRecentResult extends ToolResult {
@@ -418,6 +419,22 @@ export interface ProjectedErrorGroup {
   "severity"?: "INFO" | "WARN" | "ERROR" | "FATAL";
   "exampleTraceId"?: string;
   "source"?: "log_event" | "span_event" | "span_status";
+  "sinceChange"?: SinceChange;
+}
+
+export interface SinceChange {
+  "verdict": "HOLDS" | "GONE" | "UNCLEAR";
+  "unclearBecause"?: "not_run" | "failed_otherwise" | "too_few" | "no_operation";
+  "before": OperationsAroundChange;
+  "after": OperationsAroundChange;
+  "operationsNeeded"?: number;
+  "failedOtherwise"?: number;
+}
+
+export interface OperationsAroundChange {
+  "since": string;
+  "operations"?: number;
+  "failed": number;
 }
 
 export interface ErrorGroup {
@@ -430,6 +447,7 @@ export interface ErrorGroup {
   "severity"?: "INFO" | "WARN" | "ERROR" | "FATAL";
   "exampleTraceId"?: string;
   "source": "log_event" | "span_event" | "span_status";
+  "sinceChange"?: SinceChange;
 }
 
 export interface TracesGetInput extends ToolReadInput {
@@ -835,6 +853,7 @@ export interface SessionDetail extends SessionSummary {
 export interface InterfacesStatusInput extends ToolReadInput {
   "names"?: string[];
   "splitBy"?: string[];
+  "changedAt"?: string;
 }
 
 export interface InterfacesStatusResult extends ToolResult {
@@ -865,6 +884,7 @@ export interface ProjectedInterfaceStatus {
   "earlier"?: InterfaceOperations;
   "otherSide"?: InterfaceOtherSide[];
   "variesBy"?: string[];
+  "sinceChange"?: SinceChange;
   "exampleTraceId"?: string;
 }
 
@@ -920,6 +940,7 @@ export interface InterfaceStatus {
   "earlier"?: InterfaceOperations;
   "otherSide"?: InterfaceOtherSide[];
   "variesBy"?: string[];
+  "sinceChange"?: SinceChange;
   "exampleTraceId": string;
 }
 

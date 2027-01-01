@@ -79,7 +79,7 @@ public sealed class InterfacesStatusTests(TestContext context)
     [DataRow("FFFF|F", "failing, 5 since -100", ArgumentsDisplayName = "It never succeeded")]
     public async Task State_OfOperationsThatFailed_DependsOnTheSuccessesInBetween(string pattern, string expected)
     {
-        var sent = new Sent();
+        var sent = new Sent(s_now);
         var window = pattern.IndexOf('|', StringComparison.Ordinal);
         for (var i = 0; i < pattern.Length; i++)
         {
@@ -100,7 +100,7 @@ public sealed class InterfacesStatusTests(TestContext context)
     [TestMethod]
     public async Task Failing_SinceLongBeforeTheWindow_SaysTheLastSuccessAndWhatWasBefore()
     {
-        var sent = new Sent();
+        var sent = new Sent(s_now);
         foreach (var hour in Enumerable.Range(0, 60))
         {
             sent.Span("orders-api", Client, "POST", s_now.AddHours(-90 + hour).AddMinutes(30), failed: hour >= 59, took: 80 + hour,
@@ -138,7 +138,7 @@ public sealed class InterfacesStatusTests(TestContext context)
     [DataRow("10,11,12,13,90,14", "", "nothing_in_window", ArgumentsDisplayName = "Nothing in the window, and the last run did not")]
     public async Task State_Slow_IsAgainstThePastOfTheInterfaceItself(string before, string recent, string expected)
     {
-        var sent = new Sent();
+        var sent = new Sent(s_now);
         foreach (var (start, durations) in ((int, string)[])[(-600, before), (-50, recent)])
         {
             foreach (var (index, took) in durations.Split(',', StringSplitOptions.RemoveEmptyEntries).Index())
@@ -178,7 +178,7 @@ public sealed class InterfacesStatusTests(TestContext context)
             "busy" => [.. Enumerable.Range(0, 6 * 24 * 15).Select(static step => (step + 0.5) / 6).Where(at => at >= missing && IsWeekday(at) && s_now.AddHours(-at).Hour is >= 8 and < 18)],
             _ => [30, .. Enumerable.Range(0, 60).Select(static call => (7 * 24) + 3 + (call / 60d))]
         };
-        var sent = new Sent();
+        var sent = new Sent(s_now);
         foreach (var at in hours) sent.Span("import-worker", Internal, "price-import", s_now.AddHours(-at));
         await using var store = await sent.StoreAsync(context.CancellationToken);
 
@@ -193,7 +193,7 @@ public sealed class InterfacesStatusTests(TestContext context)
     [TestMethod]
     public async Task Silence_SaysWhatItIsComparedWith()
     {
-        var sent = new Sent();
+        var sent = new Sent(s_now);
         foreach (var night in Enumerable.Range(1, 9)) sent.Span("import-worker", Internal, "price-import", s_now.AddHours(-10 - (24 * night)), took: 60_000);
         await using var store = await sent.StoreAsync(context.CancellationToken);
 
@@ -212,7 +212,7 @@ public sealed class InterfacesStatusTests(TestContext context)
     [DataRow(13, "", "no_failure_seen", ArgumentsDisplayName = "WARN")]
     public async Task AnOperation_WithALogRecordAtErrorInIt_Failed(int severity, string text, string expected)
     {
-        var sent = new Sent();
+        var sent = new Sent(s_now);
         var run = sent.Span("import-worker", Internal, "stock-import", s_now.AddMinutes(-20));
         sent.Log("import-worker", run, s_now.AddMinutes(-20), severity, text, "The import failed",
             ("exception.type", "FileNotFoundException"), ("exception.message", "the list is not there"));
@@ -233,7 +233,7 @@ public sealed class InterfacesStatusTests(TestContext context)
     [DataRow(true, "orders-api 3/0/3", ArgumentsDisplayName = "They arrive, and the API sees no failure")]
     public async Task OtherSide_OfFailedCalls_SaysWhatItRecordedOfThem(bool arrive, string expected)
     {
-        var sent = new Sent();
+        var sent = new Sent(s_now);
         for (var i = 0; i < 8; i++)
         {
             var failed = i >= 5;
@@ -252,7 +252,7 @@ public sealed class InterfacesStatusTests(TestContext context)
     [TestMethod]
     public async Task OtherSide_OfAMessage_IsEachProgramThatHandledIt()
     {
-        var sent = new Sent();
+        var sent = new Sent(s_now);
         (string, object)[] queue = [("messaging.system.name", "rabbitmq"), ("messaging.destination.name", "invoices"), ("messaging.operation.name", "publish")];
         var message = sent.Span("orders-api", Producer, "publish invoices", s_now.AddMinutes(-9), attributes: queue);
         foreach (var number in Enumerable.Range(1, 6))
@@ -291,7 +291,7 @@ public sealed class InterfacesStatusTests(TestContext context)
     {
         // The expected attributes are sent too, but for a row that ends in a dash, which says all that was sent.
         var all = (more.EndsWith('-') ? more[..^1] : expected + " " + more).Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        var sent = new Sent();
+        var sent = new Sent(s_now);
         sent.Span("orders-api", kind, "an operation", s_now.AddMinutes(-5), attributes: [.. all.Select(static pair => pair.Split('='))
             .Select(static pair => (pair[0], int.TryParse(pair[1], out var number) ? (object)number : pair[1].Replace('@', ' ')))]);
         await using var store = await sent.StoreAsync(context.CancellationToken);
@@ -306,7 +306,7 @@ public sealed class InterfacesStatusTests(TestContext context)
     [TestMethod]
     public async Task Names_AskedFor_AreHeldOrSeenElsewhereOrNeverSeen()
     {
-        var sent = new Sent();
+        var sent = new Sent(s_now);
         var run = sent.Span("import-worker", Internal, "Quartz.Job.Execute", s_now.AddHours(-3), attributes: [("quartz.job.name", "price-import"), ("run", 41)]);
         sent.Span("import-worker", Internal, "read the price list", s_now.AddHours(-3), parent: run);
         sent.Span("orders-api", Client, "POST", s_now.AddHours(-2), attributes: s_erp);
@@ -324,7 +324,7 @@ public sealed class InterfacesStatusTests(TestContext context)
     [TestMethod]
     public async Task WithoutTelemetry_ANameIsNeverSeen_AndNothingIsSaidOfTheTimeBefore()
     {
-        await using var store = await new Sent().StoreAsync(context.CancellationToken);
+        await using var store = await new Sent(s_now).StoreAsync(context.CancellationToken);
 
         var answer = await AskAsync(store, """{"names":["erp.example.com"]}""");
 
@@ -338,7 +338,7 @@ public sealed class InterfacesStatusTests(TestContext context)
     [TestMethod]
     public async Task SplitBy_AnAttribute_MakesAnInterfaceOfEachOfItsValues()
     {
-        var sent = new Sent();
+        var sent = new Sent(s_now);
         foreach (var (job, failed) in ((string, bool)[])[("prices", true), ("stock", false)])
             sent.Span("import-worker", Internal, "Quartz.Job.Execute", s_now.AddMinutes(failed ? -30 : -20), failed: failed, attributes: [("quartz.job.name", job)]);
         await using var store = await sent.StoreAsync(context.CancellationToken);
@@ -356,7 +356,7 @@ public sealed class InterfacesStatusTests(TestContext context)
     [TestMethod]
     public async Task VariesBy_OwnWorkOfSeveralJobs_NamesTheKeysToSplitBy()
     {
-        var sent = new Sent();
+        var sent = new Sent(s_now);
         foreach (var run in Enumerable.Range(0, 4))
             sent.Span("import-worker", Internal, "Quartz.Job.Execute", s_now.AddMinutes(-40 + run), failed: run == 0,
                 attributes: [("quartz.job.name", run % 2 == 0 ? "prices" : "stock"), ("quartz.fire.instance.id", run), ("quartz.scheduler.name", "office")]);
@@ -379,7 +379,7 @@ public sealed class InterfacesStatusTests(TestContext context)
     [DataRow("""{"service":"field-app"}""", ArgumentsDisplayName = "The service")]
     public async Task Filters_ChooseTheOperations_AndKeepTheOtherSide(string arguments)
     {
-        var sent = new Sent();
+        var sent = new Sent(s_now);
         var call = sent.Span("field-app", Client, "POST", s_now.AddMinutes(-9), attributes: [.. s_erp, ("tags", s_list)]);
         sent.Span("orders-api", Server, "POST /sync", s_now.AddMinutes(-9), parent: call, attributes: [("http.request.method", "POST"), ("http.route", "/sync")]);
         sent.Span("backoffice-web", Client, "POST", s_now.AddMinutes(-9), attributes: [("http.request.method", "POST"), ("server.address", "erp.example.com"), ("server.port", 8443)]);
@@ -394,7 +394,7 @@ public sealed class InterfacesStatusTests(TestContext context)
     [TestMethod]
     public async Task ASpanDatedAtTheBeginningOfTime_IsAnInterfaceLikeAnyOther()
     {
-        var sent = new Sent();
+        var sent = new Sent(s_now);
         sent.Span("orders-api", Client, "POST", DateTimeOffset.UnixEpoch, attributes: s_erp);
         await using var store = await sent.StoreAsync(context.CancellationToken);
         Assert.AreEqual("nothing_in_window", Text(await OnlyRowAsync(store), "state"));
@@ -403,7 +403,7 @@ public sealed class InterfacesStatusTests(TestContext context)
     [TestMethod]
     public async Task Pages_CarryEveryInterfaceOnce_TheMostUrgentFirst()
     {
-        var sent = new Sent();
+        var sent = new Sent(s_now);
         foreach (var number in Enumerable.Range(0, 40))
             sent.Span("orders-api", Server, "GET", s_now.AddMinutes(-9), failed: number % 7 == 3, attributes: [("http.request.method", "GET"), ("http.route", "/items/" + number)]);
         await using var store = await sent.StoreAsync(context.CancellationToken);
@@ -491,70 +491,5 @@ public sealed class InterfacesStatusTests(TestContext context)
         var result = await ToolOracle.AnswerAsync(store, "interfaces_status", snapshot, arguments, context.CancellationToken);
         Assert.IsFalse(result.IsError, result.Content.GetRawText());
         return result.Content;
-    }
-
-    /// <summary>What programs sent up to now, a span at a time.</summary>
-    private sealed class Sent
-    {
-        private readonly List<(string Service, JsonObject Record)> _spans = [];
-        private readonly List<(string Service, JsonObject Record)> _logs = [];
-
-        /// <returns>The trace and span id, for a child or a log record.</returns>
-        internal string Span(string service, int kind, string name, DateTimeOffset at, double took = 10, bool failed = false, string? error = null,
-            string? parent = null, params (string Key, object Value)[] attributes)
-        {
-            var number = _spans.Count + 1;
-            var trace = parent?[..32] ?? number.ToString("x32", CultureInfo.InvariantCulture);
-            var span = new JsonObject
-            {
-                ["traceId"] = trace, ["spanId"] = number.ToString("x16", CultureInfo.InvariantCulture), ["name"] = name, ["kind"] = kind,
-                ["startTimeUnixNano"] = Nanos(at), ["endTimeUnixNano"] = Nanos(at.AddMilliseconds(took)), ["status"] = new JsonObject { ["code"] = failed ? 2 : 0 },
-                ["attributes"] = Attributes(error is null ? attributes : [.. attributes, ("error.type", error)])
-            };
-            if (parent is not null) span["parentSpanId"] = parent[32..];
-            _spans.Add((service, span));
-            return trace + number.ToString("x16", CultureInfo.InvariantCulture);
-        }
-
-        internal void Log(string service, string? span, DateTimeOffset at, int severity, string severityText, string body, params (string Key, object Value)[] attributes)
-        {
-            var record = new JsonObject
-            {
-                ["timeUnixNano"] = Nanos(at), ["severityNumber"] = severity, ["severityText"] = severityText,
-                ["body"] = new JsonObject { ["stringValue"] = body }, ["attributes"] = Attributes(attributes)
-            };
-            if (span is not null) (record["traceId"], record["spanId"]) = (span[..32], span[32..]);
-            _logs.Add((service, record));
-        }
-
-        internal async Task<DuckDbStore> StoreAsync(CancellationToken token)
-        {
-            var clock = new FakeTimeProvider(s_now);
-            var store = new DuckDbStore(":memory:", timeProvider: clock);
-            if (_spans.Count > 0) await StorageTestData.SeedTraces(store, Request("resourceSpans", "scopeSpans", "spans", _spans), token);
-            if (_logs.Count > 0) await StorageTestData.SeedLogs(store, Request("resourceLogs", "scopeLogs", "logRecords", _logs), clock, token);
-            return store;
-        }
-
-        private static string Request(string resources, string scopes, string records, List<(string Service, JsonObject Record)> sent) => new JsonObject
-        {
-            [resources] = new JsonArray([.. sent.GroupBy(static one => one.Service).Select(program => (JsonNode)new JsonObject
-            {
-                ["resource"] = new JsonObject { ["attributes"] = Attributes([("service.name", program.Key), ("site", "north")]) },
-                [scopes] = new JsonArray(new JsonObject { [records] = new JsonArray([.. program.Select(static one => (JsonNode)one.Record)]) })
-            })])
-        }.ToJsonString();
-
-        private static JsonArray Attributes((string Key, object Value)[] attributes) => new([.. attributes.Select(static pair =>
-            (JsonNode)new JsonObject { ["key"] = pair.Key, ["value"] = Value(pair.Value) })]);
-
-        private static JsonObject Value(object value) => value switch
-        {
-            int number => new JsonObject { ["intValue"] = number.ToString(CultureInfo.InvariantCulture) },
-            string[] list => new JsonObject { ["arrayValue"] = new JsonObject { ["values"] = new JsonArray([.. list.Select(static text => (JsonNode)Value(text))]) } },
-            _ => new JsonObject { ["stringValue"] = (string)value }
-        };
-
-        private static string Nanos(DateTimeOffset at) => TestData.Nanos(at).ToString(CultureInfo.InvariantCulture);
     }
 }

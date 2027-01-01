@@ -62,6 +62,13 @@ internal static class ToolOracle
             var attributes = ToolDispatcher.ReadAttributeFilters(input);
             if (service is not null && UnknownService(snapshot, service, serviceRequired: name == "instrumentation_status") is { } unknown)
                 return unknown;
+            ulong? changedAt = null;
+            if (ToolDispatcher.ReadChangedAt(input) is { } change)
+            {
+                changedAt = TestData.Nanos(change.ResolveStart(end));
+                if (change.IsAbsoluteAfter(end) || changedAt <= TestData.Nanos(start)) throw new ToolInputException("changed_at", WindowSpec.InvalidChangeMessage);
+            }
+
             var window = ToolDispatcher.BuildWindow(snapshot.Signals, start, end, service, attributes, sessionIdFilter);
             if (!ToolDispatcher.TryReadProjectionAndBudget(input, out var fields, out var maxBytes, out refusal))
                 return refusal;
@@ -70,7 +77,7 @@ internal static class ToolOracle
             var result = name switch
             {
                 "sources_status" => SourcesStatus(snapshot, window),
-                "errors_recent" => ErrorsRecent(snapshot, window),
+                "errors_recent" => ErrorsRecent(snapshot, window, changedAt),
                 "traces_slowest" => TracesSlowest(snapshot, window, ToolDispatcher.Text(input, "operation"),
                     input.TryGetProperty("limit", out var limit)
                         ? ContractJson.ReadInteger(limit)
@@ -88,7 +95,7 @@ internal static class ToolOracle
                     ToolDispatcher.Text(input, "signal"),
                     ToolDispatcher.Text(input, "scope_prefix")),
                 "interfaces_status" => InterfaceOracle.Answer(snapshot, window, ToolDispatcher.ReadTexts(input, "names"),
-                    ToolDispatcher.ReadTexts(input, "split_by") ?? []),
+                    ToolDispatcher.ReadTexts(input, "split_by") ?? [], changedAt),
                 _ => throw new InvalidOperationException($"Tool '{name}' is in Tools but has no case in ToolOracle.Run.")
             };
             return ToolPaginator.Page(name, outputSchema, snapshot.Id, snapshot.Signals, input, result, fields,
@@ -282,7 +289,7 @@ internal static class ToolOracle
             span.EndTimeUnixNano >= start && window.MatchesAttributes(span.AttributesJson, span.ResourceJson, span.SessionId));
     }
 
-    private static ToolRows ErrorsRecent(StorageSnapshot snapshot, ToolWindow window)
+    private static ToolRows ErrorsRecent(StorageSnapshot snapshot, ToolWindow window, ulong? changedAt)
     {
         var errors = new RecordedErrors(window);
         var spans = snapshot.Spans.ToDictionary(static s => (s.TraceId, s.SpanId));
@@ -291,15 +298,29 @@ internal static class ToolOracle
         {
             var span = log.TraceId is not null && log.SpanId is not null ? spans.GetValueOrDefault((log.TraceId, log.SpanId)) : null;
             errors.AddLog(log.ServiceName, log.TraceId, log.SpanId, span?.Name, log.ScopeName, Severity(log),
-                EffectiveTime(log) ?? log.ReceivedTimeUnixNano ?? 0, log.EventName, log.AttributesJson);
+                EffectiveTime(log) ?? log.ReceivedTimeUnixNano ?? 0, log.EventName, log.AttributesJson, span?.StartTimeUnixNano, span?.StatusCode, span is null ? null : PartnerOf(span));
         }
 
         foreach (var span in spansOfTheWindow)
             errors.AddSpan(span.ServiceName, span.TraceId, span.SpanId, span.Name, span.StartTimeUnixNano, span.EndTimeUnixNano,
-                span.StatusCode, span.EventsJson, span.AttributesJson);
+                span.StatusCode, span.EventsJson, span.AttributesJson, PartnerOf(span));
 
         return errors.Rows(logsOfTheWindow.Length + spansOfTheWindow.Length, logsOfTheWindow.Count(static log =>
-            Severity(log) >= 17 && !RecordedErrors.CarriesException(log.EventName, log.AttributesJson)));
+            Severity(log) >= 17 && !RecordedErrors.CarriesException(log.EventName, log.AttributesJson)),
+            changedAt is { } change ? new ChangeInWindow(change, spansOfTheWindow.GroupBy(static span => (span.ServiceName ?? "unknown", span.Name, PartnerOf(span)))
+                .ToDictionary(static same => same.Key, same => Around([.. same], change))) : null);
+
+        static string? PartnerOf(SpanStorageRow span) => span.Kind is 3 or 4
+            ? ToolValues.Text(StoredAttributeJson.Attribute(span.AttributesJson, "server.address")) ?? ToolValues.Text(StoredAttributeJson.Attribute(span.AttributesJson, "net.peer.name"))
+            : null;
+
+        static SpansAroundChange Around(SpanStorageRow[] spans, ulong change)
+        {
+            var (before, after) = (spans.Where(span => span.StartTimeUnixNano < change).ToArray(), spans.Where(span => span.StartTimeUnixNano >= change).ToArray());
+            var well = before.Where(static span => span.StatusCode != 2).ToArray();
+            return new SpansAroundChange(well.Length, well.Length == 0 ? null : well.Max(static span => span.StartTimeUnixNano),
+                after.Length, after.Count(static span => span.StatusCode != 2));
+        }
     }
 
     private static ToolRows TracesSlowest(StorageSnapshot snapshot, ToolWindow window, string? operation, int limit,

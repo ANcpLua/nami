@@ -1,5 +1,6 @@
 import "../common/telemetry-query.tsp";
 import "../otel/span.tsp";
+import "./since-change.tsp";
 using Nami.Api.Contracts.Common;
 using TypeSpec.JsonSchema;
 namespace Nami.Api.Contracts.Tools;
@@ -45,9 +46,11 @@ union SignalStatus {
 }
 
 @summary("Group recent errors")
-@doc("Groups the errors recorded in the window (since, default the last hour) by service, error type and operation, most frequent first, with first and last occurrence, a count and one example trace ID. Without service the answer covers every program that sends to this project, and service of a group names the one its errors come from. For the questions what fails, since when and how often. An error is an exception the program recorded, on a span or in a log record, also one it caught and went on from. An exception logged at DEBUG or TRACE is no error. A failed span (status error) always counts: as the exception it failed with where one is recorded, otherwise by itself, beside whatever else was logged inside it. The same exception on a span and in the logs written inside it is one error; one that passes through several spans or services is one in each, so different groups can tell of the same failed request. No group means that no error was recorded, not that nothing failed: a line at ERROR or FATAL that carries no exception is in no group but counted in error_logs_without_exception, and freshness.examined says how many spans and log records of the window match the arguments, 0 when none arrived. Stack traces are not returned: where source is span_event, the exception event of the example trace holds one, and where it is log_event, the log record does. operation is the span name, or log when the log record has no span or its span has not arrived.")
+@doc("Groups the errors recorded in the window (since, default the last hour) by service, error type and operation, most frequent first, with first and last occurrence, a count and one example trace ID. Without service the answer covers every program that sends to this project, and service of a group names the one its errors come from. For the questions what fails, since when and how often, and whether a fix helped: with changed_at, the moment it took effect, since_change says of each group whether the error still comes (HOLDS), has stayed away long enough (GONE) or was not tried often enough to tell (UNCLEAR). An error is an exception the program recorded, on a span or in a log record, also one it caught and went on from. An exception logged at DEBUG or TRACE is no error. A failed span (status error) always counts: as the exception it failed with where one is recorded, otherwise by itself, beside whatever else was logged inside it. The same exception on a span and in the logs written inside it is one error; one that passes through several spans or services is one in each, so different groups can tell of the same failed request. No group means that no error was recorded, not that nothing failed: a line at ERROR or FATAL that carries no exception is in no group but counted in error_logs_without_exception, and freshness.examined says how many spans and log records of the window match the arguments, 0 when none arrived. Stack traces are not returned: where source is span_event, the exception event of the example trace holds one, and where it is log_event, the log record does. operation is the span name, or log when the log record has no span or its span has not arrived.")
 @jsonSchema
-model ErrorsRecentInput extends ToolReadInput {}
+model ErrorsRecentInput extends ToolReadInput {
+  ...ChangedAtArgument;
+}
 @doc("Groups of errors from log records, span events and error-status spans.")
 @jsonSchema
 model ErrorsRecentResult extends ToolResult {
@@ -77,6 +80,10 @@ model ErrorGroup {
 
   @doc("Where the errors were recorded, the first that applies to any of them: log_event, a log record that carries an exception; span_event, an exception event on a span; span_status, a failed span (status error) with no exception on it and none that explains it in the logs of the window.")
   source: "log_event" | "span_event" | "span_status";
+
+  @doc("Whether this error still comes after the change at changed_at. Absent without that argument.")
+  @encodedName("application/json", "since_change")
+  sinceChange?: SinceChange;
 }
 
 @summary("Read one trace")

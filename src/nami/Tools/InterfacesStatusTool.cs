@@ -12,9 +12,6 @@ namespace Nami.Tools;
 /// </summary>
 internal static class InterfacesStatusTool
 {
-    /// <summary>An interface that fails now and then fails once or twice in a row by chance, three times hardly ever.</summary>
-    private const int FailuresThatAreNoChance = 3;
-
     /// <summary>What an interface has to have done before anything can be slow against it.</summary>
     private const long KnownBefore = 5;
 
@@ -53,14 +50,15 @@ internal static class InterfacesStatusTool
             .ThenBy(static row => string.Join('\n', row.Candidate.Names.Concat(row.Candidate.Split)), StringComparer.Ordinal)
             .ToArray();
         return new ToolRows("interfaces",
-            new RowsOnDemand(rows.Length, index => ToolValues.Json(StatusOf(rows[index].Candidate, rows[index].Attributes, rows[index].Silence, rows[index].State))),
+            new RowsOnDemand(rows.Length, index => ToolValues.Json(StatusOf(rows[index].Candidate, rows[index].Attributes, rows[index].Silence, rows[index].State,
+                SinceChangeOf(rows[index].Candidate, query.ChangedAtUnixNano, window)))),
             query.Interfaces.Sum(static candidate => candidate.Operations), ["traces", "logs"], ContractFields.For<ProjectedInterfaceStatus>(), Context: context);
     }
 
     /// <summary>The first state that holds, in the order of the contract.</summary>
     internal static InterfaceState StateOf(InterfaceCandidate candidate, InterfaceSilence? silence, ToolWindow window)
     {
-        if (candidate.FailuresInARow > 0 && (candidate.WindowSuccesses == 0 || candidate.FailuresInARow >= FailuresThatAreNoChance))
+        if (candidate.FailuresInARow > 0 && (candidate.WindowSuccesses == 0 || candidate.FailuresInARow >= ChangeVerdict.FailuresThatAreNoChance))
             return InterfaceState.Failing;
         if (silence is not null) return InterfaceState.Silent;
         if (IsSlow(candidate)) return InterfaceState.Slow;
@@ -107,8 +105,26 @@ internal static class InterfacesStatusTool
         };
     }
 
+    // The row of failures right before the change says better how often it failed then than a window that began while all was well. One
+    // or two of them may be chance, so they count only where the window holds no operation before the change.
+    private static SinceChange? SinceChangeOf(InterfaceCandidate candidate, ulong? changedAt, ToolWindow window)
+    {
+        if (candidate.Change is not { } change || changedAt is not { } moment) return null;
+        var after = Side(moment, change.After, change.FailedAfter);
+        if (change.FailingSince is { } failingSince && (change.FailuresInARow >= ChangeVerdict.FailuresThatAreNoChance || change.Before == 0))
+            return ChangeVerdict.Of(Side(failingSince, change.FailuresInARow, change.FailuresInARow), after);
+        return change.FailedBefore + change.FailedAfter == 0
+            ? null
+            : ChangeVerdict.Of(Side(NamiTimeConversions.ToUnixNanoUnsigned(window.Start), change.Before, change.FailedBefore), after);
+
+        static OperationsAroundChange Side(ulong since, long operations, long failed) => new()
+        {
+            Since = ToolDispatcher.Timestamp(since), Operations = operations, Failed = failed
+        };
+    }
+
     private static InterfaceStatus StatusOf(InterfaceCandidate candidate, OrderedDictionary<string, string> attributes, InterfaceSilence? silence,
-        InterfaceState state) => new()
+        InterfaceState state, SinceChange? sinceChange) => new()
     {
         Service = candidate.Service,
         Side = candidate.Kind switch
@@ -138,6 +154,7 @@ internal static class InterfacesStatusTool
                 MedianMs = end.MedianNano is { } median ? Milliseconds(median) : null
             })],
         VariesBy = candidate.VariesBy.Count == 0 ? null : candidate.VariesBy,
+        SinceChange = sinceChange,
         ExampleTraceId = state is InterfaceState.Failing or InterfaceState.SomeFailed && candidate.LatestFailure is { } example
             ? example.TraceId
             : candidate.LatestTraceId

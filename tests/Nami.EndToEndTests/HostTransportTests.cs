@@ -1582,6 +1582,33 @@ public sealed class HostTransportTests(TestContext context)
         Assert.EndsWith("Next: traces_get for an example_trace_id.", headline);
     }
 
+    /// <summary>Whether a fix helped, over the real path: three failures, the change, and three runs without one. Both tools say so.</summary>
+    [TestMethod]
+    [Timeout(90000, CooperativeCancellation = true)]
+    public async Task SinceChange_OverMcp_SaysThatTheErrorIsGone()
+    {
+        await using var host = await McpHarness.StartAsync(TestData.HostBinary, false,
+            context.TestTempDirectory ?? throw new InvalidOperationException("Missing test temp directory"), context.CancellationToken);
+        var now = TimeProvider.System.GetUtcNow();
+        foreach (var minutes in (int[])[-33, -32, -31, -3, -2, -1])
+        {
+            using var sent = await host.SendJsonAsync("traces", OtlpData.Traces(TestData.Nanos(now.AddMinutes(minutes)), offset: -minutes,
+                error: minutes < -30, exceptionEvent: minutes < -30), context.CancellationToken);
+            Assert.AreEqual(HttpStatusCode.OK, sent.StatusCode);
+        }
+
+        foreach (var (tool, rows) in ((string, string)[])[("errors_recent", "groups"), ("interfaces_status", "interfaces")])
+        {
+            var answer = await host.CallAsync(tool, """{"changed_at":"-10m"}""", context.CancellationToken);
+
+            var change = Assert.ContainsSingle(Content(answer).GetProperty(rows).EnumerateArray().ToArray()).GetProperty("since_change");
+            Assert.AreEqual("GONE, 3 of 3 before, 0 of 3 after, 3 needed",
+                $"{change.GetProperty("verdict").GetString()}, {change.GetProperty("before").GetProperty("failed")} of {change.GetProperty("before").GetProperty("operations")} before, " +
+                $"{change.GetProperty("after").GetProperty("failed")} of {change.GetProperty("after").GetProperty("operations")} after, {change.GetProperty("operations_needed")} needed", tool);
+            Assert.Contains("; since the change 1 GONE; ", Assert.IsExactInstanceOfType<TextContentBlock>(answer.Content[0]).Text, tool);
+        }
+    }
+
     [TestMethod]
     [Timeout(90000, CooperativeCancellation = true)]
     public async Task Headline_NamesAMissingRootSpan_AndHowManyNamesWereChecked()

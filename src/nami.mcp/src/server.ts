@@ -455,6 +455,16 @@ function instrumentationHeadline(result: Record<string, unknown>, requestedSigna
 /** Text of telemetry in a headline: quoted, and cut by code points, because a cut inside a surrogate pair is no valid Unicode. */
 function quoted(value: unknown): string { return [...JSON.stringify(value)].slice(0, 96).join(""); }
 
+/** How many rows of the page still fail after the change the question named; each row says what its word rests on. */
+function verdicts(rows: readonly unknown[]): string {
+  const found = new Map<string, number>();
+  for (const row of rows) {
+    if (isRecord(row) && isRecord(row.since_change) && typeof row.since_change.verdict === "string")
+      found.set(row.since_change.verdict, (found.get(row.since_change.verdict) ?? 0) + 1);
+  }
+  return found.size > 0 ? `since the change ${[...found].map(([verdict, count]) => `${count} ${verdict}`).join(", ")}` : "";
+}
+
 /** What is broken, since when and who recorded it; the states of the page are counted, and what was asked for and is not there is named. */
 function interfacesHeadline(result: Record<string, unknown>): string {
   const freshness = isRecord(result.freshness) ? result.freshness : {};
@@ -480,7 +490,7 @@ function interfacesHeadline(result: Record<string, unknown>): string {
   const next = result.next_cursor ? "Repeat interfaces_status with next_cursor as cursor."
     : rows.length === 0 ? "Next: drop names or filters, or sources_status for the services and signals that arrived."
     : urgent.length > 0 ? "Next: traces_get for an example_trace_id." : "Next: sources_status for a service or signal that is missing.";
-  return [`interfaces_status: ${[summary, ...urgent, never.length > 0 ? `never seen${typeof result.kept_since === "string" ? ` since ${result.kept_since}` : ""}: ${never.map(quoted).join(", ")}` : "",
+  return [`interfaces_status: ${[summary, verdicts(rows), ...urgent, never.length > 0 ? `never seen${typeof result.kept_since === "string" ? ` since ${result.kept_since}` : ""}: ${never.map(quoted).join(", ")}` : "",
     ...elsewhere, windowStatus(freshness)].filter(Boolean).join("; ")}.`, next].join(" ");
 }
 
@@ -604,5 +614,6 @@ function headline(
         ? `${freshness.returned} of ${freshness.matched} results (truncated)`
         : `${freshness.returned} ${unit} (truncated)`)
     : `${freshness.returned} ${unit}`;
-  return [`${name}: ${countSummary}; ${windowStatus(freshness)}.${rootMissing}${multipleRoots}`, details.join("; "), unqualified, uncounted, next].filter(Boolean).join(" ");
+  const sinceChange = verdicts(allRows);
+  return [`${name}: ${countSummary}; ${sinceChange ? `${sinceChange}; ` : ""}${windowStatus(freshness)}.${rootMissing}${multipleRoots}`, details.join("; "), unqualified, uncounted, next].filter(Boolean).join(" ");
 }
