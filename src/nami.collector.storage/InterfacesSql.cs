@@ -119,7 +119,7 @@ internal static class InterfacesSql
         ), keyed AS (
             SELECT *, hash(service, kind, protocol, names, split) AS interface FROM judged
         ), ordered AS (
-            SELECT *, max(started) FILTER (NOT failed) OVER whole AS succeeded, max(started) OVER whole AS latest,
+            SELECT *, max(started) FILTER (NOT failed) OVER whole AS succeeded, max(started) OVER whole AS latest, max(ended) OVER whole AS latest_ended,
                 max(started) FILTER (NOT failed AND started < $10::UBIGINT) OVER whole AS succeeded_before_change,
                 started - lag(started) OVER (PARTITION BY interface ORDER BY started) AS pause
             FROM keyed WINDOW whole AS (PARTITION BY interface)
@@ -141,8 +141,10 @@ internal static class InterfacesSql
                 quantile_disc(took, [0.25, 0.5, 0.75, 1.0]) FILTER (started >= lately AND NOT failed) AS recent_took,
                 quantile_disc(took, [0.25, 0.5, 0.75, 1.0]) FILTER (started < lately AND NOT failed) AS took_before,
                 max(pause, 3) AS pauses, arg_max(trace_id, (started, trace_id, span_id)) AS latest_trace,
-                count(*) FILTER (started + {{WeekNano}} > latest AND started + {{WeekNano}} < $7) AS week_before,
-                count(DISTINCT started // {{HourNano}}) FILTER (started + {{WeekNano}} > latest AND started + {{WeekNano}} < $7) AS week_before_hours,
+                count(*) FILTER (started + {{WeekNano}} > latest_ended AND started + {{WeekNano}} < $7) AS week_before,
+                -- The hours count from where the silence began: three by the clock would begin and end within 61 minutes.
+                count(DISTINCT CASE WHEN started + {{WeekNano}} > latest_ended AND started + {{WeekNano}} < $7
+                    THEN (started + {{WeekNano}} - latest_ended) // {{HourNano}} END) AS week_before_hours,
                 arg_max(trace_id, (started, trace_id, span_id)) FILTER (failed) AS failed_trace,
                 arg_max(span_id, (started, trace_id, span_id)) FILTER (failed) AS failed_span,
                 count(*) FILTER (started >= $3 AND started < $10::UBIGINT) AS before_change,

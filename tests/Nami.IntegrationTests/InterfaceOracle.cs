@@ -55,14 +55,15 @@ internal static class InterfaceOracle
             var recent = operations.Where(span => span.StartTimeUnixNano >= from).ToArray();
             var pauses = operations.Zip(operations.Skip(1), static (one, next) => next.StartTimeUnixNano - one.StartTimeUnixNano)
                 .OrderDescending().Take(3).ToArray();
-            var weekBefore = operations.Where(span => span.StartTimeUnixNano + Week > latest.StartTimeUnixNano && span.StartTimeUnixNano + Week < now).ToArray();
+            var latestEnd = operations.Max(static span => span.EndTimeUnixNano);
+            var weekBefore = operations.Where(span => span.StartTimeUnixNano + Week > latestEnd && span.StartTimeUnixNano + Week < now).ToArray();
             return new InterfaceCandidate(latest.ServiceName ?? "unknown", latest.Kind, name.Protocol, name.Names, split, latest.Name, from,
-                operations[0].StartTimeUnixNano, latest.StartTimeUnixNano, operations.Max(static span => span.EndTimeUnixNano),
+                operations[0].StartTimeUnixNano, latest.StartTimeUnixNano, latestEnd,
                 recent.Length, recent.Count(Failed), operations.Length, operations.Count(Failed),
                 operations.Count(span => span.StartTimeUnixNano >= start && !Failed(span)), lastSuccess,
                 operations.LastOrDefault(Failed)?.StartTimeUnixNano, run.Length > 0 ? run[0].StartTimeUnixNano : null, run.Length,
                 Durations(recent), Durations(operations[..^recent.Length]), pauses, weekBefore.Length,
-                weekBefore.Select(static span => span.StartTimeUnixNano / Hour).Distinct().Count(),
+                weekBefore.Select(span => (span.StartTimeUnixNano + Week - latestEnd) / Hour).Distinct().Count(),
                 operations.LastOrDefault(Failed) is { } failure ? FailureOf(failure) : null, EndsOf(operations, from),
                 latest.TraceId, latest.Kind < 2 ? KeysThatVary(operations) : [], changedAt is { } change ? Around(operations, change) : null);
         }

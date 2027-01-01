@@ -134,6 +134,8 @@ public sealed class InterfacesStatusTests(TestContext context)
     [DataRow("10,11,12,13,14", "40,41,42", "slow", ArgumentsDisplayName = "Five before are enough")]
     [DataRow("10,11,12,13,14,45", "40,41", "no_failure_seen", ArgumentsDisplayName = "Two recent ones have to beat the longest before")]
     [DataRow("10,11,12,13,14,39", "40,41", "slow", ArgumentsDisplayName = "Two recent ones that do")]
+    [DataRow("0.1,0.1,0.1,0.1,0.1", "0.3,0.3,0.3", "no_failure_seen", ArgumentsDisplayName = "Three times as long, and a fifth of a millisecond")]
+    [DataRow("0.1,0.1,0.1,0.1,0.1", "1.3,1.3,1.3", "slow", ArgumentsDisplayName = "More than a millisecond longer")]
     [DataRow("10,11,12,13,14,90", "", "slow", ArgumentsDisplayName = "Nothing in the window, and the last run took longest")]
     [DataRow("10,11,12,13,90,14", "", "nothing_in_window", ArgumentsDisplayName = "Nothing in the window, and the last run did not")]
     public async Task State_Slow_IsAgainstThePastOfTheInterfaceItself(string before, string recent, string expected)
@@ -203,6 +205,35 @@ public sealed class InterfacesStatusTests(TestContext context)
         Assert.AreEqual("P1D", Text(silence, "longest_pause_before"));
         Assert.AreEqual(1, silence.GetProperty("operations_a_week_before").GetInt32());
         Assert.AreEqual(s_now, Time(silence, "service_last_seen"), "The store received the export now, whatever its spans are dated.");
+    }
+
+    /// <summary>A silence begins where the latest operation ended: one that ran for two hours and ended just now is none.</summary>
+    [TestMethod]
+    public async Task ALongOperation_ThatEndedJustNow_IsNoSilence()
+    {
+        var sent = new Sent(s_now);
+        sent.Span("batch-worker", Internal, "sync", s_now.AddDays(-7).AddMinutes(-121), took: 1000);
+        sent.Span("batch-worker", Internal, "sync", s_now.AddDays(-7).AddMinutes(-61), took: 1000);
+        sent.Span("batch-worker", Internal, "sync", s_now.AddDays(-7).AddMinutes(-1), took: 1000);
+        sent.Span("batch-worker", Internal, "sync", s_now.AddMinutes(-125), took: 125 * 60_000 - 5_000);
+        await using var store = await sent.StoreAsync(context.CancellationToken);
+
+        Assert.AreEqual("nothing_in_window", Text(await OnlyRowAsync(store), "state"));
+    }
+
+    /// <summary>10:59, 11:30 and 12:00 a week ago are three hours by the clock and one hour of silence.</summary>
+    [TestMethod]
+    public async Task AnHourWithoutOperations_IsNoSilence_WhereverTheClockStands()
+    {
+        var now = DateTimeOffset.Parse("2026-12-29T12:00:02Z", CultureInfo.InvariantCulture);
+        var sent = new Sent(now);
+        sent.Span("orders-api", Client, "POST", now.AddDays(-7).AddMinutes(-60).AddSeconds(-3), attributes: s_erp);
+        sent.Span("orders-api", Client, "POST", now.AddDays(-7).AddMinutes(-30), attributes: s_erp);
+        sent.Span("orders-api", Client, "POST", now.AddDays(-7).AddSeconds(-1), attributes: s_erp);
+        sent.Span("orders-api", Client, "POST", now.AddMinutes(-60).AddSeconds(-4), took: 10, attributes: s_erp);
+        await using var store = await sent.StoreAsync(context.CancellationToken);
+
+        Assert.AreEqual("nothing_in_window", Text(await OnlyRowAsync(store), "state"));
     }
 
     /// <summary>A program that catches its exception and writes a line has a span without an error.</summary>

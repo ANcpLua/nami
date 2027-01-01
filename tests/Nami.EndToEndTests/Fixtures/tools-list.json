@@ -2039,7 +2039,7 @@
                     "no_failure_seen",
                     "nothing_in_window"
                   ],
-                  "description": "The first that holds. failing: the latest operation failed, and either no operation of the window succeeded or the last three or more failed in a row. silent: silence says why. slow: of the operations that did not fail, three quarters of the recent ones took longer than three quarters of those before (longer than all of them when fewer than three are recent), and the median at least twice as long; five or more have to be known from before. some_failed: operations of the window failed and others did not. no_failure_seen: none of the window failed. nothing_in_window: none started in the window, the last one did not fail, and nothing says that this is unusual."
+                  "description": "The first that holds. failing: the latest operation failed, and either no operation of the window succeeded or the last three or more failed in a row. silent: silence says why. slow: of the operations that did not fail, three quarters of the recent ones took longer than three quarters of those before (longer than all of them when fewer than three are recent), and the median at least twice as long and a millisecond longer; five or more have to be known from before. some_failed: operations of the window failed and others did not. no_failure_seen: none of the window failed. nothing_in_window: none started in the window, the last one did not fail, and nothing says that this is unusual."
                 },
                 "failing_since": {
                   "type": "string",

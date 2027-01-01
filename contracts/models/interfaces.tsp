@@ -119,7 +119,7 @@ model InterfaceStatus {
   exampleTraceId: TraceId;
 }
 
-@doc("The first that holds. failing: the latest operation failed, and either no operation of the window succeeded or the last three or more failed in a row. silent: silence says why. slow: of the operations that did not fail, three quarters of the recent ones took longer than three quarters of those before (longer than all of them when fewer than three are recent), and the median at least twice as long; five or more have to be known from before. some_failed: operations of the window failed and others did not. no_failure_seen: none of the window failed. nothing_in_window: none started in the window, the last one did not fail, and nothing says that this is unusual.")
+@doc("The first that holds. failing: the latest operation failed, and either no operation of the window succeeded or the last three or more failed in a row. silent: silence says why. slow: of the operations that did not fail, three quarters of the recent ones took longer than three quarters of those before (longer than all of them when fewer than three are recent), and the median at least twice as long and a millisecond longer; five or more have to be known from before. some_failed: operations of the window failed and others did not. no_failure_seen: none of the window failed. nothing_in_window: none started in the window, the last one did not fail, and nothing says that this is unusual.")
 enum InterfaceState {
   failing,
   silent,
@@ -169,7 +169,7 @@ model InterfaceError {
   recordedIn: "span" | "log";
 }
 
-@doc("A pause that is longer than usual for an interface, and what it was compared with. It takes three pauses of similar length over a day or more, or operations in at least three different hours of the same stretch of time a week before.")
+@doc("A pause that is longer than usual for an interface, and what it was compared with. It takes three pauses of similar length over a day or more, or operations in at least three different hours of the same stretch of time a week before, counted from the end of its last operation.")
 model InterfaceSilence {
   @doc("How long ago the latest operation ended.")
   @encodedName("application/json", "silent_for")
