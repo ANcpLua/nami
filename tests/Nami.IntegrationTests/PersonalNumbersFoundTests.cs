@@ -121,7 +121,7 @@ public sealed class PersonalNumbersFoundTests(TestContext context)
         var stored = string.Join('\n', snapshot.Logs.Select(static row => row.ToString()).Concat(snapshot.Spans.Select(static row => row.ToString())).Concat(snapshot.Resources.Select(static row => row.ToString())));
         foreach (var number in new[] { Person, Account, Card }) Assert.DoesNotContain(number, stored);
 
-        var places = (await AskAsync(store, "{}")).SelectMany(static service => service.GetProperty("personal_numbers").EnumerateArray()).Select(static place => place.GetProperty("place").GetString()!).ToHashSet();
+        var places = (await AskAsync(store, "{}")).SelectMany(static service => service.GetProperty("personal_numbers").EnumerateArray()).Select(static place => place.GetProperty("place").GetString()).ToHashSet();
         foreach (var place in new[] { "log body", "log event name", "span name", "span status message", "host.owner", "log.json", "span.number", "event.map", "event.list" })
             Assert.Contains(place, places);
     }
