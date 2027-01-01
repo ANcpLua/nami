@@ -5,8 +5,8 @@ using Nami.Api.Contracts;
 
 namespace Nami.IntegrationTests.Fuzz;
 
-/// <summary>One frame the TypeScript host writes to the engine, and whether the engine owes it an answer.</summary>
-internal sealed record EngineFrame(string Id, string Text, bool ExpectsReply, string Note);
+/// <summary>One frame the TypeScript host writes to the engine, which owes it an answer.</summary>
+internal sealed record EngineFrame(string Id, string Text, string Note);
 
 /// <summary>
 ///     Frames exactly as <c>engine.ts</c> encodes them: <c>JSON.stringify(EngineCommandJson.toJson(request))</c> and a
@@ -33,18 +33,15 @@ internal sealed class EngineFrameMutator(Random random)
         var arguments = JsStringify(input.Json);
         var text = $"{{\"id\":{JsString(id)},\"revision\":{JsString(ContractRevision.Value)},\"method\":\"call\",\"name\":{JsString(input.Tool)}," +
                    $"\"input\":{arguments},\"credential\":null,\"traceparent\":{JsNullable(traceparent)},\"tracestate\":{JsNullable(tracestate)}}}";
-        return new EngineFrame(id, text, true,
+        return new EngineFrame(id, text,
             $"{input.Tool} {input.Note}; traceparent {Describe(traceparent)}; tracestate {Describe(tracestate)}");
     }
 
     internal EngineFrame Health()
     {
         var id = Next();
-        return new EngineFrame(id, $"{{\"id\":{JsString(id)},\"revision\":{JsString(ContractRevision.Value)},\"method\":\"health\"}}", true, "health");
+        return new EngineFrame(id, $"{{\"id\":{JsString(id)},\"revision\":{JsString(ContractRevision.Value)},\"method\":\"health\"}}", "health");
     }
-
-    internal static EngineFrame Cancel(string id) =>
-        new(id, $"{{\"id\":{JsString(id)},\"revision\":{JsString(ContractRevision.Value)},\"method\":\"cancel\"}}", false, "cancel " + id);
 
     private string Next() => (++_sequence).ToString(CultureInfo.InvariantCulture);
 

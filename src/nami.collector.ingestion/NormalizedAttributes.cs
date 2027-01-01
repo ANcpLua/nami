@@ -39,7 +39,6 @@ internal sealed partial record NormalizedContractAttributes : IReadOnlyList<Attr
     public IEnumerator<Attribute> GetEnumerator() => Values.GetEnumerator();
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
     public void Add(Attribute value) => Values.Add(value);
-    public static implicit operator NormalizedContractAttributes(Attribute[] values) => new() { Values = [.. values] };
 }
 
 internal sealed partial record NormalizedMetricExemplars : IReadOnlyList<MetricExemplar>
@@ -54,7 +53,4 @@ internal sealed partial record NormalizedMetricExemplars : IReadOnlyList<MetricE
     public IEnumerator<MetricExemplar> GetEnumerator() => Values.GetEnumerator();
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
     public void Add(MetricExemplar value) => Values.Add(value);
-
-    public static implicit operator NormalizedMetricExemplars(MetricExemplar[] values) =>
-        new() { Values = [.. values] };
 }
