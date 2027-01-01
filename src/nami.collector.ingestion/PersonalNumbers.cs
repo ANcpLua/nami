@@ -88,8 +88,12 @@ internal static class PersonalNumbers
         if (BeginsAnIban(text, start)) return IbanEnd(text, start - 2) is var iban and > 0 ? (start - 2, iban, Iban) : null;
         if (!IsFree(text, start)) return null;
         // Behind an underscore stands the number of a person in the name of a file, and an id of 16 digits everywhere else.
-        if ((start == 0 || text[start - 1] != '_') && CardEnd(text, start) is var card and > 0) return (start, WithoutFraction(text, card), PaymentCard);
-        return SocialSecurityEnd(text, start, end, key, now) is var number and > 0 ? (start, WithoutFraction(text, number), SocialSecurityNumber) : null;
+        var (to, kind) = (start == 0 || text[start - 1] != '_') && CardEnd(text, start) is var card and > 0
+            ? (card, PaymentCard)
+            : (SocialSecurityEnd(text, start, end, key, now), SocialSecurityNumber);
+        // -1234567890 is a difference or a hash. In groups, or behind a word that says what the number is, nobody writes one.
+        if (to < 0 || (to == end && start > 0 && text[start - 1] == '-' && !IsHinted(text, start, key))) return null;
+        return (start, WithoutFraction(text, to), kind);
     }
 
     // Two letters and two digits at the start of a word, the letters both large or both small.
@@ -240,14 +244,18 @@ internal static class PersonalNumbers
     /// <summary>A space, or one that keeps a line together, as web pages and PDF files have it in a number.</summary>
     private static bool IsSpace(char letter) => letter is ' ' or '\u00A0' or '\u202F';
 
-    // No part of a longer name or number: INV-1234567890 is an invoice, -1234567890 a difference or a hash, and
-    // 0.1234567890 a fraction. A comma stands between the values of a line more often than in a fraction, and an underscore before the
-    // number in the name of a payslip.
+    // No part of a longer name or number: INV-1234567890 is an invoice, and 0.1234567890 a fraction. A comma stands between the values of a
+    // line more often than in a fraction, and an underscore before the number in the name of a payslip.
     private static bool IsFree(string text, int start)
     {
         if (start == 0) return true;
-        if (EndsAWord(text, start) || text[start - 1] == '-') return false;
-        return start == 1 || text[start - 1] != '.' || !char.IsAsciiDigit(text[start - 2]);
+        if (EndsAWord(text, start)) return false;
+        return start == 1 || text[start - 1] switch
+        {
+            '-' => !EndsAWord(text, start - 1),
+            '.' => !char.IsAsciiDigit(text[start - 2]),
+            _ => true
+        };
     }
 
     private static bool IsFreeBehind(string text, int end)
