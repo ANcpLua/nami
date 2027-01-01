@@ -103,6 +103,21 @@ public sealed class RepeatedCallTests(TestContext context)
         Assert.AreEqual("12 x shop office on db.example.com: SELECT b FROM slow, 240 of 500 ms", await SaidAsync(sent));
     }
 
+    /// <summary>Two loops that run at the same time each have their own time: what one covers is not taken from the other.</summary>
+    [TestMethod]
+    public async Task TwoLoopsAtTheSameTime_EachHaveTheirOwnTime()
+    {
+        var sent = new Sent(s_now);
+        var page = sent.Span("shop", Server, "GET /", s_start, took: 500);
+        for (var i = 0; i < 12; i++)
+        {
+            Query(sent, page, 20 * i, 9, "SELECT a FROM first");
+            Query(sent, page, (20 * i) + 1, 10, "SELECT b FROM second");
+        }
+
+        Assert.AreEqual("12 x shop office on db.example.com: SELECT b FROM second, 120 of 500 ms", await SaidAsync(sent));
+    }
+
     /// <summary>Only what leaves a program is a call: its own steps, and what another program or a queue handled, are not.</summary>
     [TestMethod]
     [DataRow(Internal, "nothing", ArgumentsDisplayName = "A step inside")]
