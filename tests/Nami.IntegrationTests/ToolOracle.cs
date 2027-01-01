@@ -298,28 +298,29 @@ internal static class ToolOracle
         {
             var span = log.TraceId is not null && log.SpanId is not null ? spans.GetValueOrDefault((log.TraceId, log.SpanId)) : null;
             errors.AddLog(log.ServiceName, log.TraceId, log.SpanId, span?.Name, log.ScopeName, Severity(log),
-                EffectiveTime(log) ?? log.ReceivedTimeUnixNano ?? 0, log.EventName, log.AttributesJson, span?.StartTimeUnixNano, span?.StatusCode, span is null ? null : PartnerOf(span));
+                EffectiveTime(log) ?? log.ReceivedTimeUnixNano ?? 0, log.EventName, log.AttributesJson, span?.StartTimeUnixNano, span?.StatusCode, span is null ? null : CallOracle.Of(span));
         }
 
         foreach (var span in spansOfTheWindow)
             errors.AddSpan(span.ServiceName, span.TraceId, span.SpanId, span.Name, span.StartTimeUnixNano, span.EndTimeUnixNano,
-                span.StatusCode, span.EventsJson, span.AttributesJson, PartnerOf(span));
+                span.StatusCode, span.EventsJson, span.AttributesJson, CallOracle.Of(span));
 
         return errors.Rows(logsOfTheWindow.Length + spansOfTheWindow.Length, logsOfTheWindow.Count(static log =>
             Severity(log) >= 17 && !RecordedErrors.CarriesException(log.EventName, log.AttributesJson)),
-            changedAt is { } change ? new ChangeInWindow(change, spansOfTheWindow.GroupBy(static span => (span.ServiceName ?? "unknown", span.Name, PartnerOf(span)))
+            changedAt is { } change ? new ChangeInWindow(change, spansOfTheWindow.GroupBy(static span => (span.ServiceName ?? "unknown", span.Name, CallOracle.Of(span)))
                 .ToDictionary(static same => same.Key, same => Around([.. same], change))) : null);
 
-        static string? PartnerOf(SpanStorageRow span) => span.Kind is 3 or 4
-            ? ToolValues.Text(StoredAttributeJson.Attribute(span.AttributesJson, "server.address")) ?? ToolValues.Text(StoredAttributeJson.Attribute(span.AttributesJson, "net.peer.name"))
-            : null;
-
-        static SpansAroundChange Around(SpanStorageRow[] spans, ulong change)
+        SpansAroundChange Around(SpanStorageRow[] ofCall, ulong change)
         {
-            var (before, after) = (spans.Where(span => span.StartTimeUnixNano < change).ToArray(), spans.Where(span => span.StartTimeUnixNano >= change).ToArray());
+            var (before, after) = (ofCall.Where(span => span.StartTimeUnixNano < change).ToArray(), ofCall.Where(span => span.StartTimeUnixNano >= change).ToArray());
             var well = before.Where(static span => span.StatusCode != 2).ToArray();
-            return new SpansAroundChange(well.Length, well.Length == 0 ? null : well.Max(static span => span.StartTimeUnixNano),
-                after.Length, after.Count(static span => span.StatusCode != 2));
+            // What failed, caught its exception or logged one, and how long the longest of it took.
+            var longest = before.Where(span => span.StatusCode == 2 || SpanChildStorage.DeserializeEvents(span.EventsJson)?.Any(static e => e.Name == "exception") == true ||
+                    logsOfTheWindow.Any(log => log.TraceId == span.TraceId && log.SpanId == span.SpanId && Severity(log) is 0 or > 8 && RecordedErrors.CarriesException(log.EventName, log.AttributesJson)))
+                .Select(static span => span.EndTimeUnixNano - span.StartTimeUnixNano).DefaultIfEmpty().Max();
+            var end = Math.Min(TestData.Nanos(window.End), window.Watermarks!.GetValueOrDefault("traces", ulong.MaxValue));
+            return new SpansAroundChange(well.Length, well.Length == 0 ? null : well.Max(static span => span.StartTimeUnixNano), after.Length,
+                after.Count(static span => span.StatusCode != 2), after.Count(span => span.StatusCode != 2 && span.StartTimeUnixNano + longest >= end));
         }
     }
 

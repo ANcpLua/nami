@@ -246,6 +246,8 @@ public sealed class SinceChange
 {
     public const long OperationsNeededMinimum = 0;
     public const long OperationsNeededMaximum = 9007199254740991;
+    public const long TooRecentMinimum = 0;
+    public const long TooRecentMaximum = 9007199254740991;
     [JsonPropertyName("verdict")]
     public required string Verdict { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -259,6 +261,13 @@ public sealed class SinceChange
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("operations_needed")]
     public long? OperationsNeeded { get; init; }
+    [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<long>))]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("too_recent")]
+    public long? TooRecent { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("call")]
+    public string? Call { get; init; }
 }
 
 public sealed class OperationsAroundChange

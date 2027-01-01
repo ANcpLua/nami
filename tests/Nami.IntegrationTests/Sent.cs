@@ -54,7 +54,7 @@ internal sealed class Sent(DateTimeOffset now)
         [resources] = new JsonArray([.. sent.GroupBy(static one => one.Service).Select(program => (JsonNode)new JsonObject
         {
             ["resource"] = new JsonObject { ["attributes"] = Attributes([("service.name", program.Key), ("site", "north")]) },
-            [scopes] = new JsonArray(new JsonObject { [records] = new JsonArray([.. program.Select(static one => (JsonNode)one.Record)]) })
+            [scopes] = new JsonArray(new JsonObject { [records] = new JsonArray([.. program.Select(static one => one.Record.DeepClone())]) })
         })])
     }.ToJsonString();
 

@@ -214,29 +214,17 @@ internal static partial class DuckDbStoreLogic
         "'exception.message', json_extract(l.attributes_json, '$.\"exception.message\"'), " +
         "'error.type', json_extract(l.attributes_json, '$.\"error.type\"'))";
 
-    // Whom a caller called: client spans are named POST whoever that is, so a good call to one partner would else prove that a failed one
-    // to another works again. Whoever answers a call has no partner here; its server.address is its own.
-    private const string PartnerSql = "CASE WHEN kind IN (3, 4) THEN coalesce(json_extract_string(attributes_json, '$.\"" + ServerAttributes.Address +
-        "\"'), json_extract_string(attributes_json, '$.\"" + OlderPartnerKey + "\"')) END";
-
-    private const string PartnerOfLoggedSpanSql = "CASE WHEN s.kind IN (3, 4) THEN coalesce(json_extract_string(s.attributes_json, '$.\"" + ServerAttributes.Address +
-        "\"'), json_extract_string(s.attributes_json, '$.\"" + OlderPartnerKey + "\"')) END";
-
-#pragma warning disable CS0618 // An older key, read on purpose: programs still send it.
-    private const string OlderPartnerKey = NetAttributes.PeerName;
-#pragma warning restore CS0618
-
-    internal const string ErrorsLogsUnfilteredSql =
+    internal static readonly string ErrorsLogsUnfilteredSql =
         "SELECT l.trace_id, l.span_id, l.time_unix_nano, l.observed_time_unix_nano, l.received_time_unix_nano, " +
         "l.event_name, " + LogExceptionAttributesSql + ", s.name, l.service_name, l.scope_name, " + LogSeveritySql +
-        ", s.start_time_unix_nano, s.status_code, " + PartnerOfLoggedSpanSql + " " +
+        ", s.start_time_unix_nano, s.end_time_unix_nano, s.status_code, " + CallNames.CallSql("s.") + " " +
         "FROM logs_at($1, $5) l LEFT JOIN spans_at($1, $5) s ON s.trace_id = l.trace_id AND s.span_id = l.span_id " +
         LogWindowSql + "AND " + LogIsAnErrorSql;
 
-    internal const string ErrorsLogsFilteredSql =
+    internal static readonly string ErrorsLogsFilteredSql =
         "SELECT l.trace_id, l.span_id, l.time_unix_nano, l.observed_time_unix_nano, l.received_time_unix_nano, " +
         "l.event_name, CASE WHEN " + LogAliasDefiniteP5 + " THEN " + LogExceptionAttributesSql + " ELSE l.attributes_json END, " +
-        "s.name, l.service_name, l.scope_name, " + LogSeveritySql + ", s.start_time_unix_nano, s.status_code, " + PartnerOfLoggedSpanSql + ", " +
+        "s.name, l.service_name, l.scope_name, " + LogSeveritySql + ", s.start_time_unix_nano, s.end_time_unix_nano, s.status_code, " + CallNames.CallSql("s.") + ", " +
         LogAliasDefiniteP5 + " AS verified_in_sql, " +
         "CASE WHEN " + LogAliasDefiniteP5 + " THEN NULL ELSE l.session_id END, " +
         "CASE WHEN " + LogAliasDefiniteP5 + " THEN NULL ELSE l.resource_json END " +
@@ -272,12 +260,12 @@ internal static partial class DuckDbStoreLogic
     private const string ErrorsSpansCandidateSql =
         "(status_code = 2 OR (events_json IS NOT NULL AND strpos(events_json, '\"exception\"') > 0))";
 
-    internal const string ErrorsSpansUnfilteredSql =
-        "SELECT trace_id, span_id, name, start_time_unix_nano, end_time_unix_nano, status_code, attributes_json, events_json, service_name, " + PartnerSql + " " +
+    internal static readonly string ErrorsSpansUnfilteredSql =
+        "SELECT trace_id, span_id, name, start_time_unix_nano, end_time_unix_nano, status_code, attributes_json, events_json, service_name, " + CallNames.CallSql("") + " " +
         "FROM spans_at($1, $5) " + ErrorsSpansWindowSql + "AND " + ErrorsSpansCandidateSql;
 
-    internal const string ErrorsSpansFilteredSql =
-        "SELECT trace_id, span_id, name, start_time_unix_nano, end_time_unix_nano, status_code, attributes_json, events_json, service_name, " + PartnerSql + ", " +
+    internal static readonly string ErrorsSpansFilteredSql =
+        "SELECT trace_id, span_id, name, start_time_unix_nano, end_time_unix_nano, status_code, attributes_json, events_json, service_name, " + CallNames.CallSql("") + ", " +
         RecordDefiniteP5 + " AS verified_in_sql, " +
         "CASE WHEN " + RecordDefiniteP5 + " THEN NULL ELSE session_id END, " +
         "CASE WHEN " + RecordDefiniteP5 + " THEN NULL ELSE resource_json END " +
@@ -302,25 +290,26 @@ internal static partial class DuckDbStoreLogic
         "attributes_json, resource_json, session_id FROM spans_at($1, $6) " + ErrorsSpansWindowSql +
         "AND " + RecordMaybeP5 + " AND NOT " + RecordDefiniteP5;
 
-    // What ran on both sides of a change, by the program, the name of the span and whom it called: $7 is the moment of the change, $8 the names an
-    // error was recorded under. The start of an operation says which side it belongs to, because what began before the change ran the
-    // program as it was.
-    private const string AroundChangeWindowSql = ErrorsSpansWindowSql + "AND list_contains(from_json($8, '[\"VARCHAR\"]'), name) ";
+    // What ran on both sides of a change, for the calls an error was recorded in: $7 is the moment of the change, $8 those calls, each with
+    // how long the longest of its failures before the change took. The start of an operation says which side it belongs to, because what
+    // began before the change ran the program as it was. One that did not fail proves something only when it began so long ago that a
+    // failure of it would have ended by now: nami sees a span when it has ended, and the calls that hang end last.
+    private static readonly string s_aroundChange =
+        "WITH asked AS (SELECT unnest(from_json($8, '[{\"service\":\"VARCHAR\",\"name\":\"VARCHAR\",\"call\":\"VARCHAR\",\"longest\":\"UBIGINT\"}]')) AS a), " +
+        "ran AS (SELECT coalesce(service_name, 'unknown') AS service, name, " + CallNames.CallSql("") + " AS call, start_time_unix_nano AS started, " +
+        "status_code IS DISTINCT FROM 2 AS well, attributes_json, resource_json, session_id, " + RecordDefiniteP5 + " AS definite, " + RecordMaybeP5 + " AS maybe " +
+        "FROM spans_at($1, $6) " + ErrorsSpansWindowSql + "AND name IN (SELECT a.name FROM asked)), " +
+        "compared AS (SELECT ran.*, a.longest FROM ran JOIN asked ON a.service = ran.service AND a.name = ran.name AND a.call IS NOT DISTINCT FROM ran.call) ";
 
-    private const string NotFailedSql = "status_code IS DISTINCT FROM 2";
+    internal static readonly string SpansAroundChangeSql = s_aroundChange +
+        "SELECT service, name, call, count(*) FILTER (WHERE started < $7 AND well), max(started) FILTER (WHERE started < $7 AND well), " +
+        "count(*) FILTER (WHERE started >= $7), count(*) FILTER (WHERE started >= $7 AND well), " +
+        "count(*) FILTER (WHERE started >= $7 AND well AND started + longest >= $4) FROM compared WHERE $5 = '[]' OR definite GROUP BY ALL";
 
-    internal const string SpansAroundChangeSql =
-        "SELECT coalesce(service_name, 'unknown'), name, " + PartnerSql + ", count(*) FILTER (WHERE start_time_unix_nano < $7 AND " + NotFailedSql + "), " +
-        "max(start_time_unix_nano) FILTER (WHERE start_time_unix_nano < $7 AND " + NotFailedSql + "), " +
-        "count(*) FILTER (WHERE start_time_unix_nano >= $7), count(*) FILTER (WHERE start_time_unix_nano >= $7 AND " + NotFailedSql + ") " +
-        "FROM spans_at($1, $6) " + AroundChangeWindowSql + "AND ($5 = '[]' OR " + RecordDefiniteP5 + ") GROUP BY ALL";
-
-    internal const string SpansAroundChangeAmbiguousSql =
-        "SELECT coalesce(service_name, 'unknown'), name, " + PartnerSql + ", (start_time_unix_nano < $7 AND " + NotFailedSql + ")::BIGINT, " +
-        "CASE WHEN start_time_unix_nano < $7 AND " + NotFailedSql + " THEN start_time_unix_nano END, " +
-        "(start_time_unix_nano >= $7)::BIGINT, (start_time_unix_nano >= $7 AND " + NotFailedSql + ")::BIGINT, " +
-        "attributes_json, resource_json, session_id FROM spans_at($1, $6) " + AroundChangeWindowSql +
-        "AND " + RecordMaybeP5 + " AND NOT " + RecordDefiniteP5;
+    internal static readonly string SpansAroundChangeAmbiguousSql = s_aroundChange +
+        "SELECT service, name, call, (started < $7 AND well)::BIGINT, CASE WHEN started < $7 AND well THEN started END, (started >= $7)::BIGINT, " +
+        "(started >= $7 AND well)::BIGINT, (started >= $7 AND well AND started + longest >= $4)::BIGINT, attributes_json, resource_json, session_id " +
+        "FROM compared WHERE maybe AND NOT definite";
 
     // A trace starts with its earliest span, so every span of a trace that starts in the window starts there or later:
     // the spans from the window's start ($3) on hold each such trace whole, and the per-trace work reads no earlier

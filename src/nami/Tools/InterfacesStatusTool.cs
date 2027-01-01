@@ -112,10 +112,10 @@ internal static class InterfacesStatusTool
         if (candidate.Change is not { } change || changedAt is not { } moment) return null;
         var after = Side(moment, change.After, change.FailedAfter);
         if (change.FailingSince is { } failingSince && (change.FailuresInARow >= ChangeVerdict.FailuresThatAreNoChance || change.Before == 0))
-            return ChangeVerdict.Of(Side(failingSince, change.FailuresInARow, change.FailuresInARow), after);
+            return ChangeVerdict.Of(Side(failingSince, change.FailuresInARow, change.FailuresInARow), after, change.TooRecent);
         return change.FailedBefore + change.FailedAfter == 0
             ? null
-            : ChangeVerdict.Of(Side(NamiTimeConversions.ToUnixNanoUnsigned(window.Start), change.Before, change.FailedBefore), after);
+            : ChangeVerdict.Of(Side(NamiTimeConversions.ToUnixNanoUnsigned(window.Start), change.Before, change.FailedBefore), after, change.TooRecent);
 
         static OperationsAroundChange Side(ulong since, long operations, long failed) => new()
         {

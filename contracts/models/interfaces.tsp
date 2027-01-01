@@ -113,7 +113,7 @@ model InterfaceStatus {
   @maxItems(5)
   variesBy?: string[];
 
-  @doc("Whether the interface still fails after the change at changed_at. Absent without that argument, and when no operation failed on either side of it: there was nothing to mend.")
+  @doc("Whether the interface still fails after the change at changed_at. Absent without that argument, and when no operation failed on either side of it: there was nothing to mend. An interface can be several paths of one server: split_by with url.template or url.full tells them apart.")
   @encodedName("application/json", "since_change")
   sinceChange?: SinceChange;
 

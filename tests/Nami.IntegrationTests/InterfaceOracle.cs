@@ -72,8 +72,9 @@ internal static class InterfaceOracle
             var (before, after) = (operations.Where(span => span.StartTimeUnixNano < change).ToArray(), operations.Where(span => span.StartTimeUnixNano >= change).ToArray());
             var inARow = before.Reverse().TakeWhile(Failed).Reverse().ToArray();
             var inWindow = before.Where(span => span.StartTimeUnixNano >= start).ToArray();
+            var longest = inWindow.Where(Failed).Concat(inARow).Select(static span => span.DurationNs).DefaultIfEmpty().Max();
             return new InterfaceAroundChange(inWindow.Length, inWindow.Count(Failed), inARow.Length, inARow.Length == 0 ? null : inARow[0].StartTimeUnixNano,
-                after.Length, after.Count(Failed));
+                after.Length, after.Count(Failed), after.Count(span => !Failed(span) && span.StartTimeUnixNano + longest >= end));
         }
 
         ulong[]? Durations(SpanStorageRow[] operations)
