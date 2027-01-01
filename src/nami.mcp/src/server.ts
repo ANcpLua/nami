@@ -471,16 +471,27 @@ function repeated(call: unknown): string[] {
 /** What is counted over the rows is counted over this page alone: on the next one may stand what still fails. */
 const onThisPage = (result: Record<string, unknown>): string => result.next_cursor ? " on this page" : "";
 
+const signalsOf = (service: Record<string, unknown>): Record<string, unknown>[] => (Array.isArray(service.signals) ? service.signals : []).filter(isRecord);
+
 /** The signals of a service that came once and did not in this window. One it never sent is none of them. */
-function stopped(service: Record<string, unknown>): string[] {
-  const signals = (Array.isArray(service.signals) ? service.signals : []).filter(isRecord)
-    .filter((signal) => signal.kind === "silent" && signal.last_seen).map((signal) => `${signal.signal} since ${signal.last_seen}`);
-  return signals.length > 0 ? [`silent: ${signals.join(", ")}`] : [];
+const stopped = (service: Record<string, unknown>): Record<string, unknown>[] => signalsOf(service).filter((signal) => signal.kind === "silent" && signal.last_seen);
+
+/** What is new about a service: its errors in the window, whether it wrote numbers of people, when a signal of it stopped last (one that has been silent for a week, P7D, or longer is no news), and whether any still arrives. */
+function news(service: unknown): [errors: number, people: number, stopped: number, active: number] {
+  if (!isRecord(service)) return [0, 0, 0, 0];
+  const lately = stopped(service).filter((signal) => !/^P([7-9]|\d\d)/.test(String(signal.silent_for)));
+  return [
+    signalsOf(service).reduce((sum, signal) => sum + (Number(signal.error_records) || 0), 0),
+    personal(service.personal_numbers).length,
+    Math.max(0, ...lately.map((signal) => Date.parse(String(signal.last_seen)))),
+    Number(signalsOf(service).some((signal) => signal.kind === "active")),
+  ];
 }
 
-function hasNews(service: unknown): boolean {
-  return isRecord(service) && (stopped(service).length > 0 || personal(service.personal_numbers).length > 0
-    || (Array.isArray(service.signals) && service.signals.some((signal) => isRecord(signal) && Number(signal.error_records) > 0)));
+/** The service with the most errors first; between two with as many the next number of the news decides, and last the name. */
+function byNews(one: unknown, other: unknown): number {
+  const [a, b] = [news(one), news(other)];
+  return b[0] - a[0] || b[1] - a[1] || b[2] - a[2] || b[3] - a[3];
 }
 
 /** How many rows of the page still fail after the change the question named; each row says what its word rests on. */
@@ -599,21 +610,21 @@ function headline(
   const freshness = isRecord(result.freshness) ? result.freshness : {};
   const allRows = Object.entries(result).flatMap(([key, value]) =>
     key === "trace" || key === "session" ? [value] : Array.isArray(value) ? value : []);
-  // A service with errors, a signal that stopped or a number of a person comes before one that is well, however late its name sorts.
-  const rows = (name === "sources_status" ? allRows.toSorted((one, other) => Number(hasNews(other)) - Number(hasNews(one))) : allRows).slice(0, 3);
+  // Services stand in the order of their names, and the sentence has room for three.
+  const rows = (name === "sources_status" ? allRows.toSorted(byNews) : allRows).slice(0, 3);
   const isSession = name === "sessions_search" || name === "sessions_get";
   const keys = ["service", "trace_id", "example_trace_id", "error_type", "operation", ...(name === "traces_slowest" ? ["root_missing", "root_count"] : []), ...(name === "changes_recent" ? ["from", "to", "observed_at"] : []), "kind", "count", "session_id", ...(isSession ? ["telemetry_source"] : []), "agent_name", "model", "cost_usd_micros", "tool_call_count"];
   const details = rows.filter(isRecord).map((row) => {
     // A value nami does not observe for the session's source is named as such: a 0 there is not a measurement.
     const unobserved = new Set(signalNames(row.unobserved_fields));
     // An active signal is not all well: a service whose spans are clean and whose logs are not reads differently from a clean one.
-    const errors = (Array.isArray(row.signals) ? row.signals : []).filter(isRecord).filter((signal) => typeof signal.error_records === "number")
-      .map((signal) => `${signal.signal} ${signal.error_records}`).join(", ");
+    const errors = signalsOf(row).filter((signal) => typeof signal.error_records === "number").map((signal) => `${signal.signal} ${signal.error_records}`).join(", ");
+    const silent = stopped(row).map((signal) => `${signal.signal} for ${signal.silent_for}`).join(", ");
     return [...Object.entries(row)
       .filter(([key]) => keys.includes(key))
       .slice(0, isSession ? 6 : 5)
       .map(([key, value]) => `${key}=${unobserved.has(key) ? "unobserved" : quoted(value)}`),
-      ...(errors ? [`error_records: ${errors}`] : []), ...stopped(row), ...personal(row.personal_numbers), ...repeated(row.repeated_call)].join(", ");
+      ...(errors ? [`error_records: ${errors}`] : []), ...(silent ? [`silent: ${silent}`] : []), ...personal(row.personal_numbers), ...repeated(row.repeated_call)].join(", ");
   }).filter(Boolean);
   // Without unobserved_fields, a zero or empty projected value anywhere on the page may mean unobserved.
   const unqualified = isSession && allRows.filter(isRecord).some((row) => rowHasUnqualifiedZero(name, row, requestedFields))
