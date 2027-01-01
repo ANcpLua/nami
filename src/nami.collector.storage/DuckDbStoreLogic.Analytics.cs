@@ -558,7 +558,7 @@ internal static partial class DuckDbStoreLogic
 
     internal const string TracesGetSql =
         "SELECT " + SpanStorageRow.SelectColumnList +
-        " FROM spans_at($1, $4) WHERE trace_id = $2 AND start_time_unix_nano < $3" +
+        " FROM spans_at($1, $3) WHERE trace_id = $2" +
         " ORDER BY start_time_unix_nano ASC, span_id ASC";
 
     internal sealed record SlowTraceSpanCandidate(

@@ -26,11 +26,11 @@ internal static class InterfaceOracle
             .GroupBy(static log => log.TraceId! + log.SpanId).ToDictionary(static logs => logs.Key, static logs => logs
                 .OrderBy(static log => ToolValues.EffectiveLogTime(log.TimeUnixNano, log.ObservedTimeUnixNano, log.ReceivedTimeUnixNano))
                 .ThenBy(static log => log.LogId, StringComparer.Ordinal).Last());
-        var spans = snapshot.Spans.Where(span => span.StartTimeUnixNano < end).ToArray();
-        var asked = spans.Where(span => window.Matches(span.ServiceName ?? "unknown") &&
-                                        window.MatchesAttributes(span.AttributesJson, span.ResourceJson, span.SessionId)).ToArray();
-        var children = spans.Where(static span => span.ParentSpanId is not null).ToLookup(static span => span.TraceId + span.ParentSpanId);
-        var byId = spans.ToDictionary(static span => span.TraceId + span.SpanId);
+        var asked = snapshot.Spans.Where(span => span.StartTimeUnixNano < end &&
+                                                 window.Matches(span.ServiceName ?? "unknown") &&
+                                                 window.MatchesAttributes(span.AttributesJson, span.ResourceJson, span.SessionId)).ToArray();
+        var children = snapshot.Spans.Where(static span => span.ParentSpanId is not null).ToLookup(static span => span.TraceId + span.ParentSpanId);
+        var byId = snapshot.Spans.ToDictionary(static span => span.TraceId + span.SpanId);
 
         var interfaces = asked.Where(static span => span.Kind is >= 2 and <= 5 || (span.Kind < 2 && span.ParentSpanId is null))
             .Select(span => (Span: span, Name: NameOf(span), Split: splitBy.Select(key => Raw(span.AttributesJson, key) ?? Raw(span.ResourceJson, key)).ToArray()))

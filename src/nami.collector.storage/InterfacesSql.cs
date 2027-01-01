@@ -156,7 +156,7 @@ internal static class InterfacesSql
             SELECT s.trace_id, s.span_id, s.parent_span_id, s.kind, coalesce(s.service_name, 'unknown') AS service, s.duration_ns AS took,
                 coalesce(s.status_code = 2, FALSE) OR l.span_id IS NOT NULL AS failed
             FROM spans_at($1, $6) s LEFT JOIN logged l ON l.trace_id = s.trace_id AND l.span_id = s.span_id
-            WHERE s.kind BETWEEN 2 AND 5 AND s.start_time_unix_nano < $4
+            WHERE s.kind BETWEEN 2 AND 5
         ), met AS (
             -- A call and what answered it: the server's span is a child of the client's, the consumer's of the producer's.
             SELECT d.interface, e.service, d.started >= d.lately AS recent, d.failed AS failed_here, bool_or(e.failed) AS failed, max(e.took) AS took
