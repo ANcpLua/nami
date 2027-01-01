@@ -103,7 +103,7 @@ model TracesGetResult extends ToolResult {
 }
 
 @summary("Rank the slowest traces")
-@doc("Ranks the traces that started in the window (since, default the last hour) by duration, longest first, and returns up to limit of them (default 10, at most 100) with trace ID, root operation, duration in milliseconds, start time and status (error if any span failed). For questions about latency and slow requests. service keeps any trace that contains at least one span from that service. operation keeps only traces whose root span has exactly this name (case-sensitive).")
+@doc("Ranks the traces that started in the window (since, default the last hour) by duration, longest first, and returns up to limit of them (default 10, at most 100) with trace ID, root operation, duration in milliseconds, start time and status (error if any span failed). For questions about latency and slow requests, and why one is slow: repeated_call names the call to a database, a service or a queue that a trace made ten times or more, how often, and how much of its duration that took. service keeps any trace that contains at least one span from that service. operation keeps only traces whose root span has exactly this name (case-sensitive).")
 @jsonSchema
 model TracesSlowestInput extends ToolReadInput {
   @doc("Exact, case-sensitive name of the trace's root span, for example GET /orders/{id}. Omit for all operations.")
@@ -138,6 +138,33 @@ model SlowTrace {
   @doc("Count of parentless spans (parent_span_id absent) in this trace when more than one exists: multiple roots share one trace_id, so duration_ms (computed from the earliest start to the latest end across all stored spans in the trace) may span unrelated operations rather than one slow request. Omitted when 0 or 1.")
   @encodedName("application/json", "root_count")
   rootCount?: Count;
+
+  @doc("The call this trace made over and over, as a loop does that asks the database once for every row. Absent when it made none ten times. Of several, the one that took the most of its time.")
+  @encodedName("application/json", "repeated_call")
+  repeatedCall?: RepeatedCall;
+}
+
+@doc("Calls of one trace that are alike: the same program, span name and server, and the same target once the values in it are left out.")
+model RepeatedCall {
+  @doc("The service.name of the program that made the calls, or unknown when it sent none.")
+  service: string;
+
+  @doc("The name of the spans (kind CLIENT or PRODUCER).")
+  operation: string;
+
+  @doc("server.address of the calls, and server.port behind a colon when they have one. Absent when they have no address.")
+  server?: string;
+
+  @doc("What they asked for: the statement (db.query.text), else the template of the URL (url.template), else the path of the URL (url.full). Values are left out, so calls that differ only in them are alike: numbers, ids, texts in single quotes and lists of values in a statement are ?, a part of a path that has a digit in it is *. Cut after 512 characters. Absent when the spans have none of the three.")
+  @maxLength(512)
+  target?: string;
+
+  @doc("How often the trace made the call.")
+  count: Count;
+
+  @doc("For how long at least one of these calls was running; calls at the same time count once. The rest of duration_ms went elsewhere.")
+  @encodedName("application/json", "covered_ms")
+  coveredMs: DurationMs;
 }
 
 @summary("Search logs")

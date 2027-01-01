@@ -25,7 +25,7 @@
     "unevaluatedProperties": {
         "not": {}
     },
-    "description": "Ranks the traces that started in the window (since, default the last hour) by duration, longest first, and returns up to limit of them (default 10, at most 100) with trace ID, root operation, duration in milliseconds, start time and status (error if any span failed). For questions about latency and slow requests. service keeps any trace that contains at least one span from that service. operation keeps only traces whose root span has exactly this name (case-sensitive).",
+    "description": "Ranks the traces that started in the window (since, default the last hour) by duration, longest first, and returns up to limit of them (default 10, at most 100) with trace ID, root operation, duration in milliseconds, start time and status (error if any span failed). For questions about latency and slow requests, and why one is slow: repeated_call names the call to a database, a service or a queue that a trace made ten times or more, how often, and how much of its duration that took. service keeps any trace that contains at least one span from that service. operation keeps only traces whose root span has exactly this name (case-sensitive).",
     "title": "Rank the slowest traces",
     "$defs": {
         "ToolReadInput": {

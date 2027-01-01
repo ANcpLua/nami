@@ -1582,6 +1582,41 @@ public sealed class HostTransportTests(TestContext context)
         Assert.EndsWith("Next: traces_get for an example_trace_id.", headline);
     }
 
+    /// <summary>A page that asks the database once for every row, over the real path: the answer and its text say how often and how long.</summary>
+    [TestMethod]
+    [Timeout(90000, CooperativeCancellation = true)]
+    public async Task RepeatedCall_OverMcp_SaysHowOftenTheTraceAskedTheSame()
+    {
+        await using var host = await McpHarness.StartAsync(TestData.HostBinary, false,
+            context.TestTempDirectory ?? throw new InvalidOperationException("Missing test temp directory"), context.CancellationToken);
+        var start = TimeProvider.System.GetUtcNow().AddMinutes(-1);
+        var trace = JsonNode.Parse(OtlpData.Traces(TestData.Nanos(start), count: 13))!;
+        foreach (var (index, span) in trace["resourceSpans"]![0]!["scopeSpans"]![0]!["spans"]!.AsArray().Index())
+        {
+            span!["traceId"] = 1.ToString("x32", CultureInfo.InvariantCulture);
+            if (index == 0)
+            {
+                span["endTimeUnixNano"] = TestData.Nanos(start.AddMilliseconds(100)).ToString(CultureInfo.InvariantCulture);
+                continue;
+            }
+
+            (span["parentSpanId"], span["name"], span["kind"]) = (1.ToString("x16", CultureInfo.InvariantCulture), "office", 3);
+            (span["startTimeUnixNano"], span["endTimeUnixNano"]) = (TestData.Nanos(start.AddMilliseconds(5 * index)).ToString(CultureInfo.InvariantCulture),
+                TestData.Nanos(start.AddMilliseconds((5 * index) + 4)).ToString(CultureInfo.InvariantCulture));
+            span["attributes"] = new JsonArray(OtlpData.Attribute("db.query.text", $"SELECT name FROM customers WHERE id = {index}"));
+        }
+
+        using (var sent = await host.SendJsonAsync("traces", trace.ToJsonString(), context.CancellationToken))
+            Assert.AreEqual(HttpStatusCode.OK, sent.StatusCode);
+
+        var answer = await host.CallAsync("traces_slowest", "{}", context.CancellationToken);
+
+        var call = Assert.ContainsSingle(Content(answer).GetProperty("traces").EnumerateArray().ToArray()).GetProperty("repeated_call");
+        Assert.AreEqual("12 SELECT name FROM customers WHERE id = ?", $"{call.GetProperty("count")} {call.GetProperty("target").GetString()}");
+        Assert.AreEqual(48, call.GetProperty("covered_ms").GetDouble(), 0.001);
+        Assert.Contains("12 times the same call took 48 ms: \"SELECT name FROM customers WHERE id = ?\"", Assert.IsExactInstanceOfType<TextContentBlock>(answer.Content[0]).Text);
+    }
+
     /// <summary>Whether a fix helped, over the real path: three failures, the change, and three runs without one. Both tools say so.</summary>
     [TestMethod]
     [Timeout(90000, CooperativeCancellation = true)]

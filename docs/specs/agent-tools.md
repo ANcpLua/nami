@@ -154,7 +154,17 @@ What it does not know: whether the change was the reason. A partner that answers
 
 So a strong model works it out without the argument: Sonnet, and Opus 5.6 in a run where the program sent its version, counted the operations with `interfaces_status` and calculated the luck themselves. What the argument adds is that the answer does not depend on who asks. Every answer that had `changed_at` in its tools used it unasked.
 
-The first version led to three misreadings, which are why it reads as it does now. Two Sonnets split the interfaces by `service.version`. Three of three Haikus took "about 20 minutes ago" for a moment before the restart, and called the error that was gone still there, because the old program had failed once more after it: hence "surely after the change" in the description. Two Haikus took `operations` 0 for "nobody has called it" where the operation ran and failed earlier: hence `failed_otherwise` beside `operations`. The table is of the version after that.
+The first version led to three misreadings, which are why it reads as it does now. Two Sonnets split the interfaces by `service.version`. Three of three Haikus took "about 20 minutes ago" for a moment before the restart, and called the error that was gone still there, because the old program had failed once more after it: hence "surely after the change" in the description. Two Haikus took `operations` 0 for "nobody has called it" where the operation ran and failed earlier: hence `failed_otherwise` beside `operations`. The table is of the version after that; what Hanyo's review changed came later, and the trial was not repeated.
+
+#### The same call, over and over
+
+What `repeated_call` of `traces_slowest` answers, since 2027-01-01 ([`RepeatedCallsSql.cs`](../../src/nami.collector.storage/RepeatedCallsSql.cs)). A page asks for its orders and then, in a loop, for the customer of each. In the code that is one harmless line, with three rows of test data it is fast, and in production it asks the database 412 times. nami has every one of these spans, but an agent that reads the trace gets them page by page and counts long lists badly.
+
+- **Each trace names at most one such call**: made ten times or more, and of several the one that took the most of the trace's time. `count` says how often, and `covered_ms` how long at least one of them was running; calls at the same time count once, so `duration_ms` less `covered_ms` is what went elsewhere.
+- **Only calls count**, spans of kind CLIENT or PRODUCER. What a program repeats inside itself costs no round trip, and it would hide the call under it, because a step that wraps a query takes a little longer than the query.
+- **What is the same call** is decided as in "Whether a fix helped": the same program, span name, server and port, and the same statement, URL template or path once the values are out. Npgsql names every span after the database and the HTTP client of .NET names it `GET`, so without that two loops would be one. `target` shows what they asked for, without the values.
+- **Ten is a choice**, not a measurement: below that a loop costs little, and a page that asks for five things is none.
+- **What it does not say:** that the loop is a mistake. A job that writes 10,000 rows one by one may have to. And it speaks of the traces in the answer only: a page that is fast in spite of its loop is not among the slowest. `operation` asks for it by name.
 
 ### Shared filter vocabulary today
 

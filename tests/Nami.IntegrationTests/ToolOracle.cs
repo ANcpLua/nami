@@ -355,7 +355,8 @@ internal static class ToolOracle
                 Status = t.Spans.Any(static s => s.StatusCode == 2) ? "error" :
                     t.Spans.Any(static s => s.StatusCode == 1) ? "ok" : "unset",
                 RootMissing = ToolValues.RootMissing(t.Spans, t.Root) ? true : null,
-                RootCount = ToolValues.RootCount(t.Spans) is > 1 and var rootCount ? rootCount : null
+                RootCount = ToolValues.RootCount(t.Spans) is > 1 and var rootCount ? rootCount : null,
+                RepeatedCall = RepeatedCallOracle.Of(t.Spans)
             })).ToArray();
         return new ToolRows("traces", traces, snapshot.Spans.Count, ["traces"],
             ContractFields.For<ProjectedSlowTrace>());

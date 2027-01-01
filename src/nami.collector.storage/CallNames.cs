@@ -11,8 +11,8 @@ internal static class CallNames
 {
     /// <summary>
     ///     A statement without its values: what stands between quotes, a UUID or another long id in hex, a number that is no part of a name,
-    ///     and a list of values or parameters are <c>?</c>. The order matters: a quoted text may hold numbers, and a list holds what
-    ///     the others left.
+    ///     and a parameter are <c>?</c>, and so is a list of them, whose length says how many were asked for at once. The order matters: a
+    ///     quoted text may hold numbers, and a list holds what the others left. A lone <c>:name</c> stays, because a cast reads the same.
     /// </summary>
     private const string WithoutValues =
         """
@@ -20,7 +20,7 @@ internal static class CallNames
             '''(?:[^'']|'''')*''', '?', 'g'),
             '\b(?:[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}|[0-9a-fA-F]{16,})\b', '?', 'g'),
             '\b[0-9]+(?:\.[0-9]+)?\b', '?', 'g'),
-            '(?:\?|[$@:][\w?]+)(?:\s*,\s*(?:\?|[$@:][\w?]+))+', '?', 'g')
+            '(?:\?|[$@][\w?]+)(?:\s*,\s*(?:\?|[$@][\w?]+))*|:[\w?]+(?:\s*,\s*:[\w?]+)+', '?', 'g')
         """;
 
     /// <summary>The path of a URL, its host, query and fragment left out: a part with a digit in it is an id or a version and becomes <c>*</c>.</summary>

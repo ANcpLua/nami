@@ -128,7 +128,14 @@ internal static class TracesSlowestTool
             StartedAt = ToolDispatcher.Timestamp(t.StartTimeUnixNano),
             Status = t.Status,
             RootMissing = t.RootMissing ? true : null,
-            RootCount = t.RootCount > 1 ? t.RootCount : null
+            RootCount = t.RootCount > 1 ? t.RootCount : null,
+            RepeatedCall = t.Repeated is { } call
+                ? new RepeatedCall
+                {
+                    Service = call.Service, Operation = call.Operation, Server = call.Server, Target = call.Target, Count = call.Count,
+                    CoveredMs = call.CoveredNs / 1_000_000d
+                }
+                : null
         })).ToArray();
         return new ToolRows("traces", traces, query.EvidenceCount, ["traces"],
             ContractFields.For<ProjectedSlowTrace>());

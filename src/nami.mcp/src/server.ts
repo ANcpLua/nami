@@ -455,6 +455,12 @@ function instrumentationHeadline(result: Record<string, unknown>, requestedSigna
 /** Text of telemetry in a headline: quoted, and cut by code points, because a cut inside a surrogate pair is no valid Unicode. */
 function quoted(value: unknown): string { return [...JSON.stringify(value)].slice(0, 96).join(""); }
 
+/** The call a slow trace made over and over, as part of its line. */
+function repeated(call: unknown): string[] {
+  if (!isRecord(call) || typeof call.count !== "number" || typeof call.covered_ms !== "number") return [];
+  return [`${call.count} times the same call took ${Math.round(call.covered_ms)} ms: ${quoted(call.target ?? call.operation)}`];
+}
+
 /** How many rows of the page still fail after the change the question named; each row says what its word rests on. */
 function verdicts(rows: readonly unknown[]): string {
   const found = new Map<string, number>();
@@ -584,7 +590,7 @@ function headline(
       .filter(([key]) => keys.includes(key))
       .slice(0, isSession ? 6 : 5)
       .map(([key, value]) => `${key}=${unobserved.has(key) ? "unobserved" : quoted(value)}`),
-      ...(errors ? [`error_records: ${errors}`] : [])].join(", ");
+      ...(errors ? [`error_records: ${errors}`] : []), ...repeated(row.repeated_call)].join(", ");
   }).filter(Boolean);
   // Without unobserved_fields, a zero or empty projected value anywhere on the page may mean unobserved.
   const unqualified = isSession && allRows.filter(isRecord).some((row) => rowHasUnqualifiedZero(name, row, requestedFields))
