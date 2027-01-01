@@ -28,10 +28,10 @@ internal static partial class ToolAnswerRedactor
     // A time is told from a number of a person by how far it is from now.
     private static long Now => TimeProvider.System.GetUtcNow().ToUnixTimeSeconds();
 
-    internal static string Redact(string text)
+    internal static string Redact(string text, string? key = null)
     {
         var counts = new IngestCounts();
-        var redacted = CredentialRedaction.Redact(text, ref counts, null, Now);
+        var redacted = CredentialRedaction.Redact(text, ref counts, key, Now);
         NamiCollectorMetrics.Add(counts);
         return redacted;
     }
@@ -101,7 +101,7 @@ internal static partial class ToolAnswerRedactor
             if (value is not null)
             {
                 if (inheritCredential || CredentialRedaction.NamesACredential(name)) redacted = AsCredential(value);
-                else if (Redacted(value) is { } text) redacted = text;
+                else if (Redacted(value, name) is { } text) redacted = text;
                 else if (!IsBytesValue(value)) RedactCredentials(value);
             }
 
@@ -160,7 +160,7 @@ internal static partial class ToolAnswerRedactor
         }
     }
 
-    private static JsonValue? Redacted(JsonNode node)
+    private static JsonValue? Redacted(JsonNode node, string? key = null)
     {
         if (node is JsonObject bytes && KindOf(bytes) == "bytes" && bytes["base64"] is JsonValue encoded &&
             encoded.GetValueKind() == JsonValueKind.String)
@@ -187,14 +187,14 @@ internal static partial class ToolAnswerRedactor
         if (node is JsonObject number && KindOf(number) is "int" or "double" && node["value"] is JsonValue digits)
         {
             var sent = digits.ToString();
-            var kind = long.TryParse(sent, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var whole) ? PersonalNumbers.KindOf(whole, null, Now)
-                : double.TryParse(sent, NumberStyles.Float, CultureInfo.InvariantCulture, out var fraction) ? PersonalNumbers.KindOf(fraction, null, Now) : null;
+            var kind = long.TryParse(sent, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var whole) ? PersonalNumbers.KindOf(whole, key, Now)
+                : double.TryParse(sent, NumberStyles.Float, CultureInfo.InvariantCulture, out var fraction) ? PersonalNumbers.KindOf(fraction, key, Now) : null;
             return kind is null ? null : JsonValue.Create(PersonalNumbers.Marker(kind));
         }
 
         if (node is not JsonValue value || value.GetValueKind() != JsonValueKind.String) return null;
         var text = value.GetValue<string>();
-        var shortened = Shortened(Redact(text));
+        var shortened = Shortened(Redact(text, key));
         return ReferenceEquals(shortened, text) ? null : JsonValue.Create(shortened);
     }
 

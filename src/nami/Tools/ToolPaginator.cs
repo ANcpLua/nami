@@ -134,8 +134,11 @@ internal static class ToolPaginator
             Truncated = limited
         });
         var envelope = new JsonObject { ["snapshot_id"] = snapshotId, ["freshness"] = freshness };
-        foreach (var (member, value) in result.Context ?? [])
-            envelope[member] = value?.DeepClone();
+        if (result.Context is not null)
+        {
+            foreach (var (member, value) in ToolAnswerRedactor.Project((JsonObject)result.Context.DeepClone(), []))
+                envelope[member] = value?.DeepClone();
+        }
         var scope = new CursorScope(snapshotId, name, queryHash);
 
         // A page holds the rows that fit. When not even its first row does, the page is shortened until it does, so that no

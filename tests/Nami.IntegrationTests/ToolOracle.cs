@@ -284,7 +284,7 @@ internal static class ToolOracle
                 .Concat(Members(log.AttributesJson)).Concat(Members(log.ResourceJson)).Select(text => (Of: (log.ServiceName ?? "unknown", "logs", log.LogId), text.Place, text.Text)))
             .Concat(SpansOf(snapshot, window).SelectMany(static span => new (string Place, string? Text)[] { ("span name", span.Name), ("span status message", span.StatusMessage) }
                 .Concat(Members(span.AttributesJson)).Concat(Members(span.ResourceJson))
-                .Concat((SpanChildStorage.DeserializeEvents(span.EventsJson) ?? []).SelectMany(static one => Members(one.AttributesJson)))
+                .Concat((SpanChildStorage.DeserializeEvents(span.EventsJson) ?? []).SelectMany(static one => Members(one.AttributesJson).Prepend((Place: "span event name", Text: (string?)one.Name))))
                 .Select(text => (Of: (span.ServiceName ?? "unknown", "traces", span.TraceId + span.SpanId), text.Place, text.Text))));
         return
         [

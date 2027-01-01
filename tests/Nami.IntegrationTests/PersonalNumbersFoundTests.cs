@@ -147,8 +147,40 @@ public sealed class PersonalNumbersFoundTests(TestContext context)
         foreach (var number in new[] { Person, Account, Card, Undated }) Assert.DoesNotContain(number, stored);
 
         var places = (await AskAsync(store, "{}")).SelectMany(static service => service.TryGetProperty("personal_numbers", out var found) ? found.EnumerateArray().ToArray() : []).Select(static place => place.GetProperty("place").GetString()).ToHashSet();
-        foreach (var place in new[] { "log body", "log event name", "span name", "span status message", "host.owner", "log.json", "span.number", "event.map", "log.fraction" })
+        foreach (var place in new[] { "log body", "log event name", "span name", "span status message", "span event name", "host.owner", "log.json", "span.number", "event.map", "log.fraction" })
             Assert.Contains(place, places);
+    }
+
+    /// <summary>A personal number inside a span event's name is reported under "span event name" in sources_status.</summary>
+    [TestMethod]
+    public async Task SpanEventName_IsReportedInSourcesStatus()
+    {
+        var at = TestData.Nanos(s_now.AddMinutes(-1)).ToString(CultureInfo.InvariantCulture);
+        var traces = new JsonObject
+        {
+            ["resourceSpans"] = new JsonArray(new JsonObject
+            {
+                ["resource"] = new JsonObject { ["attributes"] = new JsonArray(new JsonObject { ["key"] = "service.name", ["value"] = new JsonObject { ["stringValue"] = "train" } }) },
+                ["scopeSpans"] = new JsonArray(new JsonObject
+                {
+                    ["spans"] = new JsonArray(new JsonObject
+                    {
+                        ["traceId"] = 1.ToString("x32", CultureInfo.InvariantCulture),
+                        ["spanId"] = 1.ToString("x16", CultureInfo.InvariantCulture),
+                        ["name"] = "checkout",
+                        ["kind"] = 2,
+                        ["startTimeUnixNano"] = at,
+                        ["endTimeUnixNano"] = at,
+                        ["events"] = new JsonArray(new JsonObject { ["name"] = $"retry {Person}", ["timeUnixNano"] = at })
+                    })
+                })
+            })
+        };
+        var clock = new Microsoft.Extensions.Time.Testing.FakeTimeProvider(s_now);
+        await using var store = new DuckDbStore(":memory:", timeProvider: clock);
+        await StorageTestData.SeedTraces(store, traces.ToJsonString(), context.CancellationToken);
+
+        Assert.AreEqual("train: 1 traces span event name at_social_security_number", Said(await AskAsync(store, "{}")));
     }
 
     private static string Said(IEnumerable<JsonElement> services) => string.Join(" | ", services.Select(static service => service.GetProperty("service").GetString() + ": " +

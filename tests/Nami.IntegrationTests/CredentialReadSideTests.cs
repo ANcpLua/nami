@@ -196,6 +196,67 @@ public sealed class CredentialReadSideTests(TestContext context)
         }
     }
 
+    /// <summary>An attribute filter whose key hints at a social security number refuses an undated SVNR value too.</summary>
+    [TestMethod]
+    public async Task Filters_OnKeyHintedPersonalNumber_AreRefused()
+    {
+        await using var store = new DuckDbStore(":memory:", timeProvider: new FakeTimeProvider(TestData.s_now));
+        var tools = new NamiToolService(store);
+        using var document = JsonDocument.Parse("""{"attributes":[{"key":"employee.svnr","value":"1002013280"}]}""");
+
+        var result = await tools.InvokeAsync("sources_status", document.RootElement, ProjectScope.DefaultProjectId, context.CancellationToken);
+
+        Assert.IsTrue(result.IsError, result.Content.GetRawText());
+        Assert.AreEqual("attributes", result.Content.GetProperty("field").GetString());
+        Assert.DoesNotContain("1002013280", result.Content.GetRawText());
+    }
+
+    /// <summary>Context fields (seen_elsewhere) and truncated pre-stage messages/diagnostics never leak credentials.</summary>
+    [TestMethod]
+    public async Task SeenElsewhereAndTruncatedPreStageFields_AreRedacted()
+    {
+        await using var store = new DuckDbStore(":memory:", timeProvider: new FakeTimeProvider(TestData.s_now));
+        var time = TestData.Nanos(TestData.s_now.AddMinutes(-5));
+        var straddlingMessage = new string('a', 1004) + " " + Token;
+        var straddlingDiagnostic = $"Program.cs(1,1): warning NAMI001: {new string('b', 459)} {Token}";
+        await store.EnqueueAsync(new SpanBatch(
+        [
+            new SpanStorageRow
+            {
+                ProjectId = ProjectScope.DefaultProjectId,
+                TraceId = 1.ToString("x32", CultureInfo.InvariantCulture),
+                SpanId = 1.ToString("x16", CultureInfo.InvariantCulture),
+                Name = "legacy-job",
+                Kind = 1,
+                StartTimeUnixNano = time,
+                EndTimeUnixNano = time + 1_000_000,
+                DurationNs = 1_000_000,
+                StatusCode = 2,
+                StatusMessage = straddlingMessage,
+                ServiceName = "legacy",
+                AttributesJson = $$"""{"custom.{{Token}}":"FindMeJob"}""",
+                ResourceJson = $$"""{"service.name":"legacy","nami.build.diagnostic.count":{"kind":"int","value":"1"},"nami.build.diagnostics":["{{straddlingDiagnostic}}"]}"""
+            }
+        ]), context.CancellationToken);
+        var tools = new NamiToolService(store);
+
+        using var elsewhereInput = JsonDocument.Parse("""{"names":["FindMeJob"]}""");
+        var elsewhere = await tools.InvokeAsync("interfaces_status", elsewhereInput.RootElement, ProjectScope.DefaultProjectId, context.CancellationToken);
+        Assert.IsFalse(elsewhere.IsError, elsewhere.Content.GetRawText());
+        Assert.DoesNotContain("ghp_SYNTHETIC", elsewhere.Content.GetRawText());
+        Assert.Contains("[REDACTED]", elsewhere.Content.GetProperty("seen_elsewhere").GetRawText());
+
+        using var statusInput = JsonDocument.Parse("{}");
+        var status = await tools.InvokeAsync("interfaces_status", statusInput.RootElement, ProjectScope.DefaultProjectId, context.CancellationToken);
+        Assert.IsFalse(status.IsError, status.Content.GetRawText());
+        Assert.DoesNotContain("ghp_SYNTHETIC", status.Content.GetRawText());
+
+        using var instInput = JsonDocument.Parse("""{"service":"legacy"}""");
+        var inst = await tools.InvokeAsync("instrumentation_status", instInput.RootElement, ProjectScope.DefaultProjectId, context.CancellationToken);
+        Assert.IsFalse(inst.IsError, inst.Content.GetRawText());
+        Assert.DoesNotContain("ghp_SYNTHETIC", inst.Content.GetRawText());
+    }
+
     private async Task<ToolRunResult> AskWithFilter(NamiToolService tools, string tool, JsonObject input, string snapshotId,
         string key, string value)
     {

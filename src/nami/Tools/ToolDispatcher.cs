@@ -236,7 +236,7 @@ internal static class ToolDispatcher
     // is stored there. A filter whose key names a credential or whose value holds one is refused, by the request alone.
     private static void RefuseACredential(string field, string key, string value)
     {
-        if (CredentialRedaction.NamesACredential(key) || !ReferenceEquals(ToolAnswerRedactor.Redact(value), value))
+        if (CredentialRedaction.NamesACredential(key) || !ReferenceEquals(ToolAnswerRedactor.Redact(value, key), value))
             throw new ToolInputException(field, "Answers show credentials and numbers of people redacted, so a filter cannot name or hold one.");
     }
 

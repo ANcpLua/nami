@@ -246,9 +246,13 @@ internal static partial class InstrumentationStatusTool
         };
     }
 
-    private static string Cut(string text, int length) => text.Length <= length
-        ? text
-        : text[..(char.IsHighSurrogate(text[length - 2]) ? length - 2 : length - 1)] + "\u2026";
+    private static string Cut(string text, int length)
+    {
+        text = ToolAnswerRedactor.Redact(text);
+        return text.Length <= length
+            ? text
+            : text[..(char.IsHighSurrogate(text[length - 2]) ? length - 2 : length - 1)] + "\u2026";
+    }
 
     // Goal 2: a count that leaves projects out is half an answer, and says so where an agent looks for what is missing.
     private static string? UncheckedProjectsMessage(string service, BuildDiagnostics build)

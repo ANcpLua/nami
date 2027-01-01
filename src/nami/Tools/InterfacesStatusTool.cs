@@ -181,14 +181,15 @@ internal static class InterfacesStatusTool
         RecordedIn = failure.SpanFailed ? "span" : "log"
     };
 
-    private static string? Message(string? text) => text switch
-    {
-        null or "" => null,
-        { Length: > InterfacesSql.MaxMessageLength } => text[..(char.IsHighSurrogate(text[InterfacesSql.MaxMessageLength - 1])
-            ? InterfacesSql.MaxMessageLength - 1
-            : InterfacesSql.MaxMessageLength)],
-        _ => text
-    };
+    private static string? Message(string? text) => string.IsNullOrEmpty(text)
+        ? null
+        : ToolAnswerRedactor.Redact(text) switch
+        {
+            { Length: > InterfacesSql.MaxMessageLength } redacted => redacted[..(char.IsHighSurrogate(redacted[InterfacesSql.MaxMessageLength - 1])
+                ? InterfacesSql.MaxMessageLength - 1
+                : InterfacesSql.MaxMessageLength)],
+            var redacted => redacted
+        };
 
     /// <summary>What names the interface, by today's keys: those of its protocol or of the other end, then the ones it was split by.</summary>
     private static OrderedDictionary<string, string> AttributesOf(InterfaceCandidate candidate, IReadOnlyList<string> splitBy)

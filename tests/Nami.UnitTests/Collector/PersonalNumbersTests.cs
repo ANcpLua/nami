@@ -107,6 +107,16 @@ public sealed class PersonalNumbersTests
         Assert.AreSame(once, CredentialRedaction.Redact(once, ref counts));
     }
 
+    /// <summary>A pre-stage attribute whose key hints at a social security number redacts undated strings and numbers too.</summary>
+    [TestMethod]
+    public void ToolAnswerRedactor_PassesAttributeKey_ToPersonalNumberRedaction()
+    {
+        var row = JsonNode.Parse("""{"attributes":{"employee.svnr":"1002013280","svnr":{"kind":"int","value":"1002013280"},"other":"1002013280"}}""")!.AsObject();
+
+        Assert.AreEqual("""{"attributes":{"employee.svnr":"[REDACTED:at_social_security_number]","svnr":"[REDACTED:at_social_security_number]","other":"1002013280"}}""",
+            ToolAnswerRedactor.Project(row, []).ToJsonString());
+    }
+
     /// <summary>A row that was stored before the rule has the number still. An answer shows it as a text, because its kind says that it is a number.</summary>
     [TestMethod]
     public void AnAnswerAboutAnOldRow_HasTheWholeNumberReplaced()
