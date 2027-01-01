@@ -68,7 +68,7 @@ Alexander prefers a plain list of what works, what does not and what nobody has 
   shared `ToolAnswerRedactor` tests such as `AnswerSizeTests` cover value shortening).
 - The wave (2026-12-23, updated 2026-12-25, [specification](specs/wave.md)): a mod for Claude Code that asks the connected nami after each command that
   ran, with each message and before Claude ends such a turn, and tells Claude in one line how many new errors and error logs the program recorded, whether answers were truncated, missed (`not_recorded`), or incomplete (other than a lone unobserved signal), or that nami has no telemetry
-  of that service. Claude Code installs it from this repository.
+  of that service. Claude Code installs it from this repository. Since 2027-01-01 `/wave` says whether a nami is connected and a service named, and when it was last asked.
 - `Nami.Instrumentation` audit fixes and transitive `ProjectReference` verification (2026-12-25,
   [specification](specs/instrumentation.md)): parallel `FlushProviders` with a shared 5 s `JoinRemaining` wall-clock
   budget and `s_gate` serialization (`Stop` flushes logs and traces in parallel and lets `sdk.Dispose()` perform the
