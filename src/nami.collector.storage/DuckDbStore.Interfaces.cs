@@ -125,7 +125,7 @@ internal sealed partial class DuckDbStore
                 : [],
             Change: isAroundChange
                 ? new InterfaceAroundChange(reader.GetInt64(34), reader.GetInt64(35), reader.GetInt64(36), DuckDbValueReader.Read<ulong>(reader, 37),
-                    reader.GetInt64(38), reader.GetInt64(39))
+                    reader.GetInt64(38), reader.GetInt64(39), reader.GetInt64(40))
                 : null);
 
         ulong Time(int column) => DuckDbValueReader.Read<ulong>(reader, column, 0);

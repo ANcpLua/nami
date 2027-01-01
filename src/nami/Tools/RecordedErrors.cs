@@ -44,7 +44,7 @@ internal sealed class RecordedErrors(ToolWindow window)
 
     internal void AddLog(string? service, string? traceId, string? spanId, string? spanName, string? logger,
         byte severityNumber, ulong time, string? eventName, string? attributesJson, ulong? spanStart = null, int? spanStatus = null,
-        string? partner = null)
+        string? call = null)
     {
         // DEBUG and TRACE (1 to 8): the program says that this exception is no problem.
         if (severityNumber is >= 1 and <= 8 || !window.Contains(time, "logs") || !CarriesException(eventName, attributesJson)) return;
@@ -60,14 +60,14 @@ internal sealed class RecordedErrors(ToolWindow window)
         {
             var span = (service ?? Unknown, operation, traceId, spanId);
             if (!_logged.TryGetValue(span, out var logged))
-                _logged[span] = logged = (spanStart is { } started ? new Operation(spanId, started, spanStatus == 2, partner) : null, []);
+                _logged[span] = logged = (spanStart is { } started ? new Operation(spanId, started, spanStatus == 2, call) : null, []);
             logged.Records.Add(recorded);
         }
     }
 
     /// <summary>Adds a span that ran during the window, after the logs written inside it.</summary>
     internal void AddSpan(string? service, string traceId, string spanId, string name, ulong startTimeUnixNano,
-        ulong endTimeUnixNano, int? statusCode, string? eventsJson, string? attributesJson, string? partner = null)
+        ulong endTimeUnixNano, int? statusCode, string? eventsJson, string? attributesJson, string? call = null)
     {
         var errors = ErrorsIn(service ?? Unknown, name);
         _logged.Remove((service ?? Unknown, name, traceId, spanId), out var logged);
@@ -75,7 +75,7 @@ internal sealed class RecordedErrors(ToolWindow window)
             .Select(e => new Recorded(Attribute(e.AttributesJson, "exception.type") ?? "exception",
                 Attribute(e.AttributesJson, "exception.message"), e.TimeUnixNano == 0 ? startTimeUnixNano : e.TimeUnixNano))
             .ToArray();
-        var operation = new Operation(spanId, startTimeUnixNano, statusCode == 2, partner);
+        var operation = new Operation(spanId, startTimeUnixNano, statusCode == 2, call);
         List<Recorded> records = [.. logged.Records ?? [], .. onSpan.Where(e => window.Contains(e.Time, "traces"))];
         if (statusCode != 2)
         {
@@ -200,38 +200,40 @@ internal sealed class RecordedErrors(ToolWindow window)
     /// <summary>
     ///     Whether an error still comes after a change. An operation that failed with something else shows nothing about it, so it is left
     ///     out before the change and told apart after it: a program that now fails at its first line never comes to the error of its last.
+    ///     Each call is judged by itself, and the group has the word of the worst.
     /// </summary>
     private SinceChange SinceChangeOf((string Service, string Operation) place, Error[] errors, ChangeInWindow change)
     {
         var changedAt = change.ChangedAtUnixNano;
-        Operation[] operations = [.. errors.Where(static e => e.Span is not null).DistinctBy(static e => (e.TraceId, e.Span)).Select(static e => e.Span!.Value)];
+        var calls = errors.Where(static e => e.Span is not null).DistinctBy(static e => (e.TraceId, e.Span)).Select(static e => e.Span!.Value)
+            .GroupBy(static one => one.Call, StringComparer.Ordinal).ToArray();
         ulong[] alone = [.. errors.Where(static e => e.Span is null).Select(static e => e.Time)];
-        var ran = operations.Select(static one => one.Partner).Distinct(StringComparer.Ordinal)
-            .Aggregate(default(SpansAroundChange), (all, partner) => all + change.Spans.GetValueOrDefault((place.Service, place.Operation, partner)));
-        var before = operations.Where(one => one.Started < changedAt).ToArray();
-        var failedBefore = before.Length + alone.Count(time => time < changedAt);
-        var failedAfter = operations.Length + alone.Length - failedBefore;
-        // A caught error leaves its span without the error status, so it is among those that did not fail already; the larger number
-        // is for a filter that a log record matches and its span does not.
-        var ranBefore = Math.Max(failedBefore, ran.NotFailedBefore + before.Count(static one => one.Failed) + alone.Count(time => time < changedAt));
-        var failedAfterInSpan = operations.Count(one => one.Started >= changedAt && one.Failed);
-        var otherwise = Math.Max(0, ran.After - ran.NotFailedAfter - failedAfterInSpan);
-        var ranAfter = Math.Max(failedAfter, ran.NotFailedAfter + failedAfterInSpan + alone.Count(time => time >= changedAt)) + otherwise;
-        var since = NamiTimeConversions.ToUnixNanoUnsigned(window.Start);
-        var inARow = before.Where(one => one.Failed && one.Started > (ran.LastNotFailedBefore ?? 0)).ToArray();
-        if (inARow.Length >= ChangeVerdict.FailuresThatAreNoChance)
+        var start = NamiTimeConversions.ToUnixNanoUnsigned(window.Start);
+        var verdicts = calls.Select(call => OfCall([.. call], change.Spans.GetValueOrDefault((place.Service, place.Operation, call.Key)), calls.Length > 1 ? call.Key ?? place.Operation : null));
+        if (alone.Length > 0)
+            verdicts = verdicts.Append(ChangeVerdict.Of(Side(start, null, alone.Count(time => time < changedAt)), Side(changedAt, null, alone.Count(time => time >= changedAt))));
+        return ChangeVerdict.WorstOf(verdicts);
+
+        SinceChange OfCall(Operation[] failures, SpansAroundChange ran, string? call)
         {
-            since = inARow.Min(static one => one.Started);
-            failedBefore = inARow.Length;
-            ranBefore = inARow.Length;
+            var before = failures.Where(one => one.Started < changedAt).ToArray();
+            var after = failures.Where(one => one.Started >= changedAt).ToArray();
+            // A caught error leaves its span without the error status, so it is among those that did not fail already; the larger number
+            // is for a filter that a log record matches and its span does not.
+            var (failedBefore, ranBefore) = ((long)before.Length, Math.Max(before.Length, ran.NotFailedBefore + before.Count(static one => one.Failed)));
+            var ranAfter = Math.Max(after.Length, ran.NotFailedAfter + after.Count(static one => one.Failed));
+            var otherwise = Math.Max(0, ran.After - ran.NotFailedAfter - after.Count(static one => one.Failed));
+            var since = start;
+            var inARow = before.Where(one => one.Failed && one.Started > (ran.LastNotFailedBefore ?? 0)).ToArray();
+            if (inARow.Length >= ChangeVerdict.FailuresThatAreNoChance)
+                (since, failedBefore, ranBefore) = (inARow.Min(static one => one.Started), inARow.Length, inARow.Length);
+
+            return ChangeVerdict.Of(Side(since, ranBefore, failedBefore), Side(changedAt, ranAfter + otherwise, after.Length, otherwise), ran.TooRecent, call);
         }
 
-        return ChangeVerdict.Of(Side(since, ranBefore, failedBefore), Side(changedAt, ranAfter, failedAfter, otherwise));
-
-        OperationsAroundChange Side(ulong from, long ranThere, long failed, long failedOtherwise = 0) => new()
+        static OperationsAroundChange Side(ulong from, long? ran, long failed, long failedOtherwise = 0) => new()
         {
-            Since = ToolDispatcher.Timestamp(from), Operations = operations.Length == 0 ? null : ranThere, Failed = failed,
-            FailedOtherwise = failedOtherwise == 0 ? null : failedOtherwise
+            Since = ToolDispatcher.Timestamp(from), Operations = ran, Failed = failed, FailedOtherwise = failedOtherwise == 0 ? null : failedOtherwise
         };
     }
 
@@ -239,8 +241,8 @@ internal sealed class RecordedErrors(ToolWindow window)
     private sealed record Recorded(string Type, string? Message, ulong Time, bool InLog = false,
         string? Logger = null, byte SeverityNumber = 0);
 
-    /// <summary>The span an error was recorded in, once it has arrived, and whom it called when it is a call.</summary>
-    private readonly record struct Operation(string SpanId, ulong Started, bool Failed, string? Partner);
+    /// <summary>The span an error was recorded in, once it has arrived, and which call it is.</summary>
+    private readonly record struct Operation(string SpanId, ulong Started, bool Failed, string? Call);
 
     private sealed record Error(string Type, ulong Time, string? TraceId, string Source, byte SeverityNumber, Operation? Span);
 }

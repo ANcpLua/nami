@@ -424,10 +424,12 @@ export interface ProjectedErrorGroup {
 
 export interface SinceChange {
   "verdict": "HOLDS" | "GONE" | "UNCLEAR";
-  "unclear_because"?: "not_run" | "failed_otherwise" | "too_few" | "no_operation";
+  "unclear_because"?: "not_run" | "failed_otherwise" | "too_few" | "too_early" | "no_operation";
   "before": OperationsAroundChange;
   "after": OperationsAroundChange;
   "operations_needed"?: number;
+  "too_recent"?: number;
+  "call"?: string;
 }
 
 export interface OperationsAroundChange {

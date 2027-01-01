@@ -488,11 +488,12 @@ internal sealed partial class DuckDbStore
                     DuckDbValueReader.ReadString(reader, 9),
                     DuckDbValueReader.Read<byte>(reader, 10, 0),
                     DuckDbValueReader.Read<ulong>(reader, 11),
-                    DuckDbValueReader.Read<byte>(reader, 12),
-                    DuckDbValueReader.ReadString(reader, 13),
-                    hasFilter ? reader.GetBoolean(14) : true,
-                    hasFilter ? DuckDbValueReader.ReadString(reader, 15) : null,
-                    hasFilter ? DuckDbValueReader.ReadString(reader, 16) : null));
+                    DuckDbValueReader.Read<ulong>(reader, 12),
+                    DuckDbValueReader.Read<byte>(reader, 13),
+                    DuckDbValueReader.ReadString(reader, 14),
+                    hasFilter ? reader.GetBoolean(15) : true,
+                    hasFilter ? DuckDbValueReader.ReadString(reader, 16) : null,
+                    hasFilter ? DuckDbValueReader.ReadString(reader, 17) : null));
             }
         }
 
@@ -536,11 +537,22 @@ internal sealed partial class DuckDbStore
             logsOfTheWindow.Values.Sum(static records => records.ErrorLines),
             changedAtNano is { } changedAt
                 ? new ChangeInWindow(changedAt, ReadSpansAroundChange(connection, tx, snapshot, service, attributes, startNano, tracesEnd, changedAt,
-                    [.. spans.Select(static span => span.Name).Concat(logs.Select(static log => log.SpanName).OfType<string>()).Distinct(StringComparer.Ordinal)], ct))
+                    CallsWithErrors(logs, spans, changedAt), ct))
                 : null);
+
+        List<CallWithErrors> CallsWithErrors(List<ErrorLogCandidate> logs, List<ErrorSpanCandidate> spans, ulong changedAt) =>
+        [
+            .. logs.Where(log => log.SpanName is not null && (log.VerifiedInSql || AttributeFilterMatcher.MatchesRecord(attributes, log.AttributesJson, log.ResourceJson, log.SessionId)))
+                .Select(static log => (Service: log.ServiceName, Name: log.SpanName!, log.Call, Start: log.SpanStartUnixNano ?? 0, End: log.SpanEndUnixNano ?? 0))
+                .Concat(spans.Where(span => span.VerifiedInSql || AttributeFilterMatcher.MatchesRecord(attributes, span.AttributesJson, span.ResourceJson, span.SessionId))
+                    .Select(static span => (Service: span.ServiceName, span.Name, span.Call, Start: span.StartTimeUnixNano, End: span.EndTimeUnixNano)))
+                .GroupBy(static one => (Service: one.Service ?? "unknown", one.Name, one.Call))
+                .Select(same => new CallWithErrors(same.Key.Service, same.Key.Name, same.Key.Call,
+                    same.Where(one => one.Start < changedAt && one.End > one.Start).Select(static one => one.End - one.Start).DefaultIfEmpty().Max()))
+        ];
     }
 
-    private static Dictionary<(string Service, string Name, string? Partner), SpansAroundChange> ReadSpansAroundChange(
+    private static Dictionary<(string Service, string Name, string? Call), SpansAroundChange> ReadSpansAroundChange(
         DuckDBConnection connection,
         DbTransaction tx,
         SnapshotHandle snapshot,
@@ -549,12 +561,12 @@ internal sealed partial class DuckDbStore
         ulong startNano,
         ulong tracesEnd,
         ulong changedAtNano,
-        IReadOnlyList<string> names,
+        IReadOnlyList<CallWithErrors> calls,
         CancellationToken ct)
     {
         var filters = attributes is { Count: > 0 } ? attributes : null;
-        var found = new Dictionary<(string Service, string Name, string? Partner), SpansAroundChange>();
-        if (names.Count == 0) return found;
+        var found = new Dictionary<(string Service, string Name, string? Call), SpansAroundChange>();
+        if (calls.Count == 0) return found;
         Read(DuckDbStoreLogic.SpansAroundChangeSql, isDecided: true);
         if (filters is not null) Read(DuckDbStoreLogic.SpansAroundChangeAmbiguousSql, isDecided: false);
         return found;
@@ -566,17 +578,17 @@ internal sealed partial class DuckDbStore
             command.CommandText = sql;
             AddParameters(command, snapshot.ProjectId, (object?)service ?? DBNull.Value, startNano, tracesEnd,
                 filters is null ? "[]" : AttributeFilterMatcher.SerializeSqlFilters(filters), snapshot.VisibleSequence, changedAtNano,
-                JsonSerializer.Serialize(names, StorageJsonSerializerContext.Default.IReadOnlyListString));
+                JsonSerializer.Serialize(calls, StorageJsonSerializerContext.Default.CallsWithErrors));
             using var reader = command.ExecuteReader();
             while (reader.Read())
             {
                 ct.ThrowIfCancellationRequested();
-                if (!isDecided && !AttributeFilterMatcher.MatchesRecord(filters, DuckDbValueReader.ReadString(reader, 7),
-                        DuckDbValueReader.ReadString(reader, 8), DuckDbValueReader.ReadString(reader, 9)))
+                if (!isDecided && !AttributeFilterMatcher.MatchesRecord(filters, DuckDbValueReader.ReadString(reader, 8),
+                        DuckDbValueReader.ReadString(reader, 9), DuckDbValueReader.ReadString(reader, 10)))
                     continue;
                 var key = (reader.GetString(0), reader.GetString(1), DuckDbValueReader.ReadString(reader, 2));
                 found[key] = found.GetValueOrDefault(key) + new SpansAroundChange(reader.GetInt64(3), DuckDbValueReader.Read<ulong>(reader, 4),
-                    reader.GetInt64(5), reader.GetInt64(6));
+                    reader.GetInt64(5), reader.GetInt64(6), reader.GetInt64(7));
             }
         }
     }

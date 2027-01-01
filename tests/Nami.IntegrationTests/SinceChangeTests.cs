@@ -39,14 +39,14 @@ public sealed class SinceChangeTests(TestContext context)
     [DataRow("3xF|S O F", "HOLDS: 3 of 3, 1 of 3 (1 otherwise)", ArgumentsDisplayName = "It fails both ways")]
     [DataRow("3xF|9xS F", "HOLDS: 3 of 3, 1 of 10", ArgumentsDisplayName = "Once is enough")]
     [DataRow("3xS|F", "HOLDS: 0 of 3, 1 of 1", ArgumentsDisplayName = "The change brought it")]
-    [DataRow("6xFSSSSS 4xS|20xS", "UNCLEAR too_few, needs 21: 6 of 40, 0 of 20", ArgumentsDisplayName = "It failed now and then, one run short")]
-    [DataRow("6xFSSSSS 4xS|21xS", "GONE, needs 21: 6 of 40, 0 of 21", ArgumentsDisplayName = "It failed now and then, and ran often enough")]
+    [DataRow("6xFSSSSS 4xS|24xS", "UNCLEAR too_few, needs 25: 6 of 40, 0 of 24", ArgumentsDisplayName = "It failed now and then, one run short")]
+    [DataRow("6xFSSSSS 4xS|25xS", "GONE, needs 25: 6 of 40, 0 of 25", ArgumentsDisplayName = "It failed now and then, and ran often enough")]
     [DataRow("20xS 3xF|3xS", "GONE, needs 3: 3 of 3, 0 of 3", ArgumentsDisplayName = "It had begun to fail each time")]
-    [DataRow("20xS FF|3xS", "UNCLEAR too_few, needs 38: 2 of 22, 0 of 3", ArgumentsDisplayName = "Two in a row may be chance")]
+    [DataRow("20xS FF|3xS", "UNCLEAR too_few, needs 75: 2 of 22, 0 of 3", ArgumentsDisplayName = "Two in a row may be chance")]
     [DataRow("20xS FOFF|3xS", "GONE, needs 3: 3 of 3, 0 of 3", ArgumentsDisplayName = "Another error in between is no success")]
-    [DataRow("20xS FFO|3xS", "UNCLEAR too_few, needs 38: 2 of 22, 0 of 3", ArgumentsDisplayName = "Another error is not this one")]
-    [DataRow("SS 2xC|6xS", "UNCLEAR too_few, needs 7: 2 of 4, 0 of 6", ArgumentsDisplayName = "A caught error is among those that did not fail")]
-    [DataRow("SS 2xC|7xS", "GONE, needs 7: 2 of 4, 0 of 7", ArgumentsDisplayName = "A caught error that stayed away")]
+    [DataRow("20xS FFO|3xS", "UNCLEAR too_few, needs 75: 2 of 22, 0 of 3", ArgumentsDisplayName = "Another error is not this one")]
+    [DataRow("SS 2xC|11xS", "UNCLEAR too_few, needs 12: 2 of 4, 0 of 11", ArgumentsDisplayName = "A caught error is among those that did not fail")]
+    [DataRow("SS 2xC|12xS", "GONE, needs 12: 2 of 4, 0 of 12", ArgumentsDisplayName = "A caught error that stayed away")]
     [DataRow("SSFC|S C", "HOLDS: 2 of 4, 1 of 2", ArgumentsDisplayName = "Caught and not, before and after")]
     public async Task ErrorsRecent_ChangedAt_SaysOfEachErrorWhetherItStillComes(string pattern, string expected)
     {
@@ -99,26 +99,89 @@ public sealed class SinceChangeTests(TestContext context)
     }
 
     /// <summary>
-    ///     A client span is named POST, whoever is called. A partner that works proves nothing about one that failed; under the older key of
-    ///     an address neither. What the program answers itself has its own address there, which is no partner.
+    ///     The name of a span often does not say what it called: the HTTP client of .NET names it GET, Npgsql after the database. Whatever
+    ///     worked since, on another server, port or path or with another statement, proves nothing about the call that failed; the same one
+    ///     with another order does. The same attributes as OpenTelemetry names them today and as it did before.
     /// </summary>
     [TestMethod]
-    [DataRow(Client, "server.address", "UNCLEAR too_few, needs 3: 3 of 3, 0 of 1", ArgumentsDisplayName = "A call")]
-    [DataRow(Client, "net.peer.name", "UNCLEAR too_few, needs 3: 3 of 3, 0 of 1", ArgumentsDisplayName = "A call, by the older key")]
-    [DataRow(Server, "server.address", "GONE, needs 3: 3 of 3, 0 of 10", ArgumentsDisplayName = "An answer")]
-    public async Task ErrorsRecent_ACallToAnotherPartner_ProvesNothingAboutTheOneThatFailed(int kind, string key, string expected)
+    [DataRow(Client, "server.address=bank.example.com", "server.address=post.example.com", ArgumentsDisplayName = "Another server")]
+    [DataRow(Client, "net.peer.name=bank.example.com", "net.peer.name=post.example.com", ArgumentsDisplayName = "Another server, by the older key")]
+    [DataRow(Client, "server.address=localhost server.port=5001", "server.address=localhost server.port=5002", ArgumentsDisplayName = "Another port")]
+    [DataRow(Client, "url.full=http://localhost/orders/#?full=1", "url.full=http://localhost/health", ArgumentsDisplayName = "Another path")]
+    [DataRow(Client, "http.url=http://localhost/orders/#", "http.url=http://localhost/orders", ArgumentsDisplayName = "Another path, by the older key")]
+    [DataRow(Client, "url.template=/orders/{id} url.full=http://localhost/orders/#", "url.template=/stock/{id} url.full=http://localhost/orders/#", ArgumentsDisplayName = "Another template")]
+    [DataRow(Client, "db.query.text=UPDATE+stock+SET+n=#", "db.query.text=SELECT+n+FROM+stock", ArgumentsDisplayName = "Another statement")]
+    [DataRow(Client, "db.statement=UPDATE+stock+SET+n=#", "db.statement=SELECT+n+FROM+stock", ArgumentsDisplayName = "Another statement, by the older key")]
+    [DataRow(Server, "url.path=/orders/#", "url.path=/health", ArgumentsDisplayName = "Another path of a server that sends no route")]
+    [DataRow(Server, "http.target=/orders/#?full=1", "http.target=/health", ArgumentsDisplayName = "Another path of it, by the older key")]
+    public async Task ErrorsRecent_ACallThatWorks_ProvesNothingAboutAnother(int kind, string failed, string other)
     {
-        var sent = new Sent(s_now);
-        for (var i = 0; i < 3; i++)
+        Assert.AreEqual("UNCLEAR too_few, needs 3: 3 of 3, 0 of 1", await ErrorAsync(SentWith(1), "Declined"));
+        Assert.AreEqual("GONE, needs 3: 3 of 3, 0 of 4", await ErrorAsync(SentWith(4), "Declined"));
+
+        Sent SentWith(int same)
         {
-            var failed = sent.Span("shop", kind, "POST", s_change.AddMinutes(i - 5), failed: i < 2, attributes: [(key, "bank.example.com")]);
-            sent.Log("shop", failed, s_change.AddMinutes(i - 5), 17, "ERROR", "declined", ("exception.type", "Declined"));
+            var sent = new Sent(s_now);
+            for (var i = 0; i < 3; i++) sent.Span("shop", kind, "GET", s_change.AddMinutes(i - 5), failed: true, error: "Declined", attributes: Attributes(failed, i));
+            for (var i = 0; i < 10; i++) sent.Span("shop", kind, "GET", s_change.AddMinutes(i + 1), attributes: Attributes(i < same ? failed : other, 100 + i));
+            return sent;
         }
 
-        for (var i = 0; i < 10; i++)
-            sent.Span("shop", kind, "POST", s_change.AddMinutes(i + 1), attributes: [(key, i == 0 ? "bank.example.com" : "post.example.com")]);
+        static (string, object)[] Attributes(string text, int number) => [.. text.Split(' ').Select(static pair => pair.Split('=', 2)).Select(pair =>
+            (pair[0], pair[0].EndsWith(".port", StringComparison.Ordinal) ? int.Parse(pair[1], CultureInfo.InvariantCulture)
+                : (object)pair[1].Replace('+', ' ').Replace("#", number.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)))];
+    }
+
+    /// <summary>What answers a call has its own address there, and its name says which route it is.</summary>
+    [TestMethod]
+    public async Task ErrorsRecent_AnAnswer_IsToldByItsRouteAndNotByTheHostItWasAskedUnder()
+    {
+        var sent = new Sent(s_now);
+        for (var i = 0; i < 3; i++) sent.Span("shop", Server, "POST /pay", s_change.AddMinutes(i - 5), failed: true, error: "Declined", attributes: [.. s_payment, ("server.address", "shop.example.com"), ("url.path", "/pay")]);
+        for (var i = 0; i < 3; i++) sent.Span("shop", Server, "POST /pay", s_change.AddMinutes(i + 1), attributes: [.. s_payment, ("server.address", "10.0.0.7"), ("url.path", "/pay/")]);
+
+        Assert.AreEqual("GONE, needs 3: 3 of 3, 0 of 3", await ErrorAsync(sent, "Declined"));
+    }
+
+    /// <summary>One error came from two partners, and only the one that had nearly always worked was called since. The other speaks for the group.</summary>
+    [TestMethod]
+    [DataRow(0, "UNCLEAR not_run, needs 2: 10 of 10, 0 of 0 in bank.example.com", ArgumentsDisplayName = "Nobody has called the one that failed")]
+    [DataRow(2, "UNCLEAR too_few, needs 1900: 1 of 100, 0 of 50 in post.example.com", ArgumentsDisplayName = "It works, and the other failed too rarely to tell")]
+    [DataRow(-1, "HOLDS: 10 of 10, 1 of 1 in bank.example.com", ArgumentsDisplayName = "It still fails")]
+    public async Task ErrorsRecent_AnErrorOfSeveralCalls_HasTheWordOfTheWorst(int bankSince, string expected)
+    {
+        var sent = new Sent(s_now);
+        for (var i = 0; i < 10; i++) Call("bank.example.com", s_change.AddMinutes(i - 20), failed: true);
+        for (var i = 0; i < 100; i++) Call("post.example.com", s_change.AddSeconds(i - 1100), failed: i == 50);
+        for (var i = 0; i < 50; i++) Call("post.example.com", s_change.AddSeconds(i + 1), failed: false);
+        for (var i = 0; i < Math.Abs(bankSince); i++) Call("bank.example.com", s_change.AddMinutes(i + 1), failed: bankSince < 0);
 
         Assert.AreEqual(expected, await ErrorAsync(sent, "Declined"));
+
+        void Call(string server, DateTimeOffset at, bool failed) =>
+            sent.Span("shop", Client, "POST", at, failed: failed, error: failed ? "Declined" : null, attributes: [("server.address", server)]);
+    }
+
+    /// <summary>
+    ///     7 of 40 calls gave up after 100 seconds, the others took 50 ms. nami hears of a span when it has ended: 50 seconds after the
+    ///     change no call can have given up again, however many went well.
+    /// </summary>
+    [TestMethod]
+    [DataRow(50, "UNCLEAR too_early, needs 20, 25 too recent: 7 of 40, 0 of 25", ArgumentsDisplayName = "Before the first can have given up")]
+    [DataRow(110, "UNCLEAR too_early, needs 20, 16 too recent: 7 of 40, 0 of 25", ArgumentsDisplayName = "When nine of them would have")]
+    [DataRow(130, "GONE, needs 20: 7 of 40, 0 of 25", ArgumentsDisplayName = "When all of them would have")]
+    public async Task BothTools_AskedBeforeAFailureCanHaveEnded_SayThatItIsTooEarly(int secondsSince, string expected)
+    {
+        var sent = new Sent(s_now);
+        var change = s_now.AddSeconds(-secondsSince);
+        for (var i = 0; i < 40; i++)
+            sent.Span("shop", Client, "POST", change.AddMinutes(i - 45), took: i % 6 == 0 ? 100_000 : 50, failed: i % 6 == 0, error: i % 6 == 0 ? "Declined" : null,
+                attributes: [("http.request.method", "POST"), ("server.address", "bank.example.com")]);
+        for (var i = 0; i < 25; i++)
+            sent.Span("shop", Client, "POST", change.AddSeconds(i + 1), took: 50, attributes: [("http.request.method", "POST"), ("server.address", "bank.example.com")]);
+
+        Assert.AreEqual(expected, await ErrorAsync(sent, "Declined", changedAt: $"-{secondsSince}s"));
+        Assert.AreEqual(expected, await InterfaceAsync(sent, "-2h", $"-{secondsSince}s"));
     }
 
     /// <summary>A log record can match a filter that its span does not. The error happened, so the operation ran.</summary>
@@ -140,8 +203,8 @@ public sealed class SinceChangeTests(TestContext context)
     [DataRow("3xF|", "UNCLEAR not_run, needs 3: 3 of 3, 0 of 0", ArgumentsDisplayName = "Nobody has called it since")]
     [DataRow("3xF|3xS E", "HOLDS: 3 of 3, 1 of 4", ArgumentsDisplayName = "It fails again")]
     [DataRow("3xS|F", "HOLDS: 0 of 3, 1 of 1", ArgumentsDisplayName = "The change brought it")]
-    [DataRow("SFSF|6xS", "UNCLEAR too_few, needs 7: 2 of 4, 0 of 6", ArgumentsDisplayName = "Now and then")]
-    [DataRow("20xS FF|3xS", "UNCLEAR too_few, needs 38: 2 of 22, 0 of 3", ArgumentsDisplayName = "Two in a row may be chance")]
+    [DataRow("SFSF|6xS", "UNCLEAR too_few, needs 12: 2 of 4, 0 of 6", ArgumentsDisplayName = "Now and then")]
+    [DataRow("20xS FF|3xS", "UNCLEAR too_few, needs 75: 2 of 22, 0 of 3", ArgumentsDisplayName = "Two in a row may be chance")]
     [DataRow("3xS|3xS", "nothing to mend", ArgumentsDisplayName = "It never failed")]
     public async Task InterfacesStatus_ChangedAt_SaysWhetherTheInterfaceStillFails(string pattern, string expected)
     {
@@ -225,11 +288,11 @@ public sealed class SinceChangeTests(TestContext context)
         if (sort is 'C' or 'L') sent.Log("shop", span, at, 17, "ERROR", "declined", ("exception.type", "Declined"));
     }
 
-    private async Task<string> ErrorAsync(Sent sent, string error, string arguments = "{}")
+    private async Task<string> ErrorAsync(Sent sent, string error, string arguments = "{}", string changedAt = "-30m")
     {
         await using var store = await sent.StoreAsync(context.CancellationToken);
         var call = JsonNode.Parse(arguments)!.AsObject();
-        (call["since"], call["changed_at"]) = ("-2h", "-30m");
+        (call["since"], call["changed_at"]) = ("-2h", changedAt);
         return Said(Assert.ContainsSingle((await AskAsync(store, "errors_recent", call)).GetProperty("groups").EnumerateArray()
             .Where(group => group.GetProperty("error_type").GetString() == error).ToArray()));
     }
@@ -246,7 +309,8 @@ public sealed class SinceChangeTests(TestContext context)
         if (!row.TryGetProperty("since_change", out var change)) return "nothing to mend";
         return change.GetProperty("verdict").GetString() + (change.TryGetProperty("unclear_because", out var because) ? " " + because.GetString() : "") +
                (change.TryGetProperty("operations_needed", out var needed) ? $", needs {needed}" : "") +
-               $": {Side(change.GetProperty("before"))}, {Side(change.GetProperty("after"))}";
+               (change.TryGetProperty("too_recent", out var recent) ? $", {recent} too recent" : "") +
+               $": {Side(change.GetProperty("before"))}, {Side(change.GetProperty("after"))}" + (change.TryGetProperty("call", out var call) ? $" in {call}" : "");
 
         static string Side(JsonElement side) => side.GetProperty("failed") + (side.TryGetProperty("operations", out var ran) ? $" of {ran}" : "") +
                                                 (side.TryGetProperty("failed_otherwise", out var otherwise) ? $" ({otherwise} otherwise)" : "");

@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Nami.Api.Contracts.Common;
 
 namespace Nami.Collector.Storage;
@@ -110,7 +111,7 @@ internal sealed record SignalActivity(
 /// <param name="SeverityNumber">The number that was sent, or the one its severity text stands for; 0 where neither says anything.</param>
 /// <param name="SpanStartUnixNano">Start of the span the record was written in; null outside of one and while it has not arrived.</param>
 /// <param name="SpanStatusCode">The status of that span.</param>
-/// <param name="Partner">Whom that span called, when it is a call.</param>
+/// <param name="Call">Which call that span is (<see cref="CallNames" />).</param>
 internal sealed record ErrorLogCandidate(
     string? TraceId,
     string? SpanId,
@@ -124,13 +125,14 @@ internal sealed record ErrorLogCandidate(
     string? Logger,
     byte SeverityNumber,
     ulong? SpanStartUnixNano,
+    ulong? SpanEndUnixNano,
     byte? SpanStatusCode,
-    string? Partner,
+    string? Call,
     bool VerifiedInSql = true,
     string? SessionId = null,
     string? ResourceJson = null);
 
-/// <param name="Partner">Whom the span called, when it is a call.</param>
+/// <param name="Call">Which call the span is (<see cref="CallNames" />).</param>
 internal sealed record ErrorSpanCandidate(
     string TraceId,
     string SpanId,
@@ -141,7 +143,7 @@ internal sealed record ErrorSpanCandidate(
     string? AttributesJson,
     string? EventsJson,
     string? ServiceName,
-    string? Partner,
+    string? Call,
     bool VerifiedInSql = true,
     string? SessionId = null,
     string? ResourceJson = null);
@@ -194,18 +196,27 @@ internal sealed record ErrorsRecentQueryResult(
     long ErrorLogsWithoutException,
     ChangeInWindow? Change = null);
 
-/// <summary>A change within a window, and the spans of each name that has an error, counted on both sides of it; calls by whom they called.</summary>
-internal sealed record ChangeInWindow(ulong ChangedAtUnixNano, IReadOnlyDictionary<(string Service, string Name, string? Partner), SpansAroundChange> Spans);
+/// <summary>A change within a window, and the spans of each call (<see cref="CallNames" />) that has an error, counted on both sides of it.</summary>
+internal sealed record ChangeInWindow(ulong ChangedAtUnixNano, IReadOnlyDictionary<(string Service, string Name, string? Call), SpansAroundChange> Spans);
 
-/// <summary>Spans of one name in one program that ran during a window, by whether they started before a change.</summary>
+/// <summary>A call an error was recorded in, as the statement reads it.</summary>
+/// <param name="Longest">How long the longest of those that began before the change took, in nanoseconds.</param>
+internal sealed record CallWithErrors(
+    [property: JsonPropertyName("service")] string Service,
+    [property: JsonPropertyName("name")] string Name,
+    [property: JsonPropertyName("call")] string? Call,
+    [property: JsonPropertyName("longest")] ulong Longest);
+
+/// <summary>Spans of one call in one program that ran during a window, by whether they started before a change.</summary>
 /// <param name="NotFailedBefore">Those without the status error that started before it.</param>
 /// <param name="LastNotFailedBefore">Start of the latest of them.</param>
 /// <param name="After">Those that started at the change or later.</param>
-internal readonly record struct SpansAroundChange(long NotFailedBefore, ulong? LastNotFailedBefore, long After, long NotFailedAfter)
+/// <param name="TooRecent">Of those that did not fail since, the ones that began more recently than the longest failure before took.</param>
+internal readonly record struct SpansAroundChange(long NotFailedBefore, ulong? LastNotFailedBefore, long After, long NotFailedAfter, long TooRecent)
 {
     public static SpansAroundChange operator +(SpansAroundChange one, SpansAroundChange other) => new(one.NotFailedBefore + other.NotFailedBefore,
         one.LastNotFailedBefore is null || other.LastNotFailedBefore > one.LastNotFailedBefore ? other.LastNotFailedBefore : one.LastNotFailedBefore,
-        one.After + other.After, one.NotFailedAfter + other.NotFailedAfter);
+        one.After + other.After, one.NotFailedAfter + other.NotFailedAfter, one.TooRecent + other.TooRecent);
 }
 
 internal sealed record TracesSlowestQueryResult(
@@ -394,7 +405,8 @@ internal sealed record InterfaceCandidate(
 /// <param name="Before">Those from the start of the window to the change.</param>
 /// <param name="FailuresInARow">How many had failed right before the change with no success in between, also before the window.</param>
 /// <param name="FailingSince">Start of the first of these.</param>
-internal sealed record InterfaceAroundChange(long Before, long FailedBefore, long FailuresInARow, ulong? FailingSince, long After, long FailedAfter);
+/// <param name="TooRecent">As in <see cref="SpansAroundChange" />.</param>
+internal sealed record InterfaceAroundChange(long Before, long FailedBefore, long FailuresInARow, ulong? FailingSince, long After, long FailedAfter, long TooRecent);
 
 /// <summary>The latest failed operation of an interface: what its span says of the error, and what the log records in it say.</summary>
 /// <param name="SpanFailed">Whether the span has status error; otherwise only a log record tells of the failure.</param>

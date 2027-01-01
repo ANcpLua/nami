@@ -1009,7 +1009,7 @@
                         "GONE",
                         "UNCLEAR"
                       ],
-                      "description": "HOLDS: it failed again after changed_at, also when it had not failed before (before.failed is 0). When the last failure lies close behind changed_at, ask again with a later moment before you say so: the old program may have been still at work. GONE: it has not, and it ran so often since that it would have failed again with a probability of 95 percent, had nothing changed; why it stayed away nami does not know. UNCLEAR: it has not failed, and too little ran to tell; unclear_because says what is missing."
+                      "description": "HOLDS: it failed again after changed_at, also when it had not failed before (before.failed is 0). When last_seen or last_failure lies close behind changed_at, ask again with a later moment before you say so: the old program may have been still at work. GONE: it has not, and it ran so often since that it would have failed again with a probability of 95 percent, had nothing changed. Why it stayed away nami does not know: a change that only swallows the error, or no longer records it, looks the same. UNCLEAR: it has not failed, and too little ran to tell; unclear_because says what is missing."
                     },
                     "unclear_because": {
                       "type": "string",
@@ -1017,9 +1017,10 @@
                         "not_run",
                         "failed_otherwise",
                         "too_few",
+                        "too_early",
                         "no_operation"
                       ],
-                      "description": "Only with UNCLEAR. not_run: the operation has not run since the change, so nothing was tried. failed_otherwise: it ran and failed with another error each time, so it may never have come to the place of this one. too_few: it ran fewer times than operations_needed. no_operation: the error was logged outside of a span, so nami cannot count what ran without it."
+                      "description": "Only with UNCLEAR. not_run: the operation has not run since the change, so nothing was tried. failed_otherwise: it ran and failed with another error each time, so it may never have come to the place of this one. too_few: it ran fewer times than operations_needed. too_early: it ran often enough, but too_recent of these runs began more recently than the longest failure before took, so a failure of them would not have ended yet: ask again later. no_operation: the error was logged outside of a span, so nami cannot count what ran without it."
                     },
                     "before": {
                       "type": "object",
@@ -1094,6 +1095,17 @@
                       "minimum": 0,
                       "maximum": 9007199254740991,
                       "description": "How many operations that do not fail nami asks for after the change before it says GONE: the rarer the failure was before, the more. Absent with HOLDS and with no_operation."
+                    },
+                    "too_recent": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991,
+                      "description": "Only with too_early."
+                    },
+                    "call": {
+                      "type": "string",
+                      "maxLength": 1024,
+                      "description": "Which call the verdict and its numbers are about, when the errors of a group came from several: server, port and path or statement, ids and values left out. It is the one that speaks most against GONE, because a call that works proves nothing about another. Absent when there is only one."
                     }
                   },
                   "description": "Whether this error still comes after the change at changed_at. Absent without that argument.",
@@ -2304,7 +2316,7 @@
                         "GONE",
                         "UNCLEAR"
                       ],
-                      "description": "HOLDS: it failed again after changed_at, also when it had not failed before (before.failed is 0). When the last failure lies close behind changed_at, ask again with a later moment before you say so: the old program may have been still at work. GONE: it has not, and it ran so often since that it would have failed again with a probability of 95 percent, had nothing changed; why it stayed away nami does not know. UNCLEAR: it has not failed, and too little ran to tell; unclear_because says what is missing."
+                      "description": "HOLDS: it failed again after changed_at, also when it had not failed before (before.failed is 0). When last_seen or last_failure lies close behind changed_at, ask again with a later moment before you say so: the old program may have been still at work. GONE: it has not, and it ran so often since that it would have failed again with a probability of 95 percent, had nothing changed. Why it stayed away nami does not know: a change that only swallows the error, or no longer records it, looks the same. UNCLEAR: it has not failed, and too little ran to tell; unclear_because says what is missing."
                     },
                     "unclear_because": {
                       "type": "string",
@@ -2312,9 +2324,10 @@
                         "not_run",
                         "failed_otherwise",
                         "too_few",
+                        "too_early",
                         "no_operation"
                       ],
-                      "description": "Only with UNCLEAR. not_run: the operation has not run since the change, so nothing was tried. failed_otherwise: it ran and failed with another error each time, so it may never have come to the place of this one. too_few: it ran fewer times than operations_needed. no_operation: the error was logged outside of a span, so nami cannot count what ran without it."
+                      "description": "Only with UNCLEAR. not_run: the operation has not run since the change, so nothing was tried. failed_otherwise: it ran and failed with another error each time, so it may never have come to the place of this one. too_few: it ran fewer times than operations_needed. too_early: it ran often enough, but too_recent of these runs began more recently than the longest failure before took, so a failure of them would not have ended yet: ask again later. no_operation: the error was logged outside of a span, so nami cannot count what ran without it."
                     },
                     "before": {
                       "type": "object",
@@ -2389,9 +2402,20 @@
                       "minimum": 0,
                       "maximum": 9007199254740991,
                       "description": "How many operations that do not fail nami asks for after the change before it says GONE: the rarer the failure was before, the more. Absent with HOLDS and with no_operation."
+                    },
+                    "too_recent": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991,
+                      "description": "Only with too_early."
+                    },
+                    "call": {
+                      "type": "string",
+                      "maxLength": 1024,
+                      "description": "Which call the verdict and its numbers are about, when the errors of a group came from several: server, port and path or statement, ids and values left out. It is the one that speaks most against GONE, because a call that works proves nothing about another. Absent when there is only one."
                     }
                   },
-                  "description": "Whether the interface still fails after the change at changed_at. Absent without that argument, and when no operation failed on either side of it: there was nothing to mend.",
+                  "description": "Whether the interface still fails after the change at changed_at. Absent without that argument, and when no operation failed on either side of it: there was nothing to mend. An interface can be several paths of one server: split_by with url.template or url.full tells them apart.",
                   "additionalProperties": false
                 },
                 "example_trace_id": {
