@@ -113,6 +113,16 @@ public sealed class PersonalNumbersTests
         Assert.AreSame(once, CredentialRedaction.Redact(once, ref counts));
     }
 
+    /// <summary>In a row stored before the rule the name of an attribute says what its number is, as it does when one arrives.</summary>
+    [TestMethod]
+    public void AnAnswerAboutAnOldRow_ReadsTheNameOfTheAttributeToo()
+    {
+        var row = JsonNode.Parse("""{"attributes":{"employee.svnr":"1002013280","svnr":{"kind":"int","value":"1002013280"},"other":"1002013280"}}""")!.AsObject();
+
+        Assert.AreEqual("""{"attributes":{"employee.svnr":"[REDACTED:at_social_security_number]","svnr":"[REDACTED:at_social_security_number]","other":"1002013280"}}""",
+            ToolAnswerRedactor.Project(row, []).ToJsonString());
+    }
+
     /// <summary>A row that was stored before the rule has the number still. An answer shows it as a text, because its kind says that it is a number.</summary>
     [TestMethod]
     public void AnAnswerAboutAnOldRow_HasTheWholeNumberReplaced()
