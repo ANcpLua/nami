@@ -1,4 +1,3 @@
-using System.Text.Json.Serialization;
 using Nami.Api.Contracts.Common;
 
 namespace Nami.Collector.Storage;
@@ -208,11 +207,7 @@ internal sealed record ChangeInWindow(ulong ChangedAtUnixNano, IReadOnlyDictiona
 
 /// <summary>A call an error was recorded in, as the statement reads it.</summary>
 /// <param name="Longest">How long the longest of those that began before the change took, in nanoseconds.</param>
-internal sealed record CallWithErrors(
-    [property: JsonPropertyName("service")] string Service,
-    [property: JsonPropertyName("name")] string Name,
-    [property: JsonPropertyName("call")] string? Call,
-    [property: JsonPropertyName("longest")] ulong Longest);
+internal sealed record CallWithErrors(string Service, string Name, string? Call, ulong Longest);
 
 /// <summary>Spans of one call in one program that ran during a window, by whether they started before a change.</summary>
 /// <param name="NotFailedBefore">Those without the status error that started before it.</param>

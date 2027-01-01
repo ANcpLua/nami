@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.Json.Nodes;
 using DuckDB.NET.Data;
 
 namespace Nami.Collector.Storage;
@@ -578,7 +579,10 @@ internal sealed partial class DuckDbStore
             command.CommandText = sql;
             AddParameters(command, snapshot.ProjectId, (object?)service ?? DBNull.Value, startNano, tracesEnd,
                 filters is null ? "[]" : AttributeFilterMatcher.SerializeSqlFilters(filters), snapshot.VisibleSequence, changedAtNano,
-                JsonSerializer.Serialize(calls, StorageJsonSerializerContext.Default.CallsWithErrors));
+                new JsonArray([.. calls.Select(static call => new JsonObject
+                {
+                    ["service"] = call.Service, ["name"] = call.Name, ["call"] = call.Call, ["longest"] = call.Longest
+                })]).ToJsonString());
             using var reader = command.ExecuteReader();
             while (reader.Read())
             {

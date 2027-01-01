@@ -134,19 +134,19 @@ public sealed class RepeatedCallTests(TestContext context)
         Assert.AreEqual(same, await SaidAsync(sent) != "nothing");
     }
 
-    /// <summary>A data mapper and the driver under it each record the query: a span in a span that asks the same is one call.</summary>
+    /// <summary>A data mapper and the driver under it each record the query, under one name: a span in a span that asks the same is one call.</summary>
     [TestMethod]
     [DataRow(5, true, "nothing", ArgumentsDisplayName = "Five, recorded twice")]
-    [DataRow(12, true, "12 x shop mapper: SELECT x, 24 of 100 ms", ArgumentsDisplayName = "Twelve, recorded twice")]
-    [DataRow(12, false, "12 x shop mapper: SELECT x, 24 of 100 ms", ArgumentsDisplayName = "Twelve, and each asks for something else inside")]
+    [DataRow(12, true, "12 x shop office: SELECT x, 24 of 100 ms", ArgumentsDisplayName = "Twelve, recorded twice")]
+    [DataRow(12, false, "12 x shop office: SELECT x, 24 of 100 ms", ArgumentsDisplayName = "Twelve, and each asks for something else inside")]
     public async Task ACallRecordedByTwoLibraries_IsOne(int count, bool sameInside, string expected)
     {
         var sent = new Sent(s_now);
         var page = sent.Span("shop", Server, "GET /", s_start, took: 100);
         for (var i = 0; i < count; i++)
         {
-            var outer = sent.Span("shop", Client, "mapper", s_start.AddMilliseconds(3 * i), took: 2, parent: page, attributes: [("db.query.text", "SELECT x")]);
-            sent.Span("shop", Client, "driver", s_start.AddMilliseconds(3 * i), took: 1, parent: outer, attributes: [("db.query.text", sameInside ? "SELECT x" : "SELECT y")]);
+            var outer = sent.Span("shop", Client, "office", s_start.AddMilliseconds(3 * i), took: 2, parent: page, attributes: [("db.query.text", "SELECT x")]);
+            sent.Span("shop", Client, "office", s_start.AddMilliseconds(3 * i), took: 1, parent: outer, attributes: [("db.query.text", sameInside ? "SELECT x" : "SELECT y")]);
         }
 
         Assert.AreEqual(expected, await SaidAsync(sent));
