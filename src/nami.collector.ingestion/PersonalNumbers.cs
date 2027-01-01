@@ -70,11 +70,9 @@ internal static class PersonalNumbers
 
     /// <summary>
     ///     Whether a JSON text may write a separator of a number as an escape, as PHP writes <c>1237\/010180</c>: then only its decoded
-    ///     values show the number.
+    ///     values show the number. A document with an escape such as <c>\u00a0</c> is read value by value anyway.
     /// </summary>
-    internal static bool MayBeEscaped(ReadOnlySpan<char> json) =>
-        json.Contains('\\') && (json.Contains("\\/", StringComparison.Ordinal) || json.Contains("\\u00a0", StringComparison.OrdinalIgnoreCase) ||
-                                json.Contains("\\u202f", StringComparison.OrdinalIgnoreCase));
+    internal static bool MayBeEscaped(ReadOnlySpan<char> json) => json.Contains("\\/", StringComparison.Ordinal);
 
     private static (int Start, int End)? NextRun(string text, int from)
     {
