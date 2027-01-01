@@ -407,7 +407,8 @@ The contract package builds the local emitters and runs its generator, codec and
 tests with `bun test` (`contracts/scripts/lib`, `contracts/emitters/nami-lint/test`) and checks the `#suppress`
 directives before invoking TypeSpec and the schema/revision scripts. The active TypeSpec compiler and native TypeScript
 compiler are pinned in [`contracts/package.json`](../contracts/package.json); the MCP package has
-its own package manifest and lockfile.
+its own package manifest and lockfile. The MCP host's own tests (`src/nami.mcp/test/`) run with its
+build (`bun run build`).
 
 `mise run lint:tsp` runs the contract lint gate on its own. It compiles without emitting and with
 warnings as errors, then fails on any `#suppress` directive that no longer hides a finding. The
