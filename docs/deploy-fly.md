@@ -117,7 +117,7 @@ days before its start. A new machine also begins with 5 saved seconds of process
 bun eng/scripts/fly.ts up --yes --image sha-<first 12 characters of a commit of main>
 ```
 
-Forwards or back; `fly releases -a nami-otel --image` lists what ran. With many measurements in the store no way leads back to f72ba4d7 (2027-01-01) or earlier (["Updating" in the README](../README.md#run-in-a-container)). The machine stops, the new one takes the volume, and nami is away in between.
+Forwards or back; `fly releases -a nami-otel --image` lists what ran. With many measurements in the store no way leads back behind pull request 226 of 2027-01-01 (["Updating" in the README](../README.md#run-in-a-container)). The machine stops, the new one takes the volume, and nami is away in between.
 
 **An image with other tables does not start on this volume**: nami does not rewrite a store, and says so in its log. The command therefore stops when the files that make the tables
 differ between the image that runs and the one to come. Read the difference. If no table changed, or only `metric_points` and `metric_exemplars` went, which nami drops itself,
