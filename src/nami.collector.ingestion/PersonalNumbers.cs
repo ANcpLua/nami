@@ -27,7 +27,7 @@ internal static class PersonalNumbers
     /// <summary>How far before a number a word may stand that says what it is.</summary>
     private const int HintDistance = 40;
 
-    private static readonly string[] s_hints = ["svnr", "sv-nr", "sv nr", "svnummer", "sv-nummer", "sozialvers", "versicherungsnummer", "vsnr", "versnr", "social_security", "social security", "socialsecurity"];
+    private static readonly string[] s_hints = ["svnr", "sv-nr", "sv_nr", "sv nr", "svnummer", "sv-nummer", "sv_nummer", "sozialvers", "versicherungsnummer", "vsnr", "versnr", "social_security", "social-security", "social security", "socialsecurity"];
 
     /// <summary>The length of an IBAN in each country that has one (Wikipedia, revision 1392201791, read 2027-01-01).</summary>
     private static readonly FrozenDictionary<string, int> s_ibanLengths =

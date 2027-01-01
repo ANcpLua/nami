@@ -36,6 +36,7 @@ public sealed class PersonalNumbersTests
     [DataRow("svnr 1237010180.0 und 1237010180.00,", "svnr " + Ssn + " und " + Ssn + ",", ArgumentsDisplayName = "As a fraction that is none")]
     [DataRow("1237\u00A0010180 1237\u202F010180", Ssn + " " + Ssn, ArgumentsDisplayName = "With the spaces of a web page")]
     [DataRow("userSsn=1002013280 ssn_1002013280", "userSsn=" + Ssn + " ssn_" + Ssn, ArgumentsDisplayName = "Behind ssn as a word of its own")]
+    [DataRow("sv_nr=1002013280 sv_nummer: 1767230105 social-security: 1002013280", "sv_nr=" + Ssn + " sv_nummer: " + Ssn + " social-security: " + Ssn, ArgumentsDisplayName = "Behind the names a column or a header has")]
     [DataRow("className 1002013280 session 1002013280", null, ArgumentsDisplayName = "Behind words that only hold its letters")]
     [DataRow("INV-1237010180", null, ArgumentsDisplayName = "Part of an id")]
     [DataRow("1237010180-17", null, ArgumentsDisplayName = "Part of an id, in front")]
