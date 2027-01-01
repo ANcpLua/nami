@@ -38,6 +38,12 @@ interface Answer { readonly asked: number; readonly from: number; readonly all: 
 /** A line for Claude, and what its reader has been told if Claude never got to read it. */
 interface News { readonly line: string; readonly forget: (told: Told) => Told }
 interface Group { readonly count: number; readonly first_seen: string; readonly last_seen: string }
+interface FoundNami { readonly server: string | undefined; readonly candidates: readonly string[]; readonly failed: boolean }
+interface ServiceSetting { readonly name: string; readonly source: "NAMI_SERVICE" | "plugin setting" | "none"; readonly valid: boolean }
+interface LastAsk { readonly at: number; readonly order: number; readonly service: string; readonly outcome: string }
+interface Tracker { lastAsk: LastAsk | undefined; lastTold: string | undefined }
+
+const CONNECT_LINE = "claude mcp add --transport http nami http://127.0.0.1:5100/mcp";
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 const isCount = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value >= 0;
@@ -52,12 +58,24 @@ function ago(milliseconds: number): string {
 }
 
 /** The session's own connection to nami, known by two of its tools: people name their servers as they like. */
-async function connected($: EngineInterface): Promise<string | undefined> {
+async function findNami($: EngineInterface): Promise<FoundNami> {
   const listed = await $.tool.list().catch(() => undefined);
-  if (!listed) return undefined;
+  if (!listed) return { server: undefined, candidates: [], failed: true };
   const names = new Set(listed.map(tool => tool.name));
-  const servers = [...names].flatMap(name => /^mcp__(.+)__errors_recent$/.exec(name)?.[1] ?? []).filter(server => names.has(`mcp__${server}__sources_status`));
-  return servers.length === 1 ? servers[0] : servers.find(server => server === "nami");
+  const candidates = [...names]
+    .flatMap(name => /^mcp__(.+)__errors_recent$/.exec(name)?.[1] ?? [])
+    .filter(server => names.has(`mcp__${server}__sources_status`))
+    .sort();
+  const server = candidates.length === 1 ? candidates[0] : candidates.find(name => name === "nami");
+  return { server, candidates, failed: false };
+}
+
+async function configuredService($: EngineInterface, options: PluginOptions): Promise<ServiceSetting> {
+  const fromEnv = await $.env.get("NAMI_SERVICE") ?? "";
+  if (fromEnv !== "") return { name: fromEnv, source: "NAMI_SERVICE", valid: SERVICE_NAME.test(fromEnv) };
+  const fromOption = String(options.service ?? "");
+  if (fromOption !== "") return { name: fromOption, source: "plugin setting", valid: SERVICE_NAME.test(fromOption) };
+  return { name: "", source: "none", valid: false };
 }
 
 /**
@@ -139,9 +157,12 @@ async function count($: EngineInterface, server: string, service: string, since:
 /** Two questions of one millisecond stand in their order. */
 let questions = 0;
 
-async function ask($: EngineInterface, told: Told, signal: AbortSignal): Promise<Answer | "unknown service" | "bad" | undefined> {
-  const server = await connected($);
-  if (server === undefined || signal.aborted) return undefined;
+async function ask($: EngineInterface, told: Told, signal: AbortSignal): Promise<Answer | "unknown service" | "bad" | "no server" | "list failed" | undefined> {
+  const found = await findNami($);
+  if (signal.aborted) return undefined;
+  if (found.failed) return "list failed";
+  if (found.server === undefined) return "no server";
+  const server = found.server;
   const now = await $.clock.now(), asked = now + (++questions % 1000) / 1000, from = Math.max(told.since, now - FURTHEST_MS);
   // A window that only grows gets slow: over two days nami needed half a second (2026-12-23). So a story older than two hours
   // goes on from an hour ago. That count is taken first: what arrives between the two is told now, and once more later, but never lost.
@@ -184,26 +205,49 @@ const sameTold = (a: Told, b: Told): boolean =>
   && (a.isIncomplete ?? false) === (b.isIncomplete ?? false);
 
 /** What nami recorded that this reader has not been told, and from here on has. */
-async function news($: EngineInterface, options: PluginOptions, reader: string, since: number, interrupted: AbortSignal): Promise<News | undefined> {
-  const service = await $.env.get("NAMI_SERVICE") || String(options.service ?? "");
-  if (service === "") return undefined;
+async function news($: EngineInterface, options: PluginOptions, reader: string, since: number, interrupted: AbortSignal, tracker: Tracker): Promise<News | undefined> {
+  const configured = await configuredService($, options);
+  if (configured.source === "none") return undefined;
   // The name stands in the line, so it is a name and nothing else.
-  if (!SERVICE_NAME.test(service)) throw new Error("the service's name holds a character that no name has");
+  if (!configured.valid) throw new Error("the service's name holds a character that no name has");
+  const service = configured.name;
   const own = (all: Heard | null): Told => all?.[reader]?.service === service ? all[reader] : { service, since, asked: 0, errors: 0, logs: 0, last: 0, isUnknown: false };
   const put = (all: Heard | null, told: Told): Heard => {
     const readers = Object.entries(all ?? {}).filter(([name]) => name !== reader).concat([[reader, told]]);
     return Object.fromEntries([...readers.filter(([name]) => name === MAIN), ...readers.filter(([name]) => name !== MAIN).slice(-SUBAGENTS)]);
   };
   let session = await read($, heard);
-  if (session?.[reader]?.service !== service) session = await update($, heard, all => put(all, own(all)), { lasts: "transcript" });
+  if (session === null) {
+    tracker.lastAsk = undefined;
+    tracker.lastTold = undefined;
+  }
+  if (session?.[reader]?.service !== service) {
+    session = await update($, heard, all => {
+      if (all === null) {
+        tracker.lastAsk = undefined;
+        tracker.lastTold = undefined;
+      }
+      return put(all, own(all));
+    }, { lasts: "transcript" });
+  }
 
+  const recordAsk = (nextAsk: LastAsk) => {
+    if (tracker.lastAsk === undefined || nextAsk.order >= tracker.lastAsk.order) tracker.lastAsk = nextAsk;
+  };
   const before = own(session), answer = await inTime($, interrupted, signal => ask($, before, signal));
   if (interrupted.aborted) return undefined;
-  pausedUntil = answer === "late" || answer === "bad" ? await $.clock.now() + PAUSE_MS : 0;
+  const noAnswer = answer === "late" || answer === "bad" || answer === "no server" || answer === "list failed" || answer === undefined;
+  const checkedAt = answer === "late" || answer === "bad" || answer === "unknown service" || answer === undefined ? await $.clock.now() : 0;
+  pausedUntil = answer === "late" || answer === "bad" ? checkedAt + PAUSE_MS : 0;
+  if (answer === "late") recordAsk({ at: checkedAt, order: checkedAt + (++questions % 1000) / 1000, service, outcome: "no answer: timed out" });
+  else if (answer === "bad") recordAsk({ at: checkedAt, order: checkedAt + (++questions % 1000) / 1000, service, outcome: "no answer: malformed" });
+  else if (answer === undefined) recordAsk({ at: checkedAt, order: checkedAt + (++questions % 1000) / 1000, service, outcome: "no answer" });
+  else if (answer === "unknown service") recordAsk({ at: checkedAt, order: checkedAt + (++questions % 1000) / 1000, service, outcome: `no telemetry from ${service}` });
+  else if (answer !== "no server" && answer !== "list failed") recordAsk({ at: Math.floor(answer.asked), order: answer.asked, service, outcome: `${some(answer.all.errors, "error")}, ${some(answer.all.logs, "error log")}` });
   // Claude is told nothing of it, because it could do nothing about it. The person sees it under the prompt until nami answers.
-  $.ui.status(answer === "late" || answer === "bad" || answer === undefined ? "no answer from nami: errors can go unseen"
+  $.ui.status(noAnswer ? "no answer from nami: errors can go unseen"
     : answer === "unknown service" ? `nami has no telemetry from ${service}` : undefined);
-  if (answer === "late" || answer === "bad" || answer === undefined) return undefined;
+  if (noAnswer) return undefined;
   if (answer === "unknown service") {
     // A mistyped name would else be as quiet as a healthy program. Said once: a program may well send its first word later.
     if (before.isUnknown) return undefined;
@@ -211,7 +255,7 @@ async function news($: EngineInterface, options: PluginOptions, reader: string, 
     await update($, heard, all => {
       if (all?.[reader]?.service !== service) return all;
       isNew = !all[reader].isUnknown;
-      return put(all, { ...all[reader], isUnknown: true });
+      return put(all, { ...all[reader], asked: checkedAt, isUnknown: true });
     }, { lasts: "transcript" });
     return isNew
       ? {
@@ -329,6 +373,88 @@ async function news($: EngineInterface, options: PluginOptions, reader: string, 
   };
 }
 
+function describeTold(told: Told): string {
+  if (told.isUnknown) return `no telemetry from ${told.service}`;
+  const counts = [
+    ...told.errors > 0 ? [some(told.errors, "error")] : [],
+    ...told.logs > 0 ? [some(told.logs, "error log")] : [],
+  ].join(" and ");
+  const flags = [
+    ...told.isTruncated ? ["truncated"] : [],
+    ...(told.missedCount ?? 0) > 0 ? ["missed telemetry"] : [],
+    ...told.isIncomplete ? ["incomplete"] : [],
+  ];
+  if (counts !== "" && flags.length > 0) return `${counts} for ${told.service} (${flags.join(", ")})`;
+  if (counts !== "") return `${counts} for ${told.service}`;
+  if (flags.length > 0) return `${flags.join(", ")} for ${told.service}`;
+  return "nothing";
+}
+
+/** Plain status for `/wave`: connection, service setting, last ask, and what was last told. */
+async function status($: EngineInterface, options: PluginOptions, tracker: Tracker, interrupted: AbortSignal): Promise<string> {
+  const [found, configured, session] = await Promise.all([
+    inTime($, interrupted, () => findNami($)),
+    configuredService($, options),
+    read($, heard),
+  ]);
+  const now = await $.clock.now();
+  const lines: string[] = [];
+
+  if (found === "late") {
+    lines.push("nami: unknown (timed out listing MCP tools)");
+  } else if (found.server !== undefined) {
+    lines.push(`nami: connected (${found.server})`);
+  } else if (found.candidates.length > 1) {
+    lines.push(`nami: not chosen (${found.candidates.join(", ")} all offer nami's tools; name one "nami")`);
+  } else if (found.failed) {
+    lines.push("nami: unknown (could not list MCP tools)");
+  } else {
+    lines.push("nami: not connected", `  ${CONNECT_LINE}`);
+  }
+
+  if (configured.source === "none") {
+    lines.push(
+      "service: none (add to .claude/settings.json):",
+      "  { \"env\": { \"NAMI_SERVICE\": \"<service.name>\" } }",
+    );
+  } else if (!configured.valid) {
+    lines.push(`service: invalid value in ${configured.source} (1-256 letters, digits, or ._:/@- without spaces)`);
+  } else {
+    lines.push(`service: ${configured.name} (from ${configured.source})`);
+  }
+
+  const live = session !== null;
+  if (!live) {
+    tracker.lastAsk = undefined;
+    tracker.lastTold = undefined;
+  }
+  const mainTold = session?.[MAIN];
+  const pauseText = now < pausedUntil ? `paused for ${some(Math.max(1, Math.ceil((pausedUntil - now) / 1000)), "second")}` : "";
+
+  if (live && tracker.lastAsk !== undefined) {
+    const forOther = !configured.valid || tracker.lastAsk.service !== configured.name ? ` for ${tracker.lastAsk.service}` : "";
+    const detail = pauseText !== "" ? `${tracker.lastAsk.outcome}; ${pauseText}` : tracker.lastAsk.outcome;
+    lines.push(`last asked: ${ago(now - tracker.lastAsk.at)}${forOther} (${detail})`);
+  } else if (mainTold !== undefined && mainTold.asked > 0) {
+    const forOther = !configured.valid || mainTold.service !== configured.name ? ` for ${mainTold.service}` : "";
+    const detail = pauseText !== "" ? ` (${pauseText})` : "";
+    lines.push(`last asked: ${ago(now - Math.floor(mainTold.asked))}${forOther}${detail}`);
+  } else {
+    const detail = pauseText !== "" ? ` (${pauseText})` : "";
+    lines.push(`last asked: never${detail}`);
+  }
+
+  if (live && tracker.lastTold !== undefined) {
+    lines.push(`last told: ${tracker.lastTold}`);
+  } else if (mainTold !== undefined) {
+    lines.push(`last told: ${describeTold(mainTold)}`);
+  } else {
+    lines.push("last told: nothing");
+  }
+
+  return lines.join("\n");
+}
+
 /**
  * nami waves at Claude (docs/specs/wave.md). The mod adds a line and does nothing else: what it gets from `next` it gives
  * back whole. A hook that throws is skipped by Claude Code, which names the reason in its debug log, and the command or
@@ -338,6 +464,23 @@ async function news($: EngineInterface, options: PluginOptions, reader: string, 
  * the look at the end of a turn, for which nothing else exists, stays away as well.
  */
 export const register: Register = (on, options) => {
+  const tracker: Tracker = { lastAsk: undefined, lastTold: undefined };
+
+  on("session.start", async ($, e, next) => {
+    const result = await next(e);
+    await $.command.register({
+      name: "wave",
+      description: "Show whether nami is connected, which service the wave watches, and what it last heard.",
+      immediate: true,
+    }).catch(() => undefined);
+    return result;
+  }).catch((_$, e, next) => next(e));
+
+  on("command.run", { command: "wave" }, async ($, _e, next) => ({
+    text: await status($, options, tracker, next.signal),
+    isTextDisplayOnly: true,
+  })).catch(() => ({ text: "Could not read nami-wave status.", isTextDisplayOnly: true }));
+
   // On Windows it is PowerShell. The types are those of the machine that wrote them, and there is none on a Mac.
   on("tool.call", { tool: ["Bash", "PowerShell" as "Bash", "Agent"] }, async ($, e, next) => {
     // Beside a subagent's report the line stands as well, for a report can say PASS and leave out what the subagent had read.
@@ -347,7 +490,8 @@ export const register: Register = (on, options) => {
     const ran = await next(e);
     if (ran.deny !== undefined) return ran;
     const ended = await $.clock.now(), reader = e.agentId ?? MAIN;
-    const said = ended < pausedUntil ? undefined : await news($, options, reader, began - 500, next.signal);
+    const said = ended < pausedUntil ? undefined : await news($, options, reader, began - 500, next.signal, tracker);
+    if (said && reader === MAIN) tracker.lastTold = said.line;
     // Claude Code says of every result whether the command only read, as `ls` and `git status` do. That sets nothing off.
     // After a line the end of the turn looks at once. Claude mends by editing, and an edit is no event here, so what the mended
     // program throws would go unsaid while Claude says it is mended.
@@ -376,17 +520,20 @@ export const register: Register = (on, options) => {
     owed = undefined;
     const after = await $.clock.now();
     if (after < pausedUntil) return ended;
-    const said = await news($, options, MAIN, after - FURTHEST_MS, next.signal);
+    const said = await news($, options, MAIN, after - FURTHEST_MS, next.signal, tracker);
+    if (said) tracker.lastTold = said.line;
     return said ? { ...ended, additionalContext: [...(ended.additionalContext ?? []), said.line] } : ended;
   });
 
   on("prompt.submit", async ($, e, next) => {
-    const now = await $.clock.now(), said = now < pausedUntil ? undefined : await news($, options, MAIN, now - FURTHEST_MS, next.signal);
+    const now = await $.clock.now(), said = now < pausedUntil ? undefined : await news($, options, MAIN, now - FURTHEST_MS, next.signal, tracker);
     if (!said) return next(e);
     const entered = await next({ ...e, context: [...(e.context ?? []), said.line] });
     // Stopped by somebody else: Claude did not read the line, so it does not count as told.
     if (entered.drop !== undefined)
       await update($, heard, all => all?.[MAIN] ? { ...all, [MAIN]: said.forget(all[MAIN]) } : all, { lasts: "transcript" });
+    else
+      tracker.lastTold = said.line;
     return entered;
   });
 };

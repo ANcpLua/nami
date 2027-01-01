@@ -26,10 +26,16 @@ interface Setup {
 function nami(on: On, { env = {}, servers = ["nami"], drops, ran, takes = 2000 }: Setup = {}) {
   const clock = mock.clock(on, { now: NOW });
   const asked: Asked[] = [], kept: { value: string; lasts: unknown }[] = [];
+  const registered: { readonly name: string; readonly description: string; readonly immediate?: true }[] = [];
   const state = { answer: "result" as "result" | "text alone" | "bad json" | "away" | "unknown service" | "refused" | "none, ever" | "no list, ever" | "list fails" | "late fail",
     refusal: STRANGER, gate: undefined as Promise<void> | undefined, errors: [] as Recorded[], logs: [] as number[], shown: undefined as string | undefined,
     pageSize: 0, freshness: undefined as Record<string, unknown> | undefined, rawGroups: undefined as unknown[] | undefined, rawText: "<html>not json</html>" };
   const iso = (at: number) => new Date(at).toISOString();
+  on("session.start", () => ({ cwd: "/work" }));
+  on("command.register", (_, e) => {
+    registered.push({ name: e.name, description: e.description, immediate: e.immediate });
+    return { value: { command: e.name, dispose: async () => undefined } };
+  });
   on("env.get", (_, { name }) => ({ value: env[name] }));
   on("ui.status", (_, { text }) => { state.shown = text; return { value: undefined }; });
   on("classic.Stop", () => ({ additionalContext: ["from a hook"] }));
@@ -78,10 +84,18 @@ function nami(on: On, { env = {}, servers = ["nami"], drops, ran, takes = 2000 }
   /** So many errors of one operation, now unless it says when: a command that starts now takes two seconds, and they are in it. */
   const fail = (operation: string, count: number, at = clock.now()) => { for (let i = 0; i < count; i++) state.errors.push({ operation, at }); };
   const log = (count: number, at = clock.now()) => { for (let i = 0; i < count; i++) state.logs.push(at); };
-  return { clock, asked, state, kept, env, fail, log, since: (nth: number) => clock.now() - Date.parse(String(asked[nth]?.args.since)) };
+  return { clock, asked, state, kept, registered, env, fail, log, since: (nth: number) => clock.now() - Date.parse(String(asked[nth]?.args.since)) };
 }
 
 const command = async ($: Session, agentId?: string) => (await $.tool.call(agentId === undefined ? COMMAND : { ...COMMAND, agentId })).context;
+const wave = async ($: Session) => await $.command.run({
+  command: "wave",
+  args: "",
+  origin: { kind: "composer" },
+  presentation: { isFullscreen: true, columns: 80 },
+});
+const settle = (clock: ReturnType<typeof nami>["clock"]) =>
+  Array.from({ length: 20 }).reduce<Promise<void>>(prev => prev.then(() => clock.settle()), Promise.resolve());
 /** What the end of a turn tells Claude, beside what another hook does. */
 const end = async ($: Session, isActive = false) => (await $.classic.Stop({ stop_hook_active: isActive })).additionalContext?.filter(one => one !== "from a hook");
 const message = async ($: Session) => (await $.prompt.submit(MESSAGE)).context;
@@ -821,5 +835,221 @@ describe("truncation, incomplete telemetry, safety and races", () => {
     // Late answer from old service must be discarded and must not overwrite billing's state.
     expect(await oldService).toBeUndefined();
     expect(await command($)).toBeUndefined();
+  });
+});
+
+describe("/wave", () => {
+  test("registers /wave on session.start as an immediate command", async ($, on) => {
+    const { registered } = nami(on);
+    await $.session.start({ surface: "terminal", isInteractive: true, cwd: "/work" });
+    expect(registered).toHaveLength(1);
+    expect(registered[0]?.name).toBe("wave");
+    expect(registered[0]?.immediate).toBe(true);
+    expect(registered[0]?.description.length).toBeGreaterThan(0);
+  });
+
+  test("nothing configured: says how to connect nami and how to name a service", async ($, on) => {
+    const { asked } = nami(on, { servers: [] });
+    const answer = await wave($);
+    expect(answer.isTextDisplayOnly).toBe(true);
+    expect(asked).toHaveLength(0);
+    expect(answer.text).toBe([
+      "nami: not connected",
+      "  claude mcp add --transport http nami http://127.0.0.1:5100/mcp",
+      "service: none (add to .claude/settings.json):",
+      "  { \"env\": { \"NAMI_SERVICE\": \"<service.name>\" } }",
+      "last asked: never",
+      "last told: nothing",
+    ].join("\n"));
+  });
+
+  test("connected and configured via plugin setting before any ask", { options }, async ($, on) => {
+    const { asked } = nami(on, { servers: ["our_telemetry"] });
+    const answer = await wave($);
+    expect(answer.isTextDisplayOnly).toBe(true);
+    expect(asked).toHaveLength(0);
+    expect(answer.text).toBe([
+      "nami: connected (our_telemetry)",
+      `service: ${SHOP} (from plugin setting)`,
+      "last asked: never",
+      "last told: nothing",
+    ].join("\n"));
+  });
+
+  test("NAMI_SERVICE wins over plugin setting and names its source", { options }, async ($, on) => {
+    nami(on, { env: { NAMI_SERVICE: "billing" }, servers: ["staging", "nami"] });
+    const answer = await wave($);
+    expect(answer.text).toBe([
+      "nami: connected (nami)",
+      "service: billing (from NAMI_SERVICE)",
+      "last asked: never",
+      "last told: nothing",
+    ].join("\n"));
+  });
+
+  test("several nami-like servers without one named nami says why none is chosen", { options }, async ($, on) => {
+    nami(on, { servers: ["staging", "production"] });
+    const answer = await wave($);
+    expect(answer.text).toBe([
+      "nami: not chosen (production, staging all offer nami's tools; name one \"nami\")",
+      `service: ${SHOP} (from plugin setting)`,
+      "last asked: never",
+      "last told: nothing",
+    ].join("\n"));
+  });
+
+  test("invalid service name says it is invalid without echoing untrusted text", async ($, on) => {
+    nami(on, { env: { NAMI_SERVICE: STRANGER } });
+    const answer = await wave($);
+    expect(answer.text).toContain("service: invalid value in NAMI_SERVICE");
+    expect(answer.text).not.toContain(STRANGER);
+  });
+
+  test("healthy ask records when nami was last asked even when nothing had to be told", { options }, async ($, on) => {
+    const { asked, clock } = nami(on);
+    expect(await command($)).toBeUndefined();
+    await clock.advance(10_000);
+    const before = asked.length;
+    const answer = await wave($);
+    expect(asked).toHaveLength(before);
+    expect(answer.text).toBe([
+      "nami: connected (nami)",
+      `service: ${SHOP} (from plugin setting)`,
+      "last asked: 10 seconds ago (0 errors, 0 error logs)",
+      "last told: nothing",
+    ].join("\n"));
+  });
+
+  test("after errors are told, shows when nami was last asked and the line last told", { options }, async ($, on) => {
+    const { clock, fail } = nami(on);
+    fail("POST /checkout", 3);
+    const expectedLine = line("3 errors")[0]!;
+    expect(await command($)).toEqual([expectedLine]);
+    await clock.advance(15_000);
+    const answer = await wave($);
+    expect(answer.text).toBe([
+      "nami: connected (nami)",
+      `service: ${SHOP} (from plugin setting)`,
+      "last asked: 15 seconds ago (3 errors, 0 error logs)",
+      `last told: ${expectedLine}`,
+    ].join("\n"));
+  });
+
+  test("unknown service reports both what nami answered and what was told", { options }, async ($, on) => {
+    const { clock, state } = nami(on);
+    state.answer = "unknown service";
+    expect(await command($)).toEqual(UNKNOWN);
+    await clock.advance(5_000);
+    const answer = await wave($);
+    expect(answer.text).toBe([
+      "nami: connected (nami)",
+      `service: ${SHOP} (from plugin setting)`,
+      `last asked: 5 seconds ago (no telemetry from ${SHOP})`,
+      `last told: ${UNKNOWN[0]!}`,
+    ].join("\n"));
+  });
+
+  test("timed-out ask reports no answer and how long the wave is paused", { options }, async ($, on) => {
+    const { clock, state } = nami(on);
+    state.answer = "none, ever";
+    const waiting = command($);
+    await settle(clock);
+    await clock.advance(2_000);
+    expect(await waiting).toBeUndefined();
+    await clock.advance(5_000);
+    const answer = await wave($);
+    expect(answer.text).toBe([
+      "nami: connected (nami)",
+      `service: ${SHOP} (from plugin setting)`,
+      "last asked: 5 seconds ago (no answer: timed out; paused for 25 seconds)",
+      "last told: nothing",
+    ].join("\n"));
+  });
+
+  test("a dropped prompt message does not count as last told", { options }, async ($, on) => {
+    const { fail } = nami(on, { drops: () => true });
+    fail("POST /checkout", 3);
+    expect((await $.prompt.submit(MESSAGE)).drop).toBe("not now");
+    const answer = await wave($);
+    expect(answer.text).toContain("last asked: 0 seconds ago (3 errors, 0 error logs)");
+    expect(answer.text).toContain("last told: nothing");
+  });
+
+  test("resumed session reads last asked and last told from transcript state", { options }, async ($, on) => {
+    nami(on);
+    on("state.get", { plugin: "nami-wave", key: "heard" }, () => ({
+      value: {
+        value: {
+          shape: "heard-1",
+          value: {
+            main: {
+              service: SHOP,
+              since: NOW - HOUR,
+              asked: NOW - 5 * MINUTE,
+              errors: 3,
+              logs: 1,
+              last: NOW - 6 * MINUTE,
+              isUnknown: false,
+            },
+          },
+        },
+        version: 1,
+      },
+    }));
+    const answer = await wave($);
+    expect(answer.text).toBe([
+      "nami: connected (nami)",
+      `service: ${SHOP} (from plugin setting)`,
+      "last asked: 5 minutes ago",
+      `last told: 3 errors and 1 error log for ${SHOP}`,
+    ].join("\n"));
+  });
+
+  test("tool.list failure in /wave returns a plain answer without throwing", { options }, async ($, on) => {
+    const { state } = nami(on);
+    state.answer = "list fails";
+    const answer = await wave($);
+    expect(answer.text).toBe([
+      "nami: unknown (could not list MCP tools)",
+      `service: ${SHOP} (from plugin setting)`,
+      "last asked: never",
+      "last told: nothing",
+    ].join("\n"));
+  });
+
+  test("hanging tool.list in /wave times out instead of hanging forever", { options }, async ($, on) => {
+    const { clock, state } = nami(on);
+    state.answer = "no list, ever";
+    const pending = wave($);
+    await settle(clock);
+    await clock.advance(2_000);
+    const answer = await pending;
+    expect(answer.text).toBe([
+      "nami: unknown (timed out listing MCP tools)",
+      `service: ${SHOP} (from plugin setting)`,
+      "last asked: never",
+      "last told: nothing",
+    ].join("\n"));
+  });
+
+  test("cleared transcript state does not resurrect previous last asked or last told", { options }, async ($, on) => {
+    const servers = ["nami"];
+    let cleared = false;
+    const { fail } = nami(on, { servers });
+    on("state.get", { plugin: "nami-wave", key: "heard" }, (_, e, next) =>
+      cleared ? { value: { value: undefined, version: 0 } } : next(e));
+    fail("POST /checkout", 3);
+    expect(await command($)).toEqual(line("3 errors"));
+    cleared = true;
+    servers.length = 0;
+    expect(await command($)).toBeUndefined();
+    const answer = await wave($);
+    expect(answer.text).toBe([
+      "nami: not connected",
+      "  claude mcp add --transport http nami http://127.0.0.1:5100/mcp",
+      `service: ${SHOP} (from plugin setting)`,
+      "last asked: never",
+      "last told: nothing",
+    ].join("\n"));
   });
 });
