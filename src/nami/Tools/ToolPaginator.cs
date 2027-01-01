@@ -120,7 +120,7 @@ internal static class ToolPaginator
                 (lagging ??= []).Add(signal);
         }
 
-        var notRecorded = NotRecordedIn(window, gaps);
+        var notRecorded = NotRecordedIn(name, result, window, gaps);
         var freshness = ToolValues.Json(new Freshness
         {
             Watermark = observedWatermark is { } wm ? ToolDispatcher.Timestamp(wm) : null,
@@ -246,17 +246,20 @@ internal static class ToolPaginator
     }
 
     /// <summary>
-    ///     The times in which a hosted copy refused the project's telemetry, those that overlap the window: an answer that
-    ///     finds nothing there would otherwise read as if nothing had happened. As the snapshot saw them, so that the
-    ///     same snapshot goes on answering the same.
+    ///     The times in which a hosted copy refused the project's telemetry, those that overlap the window (or, for
+    ///     single-entity reads that ignore <c>since</c>, the entity's own time span): an answer that finds nothing there
+    ///     would otherwise read as if nothing had happened. As the snapshot saw them, so that the same snapshot goes on
+    ///     answering the same.
     /// </summary>
-    private static List<NotRecorded>? NotRecordedIn(ToolWindow window, IReadOnlyList<RefusedTimeRow>? gaps)
+    private static List<NotRecorded>? NotRecordedIn(string tool, ToolRows result, ToolWindow window,
+        IReadOnlyList<RefusedTimeRow>? gaps)
     {
         List<NotRecorded>? found = null;
-        var (start, end) = (NamiTimeConversions.ToUnixNanoUnsigned(window.Start), NamiTimeConversions.ToUnixNanoUnsigned(window.End));
+        var windowEnd = NamiTimeConversions.ToUnixNanoUnsigned(window.End);
+        var (start, end) = EntityGapBounds(tool, result) ?? (NamiTimeConversions.ToUnixNanoUnsigned(window.Start), windowEnd);
         foreach (var gap in gaps ?? [])
         {
-            var ended = gap.UntilUnixNano is not 0 && gap.UntilUnixNano <= end;
+            var ended = gap.UntilUnixNano is not 0 && gap.UntilUnixNano <= windowEnd;
             if (gap.FromUnixNano >= end || (ended && gap.UntilUnixNano <= start)) continue;
             (found ??= []).Add(new NotRecorded
             {
@@ -267,6 +270,35 @@ internal static class ToolPaginator
         }
 
         return found;
+    }
+
+    private static (ulong Start, ulong End)? EntityGapBounds(string tool, ToolRows result)
+    {
+        if (!result.Single || result.Items.Count == 0) return null;
+        var (startKey, endKey) = tool switch
+        {
+            "traces_get" => ("start_time", "end_time"),
+            "sessions_get" => ("first_seen", "last_seen"),
+            _ => (null, null)
+        };
+        if (startKey is null || endKey is null || !TryParseTimestamp(result.Items[0][startKey], out var start) ||
+            !TryParseTimestamp(result.Items[0][endKey], out var end))
+            return null;
+        return (start, end > start ? end : start == ulong.MaxValue ? start : start + 1);
+    }
+
+    private static bool TryParseTimestamp(JsonNode? node, out ulong nanos)
+    {
+        if (node is JsonValue value && value.GetValueKind() == JsonValueKind.String &&
+            DateTimeOffset.TryParse(value.GetValue<string>(), CultureInfo.InvariantCulture,
+                DateTimeStyles.RoundtripKind, out var dto))
+        {
+            nanos = NamiTimeConversions.ToUnixNanoUnsigned(dto);
+            return true;
+        }
+
+        nanos = 0;
+        return false;
     }
 
     private static int ParseCursorOffset(JsonElement input, string snapshotId, string tool, string queryHash,

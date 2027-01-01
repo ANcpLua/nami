@@ -1198,4 +1198,77 @@ public sealed class HostedProjectsTests(TestContext context)
         Assert.IsNotNull(recorded);
         Assert.IsGreaterThan(4096L, recorded.Value, "Read bytes must be recorded even when ReadBoundedStreamAsync throws 413.");
     }
+
+    [TestMethod]
+    [Timeout(60000, CooperativeCancellation = true)]
+    public async Task EntityReads_ReportNotRecordedGapsOverlappingEntityTimes_EvenWhenOlderThanDefaultSince()
+    {
+        var options = new HostedOptions { Mode = "on", ProjectRecords = 5 };
+        await using var store = Open(options);
+        var id = (await CreateAsync(store, "entity-gap")).Id;
+        var traceId = 7.ToString("x32", System.Globalization.CultureInfo.InvariantCulture);
+        const string sessionId = "session-gap-1";
+
+        var t0 = Nanos();
+        await store.EnqueueAsync(new SpanBatch(
+        [
+            new SpanStorageRow
+            {
+                ProjectId = id, TraceId = traceId, SpanId = 1.ToString("x16", System.Globalization.CultureInfo.InvariantCulture),
+                Name = "root", Kind = 2, StartTimeUnixNano = t0, EndTimeUnixNano = t0 + 1_000_000, DurationNs = 1_000_000,
+                StatusCode = 0, ServiceName = "app", ResourceJson = """{"service.name":"app"}"""
+            }
+        ]), context.CancellationToken);
+        await store.InsertLogsAsync(
+        [
+            new LogStorageRow
+            {
+                ProjectId = id, LogId = "s1", SessionId = sessionId, TimeUnixNano = t0, ObservedTimeUnixNano = t0,
+                ReceivedTimeUnixNano = t0, SeverityNumber = 9, EventName = "api_request", Body = "\"claude_code.api_request\"",
+                ServiceName = "claude-code", ResourceJson = """{"service.name":"claude-code"}"""
+            }
+        ], context.CancellationToken);
+
+        _clock.Advance(TimeSpan.FromSeconds(10));
+        await Assert.ThrowsExactlyAsync<ProjectLimitException>(() => SendAsync(store, id, 6));
+
+        _clock.Advance(TimeSpan.FromSeconds(60));
+        var t2 = Nanos();
+        await store.EnqueueAsync(new SpanBatch(
+        [
+            new SpanStorageRow
+            {
+                ProjectId = id, TraceId = traceId, SpanId = 2.ToString("x16", System.Globalization.CultureInfo.InvariantCulture),
+                ParentSpanId = 1.ToString("x16", System.Globalization.CultureInfo.InvariantCulture),
+                Name = "child", Kind = 1, StartTimeUnixNano = t2, EndTimeUnixNano = t2 + 1_000_000, DurationNs = 1_000_000,
+                StatusCode = 0, ServiceName = "app", ResourceJson = """{"service.name":"app"}"""
+            }
+        ]), context.CancellationToken);
+        await store.InsertLogsAsync(
+        [
+            new LogStorageRow
+            {
+                ProjectId = id, LogId = "s2", SessionId = sessionId, TimeUnixNano = t2, ObservedTimeUnixNano = t2,
+                ReceivedTimeUnixNano = t2, SeverityNumber = 9, EventName = "api_request", Body = "\"claude_code.api_request\"",
+                ServiceName = "claude-code", ResourceJson = """{"service.name":"claude-code"}"""
+            }
+        ], context.CancellationToken);
+
+        _clock.Advance(TimeSpan.FromHours(3));
+        var tools = new NamiToolService(store);
+
+        using var traceInput = JsonDocument.Parse($$"""{"trace_id":"{{traceId}}"}""");
+        var traceAnswer = await tools.InvokeAsync("traces_get", traceInput.RootElement, id, context.CancellationToken);
+        Assert.IsFalse(traceAnswer.IsError, traceAnswer.Content.GetRawText());
+        var traceFreshness = traceAnswer.Content.GetProperty("freshness");
+        Assert.IsFalse(traceFreshness.GetProperty("complete").GetBoolean(), traceFreshness.GetRawText());
+        Assert.AreEqual(1, traceFreshness.GetProperty("not_recorded").GetArrayLength());
+
+        using var sessionInput = JsonDocument.Parse($$"""{"session_id":"{{sessionId}}"}""");
+        var sessionAnswer = await tools.InvokeAsync("sessions_get", sessionInput.RootElement, id, context.CancellationToken);
+        Assert.IsFalse(sessionAnswer.IsError, sessionAnswer.Content.GetRawText());
+        var sessionFreshness = sessionAnswer.Content.GetProperty("freshness");
+        Assert.IsFalse(sessionFreshness.GetProperty("complete").GetBoolean(), sessionFreshness.GetRawText());
+        Assert.AreEqual(1, sessionFreshness.GetProperty("not_recorded").GetArrayLength());
+    }
 }

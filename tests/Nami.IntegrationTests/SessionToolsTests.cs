@@ -543,4 +543,53 @@ public sealed class SessionToolsTests(TestContext context)
             ["Agent", "Read", "Read", "Read", "Read", "Edit", "Edit", "Edit", "Bash", "Bash"],
             collectedToolNames.ToArray());
     }
+
+    /// <summary>An empty project has neither logs nor traces observed, so sessions_search reports both as unobserved.</summary>
+    [TestMethod]
+    public async Task SessionsSearch_EmptyProject_ReportsBothLogsAndTracesUnobserved()
+    {
+        await using var store = new DuckDbStore(":memory:", timeProvider: new FakeTimeProvider(TestData.s_now));
+        var snapshot = await store.ReadSnapshotAsync(ProjectScope.DefaultProjectId, ct: context.CancellationToken);
+
+        var result = await ToolOracle.AnswerAsync(store, "sessions_search", snapshot, "{}", context.CancellationToken);
+
+        Assert.IsFalse(result.IsError, result.Content.GetRawText());
+        var unobserved = result.Content.GetProperty("freshness").GetProperty("unobserved_signals")
+            .EnumerateArray().Select(static s => s.GetString()).ToArray();
+        Assert.AreSequenceEqual(["logs", "traces"], unobserved);
+    }
+
+    /// <summary>A per-call git_commit_id in tool_parameters wins over a static startup vcs.ref.head.revision resource attribute.</summary>
+    [TestMethod]
+    public async Task SessionsGet_PrefersPerCallGitCommitIdOverStaticResourceRevision()
+    {
+        var clock = new FakeTimeProvider(TestData.s_now);
+        await using var store = new DuckDbStore(":memory:", timeProvider: clock);
+        var t0 = TestData.Nanos(TestData.s_now.AddMinutes(-2));
+        await store.InsertLogsAsync(
+        [
+            new LogStorageRow
+            {
+                ProjectId = ProjectScope.DefaultProjectId,
+                LogId = "log-commit-override",
+                SessionId = SessionA,
+                TimeUnixNano = t0,
+                ObservedTimeUnixNano = t0,
+                ReceivedTimeUnixNano = t0,
+                SeverityNumber = 9,
+                EventName = "tool_result",
+                Body = "\"claude_code.tool_result\"",
+                ServiceName = "claude-code",
+                AttributesJson = $$"""{"tool_use_id":"toolu_commit_override","tool_name":"Bash","success":true,"event.sequence":{"type":"int","value":"1"},"tool_parameters":"{\"full_command\":\"git commit -m \\\"fix\\\"\",\"git_commit_id\":\"{{CommitB}}\"}"}""",
+                ResourceJson = $$"""{"service.name":"claude-code","vcs.ref.head.revision":"{{CommitA}}"}"""
+            }
+        ], context.CancellationToken);
+
+        var snapshot = await store.ReadSnapshotAsync(ProjectScope.DefaultProjectId, ct: context.CancellationToken);
+        var result = await ToolOracle.AnswerAsync(store, "sessions_get", snapshot, $$"""{"session_id":"{{SessionA}}"}""", context.CancellationToken);
+
+        Assert.IsFalse(result.IsError, result.Content.GetRawText());
+        var commit = Assert.ContainsSingle(result.Content.GetProperty("session").GetProperty("commits").EnumerateArray().ToArray());
+        Assert.AreEqual(CommitB, commit.GetProperty("revision").GetString());
+    }
 }
