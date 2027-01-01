@@ -161,9 +161,10 @@ internal static class CredentialRedaction
 
     // OpenAI and Anthropic (sk-, sk-proj-, sk-ant-), Stripe, GitHub (ghp_, gho_, ghu_, ghs_, ghr_, github_pat_), npm,
     // Slack (xoxb-, xoxp-, ...), GitLab (glpat-), AWS access key ids (AKIA, ASIA), Google (AIza), Hugging Face (hf_)
-    // and SendGrid (SG.x.y). A token glued to a name with an underscore (ANTHROPIC_sk-ant-...) is one too.
+    // and SendGrid (SG.x.y). A token glued to a name with an underscore (ANTHROPIC_sk-ant-...) is one too, and one
+    // behind a line end that is written out (\n), whose n would else belong to its word.
     private static readonly Regex s_knownApiTokens = Pattern(
-        "(?:\\b|_)(?:sk-(?:proj-)?[A-Za-z0-9_-]{16,}|sk_(?:live|test)_[A-Za-z0-9]{16,}|gh[pousr]_[A-Za-z0-9_]{16,}|github_pat_[A-Za-z0-9_]{16,}|npm_[A-Za-z0-9]{16,}|xox[baprs]-[A-Za-z0-9-]{16,}|glpat-[A-Za-z0-9_-]{16,}|A[KS]IA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,}|hf_[A-Za-z0-9]{30,}|SG\\.[A-Za-z0-9_-]{16,}\\.[A-Za-z0-9_-]{16,})\\b",
+        "(?<keep>\\b|_|\\\\[nrt])(?:sk-(?:proj-)?[A-Za-z0-9_-]{16,}|sk_(?:live|test)_[A-Za-z0-9]{16,}|gh[pousr]_[A-Za-z0-9_]{16,}|github_pat_[A-Za-z0-9_]{16,}|npm_[A-Za-z0-9]{16,}|xox[baprs]-[A-Za-z0-9-]{16,}|glpat-[A-Za-z0-9_-]{16,}|A[KS]IA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,}|hf_[A-Za-z0-9]{30,}|SG\\.[A-Za-z0-9_-]{16,}\\.[A-Za-z0-9_-]{16,})\\b",
         Linear);
 
     // A name that says its value is a credential, at the end of an attribute key or a JSON member name:
@@ -330,8 +331,7 @@ internal static class CredentialRedaction
             if (prefixes)
             {
                 redacted = s_awsPairs.Replace(redacted, Replacement);
-                redacted = s_knownApiTokens.Replace(redacted,
-                    static match => match.ValueSpan[0] == '_' ? "_" + Replacement : Replacement);
+                redacted = s_knownApiTokens.Replace(redacted, KeepAndReplace);
             }
 
             redacted = PersonalNumbers.Redact(redacted, attributeKey, now);

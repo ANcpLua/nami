@@ -95,7 +95,7 @@ internal static class PersonalNumbers
     // Two letters and two digits at the start of a word, the letters both large or both small.
     private static bool BeginsAnIban(string text, int start) =>
         start >= 2 && char.IsAsciiLetter(text[start - 1]) && char.IsAsciiLetter(text[start - 2]) &&
-        char.IsAsciiLetterUpper(text[start - 1]) == char.IsAsciiLetterUpper(text[start - 2]) && (start == 2 || !IsWord(text[start - 3])) &&
+        char.IsAsciiLetterUpper(text[start - 1]) == char.IsAsciiLetterUpper(text[start - 2]) && (start == 2 || !EndsAWord(text, start - 2)) &&
         start + 1 < text.Length && char.IsAsciiDigit(text[start + 1]);
 
     // In groups of four with a space between, as on paper, or in one piece. The two letters and their digits go to the end, a letter
@@ -245,7 +245,7 @@ internal static class PersonalNumbers
     private static bool IsFree(string text, int start)
     {
         if (start == 0) return true;
-        if (IsWord(text[start - 1])) return false;
+        if (EndsAWord(text, start)) return false;
         return start == 1 || text[start - 1] switch
         {
             '-' => !char.IsLetterOrDigit(text[start - 2]),
@@ -267,4 +267,8 @@ internal static class PersonalNumbers
     }
 
     private static bool IsWord(char letter) => char.IsLetterOrDigit(letter);
+
+    // The n of \n is none: JSON and code write the end of a line so, and a text that holds a cut document is read as it stands.
+    private static bool EndsAWord(string text, int end) =>
+        IsWord(text[end - 1]) && !(end > 1 && text[end - 2] == '\\' && text[end - 1] is 'n' or 'r' or 't');
 }
