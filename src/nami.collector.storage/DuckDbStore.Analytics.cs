@@ -671,7 +671,7 @@ internal sealed partial class DuckDbStore
             }
         }
 
-        return new TracesSlowestQueryResult(snapshot, WithRepeatedCalls(connection, tx, snapshot, traces, tracesEnd, ct), matched, spanCount);
+        return new TracesSlowestQueryResult(snapshot, WithRepeatedCalls(connection, tx, snapshot, traces, startNano, tracesEnd, ct), matched, spanCount);
     }
 
     private static List<SlowTraceCandidate> WithRepeatedCalls(
@@ -679,6 +679,7 @@ internal sealed partial class DuckDbStore
         DbTransaction tx,
         SnapshotHandle snapshot,
         List<SlowTraceCandidate> traces,
+        ulong startNano,
         ulong tracesEnd,
         CancellationToken ct)
     {
@@ -689,13 +690,13 @@ internal sealed partial class DuckDbStore
         command.CommandText = RepeatedCallsSql.RepeatedCallsOfTracesSql;
         AddParameters(command, snapshot.ProjectId,
             JsonSerializer.Serialize([.. traces.Select(static trace => trace.TraceId)], StorageJsonSerializerContext.Default.IReadOnlyListString),
-            tracesEnd, snapshot.VisibleSequence);
+            startNano, tracesEnd, snapshot.VisibleSequence);
         using var reader = command.ExecuteReader();
         while (reader.Read())
         {
             ct.ThrowIfCancellationRequested();
             repeated[reader.GetString(0)] = new RepeatedCallCandidate(reader.GetString(1), reader.GetString(2), DuckDbValueReader.ReadString(reader, 3),
-                DuckDbValueReader.ReadString(reader, 4), reader.GetInt64(5), DuckDbValueReader.Read<ulong>(reader, 6, 0));
+                DuckDbValueReader.ReadString(reader, 4), reader.GetInt64(5), DuckDbValueReader.Read<ulong>(reader, 6, 0), reader.GetInt64(7));
         }
 
         return [.. traces.Select(trace => trace with { Repeated = repeated.GetValueOrDefault(trace.TraceId) })];
@@ -747,7 +748,7 @@ internal sealed partial class DuckDbStore
 
         var (ranked, matchedCount) = DuckDbStoreLogic.RankSlowTraceCandidates(
             candidates, service, attributes, operation, limit, startNano, tracesEnd);
-        return new TracesSlowestQueryResult(snapshot, WithRepeatedCalls(connection, tx, snapshot, ranked, tracesEnd, ct), matchedCount, spanCount);
+        return new TracesSlowestQueryResult(snapshot, WithRepeatedCalls(connection, tx, snapshot, ranked, startNano, tracesEnd, ct), matchedCount, spanCount);
     }
 
     private static LogsSearchQueryResult RunLogsSearchSql(

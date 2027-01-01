@@ -3946,11 +3946,15 @@
           "target": {
             "type": "string",
             "maxLength": 512,
-            "description": "What they asked for: the statement (db.query.text), else the template of the URL (url.template), else the path of the URL (url.full). Values are left out, so calls that differ only in them are alike: numbers, ids, texts in single quotes and lists of values in a statement are ?, a part of a path that has a digit in it is *. Cut after 512 characters. Absent when the spans have none of the three."
+            "description": "What they asked for: the statement (db.query.text), else the template of the URL (url.template), else the path of the URL (url.full). Values are left out, so calls that differ only in them are alike: numbers, ids, parameters, texts in single quotes and lists of them in a statement are ?, a part of a path that has a digit in it is *, unless it is a version such as v2. Cut after 512 characters. Absent when the spans have none of the three."
           },
           "count": {
             "$ref": "#/components/schemas/Common.Count",
-            "description": "How often the trace made the call."
+            "description": "How often the trace made the call. A span inside another that asks the same is one call, recorded by two libraries."
+          },
+          "failed": {
+            "$ref": "#/components/schemas/Common.Count",
+            "description": "How many of them failed (status error). Many of them mean that the program tried again and again, which is another fault than a loop over rows. Absent when none did."
           },
           "covered_ms": {
             "$ref": "#/components/schemas/Common.DurationMs",

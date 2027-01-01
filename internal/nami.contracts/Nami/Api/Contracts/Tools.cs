@@ -521,6 +521,8 @@ public sealed class RepeatedCall
 {
     public const long CountMinimum = 0;
     public const long CountMaximum = 9007199254740991;
+    public const long FailedMinimum = 0;
+    public const long FailedMaximum = 9007199254740991;
     public const double CoveredMsMinimum = 0;
     [JsonPropertyName("service")]
     public required string Service { get; init; }
@@ -535,6 +537,10 @@ public sealed class RepeatedCall
     [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<long>))]
     [JsonPropertyName("count")]
     public required long Count { get; init; }
+    [JsonConverter(typeof(global::Nami.Api.Contracts.ExactIntegerConverter<long>))]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("failed")]
+    public long? Failed { get; init; }
     [JsonPropertyName("covered_ms")]
     public required double CoveredMs { get; init; }
 }

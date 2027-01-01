@@ -40,7 +40,7 @@ public sealed class RepeatedCallTests(TestContext context)
     [DataRow("SELECT * FROM stock WHERE name = 'bolt ''{0}'', long' AND x", "SELECT * FROM stock WHERE name = ? AND x", ArgumentsDisplayName = "A text with quotes in it")]
     [DataRow("SELECT * FROM stock WHERE id IN ({1})", "SELECT * FROM stock WHERE id IN (?)", ArgumentsDisplayName = "A list that grows")]
     [DataRow("SELECT * FROM stock WHERE id IN ({2})", "SELECT * FROM stock WHERE id IN (?)", ArgumentsDisplayName = "Parameters that grow")]
-    [DataRow("UPDATE stock SET n = $1::int, m = :m WHERE id = @id{0}", "UPDATE stock SET n = ?::int, m = :m WHERE id = ?", ArgumentsDisplayName = "Parameters and a cast")]
+    [DataRow("UPDATE stock SET n = $1::int, m = :m WHERE id = @id{0}", "UPDATE stock SET n = ?, m = :m WHERE id = ?", ArgumentsDisplayName = "Parameters and a cast")]
     [DataRow("SELECT * FROM stock WHERE id = '{3}'", "SELECT * FROM stock WHERE id = ?", ArgumentsDisplayName = "A UUID in quotes")]
     [DataRow("DELETE FROM locks WHERE id = {3}", "DELETE FROM locks WHERE id = ?", ArgumentsDisplayName = "A UUID without")]
     [DataRow("find 507f1f77bcf86cd79943{0}", "find ?", ArgumentsDisplayName = "A long id in hex")]
@@ -101,6 +101,66 @@ public sealed class RepeatedCallTests(TestContext context)
         for (var i = 0; i < 12; i++) Query(sent, page, 50 + (20 * i), 20, "SELECT b FROM slow");
 
         Assert.AreEqual("12 x shop office on db.example.com: SELECT b FROM slow, 240 of 500 ms", await SaidAsync(sent));
+    }
+
+    /// <summary>
+    ///     Five calls of the one and five of the other are ten alike, or five and five. Most of these pairs are Hanyo's: EF Core writes its
+    ///     rows in brackets, a JSON field is a name, MongoDB's operators begin with a dollar sign.
+    /// </summary>
+    [TestMethod]
+    [DataRow("INSERT INTO t (a, b) VALUES (@p0, @p1), (@p2, @p3)", "INSERT INTO t (a, b) VALUES (@p0, @p1), (@p2, @p3), (@p4, @p5)", true, ArgumentsDisplayName = "Two rows and three")]
+    [DataRow("SELECT 1 FROM t WHERE id IN ($1::int, $2::int)", "SELECT 1 FROM t WHERE id IN ($1::int, $2::int, $3::int)", true, ArgumentsDisplayName = "A list with casts")]
+    [DataRow("SELECT 1 FROM t WHERE id = ANY($1::int[])", "SELECT 1 FROM t WHERE id = ANY($2::int[])", true, ArgumentsDisplayName = "An array with its cast")]
+    [DataRow("SELECT 1 FROM t WHERE id IN (:a, :b)", "SELECT 1 FROM t WHERE id IN (:a, :b, :c)", true, ArgumentsDisplayName = "Parameters with a colon")]
+    [DataRow("SELECT 1 FROM t WHERE h = 0xFF12", "SELECT 1 FROM t WHERE h = 0xAB34", true, ArgumentsDisplayName = "Numbers in hex")]
+    [DataRow("SELECT 1 FROM t WHERE n = N'Anna'", "SELECT 1 FROM t WHERE n = N'Otto'", true, ArgumentsDisplayName = "National texts")]
+    [DataRow("GET user:12", "GET user:13", true, ArgumentsDisplayName = "Keys with a number")]
+    [DataRow("SELECT data->>'name' FROM t", "SELECT data->>'email' FROM t", false, ArgumentsDisplayName = "JSON fields")]
+    [DataRow("SELECT data -> 'name' FROM t", "SELECT data -> 'email' FROM t", false, ArgumentsDisplayName = "JSON fields behind a space")]
+    [DataRow("""{"find":"c","filter":{"age":{"$gt":30}}}""", """{"find":"c","filter":{"age":{"$lt":30}}}""", false, ArgumentsDisplayName = "Operators of MongoDB")]
+    [DataRow("SELECT a FROM t", "SELECT b FROM t", false, ArgumentsDisplayName = "Columns")]
+    [DataRow("http://h/v1/orders", "http://h/v2/orders", false, ArgumentsDisplayName = "Versions in a path")]
+    [DataRow("http://h/v1.1/orders", "http://h/v1.2/orders", false, ArgumentsDisplayName = "Versions with a point")]
+    [DataRow("http://h/v1a/orders", "http://h/v2b/orders", true, ArgumentsDisplayName = "Ids that begin with a v")]
+    [DataRow("http://h/files/a1.png?size=1", "http://h/files/b2.png?size=2", true, ArgumentsDisplayName = "Files with a number")]
+    [DataRow("GET user:anna", "GET user:otto", false, ArgumentsDisplayName = "Names without a number, a limit")]
+    public async Task TwoStatementsOrPaths_AreTheSameCallOrTwo(string one, string other, bool same)
+    {
+        var sent = new Sent(s_now);
+        var page = sent.Span("shop", Server, "GET /", s_start, took: 100);
+        var key = one.StartsWith("http", StringComparison.Ordinal) ? "url.full" : "db.query.text";
+        for (var i = 0; i < 10; i++) sent.Span("shop", Client, "call", s_start.AddMilliseconds(2 * i), took: 1, parent: page, attributes: [(key, i % 2 == 0 ? one : other)]);
+
+        Assert.AreEqual(same, await SaidAsync(sent) != "nothing");
+    }
+
+    /// <summary>A data mapper and the driver under it each record the query: a span in a span that asks the same is one call.</summary>
+    [TestMethod]
+    [DataRow(5, true, "nothing", ArgumentsDisplayName = "Five, recorded twice")]
+    [DataRow(12, true, "12 x shop mapper: SELECT x, 24 of 100 ms", ArgumentsDisplayName = "Twelve, recorded twice")]
+    [DataRow(12, false, "12 x shop mapper: SELECT x, 24 of 100 ms", ArgumentsDisplayName = "Twelve, and each asks for something else inside")]
+    public async Task ACallRecordedByTwoLibraries_IsOne(int count, bool sameInside, string expected)
+    {
+        var sent = new Sent(s_now);
+        var page = sent.Span("shop", Server, "GET /", s_start, took: 100);
+        for (var i = 0; i < count; i++)
+        {
+            var outer = sent.Span("shop", Client, "mapper", s_start.AddMilliseconds(3 * i), took: 2, parent: page, attributes: [("db.query.text", "SELECT x")]);
+            sent.Span("shop", Client, "driver", s_start.AddMilliseconds(3 * i), took: 1, parent: outer, attributes: [("db.query.text", sameInside ? "SELECT x" : "SELECT y")]);
+        }
+
+        Assert.AreEqual(expected, await SaidAsync(sent));
+    }
+
+    /// <summary>Twelve tries of which eleven failed are no loop over rows, and the answer shows the difference.</summary>
+    [TestMethod]
+    public async Task ACallThatIsTriedAgainAndAgain_SaysHowManyFailed()
+    {
+        var sent = new Sent(s_now);
+        var page = sent.Span("shop", Server, "GET /", s_start, took: 100);
+        for (var i = 0; i < 12; i++) sent.Span("shop", Client, "GET", s_start.AddMilliseconds(5 * i), took: 2, failed: i < 11, parent: page, attributes: [("url.full", "http://stock/articles/7")]);
+
+        Assert.AreEqual("12 x shop GET: /articles/*, 24 of 100 ms, 11 failed", await SaidAsync(sent));
     }
 
     /// <summary>Two loops that run at the same time each have their own time: what one covers is not taken from the other.</summary>
@@ -179,7 +239,8 @@ public sealed class RepeatedCallTests(TestContext context)
         trace.TryGetProperty("repeated_call", out var call)
             ? string.Create(CultureInfo.InvariantCulture, $"{call.GetProperty("count")} x {call.GetProperty("service")} {call.GetProperty("operation")}") +
               (call.TryGetProperty("server", out var server) ? $" on {server}" : "") + (call.TryGetProperty("target", out var target) ? $": {target}" : "") +
-              string.Create(CultureInfo.InvariantCulture, $", {Math.Round(call.GetProperty("covered_ms").GetDouble(), 3)} of {trace.GetProperty("duration_ms").GetDouble()} ms")
+              string.Create(CultureInfo.InvariantCulture, $", {Math.Round(call.GetProperty("covered_ms").GetDouble(), 3)} of {trace.GetProperty("duration_ms").GetDouble()} ms") +
+              (call.TryGetProperty("failed", out var failed) ? $", {failed} failed" : "")
             : "nothing"));
 
     /// <summary>The product's answer, after the oracle gave the same one.</summary>

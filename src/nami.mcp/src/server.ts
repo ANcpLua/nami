@@ -458,7 +458,7 @@ function quoted(value: unknown): string { return [...JSON.stringify(value)].slic
 /** The call a slow trace made over and over, as part of its line. */
 function repeated(call: unknown): string[] {
   if (!isRecord(call) || typeof call.count !== "number" || typeof call.covered_ms !== "number") return [];
-  return [`${call.count} times the same call took ${Math.round(call.covered_ms)} ms: ${quoted(call.target ?? call.operation)}`];
+  return [`${call.count} times the same call took ${Math.round(call.covered_ms)} ms${typeof call.failed === "number" ? `, ${call.failed} failed` : ""}: ${quoted(call.target ?? call.operation)}`];
 }
 
 /** How many rows of the page still fail after the change the question named; each row says what its word rests on. */

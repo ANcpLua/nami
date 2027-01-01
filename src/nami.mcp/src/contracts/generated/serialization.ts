@@ -358,7 +358,7 @@ export const ProjectedSlowTraceJson = {
   toJson: (value: Model.ProjectedSlowTrace): Json.ProjectedSlowTrace => convert(value, ProjectedSlowTraceShape, true) as Json.ProjectedSlowTrace,
   fromJson: (value: Json.ProjectedSlowTrace): Model.ProjectedSlowTrace => convert(value, ProjectedSlowTraceShape, false) as Model.ProjectedSlowTrace,
 };
-const RepeatedCallShape: Shape = { fields: [["service", "service", "string"], ["operation", "operation", "string"], ["server", "server", "string"], ["target", "target", "string"], ["count", "count", "number"], ["coveredMs", "covered_ms", "number"]] };
+const RepeatedCallShape: Shape = { fields: [["service", "service", "string"], ["operation", "operation", "string"], ["server", "server", "string"], ["target", "target", "string"], ["count", "count", "number"], ["failed", "failed", "number"], ["coveredMs", "covered_ms", "number"]] };
 export const RepeatedCallJson = {
   toJson: (value: Model.RepeatedCall): Json.RepeatedCall => convert(value, RepeatedCallShape, true) as Json.RepeatedCall,
   fromJson: (value: Json.RepeatedCall): Model.RepeatedCall => convert(value, RepeatedCallShape, false) as Model.RepeatedCall,

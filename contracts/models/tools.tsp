@@ -155,12 +155,15 @@ model RepeatedCall {
   @doc("server.address of the calls, and server.port behind a colon when they have one. Absent when they have no address.")
   server?: string;
 
-  @doc("What they asked for: the statement (db.query.text), else the template of the URL (url.template), else the path of the URL (url.full). Values are left out, so calls that differ only in them are alike: numbers, ids, texts in single quotes and lists of values in a statement are ?, a part of a path that has a digit in it is *. Cut after 512 characters. Absent when the spans have none of the three.")
+  @doc("What they asked for: the statement (db.query.text), else the template of the URL (url.template), else the path of the URL (url.full). Values are left out, so calls that differ only in them are alike: numbers, ids, parameters, texts in single quotes and lists of them in a statement are ?, a part of a path that has a digit in it is *, unless it is a version such as v2. Cut after 512 characters. Absent when the spans have none of the three.")
   @maxLength(512)
   target?: string;
 
-  @doc("How often the trace made the call.")
+  @doc("How often the trace made the call. A span inside another that asks the same is one call, recorded by two libraries.")
   count: Count;
+
+  @doc("How many of them failed (status error). Many of them mean that the program tried again and again, which is another fault than a loop over rows. Absent when none did.")
+  failed?: Count;
 
   @doc("For how long at least one of these calls was running; calls at the same time count once. The rest of duration_ms went elsewhere.")
   @encodedName("application/json", "covered_ms")
