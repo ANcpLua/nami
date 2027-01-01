@@ -22,6 +22,7 @@ internal static class InterfacesStatusTool
     private const long HoursOfAWeekBefore = 3;
     private const ulong DayNano = 24 * InterfacesSql.HourNano;
     private const ulong MinuteNano = InterfacesSql.HourNano / 60;
+    private const ulong MillisecondNano = 1_000_000;
 
     internal static ToolRows RunFromQuery(InterfacesStatusQueryResult query, ToolWindow window)
     {
@@ -67,12 +68,12 @@ internal static class InterfacesStatusTool
     }
 
     // Quartiles and not a high percentile: what has been slow for days is part of the past itself, and a 95th percentile takes it for
-    // the usual once a twentieth of the past was slow, a quartile only after a quarter.
+    // the usual once a twentieth of the past was slow, a quartile only after a quarter. Less than a millisecond more is no news.
     private static bool IsSlow(InterfaceCandidate candidate)
     {
         if (candidate.RecentDurations is not [var fastQuarter, var median, _, _] ||
             candidate.DurationsBefore is not [_, var medianBefore, var slowQuarterBefore, var longestBefore] ||
-            SucceededBefore(candidate) < KnownBefore || median < medianBefore || median - medianBefore < medianBefore)
+            SucceededBefore(candidate) < KnownBefore || median < medianBefore || median - medianBefore < Math.Max(medianBefore, MillisecondNano))
             return false;
         var recent = candidate.Recent - candidate.RecentFailed;
         return fastQuarter > (recent >= EnoughForQuartiles ? slowQuarterBefore : longestBefore);
