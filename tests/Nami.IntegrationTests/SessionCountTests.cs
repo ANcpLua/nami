@@ -7,9 +7,8 @@ using Nami.Tests.Infrastructure;
 namespace Nami.IntegrationTests;
 
 /// <summary>
-///     <c>StorageStats.SessionCount</c>, which the DuckDB health check reports as <c>session_count</c>: the number of
-///     distinct <c>session.id</c> values on the project's spans and log records. Until spans kept
-///     <c>session.id</c> it was the number of traces.
+///     <c>StorageStats.SessionCount</c>: the number of distinct <c>session.id</c> values on the project's spans and
+///     log records. Until spans kept <c>session.id</c> it was the number of traces.
 /// </summary>
 [TestClass]
 [TestCategory("Integration")]

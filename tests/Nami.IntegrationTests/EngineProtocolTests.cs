@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IO.Pipelines;
 using System.Text;
 using System.Text.Json;
+using DuckDB.NET.Data;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -858,6 +859,49 @@ public sealed class EngineProtocolTests(TestContext context)
         }
     }
 
+    [TestMethod]
+    [Timeout(60000, CooperativeCancellation = true)]
+    public async Task Health_WriterStoppedAfterFailure_ReportsUnhealthyWithErrorAndWithoutExceptionText()
+    {
+        const string SecretFailureText = "Injected writer failure detail that must never reach /health.";
+        var directory = context.TestTempDirectory ?? throw new InvalidOperationException("Missing test temp directory");
+        var clock = new FakeTimeProvider(s_now);
+        var expected = new InvalidOperationException(SecretFailureText);
+        await using var owned = new FailedWriterStore(
+            Path.Combine(directory, "stopped-writer-health.duckdb"), clock, expected);
+        var store = owned.Store;
+
+        var refusal = await Assert.ThrowsExactlyAsync<NamiStoreUnavailableException>(() =>
+            StorageTestData.SeedTraces(store, OtlpData.Traces(TestData.Nanos(s_now)), context.CancellationToken));
+        Assert.AreSame(expected, refusal.InnerException);
+
+        await using var provider = new ServiceCollection()
+            .AddSingleton<INamiStore>(store)
+            .AddSingleton(Options.Create(new OtlpApiKeyOptions()))
+            .AddSingleton<NamiToolService>()
+            .AddSingleton<ILoggerFactory>(NullLoggerFactory.Instance)
+            .BuildServiceProvider();
+        await using var session = new EngineSession(provider);
+        Assert.IsNotNull(await session.ReadLineAsync(TimeSpan.FromSeconds(30), context.CancellationToken),
+            "The engine did not report ready.");
+
+        await session.WriteAsync(Health("1"), context.CancellationToken);
+        var line = await session.ReadLineAsync(TimeSpan.FromSeconds(30), context.CancellationToken);
+        Assert.IsNotNull(line);
+
+        using var reply = JsonDocument.Parse(line);
+        Assert.AreEqual("1", reply.RootElement.GetProperty("id").GetString());
+        Assert.IsTrue(reply.RootElement.GetProperty("is_error").GetBoolean(), line);
+        var result = reply.RootElement.GetProperty("result");
+        Assert.IsNull(ContractJson.Validate("Health.HealthReport", result), line);
+        Assert.AreEqual("unhealthy", result.GetProperty("status").GetString(), line);
+        var duckdb = result.GetProperty("entries").GetProperty("duckdb");
+        Assert.AreEqual("unhealthy", duckdb.GetProperty("status").GetString(), line);
+        Assert.AreEqual("DuckDB writer stopped after a failure; the store accepts no writes",
+            duckdb.GetProperty("description").GetString(), line);
+        Assert.DoesNotContain(SecretFailureText, line);
+    }
+
     /// <summary>Serves one engine over pipes for the test body, which exchanges frames for replies.</summary>
     private async Task WithEngineAsync(Func<Func<string, Task<JsonElement>>, Task> body)
     {
@@ -918,6 +962,19 @@ public sealed class EngineProtocolTests(TestContext context)
             store.Open();
             engine.ReleaseReplies();
         }
+    }
+
+    private sealed class FailedWriterStore(string path, TimeProvider clock, Exception failure) : IAsyncDisposable
+    {
+        internal DuckDbStore Store { get; } = DuckDbStore.CreateForTesting(
+            static connectionString => new DuckDBConnection(connectionString),
+            path,
+            maxConcurrentReads: 1,
+            timeProvider: clock,
+            beforeWriterLoop: _ => ValueTask.FromException(failure));
+
+        public async ValueTask DisposeAsync() =>
+            await Store.DisposeAsync().AsTask().ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
     }
 
     /// <summary>A store whose reads for a tool wait until the test opens it, and do not end early when cancelled.</summary>

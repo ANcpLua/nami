@@ -1,6 +1,5 @@
 using Microsoft.Extensions.Options;
 using Nami.Collector.Storage;
-using Nami.Health;
 using Nami.Retention;
 
 namespace Nami.Hosting;
@@ -25,8 +24,6 @@ internal static class CollectorStorageExtensions
         services.AddSingleton(CreateStore);
         services.AddHostedService<RetentionService>();
         if (hosted) services.AddHostedService<MemoryRest>();
-        services.AddHealthChecks()
-            .AddCheck<DuckDbHealthCheck>("duckdb", tags: ["db", "storage", "ready"]);
     }
 
     private static INamiStore CreateStore(IServiceProvider services)

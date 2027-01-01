@@ -386,192 +386,192 @@
   },
   "src/nami/Hosting/EngineProtocol.cs|Accept|pending|1": {
     "memberHash": "c9d404d436a12d30",
-    "line": 161,
+    "line": 162,
     "model": "Engine.accept .cancel _ true (findCall)"
   },
   "src/nami/Hosting/EngineProtocol.cs|Accept|pending|2": {
     "memberHash": "c9d404d436a12d30",
-    "line": 162,
+    "line": 163,
     "model": "Engine.accept .cancel _ true (the entry leaves pending when the cancel is read; Design.Fix.removeOnCancel)"
   },
   "src/nami/Hosting/EngineProtocol.cs|Accept|pending|3": {
     "memberHash": "c9d404d436a12d30",
-    "line": 193,
+    "line": 194,
     "model": "Engine.accept .req _ _ true (add; a repeated id is refused: Engine.refuse)"
   },
   "src/nami/Hosting/EngineProtocol.cs|Execute|pending|1": {
-    "memberHash": "102aa3c1accc93e5",
-    "line": 323,
+    "memberHash": "66e4eb9eb33f3b81",
+    "line": 324,
     "model": "Engine.step .drop (a call cancelled through _lifetime); no effect after Reply or a cancel frame removed the entry"
   },
   "src/nami/Hosting/EngineProtocol.cs|Reply|pending|1": {
     "memberHash": "17db659968a01e2b",
-    "line": 341,
+    "line": 342,
     "model": "Engine.step .respond (the entry leaves pending before the reply is written; Design.Fix.removeBeforeReply)"
   },
   "src/nami/Hosting/EngineProtocol.cs|Accept|cancelCall|1": {
     "memberHash": "c9d404d436a12d30",
-    "line": 163,
+    "line": 164,
     "model": "Engine.accept .cancel _ true (the task moves to endingIdle or endingBusy)"
   },
   "src/nami/Hosting/EngineProtocol.cs|ProcessAsync|lifetime|1": {
-    "memberHash": "e6ec1ef817d8d1c1",
-    "line": 126,
+    "memberHash": "f4fc6cdc2cf0caa9",
+    "line": 127,
     "model": "Engine.cancelAll (finally)"
   },
   "src/nami/Hosting/EngineProtocol.cs|Execute|worker|1": {
-    "memberHash": "102aa3c1accc93e5",
-    "line": 231,
+    "memberHash": "66e4eb9eb33f3b81",
+    "line": 232,
     "model": "Engine.step .enter and .unwindEnter"
   },
   "src/nami/Hosting/EngineProtocol.cs|Execute|worker|2": {
-    "memberHash": "102aa3c1accc93e5",
-    "line": 320,
+    "memberHash": "66e4eb9eb33f3b81",
+    "line": 321,
     "model": "Engine.step .drop and .unwind true (busy - 1)"
   },
   "src/nami/Hosting/EngineProtocol.cs|Accept|tasks|1": {
     "memberHash": "c9d404d436a12d30",
-    "line": 201,
+    "line": 202,
     "model": "abstraction: _tasks are the Execute tasks; Engine.step .exitProcess waits for pending = [] and endingIdle = endingBusy = 0"
   },
   "src/nami/Hosting/EngineProtocol.cs|Accept|tasks|2": {
     "memberHash": "c9d404d436a12d30",
-    "line": 202,
+    "line": 203,
     "model": "abstraction: _tasks are the Execute tasks; Engine.step .exitProcess waits for pending = [] and endingIdle = endingBusy = 0"
   },
   "src/nami/Hosting/EngineProtocol.cs|ProcessAsync|throw|1": {
-    "memberHash": "e6ec1ef817d8d1c1",
-    "line": 117,
+    "memberHash": "f4fc6cdc2cf0caa9",
+    "line": 118,
     "model": "Engine.step .eofPartial"
   },
   "src/nami/Hosting/EngineProtocol.cs|Decode|throw|1": {
     "memberHash": "bd04a79f2b435684",
-    "line": 425,
+    "line": 426,
     "model": "Engine.accept .undecodable and .garbage (caught in Decode)"
   },
   "src/nami/Hosting/EngineProtocol.cs|Decode|throw|2": {
     "memberHash": "bd04a79f2b435684",
-    "line": 428,
+    "line": 429,
     "model": "Engine.accept .undecodable and .garbage (caught in Decode)"
   },
   "src/nami/Hosting/EngineProtocol.cs|ProcessAsync|respond|1": {
-    "memberHash": "e6ec1ef817d8d1c1",
-    "line": 88,
+    "memberHash": "f4fc6cdc2cf0caa9",
+    "line": 89,
     "model": "Engine.init (the ready frame precedes the initial state)"
   },
   "src/nami/Hosting/EngineProtocol.cs|Accept|respond|1": {
     "memberHash": "c9d404d436a12d30",
-    "line": 147,
+    "line": 148,
     "model": "Engine.accept .undecodable (Engine.refuse)"
   },
   "src/nami/Hosting/EngineProtocol.cs|Accept|respond|2": {
     "memberHash": "c9d404d436a12d30",
-    "line": 180,
+    "line": 181,
     "model": "Engine.accept .req _ _ false (Engine.refuse)"
   },
   "src/nami/Hosting/EngineProtocol.cs|Accept|respond|3": {
     "memberHash": "c9d404d436a12d30",
-    "line": 187,
+    "line": 188,
     "model": "Engine.accept .req _ _ true at maxPending (Engine.refuse)"
   },
   "src/nami/Hosting/EngineProtocol.cs|Accept|respond|4": {
     "memberHash": "c9d404d436a12d30",
-    "line": 196,
+    "line": 197,
     "model": "Engine.accept .req _ _ true with a repeated id (Engine.refuse)"
   },
   "src/nami/Hosting/EngineProtocol.cs|Reply|respond|1": {
     "memberHash": "17db659968a01e2b",
-    "line": 341,
+    "line": 342,
     "model": "Engine.step .respond"
   },
   "src/nami/Hosting/EngineProtocol.cs|Execute|reply|1": {
-    "memberHash": "102aa3c1accc93e5",
-    "line": 242,
+    "memberHash": "66e4eb9eb33f3b81",
+    "line": 243,
     "model": "Engine.step .respond"
   },
   "src/nami/Hosting/EngineProtocol.cs|Execute|reply|2": {
-    "memberHash": "102aa3c1accc93e5",
-    "line": 249,
+    "memberHash": "66e4eb9eb33f3b81",
+    "line": 250,
     "model": "Engine.step .respond"
   },
   "src/nami/Hosting/EngineProtocol.cs|Execute|reply|3": {
-    "memberHash": "102aa3c1accc93e5",
-    "line": 255,
+    "memberHash": "66e4eb9eb33f3b81",
+    "line": 256,
     "model": "Engine.step .respond"
   },
   "src/nami/Hosting/EngineProtocol.cs|Execute|reply|4": {
-    "memberHash": "102aa3c1accc93e5",
-    "line": 290,
+    "memberHash": "66e4eb9eb33f3b81",
+    "line": 291,
     "model": "Engine.step .respond"
   },
   "src/nami/Hosting/EngineProtocol.cs|ProcessAsync|drop|1": {
-    "memberHash": "e6ec1ef817d8d1c1",
-    "line": 102,
+    "memberHash": "f4fc6cdc2cf0caa9",
+    "line": 103,
     "model": "Framing.drainSkip (a frame over the limit that ended in this read); Engine.accept .oversize"
   },
   "src/nami/Hosting/EngineProtocol.cs|ProcessAsync|drop|2": {
-    "memberHash": "e6ec1ef817d8d1c1",
-    "line": 109,
+    "memberHash": "f4fc6cdc2cf0caa9",
+    "line": 110,
     "model": "Framing.drainSkip (a rest over the limit: skipping begins); Engine.accept .oversize"
   },
   "src/nami/Hosting/EngineProtocol.cs|Accept|drop|1": {
     "memberHash": "c9d404d436a12d30",
-    "line": 145,
+    "line": 146,
     "model": "Engine.accept .garbage"
   },
   "src/nami/Hosting/EngineProtocol.cs|Accept|drop|2": {
     "memberHash": "c9d404d436a12d30",
-    "line": 160,
+    "line": 161,
     "model": "Engine.accept .cancel _ false"
   },
   "src/nami/Hosting/EngineProtocol.cs|ProcessAsync|skipping|1": {
-    "memberHash": "e6ec1ef817d8d1c1",
-    "line": 90,
+    "memberHash": "f4fc6cdc2cf0caa9",
+    "line": 91,
     "model": "Framing.SkipReader.skipping (Framing.drainSkip, Framing.onChunkSkip)"
   },
   "src/nami/Hosting/EngineProtocol.cs|ProcessAsync|skipping|2": {
-    "memberHash": "e6ec1ef817d8d1c1",
-    "line": 100,
+    "memberHash": "f4fc6cdc2cf0caa9",
+    "line": 101,
     "model": "Framing.SkipReader.skipping (Framing.drainSkip, Framing.onChunkSkip)"
   },
   "src/nami/Hosting/EngineProtocol.cs|ProcessAsync|skipping|3": {
-    "memberHash": "e6ec1ef817d8d1c1",
-    "line": 110,
+    "memberHash": "f4fc6cdc2cf0caa9",
+    "line": 111,
     "model": "Framing.SkipReader.skipping (Framing.drainSkip, Framing.onChunkSkip)"
   },
   "src/nami/Hosting/EngineProtocol.cs|ProcessAsync|advance|1": {
-    "memberHash": "e6ec1ef817d8d1c1",
-    "line": 114,
+    "memberHash": "f4fc6cdc2cf0caa9",
+    "line": 115,
     "model": "Framing.onChunkSkip (kept bytes; none while skipping)"
   },
   "src/nami/Hosting/EngineProtocol.cs|ProcessAsync|loopEnd|1": {
-    "memberHash": "e6ec1ef817d8d1c1",
-    "line": 118,
+    "memberHash": "f4fc6cdc2cf0caa9",
+    "line": 119,
     "model": "Engine.step .eof"
   },
   "src/nami/Hosting/EngineProtocol.cs|ProcessAsync|readCompleted|1": {
-    "memberHash": "e6ec1ef817d8d1c1",
-    "line": 115,
+    "memberHash": "f4fc6cdc2cf0caa9",
+    "line": 116,
     "model": "Engine.step .eof and .eofPartial"
   },
   "src/nami/Hosting/EngineProtocol.cs|ProcessAsync|catchCancel|1": {
-    "memberHash": "e6ec1ef817d8d1c1",
-    "line": 121,
+    "memberHash": "f4fc6cdc2cf0caa9",
+    "line": 122,
     "model": "Engine.step .stop"
   },
   "src/nami/Hosting/EngineProtocol.cs|Execute|catchCancel|1": {
-    "memberHash": "102aa3c1accc93e5",
-    "line": 292,
+    "memberHash": "66e4eb9eb33f3b81",
+    "line": 293,
     "model": "Engine.step .drop, and .unwind for a task whose entry a cancel frame removed"
   },
   "src/nami/Hosting/EngineProtocol.cs|Dispose|disposed|1": {
     "memberHash": "82b9631ef5a9a6df",
-    "line": 499,
+    "line": 521,
     "model": "abstraction: PendingCall disposal has no model state (Cancel after Dispose does nothing)"
   },
   "src/nami/Hosting/EngineProtocol.cs|Cancel|sourceCancel|1": {
     "memberHash": "53c8097db84f73ef",
-    "line": 508,
+    "line": 530,
     "model": "Engine.accept .cancel _ true and Engine.cancelAll"
   },
   "src/nami/Program.cs|<top level>|run|1": {
@@ -590,18 +590,18 @@
     "model": "after Host.step .data has settled the entry: the caller of a project command gets a result outside its shape, no protocol state"
   },
   "src/nami/Hosting/EngineProtocol.cs|Execute|reply|5": {
-    "memberHash": "102aa3c1accc93e5",
-    "line": 294,
+    "memberHash": "66e4eb9eb33f3b81",
+    "line": 295,
     "model": "Engine.step .respond"
   },
   "src/nami/Hosting/EngineProtocol.cs|Execute|reply|6": {
-    "memberHash": "102aa3c1accc93e5",
-    "line": 314,
+    "memberHash": "66e4eb9eb33f3b81",
+    "line": 315,
     "model": "Engine.step .respond"
   },
   "src/nami/Hosting/EngineProtocol.cs|Execute|catchCancel|2": {
-    "memberHash": "102aa3c1accc93e5",
-    "line": 306,
+    "memberHash": "66e4eb9eb33f3b81",
+    "line": 307,
     "model": "Engine.step .respond: the deadline of a hosted call ended its tool, and the call is answered like any other; a cancel of the call itself goes on to the catch below"
   }
 }

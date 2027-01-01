@@ -85,7 +85,8 @@ internal sealed class EngineProtocol(
     {
         try
         {
-            await Respond("ready", await HealthAsync(services, _timeProvider, _lifetime.Token), false);
+            var (ready, readyError) = await HealthAsync(services, _timeProvider, _lifetime.Token);
+            await Respond("ready", ready, readyError);
             // Inside a frame longer than the limit: its bytes are discarded as they arrive, up to the next newline.
             var skipping = false;
             while (!_lifetime.IsCancellationRequested)
@@ -234,7 +235,7 @@ internal sealed class EngineProtocol(
             {
                 var (answer, refused) = command switch
                 {
-                    EngineHealth => (await HealthAsync(services, _timeProvider, cancellation.Token), false),
+                    EngineHealth => await HealthAsync(services, _timeProvider, cancellation.Token),
                     EngineCreateProject or EngineFindProject or EngineDeleteProject =>
                         await HostedCommands.RunAsync(store, command, cancellation.Token),
                     EngineCall or EngineCancel or null => throw new UnreachableException()
@@ -458,13 +459,34 @@ internal sealed class EngineProtocol(
         }
     }
 
-    private static async Task<JsonElement> HealthAsync(IServiceProvider services, TimeProvider timeProvider, CancellationToken cancellation)
+    private static async Task<(JsonElement Report, bool IsError)> HealthAsync(
+        IServiceProvider services, TimeProvider timeProvider, CancellationToken cancellation)
     {
         var started = timeProvider.GetTimestamp();
-        await services.GetRequiredService<INamiStore>()
-            .GetStorageStatsAsync(ProjectScope.DefaultProjectId, cancellation);
+        var store = services.GetRequiredService<INamiStore>();
+        if (store.WriterFailure is not null)
+        {
+            var failedDurationMs = timeProvider.GetElapsedTime(started).TotalMilliseconds;
+            return (ContractJson.Serialize(new HealthReport
+            {
+                Status = HealthStatus.Unhealthy,
+                TotalDurationMs = failedDurationMs,
+                ContractRevision = ContractRevision.Value,
+                Entries = new Dictionary<string, HealthCheckEntry>
+                {
+                    ["duckdb"] = new()
+                    {
+                        Status = HealthStatus.Unhealthy,
+                        Description = "DuckDB writer stopped after a failure; the store accepts no writes",
+                        DurationMs = failedDurationMs
+                    }
+                }
+            }), true);
+        }
+
+        await store.GetStorageStatsAsync(ProjectScope.DefaultProjectId, cancellation);
         var durationMs = timeProvider.GetElapsedTime(started).TotalMilliseconds;
-        return ContractJson.Serialize(new HealthReport
+        return (ContractJson.Serialize(new HealthReport
         {
             Status = HealthStatus.Healthy,
             TotalDurationMs = durationMs,
@@ -474,7 +496,7 @@ internal sealed class EngineProtocol(
                 ["duckdb"] = new()
                 { Status = HealthStatus.Healthy, DurationMs = durationMs }
             }
-        });
+        }), false);
     }
 
     private sealed class PendingCall(CancellationToken parent) : IDisposable
