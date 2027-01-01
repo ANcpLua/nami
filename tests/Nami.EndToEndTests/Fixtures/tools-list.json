@@ -787,7 +787,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 256,
-            "description": "When a change took effect that was to mend something: the time of the restart or deploy, for example observed_at of changes_recent, as since takes it. It has to lie after since and not ahead of now. since_change then says of each row whether what failed between since and that moment still fails. Operations are told apart by their start. When the moment is only roughly known, name one that is surely after the change: too late costs a few operations, too early counts failures of the old program as new ones. Keep what a restart changes, such as service.version or service.instance.id, out of attributes and split_by: it parts the two sides, and nothing is left to compare. Default: no comparison."
+            "description": "When a change took effect that was to mend something, the restart or deploy, in the form since takes. It has to lie after since and not ahead of now. since_change then says of each row whether what failed between since and that moment still fails. Operations are told apart by their start. When the moment is only roughly known, name one that is surely after the change: too late costs a few operations, too early counts failures of the old program as new ones. Keep what a restart changes, such as service.version or service.instance.id, out of attributes and split_by: it parts the two sides, and nothing is left to compare. Default: no comparison."
           }
         },
         "additionalProperties": false
@@ -1049,7 +1049,7 @@
                           "type": "integer",
                           "minimum": 0,
                           "maximum": 9007199254740991,
-                          "description": "How many of them failed with another error and show nothing about this one. Only after the change and in errors_recent, absent when there are none."
+                          "description": "How many of them failed with another error and show nothing about this one. Only for one kind of error after the change, absent when there are none."
                         }
                       },
                       "description": "From since to the change, or from the first of three or more failures in a row right before it, when it had begun to fail each time. What failed with another error is left out.",
@@ -1083,7 +1083,7 @@
                           "type": "integer",
                           "minimum": 0,
                           "maximum": 9007199254740991,
-                          "description": "How many of them failed with another error and show nothing about this one. Only after the change and in errors_recent, absent when there are none."
+                          "description": "How many of them failed with another error and show nothing about this one. Only for one kind of error after the change, absent when there are none."
                         }
                       },
                       "description": "From the change to the end of the window. What failed with another error is in operations and named in failed_otherwise.",
@@ -1805,7 +1805,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 256,
-            "description": "When a change took effect that was to mend something: the time of the restart or deploy, for example observed_at of changes_recent, as since takes it. It has to lie after since and not ahead of now. since_change then says of each row whether what failed between since and that moment still fails. Operations are told apart by their start. When the moment is only roughly known, name one that is surely after the change: too late costs a few operations, too early counts failures of the old program as new ones. Keep what a restart changes, such as service.version or service.instance.id, out of attributes and split_by: it parts the two sides, and nothing is left to compare. Default: no comparison."
+            "description": "When a change took effect that was to mend something, the restart or deploy, in the form since takes. It has to lie after since and not ahead of now. since_change then says of each row whether what failed between since and that moment still fails. Operations are told apart by their start. When the moment is only roughly known, name one that is surely after the change: too late costs a few operations, too early counts failures of the old program as new ones. Keep what a restart changes, such as service.version or service.instance.id, out of attributes and split_by: it parts the two sides, and nothing is left to compare. Default: no comparison."
           }
         },
         "additionalProperties": false
@@ -2344,7 +2344,7 @@
                           "type": "integer",
                           "minimum": 0,
                           "maximum": 9007199254740991,
-                          "description": "How many of them failed with another error and show nothing about this one. Only after the change and in errors_recent, absent when there are none."
+                          "description": "How many of them failed with another error and show nothing about this one. Only for one kind of error after the change, absent when there are none."
                         }
                       },
                       "description": "From since to the change, or from the first of three or more failures in a row right before it, when it had begun to fail each time. What failed with another error is left out.",
@@ -2378,7 +2378,7 @@
                           "type": "integer",
                           "minimum": 0,
                           "maximum": 9007199254740991,
-                          "description": "How many of them failed with another error and show nothing about this one. Only after the change and in errors_recent, absent when there are none."
+                          "description": "How many of them failed with another error and show nothing about this one. Only for one kind of error after the change, absent when there are none."
                         }
                       },
                       "description": "From the change to the end of the window. What failed with another error is in operations and named in failed_otherwise.",
