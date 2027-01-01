@@ -20,6 +20,7 @@ async function headlineOf(tool: string, result: Record<string, unknown>): Promis
 }
 
 const active = (signal: string, errors: number) => ({ signal, kind: "active", last_seen: "2027-01-01T11:59:00Z", error_records: errors });
+const stopped = (last_seen: string, silent_for: string) => ({ signal: "logs", kind: "silent", last_seen, silent_for });
 const change = { verdict: "GONE", before: { since: "2027-01-01T11:00:00Z", operations: 10, failed: 5 }, after: { since: "2027-01-01T11:30:00Z", operations: 20, failed: 0 } };
 
 describe("what the headline must not leave out", () => {
@@ -60,16 +61,31 @@ describe("what the headline must not leave out", () => {
     expect(await headlineOf("errors_recent", { groups: [group], error_logs_without_exception: 0 })).toContain("since the change 1 GONE; ");
   });
 
-  test("a service with errors or a signal that stopped is named before three that are well", async () => {
+  test("errors come first, then numbers of people, then the signal that stopped last, and three that are well after them", async () => {
     const text = await headlineOf("sources_status", {
-      freshness: { ...fresh, matched: 5, returned: 5 },
+      freshness: { ...fresh, matched: 7, returned: 7 },
       services: [
         ...["alpha", "beta", "gamma"].map((service) => ({ service, signals: [active("traces", 0), { signal: "metrics", kind: "silent", silent_for: "PT1H" }] })),
         { service: "orders", signals: [active("traces", 42)] },
-        { service: "zeta", signals: [active("traces", 0), { signal: "logs", kind: "silent", last_seen: "2027-01-01T06:00:00Z", silent_for: "PT6H" }] },
+        { service: "payroll", signals: [active("logs", 0)], personal_numbers: [{ kind: "iban", signal: "logs", place: "log body", records: 3 }] },
+        { service: "yard", signals: [stopped("2027-01-01T03:00:00Z", "PT9H")] },
+        { service: "zeta", signals: [active("traces", 0), stopped("2027-01-01T06:00:00Z", "PT6H")] },
       ],
     });
-    expect(text).toContain("service=\"orders\", error_records: traces 42; service=\"zeta\", error_records: traces 0, silent: logs since 2027-01-01T06:00:00Z; service=\"alpha\", error_records: traces 0");
+    expect(text).toContain("service=\"orders\", error_records: traces 42; service=\"payroll\", error_records: logs 0, numbers of people replaced: iban in 3 logs, \"log body\"; service=\"zeta\", error_records: traces 0, silent: logs for PT6H Next: ");
+  });
+
+  test("the most errors come first, and what has been silent for weeks is no news", async () => {
+    const text = await headlineOf("sources_status", {
+      freshness: { ...fresh, matched: 6, returned: 6 },
+      services: [
+        ...["alpha", "beta", "gamma"].map((service) => ({ service, signals: [stopped("2026-12-11T06:00:00Z", "P21DT6H")] })),
+        { service: "mail", signals: [active("logs", 0)] },
+        { service: "orders", signals: [active("traces", 28)] },
+        { service: "shop", signals: [active("traces", 20), active("logs", 20)] },
+      ],
+    });
+    expect(text).toContain("service=\"shop\", error_records: traces 20, logs 20; service=\"orders\", error_records: traces 28; service=\"mail\", error_records: logs 0 Next: ");
   });
 
   test("a change says from what to what", async () => {
