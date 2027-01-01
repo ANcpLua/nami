@@ -200,10 +200,6 @@ public sealed class StorageBatchWriteTests(TestContext context)
 
         Assert.AreEqual((long)series, Scalar(path, "SELECT count(*) FROM metric_series"));
         Assert.AreEqual((long)rows.Observations.Count, Scalar(path, "SELECT count(*) FROM metric_observations"));
-        // Every point is projected with its own value, and every exemplar with its trace.
-        Assert.AreEqual((long)rows.Observations.Count, Scalar(path,
-            "SELECT count(DISTINCT value) FROM metric_points WHERE has_conflict = 0"));
-        Assert.AreEqual((long)rows.Observations.Count, Scalar(path, "SELECT count(*) FROM metric_exemplars"));
         Assert.IsLessThan(TimeSpan.FromSeconds(10), elapsed);
     }
 
@@ -221,7 +217,7 @@ public sealed class StorageBatchWriteTests(TestContext context)
         OpenTelemetry.Proto.Metrics.V1.Metric[] first =
         [
             Gauge("plain", Enumerable.Range(0, 40).Select(point => Point(point, point, point % 3 is 0 ? point : null))),
-            // One timestamp, three measurements: the first one is kept and the point is marked.
+            // One timestamp, three distinct measurements: every observation is kept.
             Gauge("conflict", [Point(1, 5), Point(1, 6), Point(1, 7), Point(2, 1)]),
             // One measurement observed twice, each time with another exemplar; and an exemplar without a trace.
             Gauge("observed", [Point(1, 9, 1), Point(1, 9, 2), Point(2, 4, 3), Point(2, 8, 4), Point(3, 1, 5, false)]),
@@ -267,7 +263,7 @@ public sealed class StorageBatchWriteTests(TestContext context)
             }
         }
 
-        string[] tables = ["metric_series", "metric_observations", "metric_points", "metric_exemplars"];
+        string[] tables = ["metric_series", "metric_observations"];
         var expected = StoreDump.Read(single, "metric_series.ingest_seq");
         var actual = StoreDump.Read(batched, "metric_series.ingest_seq");
         foreach (var table in tables)
@@ -275,11 +271,6 @@ public sealed class StorageBatchWriteTests(TestContext context)
             Assert.IsNotEmpty(expected[table], table);
             Assert.AreSequenceEqual(expected[table], actual[table], table);
         }
-
-        // The first of the three measurements is the one the point keeps.
-        Assert.AreEqual(5d, Scalar(batched,
-            "SELECT p.value FROM metric_points p JOIN metric_series s USING (project_id, series_id) " +
-            "WHERE s.metric_name = 'conflict' AND p.time_unix_nano = 1000000001 AND p.has_conflict = 1"));
 
         async Task Insert(DuckDbStore store, OpenTelemetry.Proto.Collector.Metrics.V1.ExportMetricsServiceRequest request)
         {

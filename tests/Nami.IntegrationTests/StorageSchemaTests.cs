@@ -270,6 +270,89 @@ public sealed class StorageSchemaTests(TestContext context)
         Assert.AreSequenceEqual([("metric_observations", "data_json", false), ("metric_series", "instrument_id", false)], columns);
     }
 
+    [TestMethod]
+    public async Task Open_EarlierBuildWithMetricProjectionTables_DropsRemovedTablesAndKeepsObservations()
+    {
+        var path = Path.Combine(context.TestTempDirectory ?? throw new InvalidOperationException("No test directory"),
+            "removed-metric-tables.duckdb");
+        var time = TestData.Nanos(TestData.s_now);
+        var payload = new JsonObject
+        {
+            ["resourceMetrics"] = new JsonArray(new JsonObject
+            {
+                ["resource"] = new JsonObject
+                {
+                    ["attributes"] = new JsonArray(
+                        OtlpData.Attribute("nami.project.id", "default"),
+                        OtlpData.Attribute("service.name", "checkout"))
+                },
+                ["scopeMetrics"] = new JsonArray(new JsonObject
+                {
+                    ["metrics"] = new JsonArray(new JsonObject
+                    {
+                        ["name"] = "http.server.active_requests",
+                        ["gauge"] = new JsonObject
+                        {
+                            ["dataPoints"] = new JsonArray(new JsonObject
+                            {
+                                ["timeUnixNano"] = time.ToString(CultureInfo.InvariantCulture),
+                                ["asInt"] = "7",
+                                ["exemplars"] = new JsonArray(new JsonObject
+                                {
+                                    ["timeUnixNano"] = time.ToString(CultureInfo.InvariantCulture),
+                                    ["asInt"] = "7",
+                                    ["traceId"] = Convert.ToBase64String(Convert.FromHexString("0af7651916cd43dd8448eb211c80319c")),
+                                    ["spanId"] = Convert.ToBase64String(Convert.FromHexString("b7ad6b7169203331"))
+                                })
+                            })
+                        }
+                    })
+                })
+            })
+        }.ToJsonString();
+
+        await using (var store = new DuckDbStore(path))
+            await StorageTestData.SeedMetrics(store, payload, context.CancellationToken);
+
+        var beforeObservations = StoreDump.Read(path)["metric_observations"];
+        Assert.HasCount(1, beforeObservations);
+        Assert.Contains("0af7651916cd43dd8448eb211c80319c", beforeObservations[0]);
+
+        using (var connection = Open(path))
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = """
+                CREATE TABLE IF NOT EXISTS metric_points (
+                    project_id VARCHAR,
+                    series_id VARCHAR,
+                    time_unix_nano UBIGINT
+                );
+                CREATE TABLE IF NOT EXISTS metric_exemplars (
+                    project_id VARCHAR,
+                    series_id VARCHAR,
+                    time_unix_nano UBIGINT,
+                    trace_id VARCHAR
+                )
+                """;
+            command.ExecuteNonQuery();
+            command.CommandText = "UPDATE nami_schema_meta SET derived_schema_hash = 'earlier-build-derived-hash'";
+            Assert.AreEqual(1, command.ExecuteNonQuery());
+        }
+
+        await using (var reopened = new DuckDbStore(path))
+            Assert.ContainsSingle((await reopened.ReadSnapshotAsync("default", ct: context.CancellationToken)).Metrics);
+
+        using var check = Open(path);
+        using var tables = check.CreateCommand();
+        tables.CommandText = """
+            SELECT COALESCE(string_agg(table_name, ',' ORDER BY table_name), '')
+            FROM duckdb_tables()
+            WHERE schema_name = 'main' AND table_name IN ('metric_points', 'metric_exemplars')
+            """;
+        Assert.AreEqual("", tables.ExecuteScalar());
+        Assert.AreSequenceEqual(beforeObservations, StoreDump.Read(path)["metric_observations"]);
+    }
+
     private static DuckDBConnection Open(string path)
     {
         // The builder quotes a path that holds a separator of the connection string, such as ';' or '='.

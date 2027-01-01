@@ -386,29 +386,6 @@ internal sealed partial record MetricSeriesHistoryRow
     internal IReadOnlyList<Nami.Collector.Ingestion.AttributeRename> AttributeRenames { get; init; } = [];
 }
 
-[DuckDbTable("metric_points", Derived = true, ArrowEligible = true, OnConflict = "ON CONFLICT (\"project_id\", \"series_id\", \"time_unix_nano\") DO UPDATE SET\n    \"start_time_unix_nano\" = EXCLUDED.\"start_time_unix_nano\",\n    \"value\" = EXCLUDED.\"value\",\n    \"histogram_count\" = EXCLUDED.\"histogram_count\",\n    \"histogram_sum\" = EXCLUDED.\"histogram_sum\",\n    \"histogram_min\" = EXCLUDED.\"histogram_min\",\n    \"histogram_max\" = EXCLUDED.\"histogram_max\",\n    \"bucket_bounds_json\" = EXCLUDED.\"bucket_bounds_json\",\n    \"bucket_counts_json\" = EXCLUDED.\"bucket_counts_json\",\n    \"has_conflict\" = EXCLUDED.\"has_conflict\",\n    \"projection_unavailable_reason\" = EXCLUDED.\"projection_unavailable_reason\"")]
-internal sealed partial record MetricPointRow
-{
-    [DuckDbColumn(PrimaryKeyOrdinal = 0, SqlType = "VARCHAR(128)")]
-    public required string ProjectId { get; init; }
-    [DuckDbColumn(PrimaryKeyOrdinal = 1)]
-    public required string SeriesId { get; init; }
-    [DuckDbColumn(PrimaryKeyOrdinal = 2)]
-    public required ulong TimeUnixNano { get; init; }
-    public ulong? StartTimeUnixNano { get; init; }
-    public double? Value { get; init; }
-    public ulong? HistogramCount { get; init; }
-    public double? HistogramSum { get; init; }
-    public double? HistogramMin { get; init; }
-    public double? HistogramMax { get; init; }
-    [DuckDbColumn(SqlType = "JSON")]
-    public string? BucketBoundsJson { get; init; }
-    [DuckDbColumn(SqlType = "JSON")]
-    public string? BucketCountsJson { get; init; }
-    public byte HasConflict { get; init; }
-    public string? ProjectionUnavailableReason { get; init; }
-}
-
 [DuckDbTable("metric_observations", ArrowEligible = true, OnConflict = "ON CONFLICT DO NOTHING")]
 internal sealed partial record MetricObservationRow
 {
@@ -430,19 +407,6 @@ internal sealed partial record MetricObservationRow
     public string? InstrumentMetadataJson { get; init; }
     public uint? ResourceDroppedAttributesCount { get; init; }
     public uint? ScopeDroppedAttributesCount { get; init; }
-}
-
-[DuckDbTable("metric_exemplars", Derived = true, ArrowEligible = true, OnConflict = "ON CONFLICT DO NOTHING")]
-internal sealed partial record MetricExemplarRow
-{
-    [DuckDbColumn(PrimaryKeyOrdinal = 0, SqlType = "VARCHAR(128)")]
-    public required string ProjectId { get; init; }
-    [DuckDbColumn(PrimaryKeyOrdinal = 1)]
-    public required string SeriesId { get; init; }
-    [DuckDbColumn(PrimaryKeyOrdinal = 2)]
-    public required ulong TimeUnixNano { get; init; }
-    [DuckDbColumn(PrimaryKeyOrdinal = 3)]
-    public required string TraceId { get; init; }
 }
 
 [DuckDbTable("running_time", Hosted = true, OnConflict = "ON CONFLICT (\"id\") DO UPDATE SET\n    \"running_nano\" = EXCLUDED.\"running_nano\",\n    \"last_utc_unix_nano\" = EXCLUDED.\"last_utc_unix_nano\"")]

@@ -231,7 +231,7 @@ public sealed class HostedProjectsTests(TestContext context)
         }
 
         var rows = RowsOf(id);
-        Assert.AreEqual((48L, 48L, 48L), (rows["metric_series"], rows["metric_observations"], rows["metric_points"]));
+        Assert.AreEqual((48L, 48L), (rows["metric_series"], rows["metric_observations"]));
     }
 
     [TestMethod]
@@ -253,8 +253,7 @@ public sealed class HostedProjectsTests(TestContext context)
         }
 
         var rows = RowsOf(id);
-        Assert.AreEqual((1L, 1L), (rows["metric_observations"], rows["metric_points"]));
-        Assert.IsFalse(rows.ContainsKey("metric_exemplars"), "The exemplar went with its value.");
+        Assert.AreEqual(1L, rows["metric_observations"]);
     }
 
     [TestMethod]
@@ -367,7 +366,7 @@ public sealed class HostedProjectsTests(TestContext context)
         }
 
         before = RowsOf(gone);
-        foreach (var table in (string[])["spans", "span_history", "logs", "metric_series", "metric_observations", "metric_points", "signal_watermarks", "resource_observations", "read_snapshots", "projects"])
+        foreach (var table in (string[])["spans", "span_history", "logs", "metric_series", "metric_observations", "signal_watermarks", "resource_observations", "read_snapshots", "projects"])
             Assert.IsTrue(before.ContainsKey(table), $"The test fills {table}: {string.Join(", ", before.Keys)}");
         var others = RowsOf(stays);
         await using (var store = Open())
@@ -1019,7 +1018,7 @@ public sealed class HostedProjectsTests(TestContext context)
         }
 
         var rows = RowsOf(id);
-        Assert.AreEqual((1L, 1L, 1L), (rows["metric_series"], rows["metric_observations"], rows["metric_points"]));
+        Assert.AreEqual((1L, 1L), (rows["metric_series"], rows["metric_observations"]));
 
         async Task SendDuplicateSeriesAsync(DuckDbStore store, string project, ulong at, string firstDesc, string secondDesc)
         {

@@ -86,28 +86,12 @@ internal sealed partial class DuckDbStore
         // Series first: a point is only reachable through its series row, so writing the
         // point first would expose an unjoinable sample to a concurrent reader.
         var kept = InsertRowsStaged(con, tx, persistedSeries, s_metricSeriesStage, token, version: version);
-        // An export's first observation of a timestamp is the one that arrived first.
-        var arriving = new Dictionary<MetricObservationKey, MetricObservationRow>(values.Count);
-        foreach (var row in values)
-            arriving.TryAdd(new MetricObservationKey(row.ProjectId, row.SeriesId, row.TimeUnixNano), row);
-        List<MetricObservationKey> changed = [.. arriving.Keys];
-        var replacedExisting = news is { Replaced.Count: > 0 };
-        if (replacedExisting)
-        {
-            var seen = new HashSet<MetricObservationKey>(arriving.Keys);
-            foreach (var deleted in DeleteValues(con, tx, observations[0].ProjectId, news!.Replaced))
-            {
-                if (seen.Add(deleted))
-                    changed.Add(deleted);
-            }
-        }
+        if (news is { Replaced.Count: > 0 })
+            DeleteValues(con, tx, observations[0].ProjectId, news.Replaced);
         if (useConflictPath)
             InsertRowsStaged(con, tx, values, s_metricObservationStage, token);
         else
             InsertRowsPlain(con, tx, values, s_metricObservationStage, token);
-        RefreshMetricProjections(con, tx, changed, arriving, token,
-            allowPlainPointInsert: !useConflictPath && !replacedExisting,
-            noArrivingExemplars: values.All(static row => row.ExemplarsJson is null or "[]"));
 
         var resources = RecordIngestion(con, tx, "metrics", version.Sequence,
             persistedSeries.Select(static row => new ArrivingResource(row.ProjectId, row.ServiceName, row.ResourceJson)), token);
@@ -168,19 +152,15 @@ internal sealed partial class DuckDbStore
         return held;
     }
 
-    /// <summary>Deletes the value of each of these streams and returns where they were, for the projections to follow.</summary>
-    private static List<MetricObservationKey> DeleteValues(DuckDBConnection connection, DbTransaction transaction,
+    /// <summary>Deletes the value of each of these streams.</summary>
+    private static void DeleteValues(DuckDBConnection connection, DbTransaction transaction,
         string projectId, IReadOnlyList<string> streams)
     {
-        var deleted = new List<MetricObservationKey>(streams.Count);
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
-        command.CommandText = "DELETE FROM metric_observations WHERE project_id = $1 AND " + DuckDbStoreLogic.NamedStreamsSql + " RETURNING series_id, time_unix_nano";
+        command.CommandText = "DELETE FROM metric_observations WHERE project_id = $1 AND " + DuckDbStoreLogic.NamedStreamsSql;
         AddParameters(command, projectId, JsonSerializer.Serialize(streams, StorageJsonSerializerContext.Default.IReadOnlyListString));
-        using var reader = command.ExecuteReader();
-        while (reader.Read())
-            deleted.Add(new MetricObservationKey(projectId, reader.GetString(0), DuckDbValueReader.Read<ulong>(reader, 1, 0)));
-        return deleted;
+        command.ExecuteNonQuery();
     }
 
     public Task<MetricRetentionResult> DeleteExpiredMetricsBatchAsync(
@@ -199,7 +179,6 @@ internal sealed partial class DuckDbStore
 
             var maxFutureUnixNano = MaxFutureUnixNano();
             var deletedPoints = 0;
-            var affected = new HashSet<MetricObservationKey>();
             await using (var command = con.CreateCommand())
             {
                 command.Transaction = transaction;
@@ -212,28 +191,14 @@ internal sealed partial class DuckDbStore
                                           ORDER BY time_unix_nano, project_id, series_id, observation_id
                                           LIMIT $2
                                       )
-                                      RETURNING project_id, series_id, time_unix_nano
+                                      RETURNING observation_id
                                       """;
                 command.Parameters.Add(new DuckDBParameter { Value = cutoffUnixNano });
                 command.Parameters.Add(new DuckDBParameter { Value = batchSize });
                 command.Parameters.Add(new DuckDBParameter { Value = maxFutureUnixNano });
                 await using var reader = await command.ExecuteReaderAsync(token).ConfigureAwait(false);
                 while (await reader.ReadAsync(token).ConfigureAwait(false))
-                {
                     deletedPoints++;
-                    affected.Add(new MetricObservationKey(reader.GetString(0), reader.GetString(1),
-                        DuckDbValueReader.Read<ulong>(reader, 2, 0)));
-                }
-            }
-
-            RefreshMetricProjections(con, transaction, [.. affected], null, token);
-
-            await using (var command = con.CreateCommand())
-            {
-                command.Transaction = transaction;
-                command.CommandText =
-                    "DELETE FROM metric_exemplars e WHERE NOT EXISTS (SELECT 1 FROM metric_points p WHERE p.project_id = e.project_id AND p.series_id = e.series_id AND p.time_unix_nano = e.time_unix_nano)";
-                await command.ExecuteNonQueryAsync(token).ConfigureAwait(false);
             }
 
             // A series with no points left is unreachable: nothing can query it and it would

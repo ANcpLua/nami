@@ -497,53 +497,6 @@ model MetricSeriesHistoryRow {
 }
 
 @duckDbTable(#{
-  name: "metric_points",
-  derived: true,
-  arrowEligible: true,
-  conflict: "update",
-})
-model MetricPointRow {
-  @duckDbColumn(#{ order: 0, primaryKeyOrdinal: 0, sqlType: "VARCHAR(128)" })
-  projectId: Nami.Models.Values.ProjectId;
-
-  @duckDbColumn(#{ order: 1, primaryKeyOrdinal: 1 })
-  seriesId: Nami.Models.Values.SeriesId;
-
-  @duckDbColumn(#{ order: 2, primaryKeyOrdinal: 2 })
-  timeUnixNano: uint64;
-
-  @duckDbColumn(#{ order: 3, merge: "replace" })
-  startTimeUnixNano?: uint64 | null;
-
-  @duckDbColumn(#{ order: 4, merge: "replace" })
-  value?: float64 | null;
-
-  @duckDbColumn(#{ order: 5, merge: "replace" })
-  histogramCount?: uint64 | null;
-
-  @duckDbColumn(#{ order: 6, merge: "replace" })
-  histogramSum?: float64 | null;
-
-  @duckDbColumn(#{ order: 7, merge: "replace" })
-  histogramMin?: float64 | null;
-
-  @duckDbColumn(#{ order: 8, merge: "replace" })
-  histogramMax?: float64 | null;
-
-  @duckDbColumn(#{ order: 9, sqlType: "JSON", merge: "replace" })
-  bucketBoundsJson?: string | null;
-
-  @duckDbColumn(#{ order: 10, sqlType: "JSON", merge: "replace" })
-  bucketCountsJson?: string | null;
-
-  @duckDbColumn(#{ order: 11, merge: "replace" })
-  hasConflict?: uint8;
-
-  @duckDbColumn(#{ order: 12, merge: "replace" })
-  projectionUnavailableReason?: string | null;
-}
-
-@duckDbTable(#{
   name: "metric_observations",
   arrowEligible: true,
   conflict: "ignore",
@@ -584,26 +537,6 @@ model MetricObservationRow {
 
   @duckDbColumn(#{ order: 11 })
   scopeDroppedAttributesCount?: uint32 | null;
-}
-
-@duckDbTable(#{
-  name: "metric_exemplars",
-  derived: true,
-  arrowEligible: true,
-  conflict: "ignore",
-})
-model MetricExemplarRow {
-  @duckDbColumn(#{ order: 0, primaryKeyOrdinal: 0, sqlType: "VARCHAR(128)" })
-  projectId: Nami.Models.Values.ProjectId;
-
-  @duckDbColumn(#{ order: 1, primaryKeyOrdinal: 1 })
-  seriesId: Nami.Models.Values.SeriesId;
-
-  @duckDbColumn(#{ order: 2, primaryKeyOrdinal: 2 })
-  timeUnixNano: uint64;
-
-  @duckDbColumn(#{ order: 3, primaryKeyOrdinal: 3 })
-  traceId: string;
 }
 
 /**

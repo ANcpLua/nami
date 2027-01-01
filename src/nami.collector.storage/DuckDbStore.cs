@@ -210,9 +210,7 @@ internal sealed partial class DuckDbStore : INamiStore
             ConfigureDatabase(Connection, memoryLimit, resolvedMemoryLimit, threads, tempDirectory, _logger);
             // What a question does not fit into memory goes to files on the volume; on a hosted copy strangers ask.
             if (hosted is not null) ExecutePragma(Connection, HostedLimits.SpillSql);
-            var resetDerived = InitializeSchema(Connection);
-            if (resetDerived || MetricProjectionsNeedRebuild(Connection))
-                RebuildMetricProjections(Connection);
+            InitializeSchema(Connection);
             ReadVersionState(Connection);
             if (hosted is not null) Projects = OpenProjects(Connection, hosted);
 
@@ -1250,7 +1248,7 @@ internal sealed partial class DuckDbStore : INamiStore
 
     private static string QuoteIdentifier(string value) => DuckDbStoreLogic.QuoteIdentifier(value);
 
-    private static bool InitializeSchema(DuckDBConnection con)
+    private static void InitializeSchema(DuckDBConnection con)
     {
         using var transaction = con.BeginTransaction();
         var bootstrapMismatches = FindSchemaMismatches(con, transaction, DuckDbGeneratedSchema.BootstrapTables);
@@ -1307,6 +1305,7 @@ internal sealed partial class DuckDbStore : INamiStore
         {
             DropExpectedIndexes(con, transaction, DuckDbGeneratedSchema.DerivedTables);
             DropTables(con, transaction, DuckDbGeneratedSchema.DerivedTableNames);
+            DropTables(con, transaction, ["metric_exemplars", "metric_points"]);
         }
 
         CreateSchema(con, transaction, DuckDbGeneratedSchema.DerivedDdl);
@@ -1314,7 +1313,6 @@ internal sealed partial class DuckDbStore : INamiStore
         transaction.Commit();
 
         VerifyPersistedPrimaryKeys(con);
-        return resetDerived;
     }
 
     private static SchemaMetadataRow? ReadSchemaIdentity(DuckDBConnection con, DbTransaction transaction)

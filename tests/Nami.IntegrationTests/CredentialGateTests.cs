@@ -85,14 +85,10 @@ public sealed partial class CredentialGateTests(TestContext context)
         ["metric_series.scope_version"] = "metrics.scope.version", ["metric_series.scope_schema_url"] = "metrics.scope.schema",
         ["metric_series.scope_attributes_json"] = "metrics.scope.string",
         ["metric_series.resource_schema_url"] = "metrics.resource.schema", ["metric_series.instrument_id"] = null,
-        ["metric_points.project_id"] = null, ["metric_points.series_id"] = null,
-        ["metric_points.bucket_bounds_json"] = null, ["metric_points.bucket_counts_json"] = null,
-        ["metric_points.projection_unavailable_reason"] = null,
         ["metric_observations.project_id"] = null, ["metric_observations.series_id"] = null,
         ["metric_observations.observation_id"] = null, ["metric_observations.measurement_id"] = null,
         ["metric_observations.data_json"] = null, ["metric_observations.exemplars_json"] = "exemplar.string",
-        ["metric_observations.instrument_metadata_json"] = "metric.metadata.string",
-        ["metric_exemplars.project_id"] = null, ["metric_exemplars.series_id"] = null, ["metric_exemplars.trace_id"] = null
+        ["metric_observations.instrument_metadata_json"] = "metric.metadata.string"
     };
 
     // A history table holds the columns of its table and ended_seq, a number (SnapshotVersionTests): what
