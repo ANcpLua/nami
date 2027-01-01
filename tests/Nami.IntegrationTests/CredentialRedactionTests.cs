@@ -251,6 +251,10 @@ public sealed class CredentialRedactionTests
     [DataRow("mariadb -u root -p" + Opaque, "mariadb -u root -p" + R, ArgumentsDisplayName = "mariadb -p")]
     [DataRow("mysqldump -u root -p'" + Opaque + "' orders > dump.sql", "mysqldump -u root -p'" + R + "' orders > dump.sql", ArgumentsDisplayName = "mysqldump -p with quotes")]
     [DataRow("sshpass -p " + Opaque + " ssh builder@host.example.test", "sshpass -p " + R + " ssh builder@host.example.test", ArgumentsDisplayName = "sshpass -p")]
+    [DataRow("mysql -u root -p-" + Opaque + " orders", "mysql -u root -p" + R + " orders", ArgumentsDisplayName = "mysql -p with a password that starts with a hyphen")]
+    [DataRow("[\"curl\",\"-u\",\"svc:" + Opaque + "\",\"https://api.example.test/\"]", "[\"curl\",\"-u\",\"" + R + "\",\"https://api.example.test/\"]", ArgumentsDisplayName = "curl -u in a list of arguments")]
+    [DataRow("[\"/usr/bin/curl\",\"--user\",\"svc:" + Opaque + "\"]", "[\"/usr/bin/curl\",\"--user\",\"" + R + "\"]", ArgumentsDisplayName = "curl --user in a list of arguments")]
+    [DataRow("[\"mysqldump\",\"-u\",\"root\",\"-p" + Opaque + "\",\"orders\"]", "[\"mysqldump\",\"-u\",\"root\",\"" + R + "\",\"orders\"]", ArgumentsDisplayName = "mysqldump -p in a list of arguments")]
     public void Redact_ACredentialOnACommandLine_IsReplaced_AndTheRestStays(string text, string expected)
     {
         var redacted = CredentialShapes.Redact(text);
@@ -306,6 +310,14 @@ public sealed class CredentialRedactionTests
         Assert.AreEqual("{\"pin_token\":\"" + R + "\",\"retries\":3,\"args\":[\"deploy\",\"--api-key\",\"" + R + "\",\"prod\"]}",
             attributes["tool_input"].AsString());
     }
+
+    /// <summary>Lists of arguments that hold no password: a user alone, and flags of other tools with the same letters.</summary>
+    [TestMethod]
+    [DataRow("[\"curl\",\"-u\",\"svc\",\"https://api.example.test/\"]", ArgumentsDisplayName = "curl -u with a user alone")]
+    [DataRow("[\"docker\",\"run\",\"-u\",\"1000:1000\",\"-p8080:80\",\"web\"]", ArgumentsDisplayName = "docker run with -u and -p")]
+    [DataRow("[\"mysql\",\"-u\",\"root\",\"-p\",\"orders\"]", ArgumentsDisplayName = "mysql that asks for its password")]
+    public void Redact_AListOfArgumentsWithoutAPassword_StaysAsItIs(string text) =>
+        Assert.AreSame(text, CredentialShapes.Redact(text));
 
     /// <summary>
     ///     An attribute whose own name is a credential name loses its whole value, as a string and as a list of

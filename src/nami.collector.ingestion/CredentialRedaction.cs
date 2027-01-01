@@ -72,7 +72,7 @@ internal static class CredentialRedaction
     // the result of a test.
     private static readonly Regex s_camelCaseAssignments = Pattern(
         "[a-z0-9](?:Pwd|Pass|Sig)" +
-        "(?<suffix>(?:[_.-][A-Za-z0-9]+)*)(?:\\\\?[\"'])?\\]?[ \\t]*(?<separator>[:=]|%3D)[ \\t]*(?<scheme>(?:Bearer|Basic|Token)(?:[ \\t]+|%20))?",
+        "(?<suffix>(?:[_.-][A-Za-z0-9]+)*)(?:\\\\?[\"'])?\\]?[ \\t]*(?<separator>[:=]|%3[Dd])[ \\t]*(?<scheme>(?:Bearer|Basic|Token)(?:[ \\t]+|%20))?",
         Linear);
 
     // A header an application names itself and that ends in "auth": X-Auth:, X-Api-Auth:. A longer name
@@ -276,9 +276,10 @@ internal static class CredentialRedaction
         // In a JSON document a member's name alone can say that its value is a credential ("cookie": "..."), and
         // the name can be written with escapes.
         var json = nesting < MaxJsonNesting && LooksLikeJson(span);
-        // A list of arguments can hold a short password flag ("-p", "-a") and its value as two items.
+        // A list of arguments can hold a short password flag and its value as two items ("-p", "-a", "-u") or as one ("-psecret").
         var members = json && (span.ContainsAny(s_credentialNameParts) || span.Contains("\\u", StringComparison.Ordinal) ||
-                               span.Contains("\"-p\"", StringComparison.Ordinal) || span.Contains("\"-a\"", StringComparison.Ordinal));
+                               span.Contains("\"-p", StringComparison.Ordinal) || span.Contains("\"-a\"", StringComparison.Ordinal) ||
+                               span.Contains("\"-u\"", StringComparison.Ordinal) || span.Contains("\"--user\"", StringComparison.Ordinal));
         if (!(urls || encodedUrls || assignments || schemes || tokens || prefixes || flags || dashes || pem || logins ||
               words || members || paths || pgpass || encoded || jwk))
         {
@@ -570,15 +571,19 @@ internal static class CredentialRedaction
 
     /// <summary>
     ///     Reads a list of arguments one item at a time and says for each whether it is the value of a credential
-    ///     flag before it: the item after --password, after -p of docker login and sshpass, after -a of redis-cli.
+    ///     flag before it: the item after --password, after -p of docker login and sshpass, after -a of redis-cli, after -u of curl when
+    ///     it has a colon. Or whether it is the flag and the value in one, as mysql takes -psecret.
     /// </summary>
     internal struct ArgumentList
     {
+        private bool _curl;
         private bool _docker;
         private bool _login;
+        private bool _mysql;
         private bool _redis;
         private bool _sshpass;
         private bool _next;
+        private bool _nextIsUser;
 
         /// <summary>True when this item is a credential. <paramref name="item" /> is null for an item that is no string.</summary>
         internal bool IsCredential(string? item)
@@ -586,11 +591,16 @@ internal static class CredentialRedaction
             var credential = _next;
             _next = false;
             if (item is null) return credential;
+            credential |= (_nextIsUser && item.Contains(':')) || (_mysql && item.Length > 2 && item.StartsWith("-p", StringComparison.Ordinal));
+            _nextIsUser = _curl && (item is "-u" or "--user");
             if (IsCredentialFlag(item)) _next = true;
             else if (item is "-p" && ((_docker && _login) || _sshpass)) _next = true;
             else if (item is "-a" && _redis) _next = true;
+            _curl |= item.EndsWith("curl", StringComparison.Ordinal);
             _docker |= item.EndsWith("docker", StringComparison.Ordinal);
             _login |= item is "login";
+            _mysql |= item.EndsWith("mysql", StringComparison.Ordinal) || item.EndsWith("mysqldump", StringComparison.Ordinal) ||
+                      item.EndsWith("mariadb", StringComparison.Ordinal);
             _redis |= item.EndsWith("redis-cli", StringComparison.Ordinal);
             _sshpass |= item.EndsWith("sshpass", StringComparison.Ordinal);
             return credential;
@@ -655,7 +665,7 @@ internal static class CredentialRedaction
             }
             else
             {
-                if (shape is not ValueShape.Token && text[start] == '-' && text[start - 1] != '=') continue;
+                if (shape is not ValueShape.Token && text[start] == '-' && text[start - 1] is ' ' or '\t') continue;
                 var escapedQuote = shape is not ValueShape.Token && IsEscapedQuote(text, start);
                 var quoted = shape is not ValueShape.Token &&
                              (text[start] is '"' or '\'' || (shape is not ValueShape.Quoted && text[start] == '`'));
