@@ -13,7 +13,8 @@ internal static class RepeatedCallOracle
     {
         RepeatedCall? most = null;
         var mostCovered = 0UL;
-        foreach (var alike in spans.Where(static span => span.Kind is 3 or 4)
+        SpanStorageRow[] calls = [.. spans.Where(static span => span.Kind is 3 or 4)];
+        foreach (var alike in calls.Where(span => CallOracle.TargetOf(span) is not { } target || !calls.Any(other => other.SpanId == span.ParentSpanId && CallOracle.TargetOf(other) == target))
                      .GroupBy(static span => (Service: span.ServiceName ?? "unknown", span.Name, Server: ServerOf(span), Target: CallOracle.TargetOf(span)))
                      .Where(static alike => alike.Count() >= 10)
                      .OrderBy(static alike => alike.Key.Service, StringComparer.Ordinal).ThenBy(static alike => alike.Key.Name, StringComparer.Ordinal)
@@ -32,7 +33,8 @@ internal static class RepeatedCallOracle
             most = new RepeatedCall
             {
                 Service = alike.Key.Service, Operation = alike.Key.Name, Server = alike.Key.Server,
-                Target = alike.Key.Target is { Length: > 512 } text ? text[..512] : alike.Key.Target, Count = alike.Count(), CoveredMs = covered / 1_000_000d
+                Target = alike.Key.Target is { Length: > 512 } text ? text[..512] : alike.Key.Target, Count = alike.Count(),
+                Failed = alike.Count(static span => span.StatusCode == 2) is > 0 and var failed ? failed : null, CoveredMs = covered / 1_000_000d
             };
         }
 

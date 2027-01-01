@@ -108,6 +108,7 @@ public sealed class SinceChangeTests(TestContext context)
     [DataRow(Client, "net.peer.name=bank.example.com", "net.peer.name=post.example.com", ArgumentsDisplayName = "Another server, by the older key")]
     [DataRow(Client, "server.address=localhost server.port=5001", "server.address=localhost server.port=5002", ArgumentsDisplayName = "Another port")]
     [DataRow(Client, "url.full=http://localhost/orders/#?full=1", "url.full=http://localhost/health", ArgumentsDisplayName = "Another path")]
+    [DataRow(Client, "url.full=http://localhost/v1/orders/#", "url.full=http://localhost/v2/orders/#", ArgumentsDisplayName = "Another version in the path")]
     [DataRow(Client, "http.url=http://localhost/orders/#", "http.url=http://localhost/orders", ArgumentsDisplayName = "Another path, by the older key")]
     [DataRow(Client, "url.template=/orders/{id} url.full=http://localhost/orders/#", "url.template=/stock/{id} url.full=http://localhost/orders/#", ArgumentsDisplayName = "Another template")]
     [DataRow(Client, "db.query.text=UPDATE+stock+SET+n=#", "db.query.text=SELECT+n+FROM+stock", ArgumentsDisplayName = "Another statement")]

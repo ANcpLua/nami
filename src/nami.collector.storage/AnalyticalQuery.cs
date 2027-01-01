@@ -161,7 +161,8 @@ internal sealed record SlowTraceCandidate(
 
 /// <summary>Calls of one trace that differ in no more than the values in what they asked for (<see cref="RepeatedCallsSql" />).</summary>
 /// <param name="CoveredNs">How long at least one of them was running.</param>
-internal sealed record RepeatedCallCandidate(string Service, string Operation, string? Server, string? Target, long Count, ulong CoveredNs);
+/// <param name="Failed">How many of them have the status error.</param>
+internal sealed record RepeatedCallCandidate(string Service, string Operation, string? Server, string? Target, long Count, ulong CoveredNs, long Failed);
 
 /// <param name="ExceptionJson">The attributes an error is told by, in their stored form; null when the record carries no exception.</param>
 /// <param name="AttributesJson">The full stored attributes JSON when requested by <see cref="LogsSearchQuery.WithAttributes" />; null otherwise.</param>

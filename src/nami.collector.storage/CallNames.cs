@@ -10,23 +10,33 @@ namespace Nami.Collector.Storage;
 internal static class CallNames
 {
     /// <summary>
-    ///     A statement without its values: what stands between quotes, a UUID or another long id in hex, a number that is no part of a name,
-    ///     and a parameter are <c>?</c>, and so is a list of them, whose length says how many were asked for at once. The order matters: a
-    ///     quoted text may hold numbers, and a list holds what the others left. A lone <c>:name</c> stays, because a cast reads the same.
+    ///     A statement without its values: what stands between single quotes, a UUID or another long id in hex, a number that is no part of a
+    ///     name, and a parameter with its cast are <c>?</c>. So is a list of them, and a list of rows in brackets: their length says how
+    ///     many were asked for at once. The order matters: a quoted text may hold numbers, and a list holds what the others left.
+    ///     <para>
+    ///         The name of a JSON field behind <c>-&gt;</c> is no value, so it goes into double quotes first. A <c>$</c> is a parameter only
+    ///         before a number, because MongoDB's operators begin with one, and a lone <c>:name</c> stays, because a cast reads the same.
+    ///     </para>
     /// </summary>
     private const string WithoutValues =
         """
-        regexp_replace(regexp_replace(regexp_replace(regexp_replace({0},
+        regexp_replace(regexp_replace(regexp_replace(regexp_replace(regexp_replace(regexp_replace({0},
+            '(->>?\s*)''((?:[^'']|'''')*)''', '\1"\2"', 'g'),
             '''(?:[^'']|'''')*''', '?', 'g'),
-            '\b(?:[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}|[0-9a-fA-F]{16,})\b', '?', 'g'),
+            '\b(?:[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}|[0-9a-fA-F]{16,}|0[xX][0-9a-fA-F]+)\b', '?', 'g'),
             '\b[0-9]+(?:\.[0-9]+)?\b', '?', 'g'),
-            '(?:\?|[$@][\w?]+)(?:\s*,\s*(?:\?|[$@][\w?]+))*|:[\w?]+(?:\s*,\s*:[\w?]+)+', '?', 'g')
+            '(?:\?|\$\?|@[\w?]+)(?:::\w+(?:\[\])?)?(?:\s*,\s*(?:\?|\$\?|@[\w?]+)(?:::\w+(?:\[\])?)?)*|:[\w?]+(?:\s*,\s*:[\w?]+)+', '?', 'g'),
+            '\(\?\)(?:\s*,\s*\(\?\))+', '(?)', 'g')
         """;
 
-    /// <summary>The path of a URL, its host, query and fragment left out: a part with a digit in it is an id or a version and becomes <c>*</c>.</summary>
+    /// <summary>
+    ///     The path of a URL, its host, query and fragment left out: a part with a digit in it is an id and becomes <c>*</c>. A version such
+    ///     as <c>v2</c> or <c>v1.1</c> stays, because what works there says nothing about the other one.
+    /// </summary>
     private const string PathOnly =
         """
-        nullif(regexp_replace(regexp_replace({0}, '^[A-Za-z][A-Za-z0-9+.-]*://[^/?#]*|[?#].*$', '', 'g'), '/[^/]*[0-9][^/]*', '/*', 'g'), '')
+        nullif(array_to_string(list_transform(string_split(regexp_replace({0}, '^[A-Za-z][A-Za-z0-9+.-]*://[^/?#]*|[?#].*$', '', 'g'), '/'),
+            lambda part: CASE WHEN regexp_matches(part, '[0-9]') AND NOT regexp_full_match(part, '[vV][0-9]+(?:\.[0-9]+)*') THEN '*' ELSE part END), '/'), '')
         """;
 
 #pragma warning disable CS0618 // An older key without a successor in the registry, read on purpose: programs still send it.

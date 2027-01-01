@@ -133,7 +133,7 @@ internal static class TracesSlowestTool
                 ? new RepeatedCall
                 {
                     Service = call.Service, Operation = call.Operation, Server = call.Server, Target = call.Target, Count = call.Count,
-                    CoveredMs = call.CoveredNs / 1_000_000d
+                    Failed = call.Failed == 0 ? null : call.Failed, CoveredMs = call.CoveredNs / 1_000_000d
                 }
                 : null
         })).ToArray();

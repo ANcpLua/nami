@@ -503,6 +503,7 @@ export interface RepeatedCall {
   "server"?: string;
   "target"?: string;
   "count": number;
+  "failed"?: number;
   "covered_ms": number;
 }
 
