@@ -250,7 +250,10 @@ public sealed class CredentialRedactionTests
     [DataRow("mysql -h db.example.test -u root -p" + Opaque + " orders", "mysql -h db.example.test -u root -p" + R + " orders", ArgumentsDisplayName = "mysql -p with its value attached")]
     [DataRow("mariadb -u root -p" + Opaque, "mariadb -u root -p" + R, ArgumentsDisplayName = "mariadb -p")]
     [DataRow("mysqldump -u root -p'" + Opaque + "' orders > dump.sql", "mysqldump -u root -p'" + R + "' orders > dump.sql", ArgumentsDisplayName = "mysqldump -p with quotes")]
+    [DataRow("mysql -u root -p-" + Opaque + " orders", "mysql -u root -p" + R + " orders", ArgumentsDisplayName = "mysql -p with a password starting with a hyphen")]
     [DataRow("sshpass -p " + Opaque + " ssh builder@host.example.test", "sshpass -p " + R + " ssh builder@host.example.test", ArgumentsDisplayName = "sshpass -p")]
+    [DataRow("DbPwd%3d" + Opaque + " smtpPass%3d" + Opaque, "DbPwd%3d" + R + " smtpPass%3d" + R, ArgumentsDisplayName = "camelCase assignment with lowercase percent-encoded equals")]
+    [DataRow("redirect:/oauth/cb?code=" + Opaque + " ok", "redirect:/oauth/cb?" + R + " ok", ArgumentsDisplayName = "relative reference after a colon")]
     public void Redact_ACredentialOnACommandLine_IsReplaced_AndTheRestStays(string text, string expected)
     {
         var redacted = CredentialShapes.Redact(text);
@@ -305,6 +308,55 @@ public sealed class CredentialRedactionTests
         Assert.AreSequenceEqual(new[] { "mysql", "--password", R, "-h", "db.example.test" }, arguments);
         Assert.AreEqual("{\"pin_token\":\"" + R + "\",\"retries\":3,\"args\":[\"deploy\",\"--api-key\",\"" + R + "\",\"prod\"]}",
             attributes["tool_input"].AsString());
+    }
+
+    /// <summary>Argument arrays for curl, mysql, mariadb, mysqldump and Windows .exe variants redact password items too.</summary>
+    [TestMethod]
+    public void Convert_CommandArgsArray_RedactsCurlAndMysqlAndWindowsExePasswords()
+    {
+        static AnyValue S(string text) => new() { StringValue = text };
+        static KeyValue Args(string key, params string[] items) => new()
+        {
+            Key = key,
+            Value = new AnyValue { ArrayValue = new ArrayValue { Values = { items.Select(S) } } }
+        };
+
+        var span = new Span
+        {
+            TraceId = ByteString.CopyFrom(Convert.FromHexString("0af7651916cd43dd8448eb211c80319c")),
+            SpanId = ByteString.CopyFrom(Convert.FromHexString("b7ad6b7169203331")),
+            Name = "cli", StartTimeUnixNano = 1_794_745_800_000_000_000, EndTimeUnixNano = 1_794_745_801_000_000_000,
+            Attributes =
+            {
+                Args("curl.short", "curl", "-u", "svc:" + Opaque, "https://api.example.test/"),
+                Args("curl.combined", "curl", "-su", "svc:" + Opaque, "https://api.example.test/"),
+                Args("curl.long", "curl", "--user", "svc:" + Opaque, "https://api.example.test/"),
+                Args("curl.eq", "curl.exe", "--user=svc:" + Opaque, "https://api.example.test/"),
+                Args("curl.user_only", "curl", "-u", "svc", "https://api.example.test/"),
+                Args("mysql.attached", "mysql", "-u", "root", "-p" + Opaque, "orders"),
+                Args("mariadb.exe", "mariadb.exe", "-u", "root", "-p-" + Opaque),
+                Args("mysqldump.attached", "mysqldump", "-p" + Opaque, "orders"),
+                Args("docker.exe", "docker.exe", "login", "-p", Opaque),
+                Args("redis.exe", "redis-cli.exe", "-a", Opaque, "ping")
+            }
+        };
+        var batch = OtlpConverter.ConvertTraceRequest(new ExportTraceServiceRequest
+        {
+            ResourceSpans = { new ResourceSpans { ScopeSpans = { new ScopeSpans { Spans = { span } } } } }
+        }, TestData.AnyReceivedTime);
+
+        var attributes = Assert.ContainsSingle(batch.Spans).Attributes;
+        static string Joined(OtlpAttributeValue value) => string.Join("|", value.AsArray()!.Select(static item => item.AsString()));
+        Assert.AreEqual($"curl|-u|{R}|https://api.example.test/", Joined(attributes["curl.short"]));
+        Assert.AreEqual($"curl|-su|{R}|https://api.example.test/", Joined(attributes["curl.combined"]));
+        Assert.AreEqual($"curl|--user|{R}|https://api.example.test/", Joined(attributes["curl.long"]));
+        Assert.AreEqual($"curl.exe|{R}|https://api.example.test/", Joined(attributes["curl.eq"]));
+        Assert.AreEqual("curl|-u|svc|https://api.example.test/", Joined(attributes["curl.user_only"]));
+        Assert.AreEqual($"mysql|-u|root|{R}|orders", Joined(attributes["mysql.attached"]));
+        Assert.AreEqual($"mariadb.exe|-u|root|{R}", Joined(attributes["mariadb.exe"]));
+        Assert.AreEqual($"mysqldump|{R}|orders", Joined(attributes["mysqldump.attached"]));
+        Assert.AreEqual($"docker.exe|login|-p|{R}", Joined(attributes["docker.exe"]));
+        Assert.AreEqual($"redis-cli.exe|-a|{R}|ping", Joined(attributes["redis.exe"]));
     }
 
     /// <summary>
