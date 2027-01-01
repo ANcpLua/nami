@@ -47,26 +47,8 @@ internal sealed class OtlpExportMethodProvider<
                 method.Name,
                 Marshallers.Create<TRequest>(
                     static (message, serialization) => Serialize(message, serialization),
-                    deserialization =>
-                    {
-                        var sequence = deserialization.PayloadAsReadOnlySequence();
-                        OtlpPayloadParser.RecordGrpcReceivedBytes(sequence.Length);
-                        try
-                        {
-                            return OtlpPayloadParser.ParseProtobuf(parser, descriptor, sequence, limits);
-                        }
-                        catch (Exception refused) when (refused is InvalidProtocolBufferException or OtlpMalformedPayloadException)
-                        {
-                            throw new RpcException(new Status(StatusCode.InvalidArgument,
-                                "The OTLP request contains invalid protobuf."));
-                        }
-                        catch (OtlpPayloadTooLargeException refused)
-                        {
-                            // More messages or records than a request may hold: the answer of a message over the size bound,
-                            // and without RetryInfo, so an exporter does not send the same request again.
-                            throw new RpcException(new Status(StatusCode.ResourceExhausted, refused.Message));
-                        }
-                    }),
+                    deserialization => OtlpExportMethodProvider.Decode(
+                        parser, descriptor, deserialization.PayloadAsReadOnlySequence(), limits)),
                 Marshallers.Create<TResponse>(
                     static (message, serialization) => Serialize(message, serialization),
                     static deserialization =>
@@ -84,5 +66,38 @@ internal sealed class OtlpExportMethodProvider<
         context.SetPayloadLength(message.CalculateSize());
         message.WriteTo(context.GetBufferWriter());
         context.Complete();
+    }
+}
+
+internal static class OtlpExportMethodProvider
+{
+    internal static TRequest Decode<TRequest>(
+        MessageParser<TRequest> parser,
+        MessageDescriptor descriptor,
+        in ReadOnlySequence<byte> payload,
+        IngestLimits limits)
+        where TRequest : class, IMessage<TRequest>
+    {
+        OtlpPayloadParser.RecordGrpcReceivedBytes(payload.Length);
+        try
+        {
+            return OtlpPayloadParser.ParseProtobuf(parser, descriptor, payload, limits);
+        }
+        catch (Exception refused) when (refused is InvalidProtocolBufferException or OtlpMalformedPayloadException)
+        {
+            throw new RpcException(new Status(StatusCode.InvalidArgument,
+                "The OTLP request contains invalid protobuf."));
+        }
+        catch (OtlpPayloadTooLargeException refused)
+        {
+            // More messages or records than a request may hold: the answer of a message over the size bound,
+            // and without RetryInfo, so an exporter does not send the same request again.
+            throw new RpcException(new Status(StatusCode.ResourceExhausted, refused.Message));
+        }
+        catch (OutOfMemoryException)
+        {
+            throw new RpcException(new Status(StatusCode.Unavailable,
+                "The collector has no memory for this OTLP request now."));
+        }
     }
 }
