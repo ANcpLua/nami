@@ -2,9 +2,7 @@ using System.Data;
 using System.Data.Common;
 using System.Globalization;
 using DuckDB.NET.Data;
-using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using Nami.Collector.Ingestion;
 using Nami.Collector.Storage;
@@ -545,11 +543,6 @@ public sealed class StorageLifetimeTests(TestContext context)
             Assert.AreSame(store.WriterFailure, (await Assert.ThrowsExactlyAsync<NamiStoreUnavailableException>(() =>
                 SeedTrace(store, context.CancellationToken))).InnerException);
 
-            var check = new Nami.Health.DuckDbHealthCheck(store,
-                Options.Create(new Nami.Retention.RetentionOptions { StorageMinimumFreeMegabytes = 0 }));
-            var health = await check.CheckHealthAsync(new HealthCheckContext(), context.CancellationToken);
-            Assert.AreEqual(HealthStatus.Unhealthy, health.Status, health.Description);
-
             // The writer's failure is what shutdown reports; its CHECKPOINT still ran.
             var shutdown = await Assert.ThrowsExactlyAsync<AggregateException>(() => store.DisposeAsync().AsTask());
             Assert.Contains("cannot end", Assert.ContainsSingle(shutdown.InnerExceptions).Message);
@@ -587,10 +580,6 @@ public sealed class StorageLifetimeTests(TestContext context)
 
             Assert.Contains("Already in a transaction", refusal.InnerException?.InnerException?.Message ?? "");
             Assert.AreSame(refusal.InnerException, store.WriterFailure);
-            var check = new Nami.Health.DuckDbHealthCheck(store,
-                Options.Create(new Nami.Retention.RetentionOptions { StorageMinimumFreeMegabytes = 0 }));
-            var health = await check.CheckHealthAsync(new HealthCheckContext(), context.CancellationToken);
-            Assert.AreEqual(HealthStatus.Unhealthy, health.Status, health.Description);
         }
         finally
         {
@@ -661,10 +650,6 @@ public sealed class StorageLifetimeTests(TestContext context)
             Assert.AreSame(store.WriterFailure, (await Assert.ThrowsExactlyAsync<NamiStoreUnavailableException>(() =>
                 SeedTrace(store, context.CancellationToken))).InnerException);
             Assert.AreEqual(3, rollbacks);
-            var check = new Nami.Health.DuckDbHealthCheck(store,
-                Options.Create(new Nami.Retention.RetentionOptions { StorageMinimumFreeMegabytes = 0 }));
-            var health = await check.CheckHealthAsync(new HealthCheckContext(), context.CancellationToken);
-            Assert.AreEqual(HealthStatus.Unhealthy, health.Status, health.Description);
 
             var shutdown = await Assert.ThrowsExactlyAsync<AggregateException>(() => store.DisposeAsync().AsTask());
             Assert.Contains("cannot end", Assert.ContainsSingle(shutdown.InnerExceptions).Message);
@@ -677,7 +662,7 @@ public sealed class StorageLifetimeTests(TestContext context)
 
     /// <summary>
     ///     Free space is that of the volume the store's directory is on, also when the configured path reaches it
-    ///     through a link. The number decides the health check's Degraded verdict.
+    ///     through a link. Hosted storage checks read this number to judge whether the volume is full.
     /// </summary>
     [TestMethod]
     public async Task FileMetrics_DataPathThroughALinkToAnotherVolume_ReportThatVolume()
@@ -743,10 +728,10 @@ public sealed class StorageLifetimeTests(TestContext context)
 
     /// <summary>
     ///     A file store reads on its own connections, so a read still succeeds when the writer has stopped and
-    ///     every write is refused. The health check reports the writer, not the read.
+    ///     every write is refused. <see cref="INamiStore.WriterFailure" /> still records the writer's failure.
     /// </summary>
     [TestMethod]
-    public async Task WriterFails_HealthCheckIsUnhealthyWithTheFailure()
+    public async Task WriterFails_ReadsStillSucceedWhileWriterFailureIsRecorded()
     {
         var expected = new InvalidOperationException("Injected writer failure.");
         var store = DuckDbStore.CreateForTesting(new Connections().Create, DatabasePath("unhealthy.duckdb"),
@@ -758,14 +743,8 @@ public sealed class StorageLifetimeTests(TestContext context)
             var refusal = await Assert.ThrowsExactlyAsync<NamiStoreUnavailableException>(() =>
                 SeedTrace(store, context.CancellationToken));
             Assert.AreSame(expected, refusal.InnerException);
+            Assert.AreSame(expected, store.WriterFailure);
             Assert.AreEqual(0L, (await store.GetStorageStatsAsync("default", context.CancellationToken)).SpanCount);
-
-            var check = new Nami.Health.DuckDbHealthCheck(store,
-                Options.Create(new Nami.Retention.RetentionOptions { StorageMinimumFreeMegabytes = 0 }));
-            var result = await check.CheckHealthAsync(new HealthCheckContext(), context.CancellationToken);
-
-            Assert.AreEqual(HealthStatus.Unhealthy, result.Status, result.Description);
-            Assert.AreSame(expected, result.Exception);
         }
         finally
         {
