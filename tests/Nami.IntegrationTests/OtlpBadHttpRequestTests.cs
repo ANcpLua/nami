@@ -1,12 +1,16 @@
+using System.Buffers;
 using System.Collections.Concurrent;
 using System.Net.Sockets;
 using System.Text;
+using Google.Protobuf;
+using Grpc.Core;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Nami.Collector.Ingestion;
 using Nami.Hosting;
+using OpenTelemetry.Proto.Collector.Logs.V1;
 
 namespace Nami.IntegrationTests;
 
@@ -93,6 +97,42 @@ public sealed class OtlpBadHttpRequestTests(TestContext context)
                 entry.Message.Contains("HTTP 408", StringComparison.Ordinal),
             logs.Entries,
             $"Expected concise Debug log for HTTP 408, got:\n{string.Join('\n', logs.Entries)}");
+    }
+
+    [TestMethod]
+    public async Task IngestOtlpLogs_OutOfMemoryWhileReadingBody_Answers503SoTheSenderRetries()
+    {
+        using var logs = new CapturedLogs();
+        await using var services = CreateServices(logs);
+        var httpContext = CreateContext(
+            new ThrowingBodyStream(new InsufficientMemoryException("Simulated out-of-memory while reading body.")),
+            services);
+
+        var result = await CollectorEndpointExtensions.IngestOtlpLogsAsync(
+            httpContext, UnreachedIntake(), context.CancellationToken);
+
+        await result.ExecuteAsync(httpContext);
+        httpContext.Response.Body.Position = 0;
+        using var reader = new StreamReader(httpContext.Response.Body, Encoding.UTF8);
+        var body = await reader.ReadToEndAsync(context.CancellationToken);
+
+        Assert.AreEqual(StatusCodes.Status503ServiceUnavailable, httpContext.Response.StatusCode, body);
+        Assert.Contains("The collector has no memory for this OTLP logs request now.", body);
+        Assert.DoesNotContain("Simulated out-of-memory", body);
+    }
+
+    [TestMethod]
+    public void GrpcDecode_OutOfMemoryWhileParsingRequest_ThrowsUnavailableSoTheSenderRetries()
+    {
+        var parser = new MessageParser<ExportLogsServiceRequest>(
+            static () => throw new InsufficientMemoryException("Simulated out-of-memory while decoding request."));
+
+        var failure = Assert.ThrowsExactly<RpcException>(() =>
+            OtlpExportMethodProvider.Decode(
+                parser, ExportLogsServiceRequest.Descriptor, ReadOnlySequence<byte>.Empty, IngestLimits.Default));
+
+        Assert.AreEqual(StatusCode.Unavailable, failure.StatusCode);
+        Assert.AreEqual("The collector has no memory for this OTLP request now.", failure.Status.Detail);
     }
 
     [TestMethod]
