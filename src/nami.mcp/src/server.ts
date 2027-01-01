@@ -590,10 +590,12 @@ function headline(
   const freshness = isRecord(result.freshness) ? result.freshness : {};
   const allRows = Object.entries(result).flatMap(([key, value]) =>
     key === "trace" || key === "session" ? [value] : Array.isArray(value) ? value : []);
+  const unobservedSignals = new Set(signalNames(freshness.unobserved_signals));
   const notableSource = (row: unknown): boolean => isRecord(row) && (
     (Array.isArray(row.personal_numbers) && row.personal_numbers.length > 0)
     || (Array.isArray(row.signals) && row.signals.some((signal) => isRecord(signal)
-      && ((typeof signal.error_records === "number" && signal.error_records > 0) || signal.kind === "silent")))
+      && ((typeof signal.error_records === "number" && signal.error_records > 0)
+        || (signal.kind === "silent" && typeof signal.signal === "string" && !unobservedSignals.has(signal.signal)))))
   );
   const rows = name === "sources_status"
     ? [...allRows.slice(0, 3), ...allRows.slice(3).filter(notableSource).slice(0, 3)]
@@ -607,7 +609,8 @@ function headline(
     // An active signal is not all well: a service whose spans are clean and whose logs are not reads differently from a clean one.
     const errors = signals.filter((signal) => typeof signal.error_records === "number")
       .map((signal) => `${signal.signal} ${signal.error_records}`).join(", ");
-    const silent = signals.filter((signal) => signal.kind === "silent" && typeof signal.signal === "string")
+    const silent = signals.filter((signal) => signal.kind === "silent" && typeof signal.signal === "string"
+      && !unobservedSignals.has(signal.signal))
       .map((signal) => signal.signal).join(", ");
     return [...Object.entries(row)
       .filter(([key]) => keys.includes(key))

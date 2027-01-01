@@ -150,6 +150,23 @@ describe("headline honesty", () => {
     expect(text).toContain("zeta");
     expect(text).toContain("42");
     expect(text).toContain("numbers of people replaced: iban in 3 logs");
+
+    const withProjectWideUnobserved = await callHeadline("sources_status", {
+      snapshot_id: "snap-2",
+      services: [
+        {
+          service: "checkout",
+          signals: [
+            { signal: "traces", kind: "silent", silent_for: "PT1H" },
+            { signal: "metrics", kind: "silent", silent_for: "PT1H" },
+            { signal: "logs", kind: "active", last_seen: "2027-01-01T11:59:00Z", error_records: 1 },
+          ],
+        },
+      ],
+      freshness: { watermark: "2027-01-01T12:00:00Z", complete: false, unobserved_signals: ["traces", "metrics"], examined: 1, matched: 1, returned: 1, truncated: false },
+    });
+    expect(withProjectWideUnobserved).toContain('service="checkout", error_records: logs 1 ');
+    expect(withProjectWideUnobserved).not.toContain("silent: traces, metrics");
   });
 
   test("changes_recent includes from, to, observed_at and warns when examined is 0", async () => {
