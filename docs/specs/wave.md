@@ -22,8 +22,9 @@ Status: 2026-12-23, built as a mod for Claude Code, code that runs inside it:
 The mod has one setting, the service, for a person who uses the wave in one project only: a plugin's settings hold for all projects of
 a person, and Claude Code ignores them in a project's file. `NAMI_SERVICE` goes before it. Without a service the mod does nothing.
 
-Then make one thing fail on purpose. If nami waves, the way is open. Its silence alone does not show that. A mistyped service name is
-the one mistake it names by itself, once to each reader.
+`/wave` says whether a nami is connected, which service is named and where, when nami was last asked and what it last told Claude, and
+gives the lines to add where one is missing. It asks nami nothing. Then make one thing fail on purpose. If nami waves, the way is open.
+Its silence alone does not show that. A mistyped service name is the one mistake it names by itself, once to each reader.
 
 ## What nami says
 
@@ -134,7 +135,7 @@ As Claude Code's documentation says on 2026-12-22, mods do not run before versio
 SSH sessions when they are installed on the person's computer only, with `disableAllHooks`, and where an organization allows only its
 own (`allowManagedModsOnly`).
 
-The mod hooks `tool.call`, `prompt.submit` and `classic.Stop`. The events named after Claude Code's settings hooks, such as
+The mod hooks `tool.call`, `prompt.submit` and `classic.Stop`, and `session.start` and `command.run` for `/wave`. The events named after Claude Code's settings hooks, such as
 `classic.PostToolUse`, would say the same as the first two, but where an organization manages Claude Code they pass over the plugins
 of its people. For the end of a turn there is no other event, so there the last look stays away.
 

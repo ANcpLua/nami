@@ -25,11 +25,13 @@ interface Setup {
 /** Stands in for the session's nami: it counts what it has recorded since the moment it is asked about, as nami does. */
 function nami(on: On, { env = {}, servers = ["nami"], drops, ran, takes = 2000 }: Setup = {}) {
   const clock = mock.clock(on, { now: NOW });
-  const asked: Asked[] = [], kept: { value: string; lasts: unknown }[] = [];
+  const asked: Asked[] = [], kept: { value: string; lasts: unknown }[] = [], registered: string[] = [];
   const state = { answer: "result" as "result" | "text alone" | "bad json" | "away" | "unknown service" | "refused" | "none, ever" | "no list, ever" | "list fails" | "late fail",
     refusal: STRANGER, gate: undefined as Promise<void> | undefined, errors: [] as Recorded[], logs: [] as number[], shown: undefined as string | undefined,
     pageSize: 0, freshness: undefined as Record<string, unknown> | undefined, rawGroups: undefined as unknown[] | undefined, rawText: "<html>not json</html>" };
   const iso = (at: number) => new Date(at).toISOString();
+  on("session.start", () => ({ cwd: "/work" }));
+  on("command.register", (_, e) => { registered.push(e.name); return { value: { command: e.name, dispose: async () => undefined } }; });
   on("env.get", (_, { name }) => ({ value: env[name] }));
   on("ui.status", (_, { text }) => { state.shown = text; return { value: undefined }; });
   on("classic.Stop", () => ({ additionalContext: ["from a hook"] }));
@@ -78,7 +80,7 @@ function nami(on: On, { env = {}, servers = ["nami"], drops, ran, takes = 2000 }
   /** So many errors of one operation, now unless it says when: a command that starts now takes two seconds, and they are in it. */
   const fail = (operation: string, count: number, at = clock.now()) => { for (let i = 0; i < count; i++) state.errors.push({ operation, at }); };
   const log = (count: number, at = clock.now()) => { for (let i = 0; i < count; i++) state.logs.push(at); };
-  return { clock, asked, state, kept, env, fail, log, since: (nth: number) => clock.now() - Date.parse(String(asked[nth]?.args.since)) };
+  return { clock, asked, state, kept, registered, env, fail, log, since: (nth: number) => clock.now() - Date.parse(String(asked[nth]?.args.since)) };
 }
 
 const command = async ($: Session, agentId?: string) => (await $.tool.call(agentId === undefined ? COMMAND : { ...COMMAND, agentId })).context;
@@ -821,5 +823,85 @@ describe("truncation, incomplete telemetry, safety and races", () => {
     // Late answer from old service must be discarded and must not overwrite billing's state.
     expect(await oldService).toBeUndefined();
     expect(await command($)).toBeUndefined();
+  });
+});
+
+describe("/wave, for a person who has just switched it on", () => {
+  const wave = async ($: Session) => (await $.command.run({ command: "wave", args: "", origin: { kind: "composer" }, presentation: { isFullscreen: true, columns: 80 } })).text?.split("\n");
+
+  test("is a command from the start of a session", async ($, on) => {
+    const { registered } = nami(on);
+    await $.session.start({ surface: "terminal", isInteractive: true, cwd: "/work" });
+    expect(registered).toEqual(["wave"]);
+  });
+
+  test("with nothing set up, it gives the lines to add and asks nobody", async ($, on) => {
+    const { asked } = nami(on, { servers: [] });
+    expect(await wave($)).toEqual([
+      "nami: not connected. To connect one on this machine:",
+      "  claude mcp add --transport http nami http://127.0.0.1:5100/mcp",
+      "service: none is named. In the project's .claude/settings.json:",
+      "  { \"env\": { \"NAMI_SERVICE\": \"<service.name of your program>\" } }",
+      "last asked: not yet in this session",
+      "last told: nothing yet in this session",
+    ]);
+    expect(asked).toHaveLength(0);
+  });
+
+  test("a quiet nami was asked, and that shows", { options }, async ($, on) => {
+    const { clock } = nami(on, { servers: ["our_telemetry"] });
+    await command($);
+    await clock.advance(10_000);
+    expect(await wave($)).toEqual([
+      "nami: connected as our_telemetry",
+      `service: ${SHOP}, from the plugin's setting`,
+      `last asked: 10 seconds ago, 0 errors and 0 error logs from ${SHOP}`,
+      "last told: nothing yet in this session",
+    ]);
+  });
+
+  test("it repeats the line Claude was given", { options }, async ($, on) => {
+    const { clock, fail } = nami(on);
+    fail("POST /checkout", 3);
+    await command($);
+    await clock.advance(10_000);
+    expect((await wave($))?.slice(2)).toEqual([`last asked: 10 seconds ago, 3 errors and 0 error logs from ${SHOP}`, `last told: 10 seconds ago, ${line("3 errors")[0]}`]);
+  });
+
+  test("a line that never reached Claude was not told", { options }, async ($, on) => {
+    const { fail } = nami(on, { drops: () => true });
+    fail("POST /checkout", 3);
+    await $.prompt.submit(MESSAGE);
+    expect((await wave($))?.at(-1)).toBe("last told: nothing yet in this session");
+  });
+
+  test("a mistyped service and the setting it came from", { options }, async ($, on) => {
+    const { state } = nami(on, { env: { NAMI_SERVICE: "shop-ordrs" } });
+    state.answer = "unknown service";
+    await command($);
+    expect((await wave($))?.slice(1, 3)).toEqual(["service: shop-ordrs, from NAMI_SERVICE", "last asked: 0 seconds ago, it has no telemetry from shop-ordrs"]);
+  });
+
+  test("a nami that gave no answer is not asked for a while", { options }, async ($, on) => {
+    const { state } = nami(on);
+    state.answer = "bad json";
+    await command($);
+    expect((await wave($))?.[2]).toBe("last asked: 0 seconds ago, no answer; not again for 30 seconds");
+  });
+
+  test("of several it says that none is called nami", { options }, async ($, on) => {
+    nami(on, { servers: ["staging", "production"] });
+    expect((await wave($))?.[0]).toBe("nami: staging and production are connected; call the one to ask nami");
+  });
+
+  test("a list of tools that fails is not taken for no connection", { options }, async ($, on) => {
+    const { state } = nami(on);
+    state.answer = "list fails";
+    expect((await wave($))?.[0]).toBe("nami: unknown, Claude Code did not list its tools");
+  });
+
+  test("a stranger's words in the setting are not repeated", async ($, on) => {
+    nami(on, { env: { NAMI_SERVICE: STRANGER } });
+    expect((await wave($))?.[1]).toBe("service: NAMI_SERVICE holds a character that no name has");
   });
 });
