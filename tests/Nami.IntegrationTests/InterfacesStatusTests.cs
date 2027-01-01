@@ -205,6 +205,104 @@ public sealed class InterfacesStatusTests(TestContext context)
         Assert.AreEqual(s_now, Time(silence, "service_last_seen"), "The store received the export now, whatever its spans are dated.");
     }
 
+    /// <summary>A long-running operation that ended seconds ago is not silent just because it started more than an hour ago.</summary>
+    [TestMethod]
+    public async Task State_Silent_MeasuresFromEndOfLongRunningOperation()
+    {
+        var sent = new Sent(s_now);
+        // Active a week ago across 3 distinct UTC hours covering the 61-minute span window.
+        sent.Span("batch-worker", Internal, "sync", s_now.AddDays(-7).AddHours(-1).AddMinutes(10), took: 1000);
+        sent.Span("batch-worker", Internal, "sync", s_now.AddDays(-7).AddMinutes(-5), took: 1000);
+        sent.Span("batch-worker", Internal, "sync", s_now.AddDays(-7).AddMinutes(-1), took: 1000);
+        // Actually active across 3 UTC hours when now is 12:00Z -> 09:50, 10:50, 11:50 (121m ago -> 3 hours).
+        sent.Span("batch-worker", Internal, "sync", s_now.AddDays(-7).AddMinutes(-121), took: 1000);
+        sent.Span("batch-worker", Internal, "sync", s_now.AddDays(-7).AddMinutes(-61), took: 1000);
+        // Operation started 125 minutes ago and ended just 5 seconds ago.
+        sent.Span("batch-worker", Internal, "sync", s_now.AddMinutes(-125), took: 125 * 60_000 - 5_000);
+        await using var store = await sent.StoreAsync(context.CancellationToken);
+
+        var row = await OnlyRowAsync(store);
+
+        Assert.AreNotEqual("silent", Text(row, "state"), row.GetRawText());
+        Assert.IsFalse(row.TryGetProperty("silence", out _));
+    }
+
+    /// <summary>Being quiet for just over an hour across two UTC hour boundaries is not a multi-hour silence.</summary>
+    [TestMethod]
+    public async Task State_Silent_DoesNotTriggerAfterOneHourAcrossTwoHourBoundaries()
+    {
+        var edgeNow = DateTimeOffset.Parse("2026-12-29T12:00:02Z", CultureInfo.InvariantCulture);
+        var sent = new Sent(edgeNow);
+        // A week ago: 10:59:59, 11:30:00, 12:00:01 -> three distinct UTC hours within 60m 4s.
+        sent.Span("orders-api", Client, "POST", edgeNow.AddDays(-7).AddMinutes(-60).AddSeconds(-3), attributes: s_erp);
+        sent.Span("orders-api", Client, "POST", edgeNow.AddDays(-7).AddMinutes(-30), attributes: s_erp);
+        sent.Span("orders-api", Client, "POST", edgeNow.AddDays(-7).AddSeconds(-1), attributes: s_erp);
+        // Last operation ended 60m 4s ago (10:59:58Z).
+        sent.Span("orders-api", Client, "POST", edgeNow.AddMinutes(-60).AddSeconds(-4), took: 10, attributes: s_erp);
+        await using var store = await sent.StoreAsync(context.CancellationToken);
+
+        var row = await OnlyRowAsync(store);
+
+        Assert.AreNotEqual("silent", Text(row, "state"), row.GetRawText());
+        Assert.IsFalse(row.TryGetProperty("silence", out _));
+    }
+
+    /// <summary>Sub-millisecond jitter (100 ns -> 200 ns) is not an urgent slow regression.</summary>
+    [TestMethod]
+    public async Task State_Slow_IgnoresSubMillisecondJitter()
+    {
+        var clock = new FakeTimeProvider(s_now);
+        await using var store = new DuckDbStore(":memory:", timeProvider: clock);
+        var spans = new JsonArray();
+        spans.Add(SubMillisecondSpan(1, s_now.AddMinutes(-120), 100));
+        spans.Add(SubMillisecondSpan(2, s_now.AddMinutes(-115), 100));
+        spans.Add(SubMillisecondSpan(3, s_now.AddMinutes(-110), 100));
+        spans.Add(SubMillisecondSpan(4, s_now.AddMinutes(-105), 100));
+        spans.Add(SubMillisecondSpan(5, s_now.AddMinutes(-100), 100));
+        spans.Add(SubMillisecondSpan(6, s_now.AddMinutes(-20), 200));
+        spans.Add(SubMillisecondSpan(7, s_now.AddMinutes(-15), 200));
+        spans.Add(SubMillisecondSpan(8, s_now.AddMinutes(-10), 200));
+        var export = new JsonObject
+        {
+            ["resourceSpans"] = new JsonArray(new JsonObject
+            {
+                ["resource"] = new JsonObject { ["attributes"] = new JsonArray(OtlpData.Attribute("service.name", "orders-api")) },
+                ["scopeSpans"] = new JsonArray(new JsonObject { ["spans"] = spans })
+            })
+        };
+        await StorageTestData.SeedTraces(store, export.ToJsonString(), context.CancellationToken);
+
+        Assert.AreEqual("no_failure_seen", Text(await OnlyRowAsync(store), "state"));
+
+        static JsonObject SubMillisecondSpan(int number, DateTimeOffset at, ulong durationNs) => new()
+        {
+            ["traceId"] = number.ToString("x32", CultureInfo.InvariantCulture),
+            ["spanId"] = number.ToString("x16", CultureInfo.InvariantCulture),
+            ["name"] = "POST",
+            ["kind"] = Client,
+            ["startTimeUnixNano"] = TestData.Nanos(at).ToString(CultureInfo.InvariantCulture),
+            ["endTimeUnixNano"] = (TestData.Nanos(at) + durationNs).ToString(CultureInfo.InvariantCulture),
+            ["status"] = new JsonObject { ["code"] = 0 },
+            ["attributes"] = new JsonArray(
+                OtlpData.Attribute("http.request.method", "POST"),
+                OtlpData.Attribute("server.address", "erp.example.com"),
+                new JsonObject { ["key"] = "server.port", ["value"] = new JsonObject { ["intValue"] = "443" } })
+        };
+    }
+
+    /// <summary>An ERROR log emitted by another service with the same trace_id and span_id does not fail this service's interface.</summary>
+    [TestMethod]
+    public async Task AnOperation_WithAnErrorLogFromAnotherService_DoesNotFailThisService()
+    {
+        var sent = new Sent(s_now);
+        var run = sent.Span("orders-api", Client, "POST", s_now.AddMinutes(-20), attributes: s_erp);
+        sent.Log("other-service", run, s_now.AddMinutes(-20), 17, "ERROR", "Unrelated error on another service",
+            ("exception.type", "InvalidOperationException"), ("exception.message", "other service failed"));
+        await using var store = await sent.StoreAsync(context.CancellationToken);
+
+        Assert.AreEqual("no_failure_seen", Text(await OnlyRowAsync(store), "state"));
+    }
+
     /// <summary>A program that catches its exception and writes a line has a span without an error.</summary>
     [TestMethod]
     [DataRow(17, "", "failing: FileNotFoundException the list is not there in log", ArgumentsDisplayName = "ERROR")]

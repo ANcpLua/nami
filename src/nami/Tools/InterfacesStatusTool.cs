@@ -20,6 +20,7 @@ internal static class InterfacesStatusTool
 
     private const int PausesOfARhythm = 3;
     private const long HoursOfAWeekBefore = 3;
+    private const ulong MinimumSlowIncreaseNano = 1_000_000;
     private const ulong DayNano = 24 * InterfacesSql.HourNano;
     private const ulong MinuteNano = InterfacesSql.HourNano / 60;
 
@@ -72,7 +73,8 @@ internal static class InterfacesStatusTool
     {
         if (candidate.RecentDurations is not [var fastQuarter, var median, _, _] ||
             candidate.DurationsBefore is not [_, var medianBefore, var slowQuarterBefore, var longestBefore] ||
-            SucceededBefore(candidate) < KnownBefore || median < medianBefore || median - medianBefore < medianBefore)
+            SucceededBefore(candidate) < KnownBefore || median < medianBefore ||
+            median - medianBefore < Math.Max(medianBefore, MinimumSlowIncreaseNano))
             return false;
         var recent = candidate.Recent - candidate.RecentFailed;
         return fastQuarter > (recent >= EnoughForQuartiles ? slowQuarterBefore : longestBefore);

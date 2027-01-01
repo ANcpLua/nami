@@ -105,21 +105,22 @@ internal static class InterfacesSql
             FROM calls
         ), logged AS (
             -- What the log records at ERROR or above say of the span they were written in; of several the latest.
-            SELECT l.trace_id, l.span_id,
+            SELECT coalesce(l.service_name, 'unknown') AS service, l.trace_id, l.span_id,
                 arg_max({{Picked("l.attributes_json", s_exceptionKeys)}}, ({{DuckDbStoreLogic.LogTimeSql}}, l.log_id)) AS exception,
                 arg_max(left(coalesce(json_extract_string(l.body, '$'), ''), {{MaxMessageLength}}), ({{DuckDbStoreLogic.LogTimeSql}}, l.log_id)) AS body
             FROM logs_at($1, $6) l WHERE l.trace_id IS NOT NULL AND l.span_id IS NOT NULL AND {{DuckDbStoreLogic.LogSeveritySql}} >= 17
-            GROUP BY l.trace_id, l.span_id
+            GROUP BY coalesce(l.service_name, 'unknown'), l.trace_id, l.span_id
         ), judged AS (
             SELECT t.* EXCLUDE (a), CASE protocol {{string.Concat(InterfaceNames.Protocols.Select(static (protocol, index) =>
                 $"WHEN {index + 1} THEN [{string.Join(", ", protocol.NamedBy.Select(NameValue))}] "))}}
                 ELSE CASE WHEN kind IN (3, 4) THEN [name, {{string.Join(", ", InterfaceNames.OtherEnd.Select(NameValue))}}] ELSE [name] END END AS names,
                 coalesce(status_code = 2, FALSE) OR l.span_id IS NOT NULL AS failed
-            FROM told t LEFT JOIN logged l ON l.trace_id = t.trace_id AND l.span_id = t.span_id
+            FROM told t LEFT JOIN logged l ON l.service = t.service AND l.trace_id = t.trace_id AND l.span_id = t.span_id
         ), keyed AS (
             SELECT *, hash(service, kind, protocol, names, split) AS interface FROM judged
         ), ordered AS (
             SELECT *, max(started) FILTER (NOT failed) OVER whole AS succeeded, max(started) OVER whole AS latest,
+                max(ended) OVER whole AS latest_ended,
                 max(started) FILTER (NOT failed AND started < $10::UBIGINT) OVER whole AS succeeded_before_change,
                 started - lag(started) OVER (PARTITION BY interface ORDER BY started) AS pause
             FROM keyed WINDOW whole AS (PARTITION BY interface)
@@ -141,8 +142,8 @@ internal static class InterfacesSql
                 quantile_disc(took, [0.25, 0.5, 0.75, 1.0]) FILTER (started >= lately AND NOT failed) AS recent_took,
                 quantile_disc(took, [0.25, 0.5, 0.75, 1.0]) FILTER (started < lately AND NOT failed) AS took_before,
                 max(pause, 3) AS pauses, arg_max(trace_id, (started, trace_id, span_id)) AS latest_trace,
-                count(*) FILTER (started + {{WeekNano}} > latest AND started + {{WeekNano}} < $7) AS week_before,
-                count(DISTINCT started // {{HourNano}}) FILTER (started + {{WeekNano}} > latest AND started + {{WeekNano}} < $7) AS week_before_hours,
+                count(*) FILTER (started + {{WeekNano}} > latest_ended AND started + {{WeekNano}} < $7) AS week_before,
+                count(DISTINCT CASE WHEN started + {{WeekNano}} > latest_ended THEN (started + {{WeekNano}} - latest_ended) // {{HourNano}} END) FILTER (started + {{WeekNano}} > latest_ended AND started + {{WeekNano}} < $7) AS week_before_hours,
                 arg_max(trace_id, (started, trace_id, span_id)) FILTER (failed) AS failed_trace,
                 arg_max(span_id, (started, trace_id, span_id)) FILTER (failed) AS failed_span,
                 count(*) FILTER (started >= $3 AND started < $10::UBIGINT) AS before_change,
@@ -155,7 +156,7 @@ internal static class InterfacesSql
         ), ends AS (
             SELECT s.trace_id, s.span_id, s.parent_span_id, s.kind, coalesce(s.service_name, 'unknown') AS service, s.duration_ns AS took,
                 coalesce(s.status_code = 2, FALSE) OR l.span_id IS NOT NULL AS failed
-            FROM spans_at($1, $6) s LEFT JOIN logged l ON l.trace_id = s.trace_id AND l.span_id = s.span_id
+            FROM spans_at($1, $6) s LEFT JOIN logged l ON l.service = coalesce(s.service_name, 'unknown') AND l.trace_id = s.trace_id AND l.span_id = s.span_id
             WHERE s.kind BETWEEN 2 AND 5 AND s.start_time_unix_nano < $4
         ), met AS (
             -- A call and what answered it: the server's span is a child of the client's, the consumer's of the producer's.
@@ -190,7 +191,7 @@ internal static class InterfacesSql
             l.exception, l.body, CAST(s.sides AS VARCHAR), c.latest_trace, CAST(to_json(v.keys) AS VARCHAR),
             c.before_change, c.failed_before_change, c.in_a_row_before_change, c.failing_before_change, c.after_change, c.failed_after_change, c.too_recent
         FROM counted c LEFT JOIN spans_at($1, $6) f ON f.trace_id = c.failed_trace AND f.span_id = c.failed_span
-            LEFT JOIN logged l ON l.trace_id = c.failed_trace AND l.span_id = c.failed_span
+            LEFT JOIN logged l ON l.service = c.service AND l.trace_id = c.failed_trace AND l.span_id = c.failed_span
             LEFT JOIN listed s ON s.interface = c.interface
             LEFT JOIN varied v ON v.interface = c.interface
         """;
