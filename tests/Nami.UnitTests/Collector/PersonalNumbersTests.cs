@@ -38,6 +38,8 @@ public sealed class PersonalNumbersTests
     [DataRow("userSsn=1002013280 ssn_1002013280", "userSsn=" + Ssn + " ssn_" + Ssn, ArgumentsDisplayName = "Behind ssn as a word of its own")]
     [DataRow("sv_nr=1002013280 sv_nummer: 1767230105 social-security: 1002013280", "sv_nr=" + Ssn + " sv_nummer: " + Ssn + " social-security: " + Ssn, ArgumentsDisplayName = "Behind the names a column or a header has")]
     [DataRow("className 1002013280 session 1002013280", null, ArgumentsDisplayName = "Behind words that only hold its letters")]
+    [DataRow("-1237010180 hash=-1237010180 (-4111111111111111)", null, ArgumentsDisplayName = "Negative numbers")]
+    [DataRow("- 1237010180", "- " + Ssn, ArgumentsDisplayName = "Behind the dash of a list")]
     [DataRow("INV-1237010180", null, ArgumentsDisplayName = "Part of an id")]
     [DataRow("1237010180-17", null, ArgumentsDisplayName = "Part of an id, in front")]
     [DataRow("0.1237010180 1237010180.5 1237010180.01 x1237010180 1237010180x 12370101801", null, ArgumentsDisplayName = "Part of other numbers and names")]

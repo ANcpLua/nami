@@ -240,18 +240,14 @@ internal static class PersonalNumbers
     /// <summary>A space, or one that keeps a line together, as web pages and PDF files have it in a number.</summary>
     private static bool IsSpace(char letter) => letter is ' ' or '\u00A0' or '\u202F';
 
-    // No part of a longer name or number: INV-1234567890 is an invoice, and 0.1234567890 a fraction. A comma stands between the values of a
-    // line more often than in a fraction, and an underscore before the number in the name of a payslip.
+    // No part of a longer name or number: INV-1234567890 is an invoice, -1234567890 a difference or a hash, and
+    // 0.1234567890 a fraction. A comma stands between the values of a line more often than in a fraction, and an underscore before the
+    // number in the name of a payslip.
     private static bool IsFree(string text, int start)
     {
         if (start == 0) return true;
-        if (EndsAWord(text, start)) return false;
-        return start == 1 || text[start - 1] switch
-        {
-            '-' => !char.IsLetterOrDigit(text[start - 2]),
-            '.' => !char.IsAsciiDigit(text[start - 2]),
-            _ => true
-        };
+        if (EndsAWord(text, start) || text[start - 1] == '-') return false;
+        return start == 1 || text[start - 1] != '.' || !char.IsAsciiDigit(text[start - 2]);
     }
 
     private static bool IsFreeBehind(string text, int end)
