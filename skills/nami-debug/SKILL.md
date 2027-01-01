@@ -46,7 +46,7 @@ nami exposes 11 narrow, read-only MCP tools (`readOnlyHint: true`) over stored O
 
 ### 1. Discover services and pin one snapshot
 
-Start with `sources_status` and follow the snapshot-pinning rule in [Query mechanics](#query-mechanics). `active` says that something arrived, not that all is well: `error_records` counts the records of traces and of logs that tell of an error, and spans can be clean while logs are not. An active traces or logs signal without `error_records` has no record that touches the window by its own time (what arrived is older, or a clock is off): widen `since` before you say anything about errors. Without `session_id` and `attributes`, an empty list means that nothing has arrived in this project.
+Start with `sources_status` and follow the snapshot-pinning rule in [Query mechanics](#query-mechanics). `active` says that something arrived, not that all is well: `error_records` counts the records of traces and of logs that tell of an error, and spans can be clean while logs are not. `personal_numbers` (since 2027-01-01) names places where the program wrote social security numbers, IBANs or card numbers. nami kept none, but the program still writes them, perhaps into files too: tell the person the place and how many records, find the line with `logs_search` and the query `[REDACTED:`, and propose to log an internal id instead. Ids can be taken for one by mistake. An active traces or logs signal without `error_records` has no record that touches the window by its own time (what arrived is older, or a clock is off): widen `since` before you say anything about errors. Without `session_id` and `attributes`, an empty list means that nothing has arrived in this project.
 
 ### 2. Check coverage before trusting absence
 

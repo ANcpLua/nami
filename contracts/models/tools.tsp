@@ -6,7 +6,7 @@ using TypeSpec.JsonSchema;
 namespace Nami.Api.Contracts.Tools;
 
 @summary("List telemetry sources")
-@doc("Lists every service that has sent telemetry to nami and, for each of its three signals (traces, metrics, logs), whether it is active or silent. For the questions which services exist, and whether telemetry is missing because nothing was sent. A signal is active when something arrived at or after since (default: the last hour) and silent otherwise; a silent signal carries silent_for and, if it was ever seen, last_seen. Active says that something arrived, not that all went well: error_records of traces and of logs counts the records of the window that tell of an error, because the spans of a program can be clean while its logs are not. With session_id or attributes, lists only services and signals with matching telemetry; without them, no service means that nothing has arrived at all. nami stores metrics but returns no metric values. Rows are ordered by service name.")
+@doc("Lists every service that has sent telemetry to nami and, for each of its three signals (traces, metrics, logs), whether it is active or silent. For the questions which services exist, and whether telemetry is missing because nothing was sent. A signal is active when something arrived at or after since (default: the last hour) and silent otherwise; a silent signal carries silent_for and, if it was ever seen, last_seen. Active says that something arrived, not that all went well: error_records of traces and of logs counts the records of the window that tell of an error, because the spans of a program can be clean while its logs are not. personal_numbers names the places where a program wrote numbers of people into its telemetry. With session_id or attributes, lists only services and signals with matching telemetry; without them, no service means that nothing has arrived at all. nami stores metrics but returns no metric values. Rows are ordered by service name.")
 @jsonSchema
 model SourcesStatusInput extends ToolReadInput {}
 @doc("Recorded service and signal activity.")
@@ -18,6 +18,23 @@ model SourcesStatusResult extends ToolResult {
 model SourceStatus {
   service: string;
   signals: SignalStatus[];
+
+  @doc("Where the traces and logs of the window held numbers of people that can be checked by calculation: an Austrian social security number, an IBAN or the number of a payment card. nami keeps none of them: each was replaced on arrival by a text such as [REDACTED:iban], and searching the logs for [REDACTED: shows the lines. The program that wrote them still does, and may write them elsewhere too. The 20 places with the most records, those first. Absent when there are none, and with session_id or attributes.")
+  @encodedName("application/json", "personal_numbers")
+  @minItems(1)
+  @maxItems(20)
+  personalNumbers?: PersonalNumbersFound[];
+}
+@doc("Numbers of people of one kind in one place.")
+model PersonalNumbersFound {
+  kind: "at_social_security_number" | "iban" | "payment_card";
+  signal: "traces" | "logs";
+
+  @doc("The key of the attribute, on the record, its resource or an event of the span; or log body, log event name, span name or span status message.")
+  place: string;
+
+  @doc("How many records had at least one there.")
+  records: Count;
 }
 // Spread into both signal states; an alias of a model expression, so nothing is generated for it.
 alias SignalStatusFields = {

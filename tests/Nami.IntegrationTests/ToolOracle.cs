@@ -187,7 +187,7 @@ internal static class ToolOracle
                 .Concat(snapshot.Resources.Select(static r => r.ServiceName)).Distinct(StringComparer.Ordinal)
                 .Where(window.Matches).Order(StringComparer.Ordinal).ToArray();
             if (services.Length == 0 && window.Service is not null) services = [window.Service];
-            return SourcesStatusTool.BuildRows(services, snapshot.Signals, ErrorRecords(snapshot, window), window, snapshot.Signals.Count);
+            return SourcesStatusTool.BuildRows(services, snapshot.Signals, ErrorRecords(snapshot, window), window, snapshot.Signals.Count, PersonalNumbersIn(snapshot, window));
         }
 
         var matchedServices = new SortedSet<string>(StringComparer.Ordinal);
@@ -274,6 +274,31 @@ internal static class ToolOracle
                 (SpanChildStorage.DeserializeEvents(span.EventsJson) ?? []).Any(e => e.Name == "exception" &&
                     window.Contains(e.TimeUnixNano == 0 ? span.StartTimeUnixNano : e.TimeUnixNano, "traces")))))
             .GroupBy(static record => record.Of).ToDictionary(static records => records.Key, static records => records.LongCount(static record => record.IsError));
+    }
+
+    /// <summary>Every text of every record, searched for the three replacements.</summary>
+    private static PersonalNumbersAt[] PersonalNumbersIn(StorageSnapshot snapshot, ToolWindow window)
+    {
+        string[] kinds = ["at_social_security_number", "iban", "payment_card"];
+        var texts = LogsOf(snapshot, window).SelectMany(static log => new (string Place, string? Text)[] { ("log body", log.Body), ("log event name", log.EventName) }
+                .Concat(Members(log.AttributesJson)).Concat(Members(log.ResourceJson)).Select(text => (Of: (log.ServiceName ?? "unknown", "logs", log.LogId), text.Place, text.Text)))
+            .Concat(SpansOf(snapshot, window).SelectMany(static span => new (string Place, string? Text)[] { ("span name", span.Name), ("span status message", span.StatusMessage) }
+                .Concat(Members(span.AttributesJson)).Concat(Members(span.ResourceJson))
+                .Concat((SpanChildStorage.DeserializeEvents(span.EventsJson) ?? []).SelectMany(static one => Members(one.AttributesJson)))
+                .Select(text => (Of: (span.ServiceName ?? "unknown", "traces", span.TraceId + span.SpanId), text.Place, text.Text))));
+        return
+        [
+            .. texts.SelectMany(text => kinds.Where(kind => text.Text?.Contains($"[REDACTED:{kind}]", StringComparison.Ordinal) == true).Select(kind => (text.Of, text.Place, Kind: kind)))
+                .Distinct().GroupBy(static one => (one.Of.Item1, one.Of.Item2, one.Place, one.Kind))
+                .Select(static same => new PersonalNumbersAt(same.Key.Item1, same.Key.Item2, same.Key.Place, same.Key.Kind, same.Count()))
+        ];
+
+        static IEnumerable<(string Place, string? Text)> Members(string? json)
+        {
+            if (json is null) return [];
+            using var document = JsonDocument.Parse(json);
+            return [.. document.RootElement.EnumerateObject().Select(static member => (member.Name, (string?)member.Value.GetRawText()))];
+        }
     }
 
     private static IEnumerable<LogStorageRow> LogsOf(StorageSnapshot snapshot, ToolWindow window) => snapshot.Logs.Where(log =>

@@ -184,12 +184,17 @@ internal sealed record LogSearchCandidate(
 ///     Per service and signal, how many records of the window tell of an error. A pair without a record in the window is absent: a signal is
 ///     active by the time its records arrived, and what arrived late says nothing about the window.
 /// </param>
+/// <param name="PersonalNumbers">Where numbers of people stood; null when the question has filters.</param>
 internal sealed record SourcesStatusQueryResult(
     SnapshotHandle Snapshot,
     string[] Services,
     long EvidenceCount,
     IReadOnlyDictionary<(string Service, string Signal), long> ErrorRecords,
-    IReadOnlyList<SignalActivity>? FilteredSignals = null);
+    IReadOnlyList<SignalActivity>? FilteredSignals = null,
+    IReadOnlyList<PersonalNumbersAt>? PersonalNumbers = null);
+
+/// <summary>How many records of a service and signal had numbers of people of one kind in one place.</summary>
+internal sealed record PersonalNumbersAt(string Service, string Signal, string Place, string Kind, long Records);
 
 /// <param name="EvidenceCount">The spans and log records of the window that match the filters.</param>
 /// <param name="ErrorLogsWithoutException">Those log records at ERROR or above that carry no exception.</param>

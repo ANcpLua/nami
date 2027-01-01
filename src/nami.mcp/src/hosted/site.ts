@@ -208,7 +208,7 @@ ${kept("Your IP address, for a short time and only in memory", "nami remembers i
 <h2>What nami does not keep</h2>
 <p>Your keys: it shows them once and keeps the fingerprints. Your conversation with Claude: nami sees only the single look-ups Claude makes, and stores neither them nor its answers.
 Your name, a password or payment data: it never asks for any. Cookies: it sets none. Its pages load nothing from other sites.</p>
-<p>nami replaces passwords, tokens and other credentials in your telemetry before it stores it, <b>as far as it recognizes them</b>. It does not recognize all of them, and it does not look for other
+<p>nami replaces passwords, tokens and other credentials in your telemetry before it stores it, and Austrian social security numbers, IBANs and the numbers of payment cards, <b>as far as it recognizes them</b>. It does not recognize all of them, and it does not look for other
 personal data. Please do not send health data, or personal data of other people that you may not pass on.</p>
 
 <h2>Where it is, and who sees it</h2>

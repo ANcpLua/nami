@@ -379,6 +379,7 @@ export interface SourcesStatusResult extends ToolResult {
 export interface ProjectedSourceStatus {
   "service"?: string;
   "signals"?: SignalStatus[];
+  "personalNumbers"?: PersonalNumbersFound[];
 }
 
 export interface ActiveSignalStatus {
@@ -395,9 +396,17 @@ export interface SilentSignalStatus {
   "silentFor": string;
 }
 
+export interface PersonalNumbersFound {
+  "kind": "at_social_security_number" | "iban" | "payment_card";
+  "signal": "traces" | "logs";
+  "place": string;
+  "records": number;
+}
+
 export interface SourceStatus {
   "service": string;
   "signals": SignalStatus[];
+  "personalNumbers"?: PersonalNumbersFound[];
 }
 
 export interface ErrorsRecentInput extends ToolReadInput {

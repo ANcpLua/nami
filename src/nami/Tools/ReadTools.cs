@@ -18,7 +18,7 @@ internal static class SourcesStatusTool
     public static ToolRows RunFromQuery(SourcesStatusQueryResult query, ToolWindow window)
     {
         if (query.FilteredSignals is not { } filtered)
-            return BuildRows(query.Services, query.Snapshot.Signals, query.ErrorRecords, window, query.EvidenceCount);
+            return BuildRows(query.Services, query.Snapshot.Signals, query.ErrorRecords, window, query.EvidenceCount, query.PersonalNumbers);
 
         var signalMax = new Dictionary<(string Service, string Signal), ulong>(filtered.Count);
         for (var i = 0; i < filtered.Count; i++)
@@ -41,14 +41,19 @@ internal static class SourcesStatusTool
     }
 
     internal static ToolRows BuildRows(string[] services, IReadOnlyList<SignalWatermarkRow> allSignals,
-        IReadOnlyDictionary<(string Service, string Signal), long> errorRecords, ToolWindow window, long evidenceCount) =>
+        IReadOnlyDictionary<(string Service, string Signal), long> errorRecords, ToolWindow window, long evidenceCount,
+        IReadOnlyList<PersonalNumbersAt>? personalNumbers) =>
         BuildRowsFromLastSeen(services,
             (service, signal) => allSignals.Where(s => s.ServiceName == service && s.Signal == signal)
                 .Select(static s => s.LastSeenUnixNano).DefaultIfEmpty(0UL).Max(),
-            errorRecords, window, evidenceCount);
+            errorRecords, window, evidenceCount, personalNumbers);
+
+    /// <summary>The places an answer names of one service: more of them say no more than that the program does it everywhere.</summary>
+    private const int MaxPersonalPlaces = 20;
 
     internal static ToolRows BuildRowsFromLastSeen(string[] services, Func<string, string, ulong> lastSeenFor,
-        IReadOnlyDictionary<(string Service, string Signal), long> errorRecords, ToolWindow window, long evidenceCount)
+        IReadOnlyDictionary<(string Service, string Signal), long> errorRecords, ToolWindow window, long evidenceCount,
+        IReadOnlyList<PersonalNumbersAt>? personalNumbers = null)
     {
         return new ToolRows("services", new RowsOnDemand(services.Length, index => ToolValues.Json(StatusOf(services[index]))),
             evidenceCount, ["traces", "metrics", "logs"], ContractFields.For<ProjectedSourceStatus>());
@@ -60,7 +65,10 @@ internal static class SourcesStatusTool
                 signals.Add(BuildSignalStatus(signal, lastSeenFor(service, signal), window,
                     errorRecords.TryGetValue((service, signal), out var errors) ? errors : null));
 
-            return new SourceStatus { Service = service, Signals = signals };
+            PersonalNumbersFound[] places = [.. (personalNumbers ?? []).Where(at => at.Service == service).OrderByDescending(static at => at.Records)
+                .ThenBy(static at => at.Signal, StringComparer.Ordinal).ThenBy(static at => at.Place, StringComparer.Ordinal).ThenBy(static at => at.Kind, StringComparer.Ordinal)
+                .Take(MaxPersonalPlaces).Select(static at => new PersonalNumbersFound { Kind = at.Kind, Signal = at.Signal, Place = at.Place, Records = at.Records })];
+            return new SourceStatus { Service = service, Signals = signals, PersonalNumbers = places.Length == 0 ? null : places };
         }
     }
 

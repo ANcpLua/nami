@@ -256,7 +256,8 @@ internal sealed partial class DuckDbStore
 
             // A service that was asked for is answered for; where nothing has arrived there is none to name.
             if (services.Count is 0 && service is not null) services.Add(service);
-            return new SourcesStatusQueryResult(snapshot, [.. services], snapshot.Signals.Count, errorRecords);
+            return new SourcesStatusQueryResult(snapshot, [.. services], snapshot.Signals.Count, errorRecords,
+                PersonalNumbers: ReadPersonalNumbers(connection, tx, snapshot, service, startNano, tracesEnd, logsEnd, ct));
         }
 
         var filtersJson = AttributeFilterMatcher.SerializeSqlFilters(attributes);
@@ -443,6 +444,27 @@ internal sealed partial class DuckDbStore
                     matchedServices.Add(svc);
             }
         }
+    }
+
+    private static List<PersonalNumbersAt> ReadPersonalNumbers(DuckDBConnection connection, DbTransaction tx, SnapshotHandle snapshot,
+        string? service, ulong startNano, ulong tracesEnd, ulong logsEnd, CancellationToken ct)
+    {
+        var found = new List<PersonalNumbersAt>();
+        foreach (var (signal, sql, end) in ((string, string, ulong)[])[("traces", PersonalNumbersSql.SpansSql, tracesEnd), ("logs", PersonalNumbersSql.LogsSql, logsEnd)])
+        {
+            using var command = connection.CreateCommand();
+            command.Transaction = (DuckDBTransaction)tx;
+            command.CommandText = sql;
+            AddParameters(command, snapshot.ProjectId, (object?)service ?? DBNull.Value, startNano, end, snapshot.VisibleSequence);
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                ct.ThrowIfCancellationRequested();
+                found.Add(new PersonalNumbersAt(reader.GetString(0), signal, reader.GetString(1), reader.GetString(2), reader.GetInt64(3)));
+            }
+        }
+
+        return found;
     }
 
     private static ErrorsRecentQueryResult RunErrorsRecentSql(

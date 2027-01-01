@@ -273,7 +273,7 @@ export const SourcesStatusResultJson = {
   toJson: (value: Model.SourcesStatusResult): Json.SourcesStatusResult => convert(value, SourcesStatusResultShape, true) as Json.SourcesStatusResult,
   fromJson: (value: Json.SourcesStatusResult): Model.SourcesStatusResult => convert(value, SourcesStatusResultShape, false) as Model.SourcesStatusResult,
 };
-const ProjectedSourceStatusShape: Shape = { fields: [["service", "service", "string"], ["signals", "signals", { array: () => SignalStatusShape }]] };
+const ProjectedSourceStatusShape: Shape = { fields: [["service", "service", "string"], ["signals", "signals", { array: () => SignalStatusShape }], ["personalNumbers", "personal_numbers", { array: () => PersonalNumbersFoundShape }]] };
 export const ProjectedSourceStatusJson = {
   toJson: (value: Model.ProjectedSourceStatus): Json.ProjectedSourceStatus => convert(value, ProjectedSourceStatusShape, true) as Json.ProjectedSourceStatus,
   fromJson: (value: Json.ProjectedSourceStatus): Model.ProjectedSourceStatus => convert(value, ProjectedSourceStatusShape, false) as Model.ProjectedSourceStatus,
@@ -293,7 +293,12 @@ export const SilentSignalStatusJson = {
   toJson: (value: Model.SilentSignalStatus): Json.SilentSignalStatus => convert(value, SilentSignalStatusShape, true) as Json.SilentSignalStatus,
   fromJson: (value: Json.SilentSignalStatus): Model.SilentSignalStatus => convert(value, SilentSignalStatusShape, false) as Model.SilentSignalStatus,
 };
-const SourceStatusShape: Shape = { fields: [["service", "service", "string"], ["signals", "signals", { array: () => SignalStatusShape }]] };
+const PersonalNumbersFoundShape: Shape = { fields: [["kind", "kind", { union: [{ literal: "at_social_security_number" }, { literal: "iban" }, { literal: "payment_card" }] }], ["signal", "signal", { union: [{ literal: "traces" }, { literal: "logs" }] }], ["place", "place", "string"], ["records", "records", "number"]] };
+export const PersonalNumbersFoundJson = {
+  toJson: (value: Model.PersonalNumbersFound): Json.PersonalNumbersFound => convert(value, PersonalNumbersFoundShape, true) as Json.PersonalNumbersFound,
+  fromJson: (value: Json.PersonalNumbersFound): Model.PersonalNumbersFound => convert(value, PersonalNumbersFoundShape, false) as Model.PersonalNumbersFound,
+};
+const SourceStatusShape: Shape = { fields: [["service", "service", "string"], ["signals", "signals", { array: () => SignalStatusShape }], ["personalNumbers", "personal_numbers", { array: () => PersonalNumbersFoundShape }]] };
 export const SourceStatusJson = {
   toJson: (value: Model.SourceStatus): Json.SourceStatus => convert(value, SourceStatusShape, true) as Json.SourceStatus,
   fromJson: (value: Json.SourceStatus): Model.SourceStatus => convert(value, SourceStatusShape, false) as Model.SourceStatus,

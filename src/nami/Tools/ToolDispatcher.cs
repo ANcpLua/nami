@@ -237,7 +237,7 @@ internal static class ToolDispatcher
     private static void RefuseACredential(string field, string key, string value)
     {
         if (CredentialRedaction.NamesACredential(key) || !ReferenceEquals(ToolAnswerRedactor.Redact(value), value))
-            throw new ToolInputException(field, "Answers show credentials redacted, so a filter cannot name or hold one.");
+            throw new ToolInputException(field, "Answers show credentials and numbers of people redacted, so a filter cannot name or hold one.");
     }
 
     /// <summary>The moment <c>changed_at</c> names, as the start of a window; null when the call has none.</summary>

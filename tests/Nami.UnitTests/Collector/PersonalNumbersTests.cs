@@ -1,0 +1,136 @@
+using System.Globalization;
+using Nami.Collector.Ingestion;
+
+namespace Nami.UnitTests.Collector;
+
+/// <summary>
+///     Which numbers of people nami takes out of what it receives, and what it leaves (docs/specs/agent-tools.md, "Numbers of people").
+///     Every number here is an example that Wikipedia or a payment provider publishes for this, or is made up with the right check digit.
+/// </summary>
+[TestClass]
+[TestCategory("Unit")]
+public sealed class PersonalNumbersTests
+{
+    private const string Ssn = "[REDACTED:at_social_security_number]", Iban = "[REDACTED:iban]", Card = "[REDACTED:payment_card]";
+
+    [TestMethod]
+    [DataRow("Mitarbeiter 1237010180 angelegt", "Mitarbeiter " + Ssn + " angelegt", ArgumentsDisplayName = "In a sentence")]
+    [DataRow("1237010180", Ssn, ArgumentsDisplayName = "Alone")]
+    [DataRow("SV-Nr. 1237 010180.", "SV-Nr. " + Ssn + ".", ArgumentsDisplayName = "As it is written on the card, at the end of a sentence")]
+    [DataRow("1237/010180 und 1237-010180", Ssn + " und " + Ssn, ArgumentsDisplayName = "With other characters between, twice")]
+    [DataRow("17,1237010180,Graz", "17," + Ssn + ",Graz", ArgumentsDisplayName = "In a line of values")]
+    [DataRow("GET /employees/1237010180/card", "GET /employees/" + Ssn + "/card", ArgumentsDisplayName = "In a path")]
+    [DataRow("nr:1237010180)", "nr:" + Ssn + ")", ArgumentsDisplayName = "Behind a colon")]
+    [DataRow("1234010180", null, ArgumentsDisplayName = "A wrong check digit")]
+    [DataRow("1002013280", null, ArgumentsDisplayName = "A day that does not exist")]
+    [DataRow("svnr=1002013280", "svnr=" + Ssn, ArgumentsDisplayName = "A day that does not exist, and the word for it: nobody knows the real one")]
+    [DataRow("at 1767230105 the job began", null, ArgumentsDisplayName = "A time in seconds that would pass")]
+    [DataRow("Sozialversicherungsnummer: 1767230105", "Sozialversicherungsnummer: " + Ssn, ArgumentsDisplayName = "The same digits behind the word")]
+    [DataRow("INV-1237010180", null, ArgumentsDisplayName = "Part of an id")]
+    [DataRow("1237010180-17", null, ArgumentsDisplayName = "Part of an id, in front")]
+    [DataRow("0.1237010180 1237010180.5 x1237010180 1237010180x _1237010180 12370101801", null, ArgumentsDisplayName = "Part of other numbers and names")]
+    [DataRow("0237010180", null, ArgumentsDisplayName = "Running numbers begin with 100")]
+    public void AustrianSocialSecurityNumbers(string sent, string? kept) => AssertKept(sent, kept);
+
+    [TestMethod]
+    [DataRow("Konto AT611904300234573201 gesperrt", "Konto " + Iban + " gesperrt", ArgumentsDisplayName = "In one piece")]
+    [DataRow("AT61 1904 3002 3457 3201", Iban, ArgumentsDisplayName = "In groups")]
+    [DataRow("DE89370400440532013000,GB29NWBK60161331926819", Iban + "," + Iban, ArgumentsDisplayName = "Two countries, one with letters")]
+    [DataRow("CH93 0076 2011 6238 5295 7 ok", Iban + " ok", ArgumentsDisplayName = "A last group of one")]
+    [DataRow("AT611904300234573202", null, ArgumentsDisplayName = "A wrong check digit")]
+    [DataRow("AT6119043002345732", null, ArgumentsDisplayName = "Too short")]
+    [DataRow("AT6119043002345732011", null, ArgumentsDisplayName = "Too long")]
+    [DataRow("XAT611904300234573201", null, ArgumentsDisplayName = "Part of a word")]
+    [DataRow("QQ611904300234573201", null, ArgumentsDisplayName = "No such country")]
+    [DataRow("AT61", null, ArgumentsDisplayName = "Only the beginning")]
+    public void Ibans(string sent, string? kept) => AssertKept(sent, kept);
+
+    [TestMethod]
+    [DataRow("paid with 4111111111111111 today", "paid with " + Card + " today", ArgumentsDisplayName = "Visa")]
+    [DataRow("4111 1111 1111 1111", Card, ArgumentsDisplayName = "In groups")]
+    [DataRow("4111-1111-1111-1111", Card, ArgumentsDisplayName = "With hyphens")]
+    [DataRow("378282246310005 3782 822463 10005", Card + " " + Card, ArgumentsDisplayName = "American Express, in one piece and in its groups")]
+    [DataRow("5555555555554444 2223003122003222", Card + " " + Card, ArgumentsDisplayName = "Mastercard, both ranges")]
+    [DataRow("6011111111111117 3530111333300000 30569309025904", Card + " " + Card + " " + Card, ArgumentsDisplayName = "Discover, JCB, Diners")]
+    [DataRow("4111111111111112", null, ArgumentsDisplayName = "A wrong check digit")]
+    [DataRow("1111111111111117", null, ArgumentsDisplayName = "No card begins so")]
+    [DataRow("4111 1111-1111 1111", null, ArgumentsDisplayName = "Groups that do not match")]
+    [DataRow("20270101120000 17672256001234567 4000000000000000006", null, ArgumentsDisplayName = "A date, microseconds and an id of 19 digits")]
+    [DataRow("0b4c8a52-4111-4111-8111-111111111111", null, ArgumentsDisplayName = "A UUID")]
+    public void PaymentCards(string sent, string? kept) => AssertKept(sent, kept);
+
+    /// <summary>A number in a JSON document becomes a text, so that the document stays one; the name beside it says what it is.</summary>
+    [TestMethod]
+    [DataRow("""{"id":7,"svnr":1237010180,"ok":true}""", """{"id":7,"svnr":"[REDACTED:at_social_security_number]","ok":true}""", ArgumentsDisplayName = "A number")]
+    [DataRow("""{"svnr":[1767230105],"at":1767230105}""", """{"svnr":["[REDACTED:at_social_security_number]"],"at":1767230105}""", ArgumentsDisplayName = "In a list under the name, beside a time")]
+    [DataRow("""{"konto":"AT61 1904 3002 3457 3201","password":"x"}""", """{"konto":"[REDACTED:iban]","password":"[REDACTED]"}""", ArgumentsDisplayName = "A text, beside a password")]
+    [DataRow("""{"body":"{\"card\":4111111111111111}"}""", """{"body":"{\"card\":\"[REDACTED:payment_card]\"}"}""", ArgumentsDisplayName = "JSON in JSON")]
+    [DataRow("""{"n":1237010180""", """{"n":[REDACTED:at_social_security_number]""", ArgumentsDisplayName = "What only looks like JSON")]
+    public void AJsonDocument_StaysOne(string sent, string kept)
+    {
+        var counts = new IngestCounts();
+        Assert.AreEqual(kept, CredentialRedaction.Redact(sent, ref counts));
+    }
+
+    /// <summary>An answer passes the same stage again, so what stands in the place of a number has to stay as it is.</summary>
+    [TestMethod]
+    public void WhatStandsInTheirPlace_IsLeftAlone()
+    {
+        var counts = new IngestCounts();
+        var once = CredentialRedaction.Redact("svnr=1237010180 card: 4111111111111111 token=AT611904300234573201 https://x/?a=1", ref counts);
+        Assert.AreEqual($"svnr={Ssn} card: {Card} token=[REDACTED] https://x/?[REDACTED]", once);
+        Assert.AreSame(once, CredentialRedaction.Redact(once, ref counts));
+    }
+
+    [TestMethod]
+    [DataRow(1237010180L, null, "at_social_security_number", ArgumentsDisplayName = "A social security number")]
+    [DataRow(1767230105L, "expires_at", null, ArgumentsDisplayName = "A time")]
+    [DataRow(1767230105L, "employee.svnr", "at_social_security_number", ArgumentsDisplayName = "The same digits under the name")]
+    [DataRow(4111111111111111L, null, "payment_card", ArgumentsDisplayName = "A card")]
+    [DataRow(200L, "svnr", null, ArgumentsDisplayName = "A status code")]
+    [DataRow(-1237010180L, null, null, ArgumentsDisplayName = "A negative number")]
+    public void KindOf_AWholeNumber(long number, string? key, string? expected) => Assert.AreEqual(expected, PersonalNumbers.KindOf(number, key));
+
+    /// <summary>
+    ///     How often an id that means nobody is taken for a number of a person: of random ids of ten digits about three in a thousand, of 16
+    ///     about two in a hundred. The specification names both, so a change of the rules shows here.
+    /// </summary>
+    [TestMethod]
+    [DataRow(10, 2, 4, ArgumentsDisplayName = "Ten digits")]
+    [DataRow(16, 15, 30, ArgumentsDisplayName = "Sixteen digits")]
+    [DataRow(13, 0, 0, ArgumentsDisplayName = "Milliseconds and other numbers of 13 digits")]
+    [DataRow(19, 0, 0, ArgumentsDisplayName = "Nineteen digits")]
+    public void RandomIds_AreTakenForAPersonRarely(int digits, int atLeastInAThousand, int atMostInAThousand)
+    {
+        var random = new Random(20270101);
+        const int Ids = 200_000;
+        var taken = 0;
+        for (var i = 0; i < Ids; i++)
+        {
+            var id = random.Next(1, 10).ToString(CultureInfo.InvariantCulture) + string.Concat(Enumerable.Range(1, digits - 1).Select(_ => (char)('0' + random.Next(10))));
+            if (!ReferenceEquals(PersonalNumbers.Redact(id), id)) taken++;
+        }
+
+        Assert.IsInRange(atLeastInAThousand, atMostInAThousand, taken * 1000d / Ids);
+    }
+
+    /// <summary>A long line of digits and groups is read a bounded number of times.</summary>
+    [TestMethod]
+    [Timeout(10_000, CooperativeCancellation = true)]
+    [DataRow("1237 ", ArgumentsDisplayName = "Groups of four")]
+    [DataRow("AT61 ", ArgumentsDisplayName = "Beginnings of an IBAN")]
+    [DataRow("7", ArgumentsDisplayName = "One number without end")]
+    public void ALongText_IsReadAtOnce(string part)
+    {
+        var text = string.Concat(Enumerable.Repeat(part, 4_000_000 / part.Length));
+        Assert.AreSame(text, PersonalNumbers.Redact(text));
+    }
+
+    private static void AssertKept(string sent, string? kept)
+    {
+        var counts = new IngestCounts();
+        var redacted = CredentialRedaction.Redact(sent, ref counts);
+        if (kept is null) Assert.AreSame(sent, redacted);
+        else Assert.AreEqual(kept, redacted);
+    }
+}
