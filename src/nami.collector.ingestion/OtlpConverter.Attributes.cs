@@ -269,7 +269,8 @@ internal static partial class OtlpConverter
                     budget.ChargeDecoded(CredentialRedaction.Replacement.Length);
                     budget.ChargeStored(StoredString(CredentialRedaction.Replacement));
                     return OtlpAttributeValue.FromString(CredentialRedaction.Replacement);
-                case ProtoAnyValue.ValueOneofCase.IntValue when PersonalNumbers.KindOf(value.IntValue, attributeKey) is { } kind:
+                case ProtoAnyValue.ValueOneofCase.IntValue or ProtoAnyValue.ValueOneofCase.DoubleValue
+                    when (value.HasIntValue ? PersonalNumbers.KindOf(value.IntValue, attributeKey) : PersonalNumbers.KindOf(value.DoubleValue, attributeKey)) is { } kind:
                     var marker = PersonalNumbers.Marker(kind);
                     budget.ChargeDecoded(marker.Length);
                     budget.ChargeStored(StoredString(marker));
@@ -350,7 +351,7 @@ internal static partial class OtlpConverter
                 if (items.Count > 0) budget.ChargeStored(1);
                 var argument = arguments.IsCredential(
                     item?.ValueCase is ProtoAnyValue.ValueOneofCase.StringValue ? item.StringValue : null);
-                items.Add(ConvertValue(item, ofACredential ? attributeKey : argument ? CredentialArgument : null,
+                items.Add(ConvertValue(item, argument && !ofACredential ? CredentialArgument : attributeKey,
                     budget, nesting + 1));
                 if (budget.IsExhausted) return OtlpAttributeValue.Empty;
             }
