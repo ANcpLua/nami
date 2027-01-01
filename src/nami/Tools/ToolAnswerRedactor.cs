@@ -179,6 +179,16 @@ internal static partial class ToolAnswerRedactor
             return null;
         }
 
+        // A whole number is an object with its digits in value: of a row stored before the rule all of it goes, or its kind would say that
+        // the text is a number.
+        if (node is JsonObject number && KindOf(number) is "int" or "double" && node["value"] is JsonValue digits)
+        {
+            var sent = digits.ToString();
+            var kind = long.TryParse(sent, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var whole) ? PersonalNumbers.KindOf(whole, null)
+                : double.TryParse(sent, NumberStyles.Float, CultureInfo.InvariantCulture, out var fraction) ? PersonalNumbers.KindOf(fraction, null) : null;
+            return kind is null ? null : JsonValue.Create(PersonalNumbers.Marker(kind));
+        }
+
         if (node is not JsonValue value || value.GetValueKind() != JsonValueKind.String) return null;
         var text = value.GetValue<string>();
         var shortened = Shortened(Redact(text));

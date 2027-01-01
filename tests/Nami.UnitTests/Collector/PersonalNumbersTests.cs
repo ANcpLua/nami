@@ -1,5 +1,7 @@
 using System.Globalization;
+using System.Text.Json.Nodes;
 using Nami.Collector.Ingestion;
+using Nami.Tools;
 
 namespace Nami.UnitTests.Collector;
 
@@ -11,6 +13,9 @@ namespace Nami.UnitTests.Collector;
 [TestCategory("Unit")]
 public sealed class PersonalNumbersTests
 {
+    /// <summary>An hour after 1767230105, which has the check digit and the day of a social security number.</summary>
+    private const long Now = 1_767_233_705;
+
     private const string Ssn = "[REDACTED:at_social_security_number]", Iban = "[REDACTED:iban]", Card = "[REDACTED:payment_card]";
 
     [TestMethod]
@@ -26,9 +31,15 @@ public sealed class PersonalNumbersTests
     [DataRow("svnr=1002013280", "svnr=" + Ssn, ArgumentsDisplayName = "A day that does not exist, and the word for it: nobody knows the real one")]
     [DataRow("at 1767230105 the job began", null, ArgumentsDisplayName = "A time in seconds that would pass")]
     [DataRow("Sozialversicherungsnummer: 1767230105", "Sozialversicherungsnummer: " + Ssn, ArgumentsDisplayName = "The same digits behind the word")]
+    [DataRow("1767 230105", Ssn, ArgumentsDisplayName = "The same digits in two groups, as no time is written")]
+    [DataRow("Lohnzettel_1237010180.pdf und Lohnzettel_1237010180_2026-12.pdf", "Lohnzettel_" + Ssn + ".pdf und Lohnzettel_" + Ssn + "_2026-12.pdf", ArgumentsDisplayName = "In the name of a file")]
+    [DataRow("svnr 1237010180.0 und 1237010180.00,", "svnr " + Ssn + " und " + Ssn + ",", ArgumentsDisplayName = "As a fraction that is none")]
+    [DataRow("1237\u00A0010180 1237\u202F010180", Ssn + " " + Ssn, ArgumentsDisplayName = "With the spaces of a web page")]
+    [DataRow("userSsn=1002013280 ssn_1002013280", "userSsn=" + Ssn + " ssn_" + Ssn, ArgumentsDisplayName = "Behind ssn as a word of its own")]
+    [DataRow("className 1002013280 session 1002013280", null, ArgumentsDisplayName = "Behind words that only hold its letters")]
     [DataRow("INV-1237010180", null, ArgumentsDisplayName = "Part of an id")]
     [DataRow("1237010180-17", null, ArgumentsDisplayName = "Part of an id, in front")]
-    [DataRow("0.1237010180 1237010180.5 x1237010180 1237010180x _1237010180 12370101801", null, ArgumentsDisplayName = "Part of other numbers and names")]
+    [DataRow("0.1237010180 1237010180.5 1237010180.01 x1237010180 1237010180x 12370101801", null, ArgumentsDisplayName = "Part of other numbers and names")]
     [DataRow("0237010180", null, ArgumentsDisplayName = "Running numbers begin with 100")]
     public void AustrianSocialSecurityNumbers(string sent, string? kept) => AssertKept(sent, kept);
 
@@ -37,6 +48,10 @@ public sealed class PersonalNumbersTests
     [DataRow("AT61 1904 3002 3457 3201", Iban, ArgumentsDisplayName = "In groups")]
     [DataRow("DE89370400440532013000,GB29NWBK60161331926819", Iban + "," + Iban, ArgumentsDisplayName = "Two countries, one with letters")]
     [DataRow("CH93 0076 2011 6238 5295 7 ok", Iban + " ok", ArgumentsDisplayName = "A last group of one")]
+    [DataRow("Kontoauszug_AT611904300234573201_2026-12.pdf", "Kontoauszug_" + Iban + "_2026-12.pdf", ArgumentsDisplayName = "In the name of a file")]
+    [DataRow("AT61\u00A01904\u00A03002\u00A03457\u00A03201 AT61\u202F1904\u202F3002\u202F3457\u202F3201", Iban + " " + Iban, ArgumentsDisplayName = "With the spaces of a web page")]
+    [DataRow("at611904300234573201", Iban, ArgumentsDisplayName = "In small letters")]
+    [DataRow("gb29nwbk60161331926819 aT611904300234573201", null, ArgumentsDisplayName = "Small letters with more of them behind, and mixed")]
     [DataRow("AT611904300234573202", null, ArgumentsDisplayName = "A wrong check digit")]
     [DataRow("AT6119043002345732", null, ArgumentsDisplayName = "Too short")]
     [DataRow("AT6119043002345732011", null, ArgumentsDisplayName = "Too long")]
@@ -52,8 +67,14 @@ public sealed class PersonalNumbersTests
     [DataRow("378282246310005 3782 822463 10005", Card + " " + Card, ArgumentsDisplayName = "American Express, in one piece and in its groups")]
     [DataRow("5555555555554444 2223003122003222", Card + " " + Card, ArgumentsDisplayName = "Mastercard, both ranges")]
     [DataRow("6011111111111117 3530111333300000 30569309025904", Card + " " + Card + " " + Card, ArgumentsDisplayName = "Discover, JCB, Diners")]
+    [DataRow("4111111111111111.0", Card, ArgumentsDisplayName = "As a fraction that is none")]
+    [DataRow("4111 1111 1111 1111 12/28", Card + " 12/28", ArgumentsDisplayName = "With the month it ends in")]
+    [DataRow("for n in 4012 4120 4333 4441 4555; do", null, ArgumentsDisplayName = "A list of numbers of four digits")]
+    [DataRow("1000 4111 1111 1111 1111", null, ArgumentsDisplayName = "One more group in front")]
+    [DataRow("4111-1111-1111-1111-1111", null, ArgumentsDisplayName = "One more group behind")]
+    [DataRow("msg_4111111111111111", null, ArgumentsDisplayName = "An id behind an underscore")]
     [DataRow("4111111111111112", null, ArgumentsDisplayName = "A wrong check digit")]
-    [DataRow("1111111111111117", null, ArgumentsDisplayName = "No card begins so")]
+    [DataRow("1337133713371335, 1337 1337 1337 1337", null, ArgumentsDisplayName = "No card begins so, with the right check digit and without")]
     [DataRow("4111 1111-1111 1111", null, ArgumentsDisplayName = "Groups that do not match")]
     [DataRow("20270101120000 17672256001234567 4000000000000000006", null, ArgumentsDisplayName = "A date, microseconds and an id of 19 digits")]
     [DataRow("0b4c8a52-4111-4111-8111-111111111111", null, ArgumentsDisplayName = "A UUID")]
@@ -62,14 +83,21 @@ public sealed class PersonalNumbersTests
     /// <summary>A number in a JSON document becomes a text, so that the document stays one; the name beside it says what it is.</summary>
     [TestMethod]
     [DataRow("""{"id":7,"svnr":1237010180,"ok":true}""", """{"id":7,"svnr":"[REDACTED:at_social_security_number]","ok":true}""", ArgumentsDisplayName = "A number")]
-    [DataRow("""{"svnr":[1767230105],"at":1767230105}""", """{"svnr":["[REDACTED:at_social_security_number]"],"at":1767230105}""", ArgumentsDisplayName = "In a list under the name, beside a time")]
+    [DataRow("""{"svnr":[TIME],"at":TIME}""", """{"svnr":["[REDACTED:at_social_security_number]"],"at":TIME}""", ArgumentsDisplayName = "In a list under the name, beside a time")]
+    [DataRow("""{"svnr":1237010180.0,"n":1237010180.5}""", """{"svnr":"[REDACTED:at_social_security_number]","n":1237010180.5}""", ArgumentsDisplayName = "As a fraction that is none")]
+    [DataRow("""{"nr":"1237\/010180","konto":"AT61\u00a01904\u00A03002\u00a03457\u00a03201"}""", """{"nr":"[REDACTED:at_social_security_number]","konto":"[REDACTED:iban]"}""", ArgumentsDisplayName = "With escapes, as PHP writes it")]
+    [DataRow("""{"path":"a\/b","n":1}""", """{"path":"a\/b","n":1}""", ArgumentsDisplayName = "Escapes and no number, byte for byte")]
     [DataRow("""{"konto":"AT61 1904 3002 3457 3201","password":"x"}""", """{"konto":"[REDACTED:iban]","password":"[REDACTED]"}""", ArgumentsDisplayName = "A text, beside a password")]
     [DataRow("""{"body":"{\"card\":4111111111111111}"}""", """{"body":"{\"card\":\"[REDACTED:payment_card]\"}"}""", ArgumentsDisplayName = "JSON in JSON")]
     [DataRow("""{"n":1237010180""", """{"n":[REDACTED:at_social_security_number]""", ArgumentsDisplayName = "What only looks like JSON")]
     public void AJsonDocument_StaysOne(string sent, string kept)
     {
+        // A time of today that would pass as a number of a person, because the whole stage takes the clock of the system.
+        var time = TimeProvider.System.GetUtcNow().ToUnixTimeSeconds();
+        while (PersonalNumbers.KindOf(time, null, now: 0) is null) time++;
         var counts = new IngestCounts();
-        Assert.AreEqual(kept, CredentialRedaction.Redact(sent, ref counts));
+        string WithTime(string text) => text.Replace("TIME", time.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+        Assert.AreEqual(WithTime(kept), CredentialRedaction.Redact(WithTime(sent), ref counts));
     }
 
     /// <summary>An answer passes the same stage again, so what stands in the place of a number has to stay as it is.</summary>
@@ -82,6 +110,16 @@ public sealed class PersonalNumbersTests
         Assert.AreSame(once, CredentialRedaction.Redact(once, ref counts));
     }
 
+    /// <summary>A row that was stored before the rule has the number still. An answer shows it as a text, because its kind says that it is a number.</summary>
+    [TestMethod]
+    public void AnAnswerAboutAnOldRow_HasTheWholeNumberReplaced()
+    {
+        var row = JsonNode.Parse("""{"attributes":{"employee":{"kind":"int","value":"1237010180"},"share":{"kind":"double","value":1237010180.0},"status":{"kind":"int","value":"200"},"rate":{"kind":"double","value":0.5}}}""")!.AsObject();
+
+        Assert.AreEqual("""{"attributes":{"employee":"[REDACTED:at_social_security_number]","share":"[REDACTED:at_social_security_number]","status":{"kind":"int","value":"200"},"rate":{"kind":"double","value":0.5}}}""",
+            ToolAnswerRedactor.Project(row, []).ToJsonString());
+    }
+
     [TestMethod]
     [DataRow(1237010180L, null, "at_social_security_number", ArgumentsDisplayName = "A social security number")]
     [DataRow(1767230105L, "expires_at", null, ArgumentsDisplayName = "A time")]
@@ -89,7 +127,25 @@ public sealed class PersonalNumbersTests
     [DataRow(4111111111111111L, null, "payment_card", ArgumentsDisplayName = "A card")]
     [DataRow(200L, "svnr", null, ArgumentsDisplayName = "A status code")]
     [DataRow(-1237010180L, null, null, ArgumentsDisplayName = "A negative number")]
-    public void KindOf_AWholeNumber(long number, string? key, string? expected) => Assert.AreEqual(expected, PersonalNumbers.KindOf(number, key));
+    public void KindOf_AWholeNumber(long number, string? key, string? expected) => Assert.AreEqual(expected, PersonalNumbers.KindOf(number, key, Now));
+
+    [TestMethod]
+    [DataRow(1237010180d, null, "at_social_security_number", ArgumentsDisplayName = "Without a fraction")]
+    [DataRow(4111111111111111d, null, "payment_card", ArgumentsDisplayName = "A card")]
+    [DataRow(1237010180.5, "svnr", null, ArgumentsDisplayName = "With one")]
+    [DataRow(1e300, "svnr", null, ArgumentsDisplayName = "Far too large")]
+    [DataRow(double.NaN, "svnr", null, ArgumentsDisplayName = "No number")]
+    public void KindOf_ANumberStoredAsAFraction(double number, string? key, string? expected) => Assert.AreEqual(expected, PersonalNumbers.KindOf(number, key, Now));
+
+    /// <summary>Only the times around now are left alone: fixed bounds would leave out the running numbers 140 to 219, a tenth of all people or more.</summary>
+    [TestMethod]
+    [DataRow(-370, "at_social_security_number", ArgumentsDisplayName = "More than a year ago")]
+    [DataRow(-360, null, ArgumentsDisplayName = "Less")]
+    [DataRow(360, null, ArgumentsDisplayName = "Less than a year ahead")]
+    [DataRow(370, "at_social_security_number", ArgumentsDisplayName = "More")]
+    public void KindOf_ATimeInSeconds_DependsOnHowFarItIsFromNow(int days, string? expected) =>
+        Assert.AreEqual(expected, PersonalNumbers.KindOf(1_767_230_105, null, 1_767_230_105 - (days * 86_400L)));
+
 
     /// <summary>
     ///     How often an id that means nobody is taken for a number of a person: of random ids of ten digits about three in a thousand, of 16
@@ -108,7 +164,7 @@ public sealed class PersonalNumbersTests
         for (var i = 0; i < Ids; i++)
         {
             var id = random.Next(1, 10).ToString(CultureInfo.InvariantCulture) + string.Concat(Enumerable.Range(1, digits - 1).Select(_ => (char)('0' + random.Next(10))));
-            if (!ReferenceEquals(PersonalNumbers.Redact(id), id)) taken++;
+            if (!ReferenceEquals(PersonalNumbers.Redact(id, null, Now), id)) taken++;
         }
 
         Assert.IsInRange(atLeastInAThousand, atMostInAThousand, taken * 1000d / Ids);
@@ -128,8 +184,7 @@ public sealed class PersonalNumbersTests
 
     private static void AssertKept(string sent, string? kept)
     {
-        var counts = new IngestCounts();
-        var redacted = CredentialRedaction.Redact(sent, ref counts);
+        var redacted = PersonalNumbers.Redact(sent, null, Now);
         if (kept is null) Assert.AreSame(sent, redacted);
         else Assert.AreEqual(kept, redacted);
     }

@@ -15,6 +15,9 @@ namespace Nami.IntegrationTests;
 [TestCategory("Integration")]
 public sealed class PersonalNumbersFoundTests(TestContext context)
 {
+    /// <summary>The day in the last one does not exist, so only the name of its attribute says what it is.</summary>
+    private const string Undated = "1002013280";
+
     private const string Person = "1237010180", Account = "AT611904300234573201", Card = "4111111111111111";
 
     private static readonly DateTimeOffset s_now = DateTimeOffset.Parse("2027-01-01T12:00:00Z", CultureInfo.InvariantCulture);
@@ -81,6 +84,8 @@ public sealed class PersonalNumbersFoundTests(TestContext context)
             Attribute(prefix + ".text", Value($"card {Card}.")), Attribute(prefix + ".number", new JsonObject { ["intValue"] = Person }),
             Attribute(prefix + ".list", new JsonObject { ["arrayValue"] = new JsonObject { ["values"] = new JsonArray(Value(Account), new JsonObject { ["intValue"] = Card }) } }),
             Attribute(prefix + ".map", new JsonObject { ["kvlistValue"] = new JsonObject { ["values"] = new JsonArray(Attribute("svnr", new JsonObject { ["intValue"] = Person })) } }),
+            Attribute(prefix + ".fraction", new JsonObject { ["doubleValue"] = 1237010180.0 }),
+            Attribute("svnr of " + prefix, new JsonObject { ["arrayValue"] = new JsonObject { ["values"] = new JsonArray(new JsonObject { ["intValue"] = Undated }) } }),
             Attribute(prefix + ".json", Value($$"""{"svnr":{{Person}},"iban":"{{Account}}"}"""))
         ];
         JsonObject Resource(string service) => new() { ["attributes"] = new JsonArray(Attribute("service.name", Value(service)), Attribute("host.owner", Value(Person))) };
@@ -107,7 +112,25 @@ public sealed class PersonalNumbersFoundTests(TestContext context)
                     {
                         ["traceId"] = 1.ToString("x32", CultureInfo.InvariantCulture), ["spanId"] = 1.ToString("x16", CultureInfo.InvariantCulture), ["name"] = $"save {Person}", ["kind"] = 2,
                         ["startTimeUnixNano"] = at, ["endTimeUnixNano"] = at, ["status"] = new JsonObject { ["code"] = 2, ["message"] = $"refused {Card}" }, ["attributes"] = Attributes("span"),
-                        ["events"] = new JsonArray(new JsonObject { ["name"] = $"retry {Person}", ["timeUnixNano"] = at, ["attributes"] = Attributes("event") })
+                        ["traceState"] = $"vendor={Person}",
+                        ["events"] = new JsonArray(new JsonObject { ["name"] = $"retry {Person}", ["timeUnixNano"] = at, ["attributes"] = Attributes("event") }),
+                        ["links"] = new JsonArray(new JsonObject { ["traceId"] = 2.ToString("x32", CultureInfo.InvariantCulture), ["spanId"] = 2.ToString("x16", CultureInfo.InvariantCulture), ["attributes"] = Attributes("link") })
+                    })
+                })
+            })
+        };
+        var metrics = new JsonObject
+        {
+            ["resourceMetrics"] = new JsonArray(new JsonObject
+            {
+                ["resource"] = Resource("meter"),
+                ["scopeMetrics"] = new JsonArray(new JsonObject
+                {
+                    ["scope"] = new JsonObject { ["name"] = $"meter of {Person}" },
+                    ["metrics"] = new JsonArray(new JsonObject
+                    {
+                        ["name"] = $"salary of {Person}", ["description"] = $"paid to {Account}", ["unit"] = "EUR",
+                        ["gauge"] = new JsonObject { ["dataPoints"] = new JsonArray(new JsonObject { ["timeUnixNano"] = at, ["asInt"] = "1", ["attributes"] = Attributes("point") }) }
                     })
                 })
             })
@@ -116,13 +139,15 @@ public sealed class PersonalNumbersFoundTests(TestContext context)
         await using var store = new DuckDbStore(":memory:", timeProvider: clock);
         await StorageTestData.SeedTraces(store, traces.ToJsonString(), context.CancellationToken);
         await StorageTestData.SeedLogs(store, logs.ToJsonString(), clock, context.CancellationToken);
+        await StorageTestData.SeedMetrics(store, metrics.ToJsonString(), context.CancellationToken);
 
         var snapshot = await store.ReadSnapshotAsync("default", ct: context.CancellationToken);
-        var stored = string.Join('\n', snapshot.Logs.Select(static row => row.ToString()).Concat(snapshot.Spans.Select(static row => row.ToString())).Concat(snapshot.Resources.Select(static row => row.ToString())));
-        foreach (var number in new[] { Person, Account, Card }) Assert.DoesNotContain(number, stored);
+        var stored = string.Join('\n', snapshot.Logs.Select(static row => row.ToString()).Concat(snapshot.Spans.Select(static row => row.ToString())).Concat(snapshot.Resources.Select(static row => row.ToString())).Concat(snapshot.Metrics.Select(static row => row.ToString())));
+        Assert.IsNotEmpty(snapshot.Metrics);
+        foreach (var number in new[] { Person, Account, Card, Undated }) Assert.DoesNotContain(number, stored);
 
-        var places = (await AskAsync(store, "{}")).SelectMany(static service => service.GetProperty("personal_numbers").EnumerateArray()).Select(static place => place.GetProperty("place").GetString()).ToHashSet();
-        foreach (var place in new[] { "log body", "log event name", "span name", "span status message", "host.owner", "log.json", "span.number", "event.map", "event.list" })
+        var places = (await AskAsync(store, "{}")).SelectMany(static service => service.TryGetProperty("personal_numbers", out var found) ? found.EnumerateArray().ToArray() : []).Select(static place => place.GetProperty("place").GetString()).ToHashSet();
+        foreach (var place in new[] { "log body", "log event name", "span name", "span status message", "host.owner", "log.json", "span.number", "event.map", "log.fraction" })
             Assert.Contains(place, places);
     }
 

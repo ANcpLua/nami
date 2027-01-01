@@ -279,7 +279,7 @@ internal static class CredentialRedaction
         {
             // In a JSON document a number has to become a text, so that one goes leaf by leaf as well.
             var withoutNumbers = PersonalNumbers.Redact(text, attributeKey);
-            if (!json || ReferenceEquals(withoutNumbers, text)) return withoutNumbers;
+            if (!json || (ReferenceEquals(withoutNumbers, text) && !PersonalNumbers.MayBeEscaped(span))) return withoutNumbers;
         }
 
         try
@@ -943,7 +943,8 @@ internal static class CredentialRedaction
                 writer.WriteStringValue(Replacement);
                 changed = true;
                 break;
-            case JsonValueKind.Number when element.TryGetInt64(out var number) && PersonalNumbers.KindOf(number, member) is { } kind:
+            case JsonValueKind.Number when (element.TryGetInt64(out var number) ? PersonalNumbers.KindOf(number, member)
+                : element.TryGetDouble(out var fraction) ? PersonalNumbers.KindOf(fraction, member) : null) is { } kind:
                 writer.WriteStringValue(PersonalNumbers.Marker(kind));
                 changed = true;
                 break;

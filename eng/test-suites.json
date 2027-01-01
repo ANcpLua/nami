@@ -1,7 +1,7 @@
 {
   "Unit": {
     "project": "tests/Nami.UnitTests/Nami.UnitTests.csproj",
-    "minimumExpectedTests": 323,
+    "minimumExpectedTests": 352,
     "verbosity": "Minimal",
     "timeout": "5m"
   },

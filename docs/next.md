@@ -336,7 +336,7 @@ Alexander prefers a plain list of what works, what does not and what nobody has 
 
 - nami keeps no number of a person that can be checked by calculation (2027-01-01, goal 2, [specs/agent-tools.md](specs/agent-tools.md#numbers-of-people)): an Austrian social security number, an IBAN and
   the number of a payment card are replaced on arrival, as credentials are, and `personal_numbers` in `sources_status` names the places a program wrote them to, without the number. Of random ids of ten digits 3 in
-  1,000 are taken for one, of 16 digits 2 in 100. No new column.
+  1,000 are taken for one, of 16 digits 2 in 100; of two million real values with long digits none was taken for a social security number or an IBAN by mistake. No new column.
 
 ## What does not work, or nobody has tried
 
