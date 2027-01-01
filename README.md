@@ -493,8 +493,7 @@ implementations.
 pinned in `global.json` too), Weaver and Bun. The build is Fallout, and
 `./eng/build.sh --help` lists every target.
 
-`nami.slnx` builds eighteen .NET projects (thirteen product/test/build projects plus five sample
-projects) and `src/nami.mcp/nami.mcp.esproj`. The JavaScript SDK
+`nami.slnx` builds thirteen .NET projects and `src/nami.mcp/nami.mcp.esproj`. The JavaScript SDK
 is pinned in `global.json`; the MCP project restores with `bun install --frozen-lockfile`
 when its inputs change and invokes the existing `bun run build`. `Compile` builds MCP once, through
 the solution.

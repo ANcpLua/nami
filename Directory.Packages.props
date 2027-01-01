@@ -34,13 +34,11 @@
     <PackageVersion Include="ModelContextProtocol" Version="2.5.0" />
   </ItemGroup>
 
-  <ItemGroup Label="Agent samples">
+  <ItemGroup Label="Instrumentation tests and uninstrumented sample">
     <PackageVersion Include="Anthropic" Version="13.25.0" />
     <PackageVersion Include="Microsoft.Agents.AI" Version="1.29.0" />
     <PackageVersion Include="Microsoft.Extensions.AI" Version="$(MicrosoftExtensionsAiVersion)" />
-    <PackageVersion Include="Microsoft.Extensions.AI.Evaluation" Version="$(MicrosoftExtensionsAiVersion)" />
     <PackageVersion Include="Microsoft.Extensions.AI.OpenAI" Version="$(MicrosoftExtensionsAiVersion)" />
-    <PackageVersion Include="Microsoft.Extensions.Hosting" Version="$(DotNetRuntimeVersion)" />
     <PackageVersion Include="OpenAI" Version="2.15.0" />
   </ItemGroup>
 </Project>
