@@ -11,7 +11,7 @@ COPY docs/assets/ /source/docs/assets/
 COPY src/nami.mcp/ ./
 RUN bun run build
 
-FROM mcr.microsoft.com/dotnet/sdk:11.0.101@sha256:d50f6bd1a60bcc7a16eb0ea542e5663a7ddba5308a35f106c53e5c4465873831 AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0.101@sha256:7de6e0973ac8baa9af23acc32c63d6de85604c5ca4371b5af729264520033bd8 AS build
 WORKDIR /source
 RUN apt-get update && apt-get install -y --no-install-recommends clang zlib1g-dev && rm -rf /var/lib/apt/lists/*
 COPY . .
